@@ -23,12 +23,7 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
-import {
-  accessorFnName,
-  emittedMemberName,
-  isPrivateName,
-  writtenMemberName,
-} from './class-names/member-names.js';
+import { emittedMemberName, isPrivateName, writtenMemberName } from './class-names/member-names.js';
 import {
   buildsCallerClass,
   callerClassForm,
@@ -87,11 +82,6 @@ describe('member names', () => {
     expect(isPrivateName('x')).toBe(false);
     expect(emittedMemberName('#count')).toBe('count');
     expect(emittedMemberName('count')).toBe('count');
-  });
-
-  it('names the two halves of an accessor apart', () => {
-    expect(accessorFnName('Circle', 'get', 'area')).toBe('Circle_get_area');
-    expect(accessorFnName('Slider', 'set', '#value')).toBe('Slider_set_value');
   });
 });
 

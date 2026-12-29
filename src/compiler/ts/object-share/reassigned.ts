@@ -9,7 +9,13 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { Reader, eachOwn } from '../source-types.js';
-import { losesItsObject, namedPlaces, underneath, type NamedPlace } from './named-places.js';
+import {
+  isWholeVariable,
+  losesItsObject,
+  namedPlaces,
+  underneath,
+  type NamedPlace,
+} from './named-places.js';
 import { placesReplacedBy } from './replaces.js';
 import { type Fn, stepsOf, eachRunBy } from './uses.js';
 import { bare, writeTargets } from '../object-reference/places.js';
@@ -51,8 +57,8 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
     const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
       if (
-        placesReplacedBy(m, placesOf, reader).some((r) =>
-          kept.some((p) => losesItsObject(p, r, reader)),
+        placesReplacedBy(m, placesOf, reader).some(
+          (r) => !isWholeVariable(r) && kept.some((p) => losesItsObject(p, r, reader)),
         )
       )
         replaced = at;

@@ -4277,11 +4277,15 @@ it, so `let p = new P(2.)` builds `p` itself: `P_new_into(&p, 2.0)` writes `(*_d
 The call keeps its copy when an argument reads the destination or writes a name it is spelled
 with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
-**Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
-naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
-function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
-its name (Rule 3.2).
+**Names.** The emitted name is `Struct_member`: `Ray_at`, `Ray_get_x` for a getter, `Ray_new`
+for the constructor, `Ray_super_Base_at` for the copy that `super.at()` calls. Where a function
+that the file declares at its top, or an earlier member of a class, has that name, the member
+takes a numbered name, `Ray_at_1`, and the other declaration keeps its own (Rule 3.2). A host
+still reads `Ray.at`, and a diagnostic and a stepped frame read `Ray.at` for a member that has
+a numbered name. A member that keeps the joined name steps as `Ray_at`. `self_` is the name the
+object takes in the emitted function (`self` itself is on WGSL's reserved-word list, as `this`
+is). Where the program has a `self_` of its own that the function sees, the object takes a
+fresh name, such as `self__1`, and the program's `self_` keeps its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -13770,7 +13774,10 @@ of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
-`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
+`v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
+it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -13915,7 +13922,12 @@ export function f(): f32 {
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
    refusal for `const p = ps[i]`. A call is such a statement where a function that it may
    run puts another object there: a function, a method, a function that a field or a parameter
-   holds, or a method of an object literal.
+   holds, or a method of an object literal. The program compiles where a copy
+   at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
+   with an `f` that does `m = { … }`: `q` keeps the first object. The compiler does so
+   only where four things hold. Only calls put another object there. No call swaps the object into another place. The object is in a
+   module variable outside storage and workgroup memory. And nothing may write into the
+   object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.
@@ -14743,17 +14755,23 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
-by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
-and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
-is a member of its own beside a number, in `K | u32` too, and several named key types are one member
-of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
-kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
-equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
-needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
-named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
-there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
-take an operator or a number builtin yet, also after a test. Two values of a union that holds a
-vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+by a narrowing test. A union named in a union gives its members, so with `type A = K | f32` the type
+`A | C` is `K | f32 | C`. A value of a union goes into a union that holds each of its members, and
+one that a test left with some members goes into the union of those. Key types follow §75 there: the
+literals need the same ids in both. `A | undefined` goes into `K | f32 | undefined`, and the other
+direction needs a test for the absent state first. `typeof` gives the word that JavaScript gives:
+`"string"` for a key type (§75) and `"function"` for a function value, so `typeof r === "string"`
+reads the `K` of `K | f32`. A key is a member of its own beside a number, in `K | u32` too, and
+several named key types are one member of all their literals. `===` and `!==` between two unions, or
+a union and a value of one of its kinds, take a case of two kinds of value (a key, a number, a
+`bool`, `undefined`, `null`) as never equal, so `r === 0.` is `false` where `r` is a key. Every
+other operator, and a builtin of numbers, needs a test first in a union with a key: `r + 1.`, `~r`
+and `abs(r)` are refused with the key case named. A test does not hold yet where the tested branch
+writes the variable (`r += 1.`); test a copy there, `const c = r`, and read it before the write. An
+operator or a builtin after a test reads the members that the test left: `r + 1.` takes the `i32 |
+f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call or a second name may write
+the variable or the field after the test, each member counts again. Two values of a union that holds
+a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
 absent state. A union of an optional member takes one more tag value for the absent state. A union
@@ -14767,7 +14785,8 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A subclass may declare a key field with fewer keys than
+its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
@@ -14946,17 +14965,17 @@ function flat(t: f32): Hit {
 ```
 
 `undefined` written for the field, in an object literal (`{ t: 1., n: undefined }`), in a
-constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T`
-written there is present. A class field with no initializer starts absent in `new C()`, since
-the absent value is the zero of the internal struct and `new C()` starts each field at its zero
-(§26); a field with an initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A
-field read `h.n` is an optional value and takes every form of this section: `h.n ?? d`,
-`h.n === undefined`, `h?.n`, and a narrowed read, which lowers to `h.n.value`. `f?: T` whose
-`T` an optional may not hold is refused as `T | undefined` is: `TS8002 "t?" on "Q" would hold a
-texture_2d<f32> and a flag saying whether it is there, and an optional holds what a
-function-scope struct field may: a scalar, a vector, a matrix, an array with a size or a
-struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not supported: a struct field is
-always present in the buffer the host fills.` is retired.
+constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T` written
+there is present. A class field with no initializer starts absent in `new C()`, since the absent
+value is the zero of the internal struct and `new C()` starts each field at its zero (§26), and a
+field of a union type with `undefined` starts with the tag of `undefined`; a field with an
+initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A field read `h.n` is an optional
+value and takes every form of this section: `h.n ?? d`, `h.n === undefined`, `h?.n`, and a narrowed
+read, which lowers to `h.n.value`. `f?: T` whose `T` an optional may not hold is refused as `T |
+undefined` is: `TS8002 "t?" on "Q" would hold a texture_2d<f32> and a flag saying whether it is
+there, and an optional holds what a function-scope struct field may: a scalar, a vector, a matrix,
+an array with a size or a struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not
+supported: a struct field is always present in the buffer the host fills.` is retired.
 
 **An array element** (change 0093). `array<T | undefined, N>`, and `[a, undefined, c]` against
 that type, hold the internal struct as the element. `xs[i]` is an optional value, a `for…of`

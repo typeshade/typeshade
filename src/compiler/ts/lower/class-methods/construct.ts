@@ -6,6 +6,8 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { writtenOwner } from '../../class-names/static-fields.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { isUnion, startTagOf } from '../../union/registry.js';
+import { zeroOfInner } from '../../optional/values.js';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
@@ -22,9 +24,11 @@ import { lowerUserCall } from '../expression-misc.js';
 import { refusedCallsOf } from '../../function-askers.js';
 import { refusalWithin } from '../../semantic.js';
 import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '../../type-map.js';
+import { storedTypeOf, storeKeys } from './inherited-keys.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
-import { ctorFnName, classFunctionOf, unparen } from './model.js';
+import { classFunctionOf, unparen } from './model.js';
+import { ctorFnName } from '../../joined-names.js';
 import { pushDiag } from './push-diag.js';
 import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
@@ -59,7 +63,7 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
       if (!decl) return undefined;
       const args: Expr[] = [];
       for (const f of decl.fields) {
-        const z = zeroExprOf(f.type, scope);
+        const z = (args.length === 0 ? startTagOf(type) : undefined) ?? zeroExprOf(f.type, scope);
         if (!z) return undefined;
         args.push(z);
       }
@@ -68,6 +72,13 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
     default:
       return undefined;
   }
+}
+
+function startsUndefined(type: ShaderType, scope: LoweringScope): boolean {
+  if (type.kind === 'array') return startsUndefined(type.elem, scope);
+  if (type.kind !== 'struct') return false;
+  const held = isUnion(type) ? [] : (scope.structByName(type.name)?.fields ?? []);
+  return startTagOf(type) !== undefined || held.some((f) => startsUndefined(f.type, scope));
 }
 
 export function ctorPrologue(
@@ -108,11 +119,16 @@ function paramPropAssigns(
   type: ShaderType,
   scope: LoweringScope,
 ): Stmt[] {
-  return props.map((p) => ({
-    s: 'assign',
-    target: { op: 'member', type: p.type, base: selfRef(type, scope), field: p.name },
-    expr: { op: 'param', type: p.type, name: p.name },
-  }));
+  return props.flatMap((p) => {
+    const stored = storedTypeOf(type, p, scope);
+    const place = (): Expr => ({
+      op: 'member',
+      type: stored,
+      base: selfRef(type, scope),
+      field: p.name,
+    });
+    return storeKeys(place, { op: 'param', type: p.type, name: p.name }, p.type, stored);
+  });
 }
 
 function initAssigns(
@@ -125,6 +141,7 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
+    const stored = storedTypeOf(type, f, scope);
     const lowered = withTypeArguments(f.typeArguments, () =>
       scope.withSite(f.init, () =>
         scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
@@ -161,14 +178,9 @@ function initAssigns(
       );
       continue;
     }
-    out.push({
-      s: 'assign',
-      target: markInitializer(
-        { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
-        f,
-      ),
-      expr: init,
-    });
+    const target = (): Expr =>
+      markInitializer({ op: 'member', type: stored, base: selfRef(type, scope), field: f.name }, f);
+    out.push(...storeKeys(target, init, f.type, stored));
   }
   return out;
 }
@@ -185,7 +197,11 @@ function ctorStart(
     receiver.mode === 'inout',
   );
   if (receiver.mode === 'inout') return [];
-  const zero = zeroExprOf(receiver.type, scope);
+  const zero =
+    zeroExprOf(receiver.type, scope) ??
+    (startsUndefined(receiver.type, scope)
+      ? zeroOfInner(receiver.type, (n) => scope.structByName(n))
+      : undefined);
   const out: Stmt[] = [
     zero
       ? { s: 'var', name: irNameOf(self), type: receiver.type, init: zero }
@@ -293,13 +309,13 @@ export function lowerNew(
     );
   }
   if (struct === undefined) return undefined;
-  const decl = emittedCallee(scope, ctorFnName(name));
+  const decl = emittedCallee(scope, ctorFnName(sourceFile, name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {
     if (
       !scope.isAbstractStruct(name) &&
       decl === undefined &&
-      !scope.declarationRefused(ctorFnName(name))
+      !scope.declarationRefused(ctorFnName(sourceFile, name))
     ) {
       pushDiag(diagnostics, sourceFile, node, noConstructorMessage(shown));
     }

@@ -14,6 +14,7 @@ import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
 import { beforeChoice } from './ordered-operands.js';
+import { tagsLeft } from './read.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
@@ -42,10 +43,18 @@ export interface CaseLowering {
 interface Settled {
   readonly operand: TaggedOperand;
   readonly members: readonly ShaderType[] | undefined;
+  readonly tags: readonly number[];
   readonly value: Expr;
 }
 
 const tagOf = (value: Expr): Expr => ({ op: 'member', type: u32T, base: value, field: 'tag' });
+
+function tagsOf(operand: TaggedOperand, scope: LoweringScope): readonly number[] {
+  const all = (unionMembers(operand.value.type) ?? []).map((_, tag) => tag);
+  const mask = tagsLeft(operand.value.type, operand.node, scope) ?? ~0;
+  const left = all.filter((tag) => (mask & (1 << tag)) !== 0);
+  return left.length === 0 ? all : left;
+}
 
 function combinations(counts: readonly number[]): number[][] {
   return counts.reduce<number[][]>(
@@ -106,18 +115,18 @@ export function dispatchOnTags(
         ? operand.value
         : once(operand.value, operand.node, sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
-    settled.push({ operand, members, value });
+    settled.push({ operand, members, tags: tagsOf(operand, scope), value });
   }
   const tagged = settled.filter((s) => s.members !== undefined);
   const results: Expr[] = [];
   const found: TsCompilerDiagnostic[] = [];
   let failed = false;
-  for (const combo of combinations(tagged.map((s) => s.members!.length))) {
+  for (const combo of combinations(tagged.map((s) => s.tags.length))) {
     let at = 0;
     const cases = settled.map<CaseOperand>((s) => {
       if (s.members === undefined)
         return { node: s.operand.node, member: undefined, value: s.value };
-      const tag = combo[at++]!;
+      const tag = s.tags[combo[at++]!]!;
       const member = s.members[tag]!;
       const value: Expr = { op: 'member', type: member, base: s.value, field: unionSlotName(tag) };
       return { node: s.operand.node, member, value };
@@ -140,18 +149,19 @@ export function dispatchOnTags(
         results[
           indexOf(
             prefix,
-            tagged.map((s) => s.members!.length),
+            tagged.map((s) => s.tags.length),
           )
         ]!,
       );
-    const count = tagged[depth]!.members!.length;
+    const { tags } = tagged[depth]!;
+    const count = tags.length;
     const scrutinee = tagOf(tagged[depth]!.value);
     const inner = Array.from({ length: count }, (_, t) => build(depth + 1, [...prefix, t]));
     return {
       op: 'matchExpr',
       type,
       scrutinee,
-      cases: inner.slice(0, -1).map((e, t) => [t, e] as const),
+      cases: inner.slice(0, -1).map((e, t) => [tags[t]!, e] as const),
       default: inner[count - 1]!,
     };
   };

@@ -248,6 +248,9 @@ export function checkReferenceAliases(
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const moduleNames = new Set([...bindings.map((b) => b.name), ...vars.map((v) => v.name)]);
   const said = new Set<string>();
+  const saidOfCopies = new Set(
+    diagnostics.filter((d) => d.code === TS_CODES.REFERENCE_ALIAS).map((d) => d.start),
+  );
   for (const f of funcs) {
     const visit = (x: Expr): void => {
       if (x.op !== 'call') return;
@@ -279,7 +282,7 @@ export function checkReferenceAliases(
       const report = (message: string): void => {
         const span = sourceSpanOf(x);
         const key = `${f.name}|${String(span?.start)}|${message}`;
-        if (said.has(key)) return;
+        if (said.has(key) || (span !== undefined && saidOfCopies.has(span.start))) return;
         said.add(key);
         diagnostics.push(
           diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),

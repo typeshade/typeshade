@@ -6,7 +6,7 @@ import { functionAround } from './lower/closures.js';
 import { capturedName } from './lower/local-functions/captures.js';
 import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
-import { writtenFunctionOf } from './namespaces.js';
+import { ownNameOf, writtenFnName } from './joined-names/written-fn-name.js';
 import { fileRunTable } from './source-file/run-state.js';
 import { SELF } from './receiver-name.js';
 
@@ -53,11 +53,10 @@ export function recordWrittenFunctions(
 ): FuncDecl[] {
   const written = new Map<string, WrittenFunction>();
   for (const f of funcs) {
+    const shown = writtenFnName(sourceFile, f);
+    if (shown !== f.name) (f as { shownName?: string }).shownName = shown;
     if (f.span === undefined && f.nameSpan === undefined) continue;
-    const name =
-      classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ??
-      writtenFunctionOf(f) ??
-      (f.nameSpan === undefined ? undefined : f.name);
+    const name = ownNameOf(f) ?? (f.nameSpan === undefined ? undefined : shown);
     written.set(f.name, { name, params: parametersOf(f, captures.get(f.name) ?? []) });
   }
   byFile.set(sourceFile, written);

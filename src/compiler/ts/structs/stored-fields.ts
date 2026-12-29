@@ -21,13 +21,11 @@ import { forgetFunctionValueMembers } from '../function-values/state.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 import { functionTypeOf } from '../lower/function-types.js';
-import { fileRunTable, nodeRunSet } from '../source-file/run-state.js';
+import { fileRunTable } from '../source-file/run-state.js';
+import { storedFields } from './stored-field-set.js';
 import { fieldOf, isFieldFunction } from './field-function.js';
 
-const known = nodeRunSet<PropertyDeclaration>();
 const wanted = fileRunTable<Set<PropertyDeclaration>>();
-
-export const isStoredField = (field: PropertyDeclaration): boolean => known.has(field);
 
 function readsThis(at: Node): boolean {
   if (at.kind === SyntaxKind.ThisKeyword) return true;
@@ -101,7 +99,7 @@ export function wantStoredField(
   const found = memberFunctionOf(owner.type.name, node.name.text, 'method', scope);
   const held = found?.cf.node;
   if (held === undefined || !isFieldFunction(held)) return false;
-  if (known.has(fieldOf(held))) return false;
+  if (storedFields.has(fieldOf(held))) return false;
   const fields = sameFieldAcrossTheChain(fieldOf(held));
   if (!fields.every(canStore)) return false;
   const asked = wanted.get(sourceFile) ?? new Set<PropertyDeclaration>();
@@ -113,7 +111,7 @@ export function wantStoredField(
 export function settleStoredFields(sourceFile: SourceFile): boolean {
   const asked = wanted.get(sourceFile);
   wanted.delete(sourceFile);
-  for (const field of asked ?? []) known.add(field);
+  for (const field of asked ?? []) storedFields.add(field);
   if (asked !== undefined) forgetFunctionValueMembers(sourceFile);
   return asked !== undefined;
 }

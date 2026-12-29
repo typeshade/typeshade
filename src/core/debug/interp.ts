@@ -279,7 +279,7 @@ export function* runFunction(
   );
   if (returned !== undefined) nameMemory(env, decl.params, returned.inMemory);
   const frame: StepFrame = {
-    fnName: decl.name,
+    fnName: (decl as { readonly shownName?: string }).shownName ?? decl.name,
     fnSpan: decl.span,
     callSpan,
     env,
