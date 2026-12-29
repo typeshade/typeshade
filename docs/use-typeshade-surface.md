@@ -2336,6 +2336,9 @@ TypeScript allows, and so may a function handed over by its name or held in a va
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
 
+A function that may be absent, `v: F | undefined`, is called where a test shows that it is there,
+`if (v !== undefined) { v(x); }`, or as `(v ?? f)(x)`, which calls `f` where `v` is absent (§76).
+
 Two function values compare with `===`, `!==`, `==` and `!=`, as JavaScript does (change 0221,
 Rule 8.17). Two values are equal when they are one function, whatever names, constants or copies
 hold it:
@@ -8082,7 +8085,8 @@ them), so a program the editor accepts compiles, and at an un-narrowed read it r
 `TS8003`, which names the test and the fallback to write: `"v" is "f32 | undefined" here, and
 "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ??
 0.".` The merged list shows that sentence alone: TypeScript's TS18048, TS2532 and TS2538 are the
-same mistake (`SAME_MISTAKE` in `src/language-service/diagnostics/same-mistake.ts`), as its TS2454 gives way to
+same mistake (`SAME_MISTAKE` in `src/language-service/diagnostics/same-mistake.ts`), and so are TS2721,
+TS2722 and TS2723 at a call of a function that may be absent, as its TS2454 gives way to
 `TS8075`. The forms the compiler does not follow (a user type guard, an aliased condition,
 `typeof v === "undefined"`, `switch (true)`) are the one place the editor is quieter than the
 compiler, each recorded in Rule 7.2 with the test to write. A hover is the type as TypeScript
@@ -14950,6 +14954,7 @@ TypeScript accepts, a recorded divergence (Rule 7.2).
 | `v!` | `TS8003 "v!" asserts that "v" is there, which a shader cannot check. Test it, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` |
 | `undefined` where no optional is expected (`return undefined;` in a function returning `f32`) | `TS8003 "undefined" is the absent value of an optional type, "T \| undefined", and nothing here declares one (Rule 7.10). Write it where a "T \| undefined" is expected: a result, a local or a parameter declared so.`, on the statement for a `return`, where TypeScript puts its TS2322 |
 | `x === undefined` on an `x: f32` | `TS8003 "x" is an f32, which is always there, so comparing it with undefined is never true. Declare it "f32 \| undefined" if it may be absent, or drop the test.` |
+| `v(x)`, `o.cb(x)`, `pick(x)(x)` where the function is a `F \| undefined` that nothing tested | `TS8003 "v" is "(p1: f32) => f32 \| undefined" here, and a call needs a function. Test it first, "if (v !== undefined)", and call it there.` A call or an element is taken in a const first: `Take it in a const first, "const f = pick(x); if (f !== undefined)", and call it there.` |
 | `o?.m()`, `f?.()` | `TS8099 "?." before a call tests a function value, and a shader has none. Test the object first, "if (o !== undefined)", and call it there.` |
 | `v ?? w` with `v: f32 \| undefined` and `w: i32` | `TS8003 "??" gives f32 from "v" and i32 from "w", and a value has one type.` (`v ?? 1` takes the literal as an `f32`, as an argument does, §13) |
 | `x ??= d` on an `x: f32` | `TS8003 "??=" assigns an optional local or parameter when it is absent, and "x" is an f32.` |
@@ -14961,7 +14966,8 @@ TypeScript accepts, a recorded divergence (Rule 7.2).
 | a struct with an optional field, or an array of optionals, as a binding, a module variable, a module constant, an override, an entry's parameter or result, or a kernel function's parameter (change 0093) | `TS8002 "U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, the position phrase and the path as above |
 
 Each refusal is one diagnostic in the editor too (§49): TypeScript's TS18048, TS2532 and
-TS2538 at an un-narrowed read give way to the compiler's `TS8003`, its TS1015 and TS1016 at an
+TS2538 at an un-narrowed read, and its TS2721, TS2722 and TS2723 at a call of a function that may
+be absent, give way to the compiler's `TS8003`, its TS1015 and TS1016 at an
 optional parameter to the compiler's `TS8020` (change 0093), and a hover is
 `f32 | undefined` in both halves, for an optional field and an optional parameter too.
 
