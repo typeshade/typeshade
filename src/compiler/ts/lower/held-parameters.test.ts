@@ -78,6 +78,13 @@ export function k(a: array<f32>, out: array<f32>): void {
 }`;
     expect(k(read)).toEqual(four([28, 0, 0, 0]));
     expect(k(written)).toEqual(four([1, 13, 0, 0]));
+    const reported = `let G = 7.;
+function w(v: f32): void { G += v; }
+export function k(a: array<f32>, out: array<f32>): void {
+  a.forEach((G, i) => { a.forEach(w); out[i] = G; });
+  out[3] = G;
+}`;
+    expect(k(reported)).toEqual(four([3, 1, 2, 25]));
   });
 
   it('in a call that hands the parameter to a function that writes it (#2689)', () => {

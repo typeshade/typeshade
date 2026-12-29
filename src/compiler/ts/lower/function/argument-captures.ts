@@ -5,8 +5,9 @@ import { THIS_CAPTURE, writeRules, type CaptureKey, type LoweringScope } from '.
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import type { Receiver } from '../class-methods/model.js';
-import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { capturedName, unheldThis, type CaptureBinding } from '../local-functions/captures.js';
 import { ofAnotherFunction, unheldCaptureSentence } from '../local-functions/captured-later.js';
+import { isOuterThis } from '../this-owner.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
 import { SELF } from '../../receiver-name.js';
@@ -82,12 +83,17 @@ export function refuseUnboundCapture(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  if (unbound === THIS_CAPTURE || (typeof unbound !== 'string' && isOuterThis(unbound))) {
+    const sentence = unheldThis('The function written here');
+    pushDiag(diagnostics, sourceFile, at, sentence, TS_CODES.UNKNOWN_NAME);
+    return;
+  }
   const shownName = typeof unbound === 'string' ? unbound : capturedName(unbound);
   pushDiag(
     diagnostics,
     sourceFile,
     at,
-    typeof unbound !== 'string' && 'kind' in unbound && ofAnotherFunction(unbound, at)
+    typeof unbound !== 'string' && ofAnotherFunction(unbound, at)
       ? unheldCaptureSentence('The function written here', shownName)
       : `The function written here reads "${shownName}", which is not declared yet where it ` +
           `runs: a let or a const is not there before its declaration, and TypeScript ` +

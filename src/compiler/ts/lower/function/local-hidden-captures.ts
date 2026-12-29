@@ -85,7 +85,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         sourceFile,
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
-          ? unheldThis(fn.localName)
+          ? unheldThis(`"${fn.localName}"`)
           : unboundCaptureSentence(
               fn.localName,
               keyName(k),

@@ -1,4 +1,5 @@
 import type { Node } from 'typescript/ast';
+import { isObjectLiteralExpression } from 'typescript/ast/is';
 import { functionAround } from '../closures.js';
 
 export const capturedLaterSentence = (written: string, name: string): string =>
@@ -9,7 +10,8 @@ export const capturedLaterSentence = (written: string, name: string): string =>
 export const ofAnotherFunction = (decl: Node, site: Node): boolean => {
   const owner = functionAround(decl);
   let at = functionAround(site);
-  while (at !== undefined && at !== owner) at = functionAround(at);
+  while (at !== undefined && at !== owner && !isObjectLiteralExpression(at.parent))
+    at = functionAround(at);
   return at !== owner;
 };
 

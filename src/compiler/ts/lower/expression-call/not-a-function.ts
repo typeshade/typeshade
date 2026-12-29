@@ -46,7 +46,6 @@ export function holdsAValue(declared: Node): boolean {
 export function namesNoFunction(callee: Identifier, scope: LoweringScope): boolean {
   const declared = variableRead(callee);
   if (declared === undefined) return false;
-  if (functionAround(declared) !== undefined && declaresFunction(declared)) return true;
   if (!holdsAValue(declared)) return declaresNoFunction(declared);
   return (
     functionAround(declared) !== undefined ||

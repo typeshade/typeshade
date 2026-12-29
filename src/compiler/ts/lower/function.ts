@@ -95,7 +95,7 @@ import {
 } from '../use-inference.js';
 import { bindHiddenCaptures, capturesOfLocal } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
-import { classOuterNames, classSelf, namesUnliftedFunctions } from './function/class-self.js';
+import { classOuter, classSelf, inDependencyOrder } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { takeHiddenCaptures, withHandedCaptures } from './function/hidden-captures.js';
@@ -383,20 +383,14 @@ export function lowerSourceFunctions(
     seeLocals(declarationsIn(node.body), stub.name, own, undefined, new Map());
   }
   const { inheritedSaid, saidFor, sayInitializers, declared } = inheritedSayings(diagnostics);
-  for (const cf of classFns) {
-    if (cf.node?.body && cf.takesFunctions === undefined) {
-      const self = classSelf(cf);
-      seeLocals(
-        declarationsIn(cf.node.body),
-        cf.stub.name,
-        new Map([[cf.node, cf.stub]]),
-        self,
-        classOuterNames(cf, sourceFile),
-        lifted,
-        saidFor(cf),
-      );
-    }
-  }
+  const late = new Set(classFns);
+  inDependencyOrder(late, sourceFile, callees, (cf) => {
+    if (!cf.node?.body || cf.takesFunctions !== undefined) return;
+    const { names, around } = classOuter(cf, sourceFile, callees);
+    const held = new Map([...around, [cf.node, cf.stub] as const]);
+    const inside = declarationsIn(cf.node.body);
+    seeLocals(inside, cf.stub.name, held, classSelf(cf), names, lifted, saidFor(cf));
+  });
   const file = fileFunctionsOf(callees);
   liftCaptures(lifted, callees, file);
   const funcs: FuncDecl[] = [];
@@ -663,6 +657,10 @@ export function lowerSourceFunctions(
   ): void => {
     const said = saidFor(cf);
     const saidBefore = said.length;
+    const { names, around } = classOuter(cf, sourceFile, callees);
+    const mine = aliasesOf.has(cf.stub.name)
+      ? []
+      : localsOfCopy(node, cf.stub, classSelf(cf), names, around, said);
     track(cf.stub, infers, said, node, () =>
       withTypeArguments(cf.typeArguments, () =>
         fillFunctionBody(
@@ -695,6 +693,7 @@ export function lowerSourceFunctions(
     }
     nodeByName.set(cf.stub.name, node);
     funcs.push(cf.stub);
+    fillLifted(mine, sourceFile, said);
   };
   for (const cf of classFns) {
     if (cf.infers !== true || cf.node === undefined || cf.takesFunctions !== undefined) continue;
@@ -709,11 +708,7 @@ export function lowerSourceFunctions(
         shown: cf.shown,
         exported: hostExportedDeclarations(sourceFile).has(node.parent),
         refill: (copy) =>
-          withTypeArguments(undefined, () => {
-            const mine = localsOfCopy(node, copy, classSelf(cf), new Map(), new Map(), saidFor(cf));
-            fillClassFunction({ ...cf, stub: copy }, node, false);
-            fillLifted(mine, sourceFile, saidFor(cf));
-          }),
+          withTypeArguments(undefined, () => fillClassFunction({ ...cf, stub: copy }, node, false)),
       })
     ) {
       continue;
@@ -1544,13 +1539,10 @@ export function lowerSourceFunctions(
     }
     funcs.push(cf.stub);
   };
-  const late = classFns.filter((cf) => namesUnliftedFunctions(cf, sourceFile, callees));
-  for (const cf of classFns) if (!late.includes(cf)) lowerMember(cf);
+  for (const cf of classFns) if (!late.has(cf)) lowerMember(cf);
   for (const r of ready) {
     if (pendingFill.has(r.stub)) runPending(r.stub);
-    // A result its callers decided is lowered as one the author wrote.
     else if (decidedByCallers.has(r.stub)) fillReady(r, false);
-    // An entry that writes no return type returns what its body does (Rule 8.19, change 0136).
     else if (!hasNoWrittenResult(r.node, sourceFile) || r.stub.stage !== undefined)
       fillReady(
         r,
@@ -1559,8 +1551,13 @@ export function lowerSourceFunctions(
           : r.node.type === undefined,
       );
   }
+  const lowerMade = (): void => inDependencyOrder(late, sourceFile, callees, lowerMember);
+  lowerMade();
+  for (const l of lifted) {
+    fillLifted([l], sourceFile, diagnostics);
+    lowerMade();
+  }
   late.forEach(lowerMember);
-  fillLifted(lifted, sourceFile, diagnostics);
   propagateCaptureRefs(
     [...file.captures.keys()].map((n) => callees.get(n)).filter((f) => f !== undefined),
     callees,

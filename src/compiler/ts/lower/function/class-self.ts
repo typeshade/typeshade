@@ -1,8 +1,10 @@
-import type { SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isParameterDeclaration } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ClassFunction } from '../class-methods/model.js';
+import { declarationNamed } from '../closures.js';
 import { literalClassByName } from '../../object-classes/registry.js';
-import type { LiftedThis } from '../local-functions/captures.js';
+import type { Around, LiftedThis } from '../local-functions/captures.js';
 
 export function classSelf(cf: ClassFunction): LiftedThis | undefined {
   return cf.receiver !== undefined
@@ -25,15 +27,43 @@ export function classSelf(cf: ClassFunction): LiftedThis | undefined {
       : undefined;
 }
 
-export function classOuterNames(
-  cf: ClassFunction,
-  sourceFile: SourceFile,
-): ReadonlyMap<string, string> {
-  return literalClassByName(sourceFile, cf.struct.decl.name)?.localFunctions ?? new Map();
-}
-
-export const namesUnliftedFunctions = (
+export function classOuter(
   cf: ClassFunction,
   sourceFile: SourceFile,
   callees: ReadonlyMap<string, FuncDecl>,
-): boolean => [...classOuterNames(cf, sourceFile).values()].some((name) => !callees.has(name));
+): { readonly names: ReadonlyMap<string, string>; readonly around: Around } {
+  const literal = literalClassByName(sourceFile, cf.struct.decl.name);
+  const names = literal?.localFunctions ?? new Map<string, string>();
+  const around = new Map<Node, FuncDecl>();
+  for (const [name, emitted] of names) {
+    const param = declarationNamed(name, literal!.node);
+    const fn = callees.get(emitted);
+    if (param !== undefined && isParameterDeclaration(param) && fn !== undefined)
+      around.set(param, fn);
+  }
+  return { names, around };
+}
+
+const namesUnmadeFunction = (
+  cf: ClassFunction,
+  sourceFile: SourceFile,
+  callees: ReadonlyMap<string, FuncDecl>,
+): boolean =>
+  [...classOuter(cf, sourceFile, callees).names.values()].some((name) => !callees.has(name));
+
+export function inDependencyOrder(
+  waiting: Set<ClassFunction>,
+  sourceFile: SourceFile,
+  callees: ReadonlyMap<string, FuncDecl>,
+  take: (cf: ClassFunction) => void,
+): void {
+  for (let took = true; took;) {
+    took = false;
+    for (const cf of waiting) {
+      if (namesUnmadeFunction(cf, sourceFile, callees)) continue;
+      waiting.delete(cf);
+      take(cf);
+      took = true;
+    }
+  }
+}
