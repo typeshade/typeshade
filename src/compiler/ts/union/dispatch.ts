@@ -31,7 +31,11 @@ export interface CaseLowering {
     cases: readonly CaseOperand[],
     diagnostics: TsCompilerDiagnostic[],
   ) => readonly CaseOperand[] | undefined;
-  readonly lower: (diagnostics: TsCompilerDiagnostic[]) => Expr | undefined;
+  readonly lower: (
+    diagnostics: TsCompilerDiagnostic[],
+    cases: readonly CaseOperand[],
+  ) => Expr | undefined;
+  readonly join?: (compared: Expr, valueOf: (node: Expression) => Expr | undefined) => Expr;
 }
 
 interface Settled {
@@ -147,8 +151,11 @@ export function dispatchOnTags(
       default: inner[count - 1]!,
     };
   };
+  const built = build(0, []);
+  const valueOf = (node: Expression): Expr | undefined =>
+    settled.find((s) => s.operand.node === node)?.value;
   return afterOperands(
-    build(0, []),
+    how.join?.(built, valueOf) ?? built,
     settled.map((s) => ({ node: s.operand.node, value: s.value })),
     scope,
   );
@@ -169,7 +176,7 @@ function lowerCaseWithin(
   for (const c of prepared) scope.setChainAlias(c.node, () => c.value);
   try {
     const mark = diagnostics.length;
-    const lowered = how.lower(diagnostics);
+    const lowered = how.lower(diagnostics, prepared);
     const where = cases
       .filter((c) => c.member !== undefined)
       .map((c) => `"${c.node.getText()}" is ${anOf(authorTypeText(c.member!))}`)

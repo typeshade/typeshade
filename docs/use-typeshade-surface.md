@@ -14542,13 +14542,13 @@ brightest(0.1, 0.9, 0.2); // "g"
 is 1 and `"r"` is 2 above. Two spellings of one union, `"r" | "g" | "b"` and `"b" | "r" | "g"`,
 are one type and give the same ids. One string literal type, `"r"`, is a key type of one member.
 
-**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same
-key type, and `switch` over its members. Every other operator is refused, since an id is no
-number an author computes with. A number is no value of it, in either direction:
-`const c: Channel = x` with `x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller
-key type is a value of a larger one where its ids are the same in both: a value of type `"b"` or
-`"b" | "g"` goes into `"b" | "g" | "r"`, and one of type `"r"` does not yet. A union of key types is
-one key type of all their literals.
+**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same key
+type, and `switch` over its members. Every other operator is refused, since an id is no number an
+author computes with. A number is no value of it, in either direction: `const c: Channel = x` with
+`x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller key type goes into a place
+of a larger one where its ids are the same in both: a value of type `"b"` or `"b" | "g"` goes into
+`"b" | "g" | "r"`, and one of type `"r"` does not yet. The index of a `Record` and the two sides of
+`===` still take one key type. A union of named key types is one key type of all their literals.
 
 **A string literal where a key type is expected.** It is a member of the key type, and the
 compiler writes its id: an initializer, an assignment, an argument, a `return`, an operand of
@@ -14631,15 +14631,16 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 ## 76. Optional values: `T | undefined`, `T | null` and three states
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
-positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
-read by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type
-(§75) and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`.
-A key is a member of its own beside a number, `K | u32` too, and several key types are one member of
-all their literals. `===` and `!==` compare two such values as JavaScript does: a key, a number, a
-`bool`, `undefined` and `null` are never equal to one another, so `r === 0.` is `false` where `r` is
-a key. Every other operator needs a test first: `r + 1.`, `+r` and `~r` on a `K | f32` that nothing
-narrowed are refused with the key case named. A union of an optional member takes one more tag value
-for the absent state. A union in a binding, a module variable, an override or an entry's or a kernel
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
+by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
+and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
+is a member of its own beside a number, in `K | u32` too, and several named key types are one member
+of all their literals. Where the two sides of `===` or `!==` can be equal in some case, a case of
+two kinds of value (a key, a number, a `bool`, `undefined`, `null`) is never equal, so `r === 0.` is
+`false` where `r` is a key. Every other operator, and a builtin of numbers, needs a test first in a
+union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case named. A union that
+holds a vector is not compared yet. A union of an optional member takes one more tag value for the
+absent state. A union in a binding, a module variable, an override or an entry's or a kernel
 function's parameter or result is refused as not supported yet. A function whose result type does
 not include `undefined` and that has a path to the end of its body without a `return` is refused
 with `TS8021` in the compiler and in the editor. A statement after a statement that returns on every

@@ -138,9 +138,9 @@ export function refuseOtherKeys(
   if (want === undefined) return false;
   const present = optionalInner(want);
   const place = optionalInner(value.type) === undefined && present !== undefined ? present : want;
-  const member = unionMembers(place)?.find(
-    (m) => keysOf(value.type) !== undefined && keyFlow(value.type, m) === 'other-ids',
-  );
+  const alike = (unionMembers(place) ?? []).filter((m) => typeKey(m) === typeKey(value.type));
+  const flows = alike.map((m) => keyFlow(value.type, m));
+  const member = flows.some(keepsIds) ? undefined : alike[flows.indexOf('other-ids')];
   if (member !== undefined) {
     const sentence = otherKeysSentence(value.type, member);
     pushDiag(diagnostics, sourceFile, placeOf(node), sentence, TS_CODES.UNSUPPORTED);

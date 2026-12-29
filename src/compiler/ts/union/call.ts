@@ -17,11 +17,14 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { peek } from '../lower/peek.js';
 import { TS_CODES } from '../codes.js';
+import { refuseKeyOperand } from '../lower/expression/key-operands.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { dispatchOnTags, type CaseOperand } from './dispatch.js';
 import { converted, isInteger, numberKind } from './mix.js';
 import { isUnion } from './registry.js';
 import { writtenNumber } from './written.js';
+
+const TAKES_ANY_VALUE: ReadonlySet<string> = new Set(['select', 'array']);
 
 const inProgress = new WeakSet<Node>();
 
@@ -140,10 +143,19 @@ export function lowerUnionCall(
     if (!keys.includes('f32')) return cases;
     return cases.map((c) => (isInteger(numberKind(c.value.type)) ? converted(c) : c));
   };
+  const callee = node.expression.getText(sourceFile);
+  const lowerCase = (
+    out: TsCompilerDiagnostic[],
+    cases: readonly CaseOperand[],
+  ): Expr | undefined =>
+    !TAKES_ANY_VALUE.has(callee) &&
+    cases.some((c) => refuseKeyOperand(c.value.type, callee, node, sourceFile, out))
+      ? undefined
+      : lowerWithin(out);
   return dispatchOnTags(
     node,
     operands,
-    { prepare: mixNumbers, lower: lowerWithin },
+    { prepare: mixNumbers, lower: lowerCase },
     scope,
     sourceFile,
     diagnostics,

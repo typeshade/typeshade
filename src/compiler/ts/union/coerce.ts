@@ -13,8 +13,8 @@ import { typeKey, u32T } from '../../../core/ir/types.js';
 import { isIntegerWritten } from '../integer-written.js';
 import { numberKind } from './mix.js';
 import { identityKey } from '../optional/logical-key.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
 import { keepsIds, keyFlow } from '../key-flow.js';
-import { keysOf } from '../key-types.js';
 import { absentTagOf, isUnion, unionMembers } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
@@ -37,8 +37,11 @@ export function literalMemberOf(
 
 function tagOfValue(members: readonly ShaderType[], value: ShaderType): number {
   const same = members.findIndex((m) => identityKey(m) === identityKey(value));
-  if (same >= 0 || keysOf(value) === undefined) return same;
-  return members.findIndex((m) => keysOf(m) !== undefined && keepsIds(keyFlow(value, m)));
+  return same >= 0
+    ? same
+    : members.findIndex(
+        (m) => logicalTypeKey(m) === logicalTypeKey(value) && keepsIds(keyFlow(value, m)),
+      );
 }
 
 export function unionOf(union: ShaderType, value: Expr, structs: StructLookup): Expr | undefined {

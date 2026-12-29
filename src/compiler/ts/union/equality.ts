@@ -7,6 +7,7 @@ import { boolT } from '../../../core/ir/types.js';
 import { keysOf } from '../key-types.js';
 import { isEqualityOperator } from '../lower/expression/operators.js';
 import { optionalInner } from '../optional/registry.js';
+import { notOf } from '../optional/values.js';
 import { fullMask, typeofClassOf, type TypeofClass } from './classes.js';
 import { absentTagOf, unionAbsence, unionMembers, unionTagCount } from './registry.js';
 import { tagIn } from './test.js';
@@ -26,13 +27,14 @@ const both = (lop: '&&' | '||', a: Expr, b: Expr): Expr => ({
   a,
   b,
 });
-const not = (a: Expr): Expr => ({ op: 'compare', type: boolT, cop: '==', a, b: bool(false) });
-
 const classesOf = (type: ShaderType | 'number'): readonly TypeofClass[] => {
   if (type === 'number') return ['number'];
   if (optionalInner(type) !== undefined) return [];
   return (unionMembers(type) ?? [type]).map(typeofClassOf);
 };
+
+const holdsVector = (type: ShaderType | 'number'): boolean =>
+  type !== 'number' && (unionMembers(type) ?? [type]).some((m) => m.kind === 'vec');
 
 const isNoNumber = (type: ShaderType | 'number'): boolean =>
   type !== 'number' && keysOf(type)?.every((k) => Number.isNaN(Number(k))) === true;
@@ -44,7 +46,10 @@ export function unequalKinds(
 ): (a: ShaderType | 'number', b: ShaderType | 'number') => Expr | undefined {
   const classes = classesOf(right);
   const mayBeEqual =
-    isEqualityOperator(operator) && classesOf(left).some((c) => classes.includes(c));
+    isEqualityOperator(operator) &&
+    !holdsVector(left) &&
+    !holdsVector(right) &&
+    classesOf(left).some((c) => classes.includes(c));
   return (a, b) =>
     mayBeEqual &&
     classesOf(a)[0] !== classesOf(b)[0] &&
@@ -73,7 +78,7 @@ export function withAbsentStates(
     const tag = unionMembers(e.type) === undefined ? undefined : absentTagOf(e.type, kind);
     return tag === undefined ? 0 : 1 << tag;
   };
-  const same = isNegated(operator) ? not(compared) : compared;
+  const same = isNegated(operator) ? notOf(compared) : compared;
   const present = both(
     '&&',
     both('&&', holds(left, membersOf(left)), holds(right, membersOf(right))),
@@ -90,5 +95,5 @@ export function withAbsentStates(
   const equal = pairs
     .filter(([l, r]) => l !== 0 && r !== 0)
     .reduce((so, [l, r]) => both('||', so, both('&&', holds(left, l), holds(right, r))), present);
-  return isNegated(operator) ? not(equal) : equal;
+  return isNegated(operator) ? notOf(equal) : equal;
 }

@@ -122,6 +122,45 @@ export function f(x: f32): f32 {
 `);
   });
 
+  it('the left side keeps its value when the right side changes it', () => {
+    const union = 'i32 | f32 | undefined';
+    for (const [above, body] of [
+      [
+        '',
+        `let m = x; const h = (): ${union} => { m = 5.; return x; }; return m === h() ? 1. : 2.;`,
+      ],
+      [
+        '',
+        `let r = mk(x); const h = (): ${union} => { r = undefined; return .75; }; return r === h() ? 1. : 2.;`,
+      ],
+      [
+        '',
+        `let r = mk(x); const h = (): ${union} => { r = 9.; return .75; }; return r !== h() ? 1. : 2.;`,
+      ],
+      [
+        `class S { p: ${union}; clear(): ${union} { this.p = undefined; return 0.; } }`,
+        'const s = new S(); s.p = x; return s.p === s.clear() ? 1. : 2.;',
+      ],
+      [
+        `function w(a: array<${union}, 2>): ${union} { a[0] = undefined; return .75; }`,
+        `const a: array<${union}, 2> = [mk(x), 1.5]; return a[0] === w(a) ? 1. : 2.;`,
+      ],
+    ] as const)
+      runsAtEachLevel(`${DECLARED}${above}
+function mk(x: f32): ${union} { if (x > 1.5) { return undefined; } return x; }
+export function f(x: f32): f32 { ${body} }
+`);
+  });
+
+  it('a union that holds a vector is refused with its case', () => {
+    for (const union of ['f32 | vec3', 'f32 | vec3 | undefined'])
+      expect(
+        bothHalves(
+          program(union, 'vec3(x)', 'x', 'const e = r === mk(0.); return 1.;'),
+        ).compiler.join(),
+      ).toContain('This is the case where "r" is an f32 and "mk(0.)" is a vec3');
+  });
+
   it('each side runs once', () => {
     runsAtEachLevel(`${DECLARED}let n: f32 = 0.;
 function mk(x: f32): K | f32 | undefined { n += 1.; if (x > 1.) { return pick(x); } return undefined; }
@@ -153,12 +192,20 @@ describe('a key case is no number to an operator', () => {
       expect(editor).toEqual(compiler);
     });
   it('a builtin', () => {
-    const { compiler } = bothHalves(
-      program('K | f32', 'pick(x)', 'x', 'return max(r, 1.) > 0. ? 1. : 2.;'),
-    );
-    expect(compiler).toEqual([
-      `typeshade TS8036: max takes arguments of one type; the first is "a" | "b", this one f32. Cast one side: u32(x) or f32(x). ${where}`,
-    ]);
+    for (const [union, below, call, name] of [
+      ['K | f32', 'x', 'max(r, 1.)', 'max'],
+      ['K | i32', '3', 'abs(r)', 'abs'],
+      ['K | i32', '3', 'clamp(r, 0, 9)', 'clamp'],
+      ['K | f32', 'x', 'f32(r)', 'f32'],
+    ] as const) {
+      const { compiler, editor } = bothHalves(
+        program(union, 'pick(x)', below, `const n = ${call}; return 1.;`),
+      );
+      expect(compiler).toEqual([
+        `typeshade TS8003: ${said('"a" | "b"', name)} This is the case where "r" is a "a" | "b".`,
+      ]);
+      expect(editor).toContain(compiler[0]!);
+    }
   });
 });
 
@@ -189,6 +236,12 @@ export function f(x: f32): f32 { const r = mk(x); return typeof r === 'string' ?
   it('a key whose ids agree enters a larger key type', () => {
     runsAsTypeScript(`${TYPES}function show(r: K | f32): f32 { return typeof r === 'string' ? (r === 'a' ? 1. : 2.) : r; }
 export function f(x: f32): f32 { const k: K = first(x); return show(first(x)) + (k === 'a' ? 10. : 20.); }
+`);
+  });
+  it('so does a list of such keys', () => {
+    runsAsTypeScript(`${TYPES}type W = 'a' | 'b' | 'c';
+function show(r: array<W, 2> | f32): f32 { if (typeof r === 'number') { return r; } return r[1] === 'b' ? 11. : 12.; }
+export function f(x: f32): f32 { const a: array<K, 2> = [pick(x), pick(x)]; return show(a); }
 `);
   });
   it('a key whose ids differ is refused', () => {
