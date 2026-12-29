@@ -13,7 +13,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
-import { afterOperands } from './ordered-operands.js';
+import { beforeChoice } from './ordered-operands.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
@@ -158,7 +158,7 @@ export function dispatchOnTags(
   const built = build(0, []);
   const valueOf = (node: Expression): Expr | undefined =>
     settled.find((s) => s.operand.node === node)?.value;
-  return afterOperands(
+  return beforeChoice(
     how.join?.(built, valueOf) ?? built,
     settled.map((s) => ({ node: s.operand.node, value: s.value })),
     scope,

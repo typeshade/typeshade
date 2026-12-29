@@ -16,7 +16,7 @@ import {
 import { isReadAtCall } from './moved.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
-import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -36,6 +36,9 @@ export function isReference(t: ShaderType): boolean {
 
 const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
+
+export const isTheSameLater = (e: Expr): boolean =>
+  e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
 
 interface Objects {
   readonly places: readonly Expr[];

@@ -16,6 +16,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { peek } from '../lower/peek.js';
+import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { refuseKeyOperand } from '../lower/expression/key-operands.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -109,7 +110,8 @@ export function lowerUnionCall(
   const lowerWithin = (out: TsCompilerDiagnostic[]): Expr | undefined => {
     inProgress.add(node);
     try {
-      return lowerPlain(out);
+      const call = lowerPlain(out);
+      return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
     } finally {
       inProgress.delete(node);
     }

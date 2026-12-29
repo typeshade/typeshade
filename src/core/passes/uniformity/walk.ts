@@ -3,7 +3,6 @@ import { eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import type {
   Uniformity,
-  BuiltIf,
   Via,
   UniformityViolation,
   UniformityObservation,
@@ -32,9 +31,10 @@ import { afterCalls } from './after-calls.js';
 import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
-import { joinExit, rejoin, afterLoop, writesIn, pickedBySelect } from './flow.js';
+import { joinExit, rejoin, afterLoop, writesIn } from './flow.js';
+import type { ExprBranches } from './branch-of.js';
+import { chosenUnder, dispatchOn } from './choice.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
-import { choosesArmLate, type HostCallers } from '../host-calls.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -42,7 +42,7 @@ export function walkFunction(
   start: Known | undefined,
   paramAt: ReadonlyMap<string, Known>,
   retDeps: ReturnDeps,
-  callers: HostCallers,
+  branches: ExprBranches,
   source: UniformitySource,
   found: UniformityViolation[],
   record: (callee: string, at: Known, args: readonly Known[]) => void,
@@ -65,39 +65,46 @@ export function walkFunction(
     at: start?.at ?? 'unknown',
     why: start?.why ?? 'the control flow this function is called under',
     ...(start?.via === undefined ? {} : { via: start.via }),
+    unproven: start?.unproven,
     diverged: undefined,
   };
   let breakLeaves: 'loop' | 'switch' = 'loop';
   let loopBase: Uniformity = entry.at;
   let armDepth = 0;
 
-  const narrowed = (flow: Flow, cond: Expr, via: BuiltIf): Flow => {
-    const c = classify(cx, flow.env, cond);
-    if (c.at !== 'non-uniform') return flow;
-    const to = degrade({ at: flow.at, why: flow.why, via: flow.via }, { ...c, via });
+  const narrowed = (flow: Flow, cond: Expr, via: Via): Flow => {
+    const value = classify(cx, flow.env, cond);
+    if (value.at !== 'non-uniform') return flow;
+    const chosen = via === 'dispatch' ? dispatchOn(cx, flow.env, cond) : undefined;
+    const by = { ...(chosen?.cause ?? value), via: chosen?.via ?? via };
+    if (chosen?.isProven === false) return { ...flow, unproven: flow.unproven ?? by };
+    const to = degrade({ at: flow.at, why: flow.why, via: flow.via }, by);
     return { ...flow, at: to.at, why: to.why, via: to.via };
   };
 
-  const checkExpr = (e: Expr, flow: Flow): void => {
-    if (e.op === 'logical') {
-      checkExpr(e.a, flow);
-      checkExpr(e.b, narrowed(flow, e.a, 'short-circuit'));
-      return;
-    }
-    if (
-      e.op === 'select' &&
-      e.cond.type.kind === 'scalar' &&
-      (!pickedBySelect(e.type) || choosesArmLate(e, callers))
-    ) {
-      checkExpr(e.cond, flow);
-      const arms = narrowed(flow, e.cond, 'conditional');
-      checkExpr(e.ifTrue, arms);
-      checkExpr(e.ifFalse, arms);
+  const checkExpr = (e: Expr, at: Flow, ahead?: Flow): void => {
+    const isAhead = ahead !== undefined && branches.takesSlot(e);
+    const flow = isAhead ? ahead : at;
+    const lifted = isAhead ? undefined : ahead;
+    const branch = branches.of(e);
+    if (branch !== undefined) {
+      checkExpr(branch.test, flow, lifted);
+      const inside = narrowed(flow, branch.test, branch.via);
+      for (const arm of branch.arms)
+        checkExpr(arm, inside, branches.runsAheadOfSwitch(branch, arm) ? flow : undefined);
       return;
     }
     if (e.op === 'call') checkCall(e, flow);
+    if (
+      observe !== undefined &&
+      e.op === 'member' &&
+      source.choosesBy?.(e.base.type) === 'function'
+    ) {
+      const { choice, at: whole } = classify(cx, flow.env, e.base);
+      note(observe.slot, e, choice?.at ?? whole);
+    }
     mapChildren(e, (c) => {
-      checkExpr(c, flow);
+      checkExpr(c, flow, lifted);
       return c;
     });
   };
@@ -105,19 +112,23 @@ export function walkFunction(
   const checkCall = (x: Extract<Expr, { op: 'call' }>, flow: Flow): void => {
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
-    if (observe !== undefined) note(observe.call, x, at);
+    const { unproven } = flow;
+    if (observe !== undefined) note(observe.call, x, unproven ? 'non-uniform' : at);
     const args = x.args.map((a) => classify(cx, flow.env, a));
-    if (!isBuiltinCall(x)) record(x.fn, { at, why, via }, args);
+    if (!isBuiltinCall(x)) record(x.fn, { at, why, via, unproven }, args);
     if (x.declRef !== undefined || isHostCall(x, hostNames(cx.m))) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
-      if (at === 'non-uniform') {
+      const isProven = at === 'non-uniform';
+      const reached = isProven ? { why, via } : unproven;
+      if (reached !== undefined) {
         found.push({
           fn: f.name,
           callee: x.fn,
           kind: 'derivative',
           isDerivativeBuiltin: /^(dpdx|dpdy|fwidth)/.test(x.fn),
-          cause: why,
-          via: via ?? 'branch',
+          cause: reached.why,
+          via: reached.via ?? 'branch',
+          isProven,
           span: x.span,
           call: x,
         });
@@ -132,6 +143,7 @@ export function walkFunction(
           isDerivativeBuiltin: false,
           cause: at === 'non-uniform' ? why : `${why}, which this compiler cannot prove uniform`,
           via: via ?? 'branch',
+          isProven: true,
           span: x.span,
           call: x,
         });
@@ -148,6 +160,7 @@ export function walkFunction(
         isDerivativeBuiltin: false,
         cause: at === 'non-uniform' ? why : `${why}, which this compiler cannot prove uniform`,
         via: via ?? 'branch',
+        isProven: true,
         span: x.span,
         call: x,
       });
@@ -159,7 +172,8 @@ export function walkFunction(
     for (const s of stmts) {
       if (observe !== undefined) {
         const own: Known = { at: cur.at, why: cur.why };
-        note(observe.stmt, s, (cur.diverged === undefined ? own : degrade(cur.diverged, own)).at);
+        const { at } = cur.diverged === undefined ? own : degrade(cur.diverged, own);
+        note(observe.stmt, s, cur.unproven ? 'non-uniform' : at);
       }
       eachStmtExpr(
         s,
@@ -196,7 +210,7 @@ export function walkFunction(
             );
             const old =
               s.s === 'assign' && s.target.op === 'varref' ? undefined : before.env.get(root);
-            const next = old ? joinKnown(old, whole) : whole;
+            const next = old ? joinKnown(old, whole) : { ...whole, choice: chosenUnder(v, around) };
             const held = next.at === 'unknown' && isCaptured(s.target) ? old : next;
             cur = { ...cur, env: bind(cur, root, held) };
           }
@@ -254,6 +268,7 @@ export function walkFunction(
               at: named.at,
               why: named.why,
               via: named.via,
+              unproven: outer.unproven,
               diverged,
             };
             checkExpr(s.cond, { ...iteration, at: enter.at, why: enter.why, via: enter.via });

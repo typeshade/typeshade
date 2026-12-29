@@ -1,0 +1,109 @@
+// Verifies: Rule 8.17, Rule 8.8 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
+
+const DECLARATIONS = `"use typeshade";
+interface Pair { k: array<f32, 2>; w: f32; }
+let ga: array<f32, 2> = [1., 2.];
+let gp: Pair = { k: [1., 2.], w: 3. };
+function plus(x: f32): f32 { return x + 1.; }
+function five0(x: f32): f32 { return x * 5.; }
+function maybe(x: f32): f32 | undefined { return x > 2. ? undefined : x; }
+function up(x: f32): array<f32, 2> { return [x, x + 1.]; }
+function five(x: f32): array<f32, 2> { const a: array<f32, 2> = [x, 1.]; a[1] = 5.; return a; }
+function shared(x: f32): array<f32, 2> { return ga; }
+function left(x: f32): Pair { return { k: [x, 2.], w: x }; }
+function right(x: f32): Pair { return { k: [2., x], w: x }; }
+function whole(x: f32): Pair { return gp; }
+function pick(x: f32): (y: f32) => array<f32, 2> { return x > 0. ? up : five; }
+class Maker { h: (x: f32) => array<f32, 2> = up; }
+function made(o: Maker, x: f32): f32 { const s = o.h(maybe(x) ?? 2.); ga[0] = 9.; return s[0] * 10. + s[1]; }
+`;
+const program = (body: string, before = ''): string =>
+  `${DECLARATIONS}${before}export function f(x: f32): f32 {\n  ga = [1., 2.]; ${body}\n}\n` +
+  '@fragment export function fs(q: location<0, vec2>): vec4 { return vec4(f(q.x)); }\n';
+
+const secondName = (name: string, call: string): string =>
+  `"${name}" would name an object that "${call}" gives back, which may already have a name, and ` +
+  `the function writes an object after that. One object under two names is not supported yet ` +
+  `(change 0142, stage 2). Read what you need from the call first, or write through the name ` +
+  `that holds the object.`;
+
+const LISTS = 'const h = x > 0. ? up : five;';
+const PAIRS = 'const h = x > 0. ? left : right;';
+
+describe('a held call whose functions each make a new object (Rule 8.17)', () => {
+  it.each([
+    [
+      'a name and a later write of a module list',
+      `${LISTS} const s = h(maybe(x) ?? plus(2.)); ga[0] = 5.; return s[0] * 10. + s[1];`,
+    ],
+    ['a plain argument', `${LISTS} const s = h(3.); ga[0] = 5.; return s[0] * 10. + s[1];`],
+    [
+      'a write through the name',
+      `${LISTS} const s = h(3.); s[0] = 7.; return s[0] + s[1] + ga[0];`,
+    ],
+    [
+      'the function that a call gives back',
+      'const s = pick(x)(3.); ga[0] = 5.; return s[0] * 10. + s[1];',
+    ],
+    [
+      'a list of functions',
+      'const t = [up, five]; const s = t[x > 0. ? 0 : 1](maybe(x) ?? plus(2.)); ga[0] = 5.; return s[0] * 10. + s[1];',
+    ],
+    [
+      'the function that a field holds',
+      'const o = new Maker(); if (x > 0.) { o.h = five; } return made(o, x);',
+    ],
+    [
+      'a field of the object',
+      `${PAIRS} const k = h(maybe(x) ?? plus(2.)).k; gp.k[0] = 5.; k[1] += 3.; return k[0] * 10. + k[1];`,
+    ],
+    [
+      'a field of an object that may have a name, and a write of another list',
+      'const h = x > 0. ? whole : left; const k = h(maybe(x) ?? 2.).k; ga[0] = 5.; return k[0] * 10. + k[1];',
+    ],
+    [
+      'the list of a for-of',
+      `${LISTS} let r = 0.; for (const y of h(maybe(x) ?? plus(2.))) { r = r * 10. + y; ga[0] = r; } return r;`,
+    ],
+    [
+      'the field that a for-of reads',
+      `${PAIRS} let r = 0.; for (const y of h(maybe(x) ?? plus(2.)).k) { r = r * 10. + y; gp.k[1] = r; } return r;`,
+    ],
+  ])('takes %s', (_name, body) => {
+    const source = program(body);
+    for (const x of [-1, 1, 3])
+      takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x]));
+  });
+
+  it.each([
+    ['one function gives back a module list', 'const h = x > 0. ? up : shared;', 'h(3.)'],
+    [
+      'a function that gives one back comes later in the program',
+      'let h = x > 0. ? up : five; if (x > 2.) { h = shared; }',
+      'h(maybe(x) ?? plus(2.))',
+    ],
+    [
+      'an arm of the argument has statements of its own',
+      'const h = x > 0. ? up : shared; const g = x > 1. ? plus : five0;',
+      'h(x > 1. ? g(maybe(x) ?? 3.) : 1.)',
+    ],
+  ])('refuses a second name where %s', (_name, held, call) => {
+    const source = program(`${held} const s = ${call}; ga[0] = 5.; return s[0];`);
+    const { compiler } = bothRefuse(source, 'TS8099', secondName('s', call));
+    expect(compiler).toHaveLength(1);
+  });
+
+  it('refuses a for-of over a list that a function may give back from a name', () => {
+    bothRefuse(
+      program(
+        'const h = x > 0. ? up : shared; let r = 0.; for (const y of h(maybe(x) ?? plus(2.))) { r += y; ga[1] = r; } return r;',
+      ),
+      'TS8006',
+      'for-of reads its array on every trip, so the array has to be a name: bind it first, ' +
+        '`const xs = …; for (const x of xs)`.',
+    );
+  });
+});

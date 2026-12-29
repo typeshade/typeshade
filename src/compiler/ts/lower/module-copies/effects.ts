@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { isCopy } from '../../copied-value.js';
 import { isOptional } from '../../optional.js';
+import { unitsOf } from '../../sequence/waiting.js';
 import { ParameterReads } from './parameter-reads.js';
 import { addPlaces, chainOf, isObject, NEW_OBJECT, replaces, within, type Place } from './place.js';
 import { Replacements } from './replacements.js';
@@ -121,9 +122,9 @@ export class ObjectEffects {
         visit,
       );
     };
-    for (const s of f.body as readonly Stmt[]) {
-      visit(s);
-      gone.push(...this.replacements.madeBy(s));
+    for (const unit of unitsOf(f.body)) {
+      unit.forEach(visit);
+      gone.push(...unit.flatMap((s) => this.replacements.madeBy(s)));
     }
     return grew;
   }
