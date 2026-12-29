@@ -1,6 +1,6 @@
 import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
-import { explainModule } from '../../core/explain/explain.js';
+import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
 import {
   checkDocumentsIn,
   type CheckDiagnostic,
@@ -11,6 +11,8 @@ import { formatCheckReport } from '../format.js';
 import { relativeTo, resolvePath } from '../paths.js';
 import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
+import { driverPlan, type PlannedRow } from './driver-rows.js';
+import type { Driver } from './driver.js';
 import { namesFrom } from './names.js';
 import { explainJson, fileRecord, NOT_LISTED, type FileRecord } from './report.js';
 import { explainText } from './text.js';
@@ -27,13 +29,22 @@ function printDiagnostics(host: CliHost, report: CheckReport): void {
   host.stdout(formatCheckReport(report, 'text', texts));
 }
 
-export function explain(files: readonly string[], host: CliHost, format: ExplainFormat): number {
+export function explain(
+  files: readonly string[],
+  host: CliHost,
+  format: ExplainFormat,
+  driver?: Driver,
+): number {
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
   const service = createTypeshadeLanguageService({ readDocument });
   const nameOf = namesFrom(readDocument);
   const shown = (path: string): string => relativeTo(host.cwd, path);
-  const records: FileRecord[] = [];
+  const costs: {
+    readonly file: string;
+    readonly cost: ModuleCost;
+    readonly plan: ReadonlyMap<EntryCost, PlannedRow> | undefined;
+  }[] = [];
   const read = new Set<string>();
   const diagnostics: CheckDiagnostic[] = [];
   for (const path of files) {
@@ -50,8 +61,19 @@ export function explain(files: readonly string[], host: CliHost, format: Explain
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (checked.errors > 0) continue;
     const { module } = compile(text, { fileName: path, readDocument });
-    records.push(fileRecord(shown(path), explainModule(module, renderPart), nameOf, shown));
+    const cost = explainModule(module, renderPart);
+    const plan = driver && driverPlan(module, cost.entries, nameOf);
+    costs.push({ file: shown(path), cost, plan });
   }
+  const links = costs.flatMap((c) => [...(c.plan?.values() ?? [])]).filter((r) => 'link' in r);
+  let asked = 0;
+  const records: FileRecord[] = costs.map(({ file, cost, plan }) =>
+    fileRecord(file, cost, nameOf, shown, (entry) => {
+      const row = plan?.get(entry);
+      if (row === undefined || !('link' in row)) return row ?? {};
+      return { driver: driver!.measure(row.link, ++asked, links.length) };
+    }),
+  );
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
   if (format === 'json') host.stdout(explainJson({ files: records, diagnostics }));
   else {

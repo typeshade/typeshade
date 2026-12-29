@@ -27,7 +27,7 @@ import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
 import { declaredNameAt, declaredVariableAt } from './declared-name.js';
-import { blockNamesAt } from './lower/local-functions/block-names.js';
+import { BlockFunctions } from './lower/local-functions/block-functions.js';
 
 export {
   authorTypeText,
@@ -113,7 +113,7 @@ export class LoweringScope extends MovedStatements {
   private afterSuperTaken = false;
   private superMethodMap: ReadonlyMap<string, string> | undefined;
   private localFns: ReadonlyMap<string, string> | undefined;
-  private readonly blockFns: ReadonlyMap<string, string>[] = [];
+  private readonly blockFns = new BlockFunctions();
   private baseNames: ReadonlyMap<string, readonly string[]> = new Map();
   private abstractNames: ReadonlySet<string> = new Set();
   private staticHolders: ReadonlyMap<string, string> = new Map();
@@ -640,19 +640,11 @@ export class LoweringScope extends MovedStatements {
   }
 
   localFunctions(): ReadonlyMap<string, string> | undefined {
-    if (this.blockFns.length === 0) return this.localFns;
-    return new Map([...(this.localFns ?? []), ...this.blockFns.flatMap((names) => [...names])]);
+    return this.blockFns.namesInside(this.localFns);
   }
 
   withBlockFunctions<T>(statements: readonly Statement[], lower: () => T): T {
-    const names = blockNamesAt(this.localFns, statements);
-    if (names === undefined) return lower();
-    this.blockFns.push(names);
-    try {
-      return lower();
-    } finally {
-      this.blockFns.pop();
-    }
+    return this.blockFns.within(this.localFns, statements, this.frames.length, lower);
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
@@ -719,12 +711,13 @@ export class LoweringScope extends MovedStatements {
   }
 
   resolve(name: string): Binding | undefined {
-    for (let i = this.frames.length - 1; i > 0; i--) {
+    const nearest = this.blockFns.frameOf(name);
+    for (let i = this.frames.length - 1; i > 0 && i >= nearest; i--) {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
     const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
-    return valueNamed(this.frames[0]!, this.site, name, declared);
+    return nearest > 0 ? undefined : valueNamed(this.frames[0]!, this.site, name, declared);
   }
 
   resolveModuleValue(emitted: string): Binding | undefined {

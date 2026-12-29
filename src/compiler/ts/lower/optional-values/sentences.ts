@@ -69,4 +69,19 @@ export function unnarrowedReadSentence(
   );
 }
 
+export function absentCallSentence(
+  callee: Expression,
+  type: ShaderType,
+  sourceFile: SourceFile,
+): string {
+  const written = callee.getText(sourceFile);
+  const x = skipParens(callee);
+  const isTestable = isIdentifier(x) || isMemberPath(x);
+  const test = `if (${presenceTest(isTestable ? written : 'f', type)})`;
+  const remedy = isTestable
+    ? `Test it first, "${test}", and call it there.`
+    : `Take it in a const first, "const f = ${written}; ${test}", and call it there.`;
+  return `"${written}" is "${authorTypeText(type)}" here, and a call needs a function. ${remedy}`;
+}
+
 export const anOf = (t: string): string => (/^[aeiofAEIOF]/.test(t) ? `an ${t}` : `a ${t}`);

@@ -785,6 +785,20 @@ Integration tests retain constructor and method ABI assertions at O1, or in GLSL
 without entry specialization. O2 assertions cover the corresponding fused, specialized,
 outlined and cached output. Existing oracle, editor and control-flow checks remain in place.
 
+## The FXC cost of one shader
+
+`typeshade explain --driver fxc <file>` (change 0224) gives, on Windows with Microsoft Edge, the
+link time of each fragment entry through Direct3D 11 and FXC's instruction slots. Use it to compare
+two forms of one shader on one machine:
+
+1. Run the command on the first form.
+2. Run the command on the second form.
+3. Compare the instruction slots.
+
+The count does not depend on the load of the machine, so two runs compare. The link time does, and
+it is a time of that machine only. An instruction slot is not a time on a GPU. The repository's own
+corpus is measured by `bun scripts/driver-cost.ts`, which is not this command.
+
 ## What the numbers do not say
 
 - A timing depends on the machine, the browser and what else it runs; a baseline is compared only

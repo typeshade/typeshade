@@ -192,9 +192,9 @@ function none(k: f32): H | null { return k > 5. ? h : null; }
       );
     takesAsTypeScript(chosen(first, 'q ?? h'), 'f', [], 5);
     takesAsTypeScript(chosen(next, 'q ?? h'), 'f', [], 5);
-    const halves = bothHalves(chosen(next, 'q!'));
-    expect(halves.compiler.join()).toContain(`"q ?? (p1: f32) => f32 | ${next}()"`);
-    expect(halves.editor.join()).toContain(`"q ?? (p1: f32) => f32 | ${next}()"`);
+    const halves = bothHalves(chosen(next, 'q'));
+    expect(halves.compiler.join()).toContain(`(p1: f32) => f32 | ${next}`);
+    expect(halves.editor.join()).toContain(`(p1: f32) => f32 | ${next}`);
   });
 });
 

@@ -110,6 +110,7 @@
     "src/core/testing/move-declarations-fixtures.ts",
     "src/compiler/ts/host-draw-fixtures.ts",
     "src/cli/program-refusal-location-fixtures.ts",
+    "src/cli/explain/driver-fixtures.ts",
     "src/language-service/ambient-fixtures.ts",
     "src/language-service/ambient-parity-fixtures.ts",
     "src/language-service/ambient-parity-rows-first.ts",

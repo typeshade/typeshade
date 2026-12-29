@@ -3,14 +3,7 @@
 import { noteMember } from './identity/members.js';
 import { originOf } from './identity/origin.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
-import {
-  isCallExpression,
-  isConditionalExpression,
-  isElementAccessExpression,
-  isIdentifier,
-  isParenthesizedExpression,
-  isPropertyAccessExpression,
-} from 'typescript/ast/is';
+import { isCallExpression } from 'typescript/ast/is';
 import { asOneUnit, runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
@@ -27,12 +20,10 @@ import { zeroOfInner } from '../optional/values.js';
 import { refusesChoice } from './common-type.js';
 import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
-import { readsAnExpressionName } from '../lower/closures.js';
-import { callsStaticSuper } from '../lower/class-methods/static-super-call.js';
 import { readsStaticMember } from '../lower/static-field-access.js';
 import { lowerInvokedFunction } from './invoked.js';
-import { lowerPropertyAccess } from '../lower/expression-prop.js';
-import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
+import type { ReceiverRead } from '../lower/receiver.js';
+import { heldCallee } from './held-callee.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { runBeforeChoice } from './before-choice.js';
@@ -332,46 +323,6 @@ export function heldSwitch(held: Expr, calls: readonly Arm[]): Stmt {
     cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
     defaultBody: bodies[bodies.length - 1]!,
   };
-}
-
-function heldCallee(
-  callee: Expression,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  receiver?: ReceiverRead,
-): Expr | undefined {
-  if (isParenthesizedExpression(callee))
-    return heldCallee(callee.expression, sourceFile, scope, diagnostics);
-  if (isIdentifier(callee)) {
-    if (readsAnExpressionName(callee)) return undefined;
-    const held = scope.resolve(callee.text);
-    if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
-    return scope.lower.expression(callee, sourceFile, scope, diagnostics);
-  }
-  if (
-    !isCallExpression(callee) &&
-    !isConditionalExpression(callee) &&
-    !isElementAccessExpression(callee) &&
-    !isPropertyAccessExpression(callee)
-  ) {
-    return undefined;
-  }
-  if (isPropertyAccessExpression(callee) && callsStaticSuper(callee, sourceFile, scope)) {
-    return undefined;
-  }
-  const isHeld = (value: Expr | undefined): boolean =>
-    functionValueSignature(value?.type) !== undefined;
-  const said: TsCompilerDiagnostic[] = [];
-  const read = (): Expr | undefined =>
-    isPropertyAccessExpression(callee)
-      ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
-      : scope.lower.expression(callee, sourceFile, scope, said);
-  const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
-  const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
-  if (isHeld(value)) return value;
-  if (isConditionalExpression(callee)) diagnostics.push(...said);
-  return undefined;
 }
 
 export function lowerHeldCallOf(

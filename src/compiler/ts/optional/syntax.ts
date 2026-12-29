@@ -1,3 +1,4 @@
+import { isFunctionValue } from '../function-values/registry.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, TypeNode } from 'typescript/ast';
 import {
@@ -49,6 +50,7 @@ export function absentRemedyValue(inner: ShaderType, spell: (t: ShaderType) => s
   if (k === 'f32') return '0.';
   if (k === 'i32' || k === 'u32') return '0';
   if (k === 'bool') return 'false';
+  if (isFunctionValue(inner)) return 'f';
   if (inner.kind === 'vec') return `${spell(inner).replace(/<.*$/, '')}()`;
   return `${spell(inner)}()`;
 }
