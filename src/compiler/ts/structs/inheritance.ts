@@ -47,7 +47,7 @@ import type {
 } from '../struct-model.js';
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
-import { keepNarrowedKeys } from './narrowed-keys.js';
+import { keepNarrowedKeys, keysUnder } from './narrowed-keys.js';
 import { eachTypeName } from './type-names.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 
@@ -316,7 +316,7 @@ export function applyInheritance(
         return;
       }
       if (typeKeyOf(prior.field.type) === typeKeyOf(f.type))
-        return keepNarrowedKeys(fields, prior, f);
+        return keepNarrowedKeys(fields, prior, f, byName.get(from)!, byName, sourceFile);
       diagnostics.push(
         diag(
           sourceFile,
@@ -347,7 +347,7 @@ export function applyInheritance(
       for (const w of above.withheld) withheld.add(w);
       for (const [f, cls] of above.readonlyFields) readonlyFields.set(f, cls);
       for (const [f, r] of above.restrictedFields) restrictedFields.set(f, r);
-      for (const f of above.fields) put(f, base, above.privates.get(f.name));
+      for (const f of above.fields) put(keysUnder(struct, f), base, above.privates.get(f.name));
     }
     for (const f of struct.decl.fields) put(f, name, struct.privateFields?.get(f.name));
     for (const f of struct.decl.fields) {
