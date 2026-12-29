@@ -54,6 +54,7 @@ import {
 } from '../cpu-runtime/column-element.js';
 import { saturatingCastOf } from '../ir/cast-of.js';
 import { bindValue } from '../oracle/bind-value.js';
+import { namePlace } from '../oracle/name-place.js';
 export type {
   StepFrame,
   StepEvent,
@@ -86,17 +87,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
     case 'externref':
       return readHost(ctx.host, 'debug', e.name);
     case 'param':
-    case 'varref': {
-      if (env.has(e.name)) {
-        if (ctx.frames[ctx.frames.length - 1]?.stubbed.has(e.name)) ctx.stubHits++;
-        return env.get(e.name) as CpuValue;
-      }
-      if (e.name in ctx.bindings) return ctx.bindings[e.name] as CpuValue;
-      if (e.name in ctx.privates) return ctx.privates[e.name] as CpuValue;
-      if (e.name in ctx.vars) return ctx.vars[e.name] as CpuValue;
-      if (ctx.bindingNames.has(e.name)) throw noValueFor(e.name);
-      throw new Error(`typeshade/debug: unbound ${e.name}`);
-    }
+    case 'varref':
+      if (env.has(e.name) && ctx.frames.at(-1)?.stubbed.has(e.name)) ctx.stubHits++;
+      return placeOf(e.name, env, ctx).get();
     case 'binop': {
       const av = yield* evalExpr(e.a, env, ctx);
       const bv = yield* evalExpr(e.b, env, ctx);
@@ -193,7 +186,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
           const arg = e.args[i];
           if (decl.params[i]?.mode !== 'inout' || arg === undefined) continue;
           if (arg.op === 'varref' || arg.op === 'param') {
-            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) yield* setLValue(arg, v, env, ctx);
+            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) (yield* refOf(arg, env, ctx)).set(v);
           } else if (!Object.is(places[i]?.get(), v)) places[i]?.set(v);
         }
         return value;
@@ -305,22 +298,19 @@ export function* runFunction(
   }
 }
 
+function placeOf(name: string, env: Map<string, CpuValue>, ctx: StepCtx): Place {
+  return namePlace(
+    name,
+    env,
+    [ctx.privates, ctx.vars],
+    ctx.bindings,
+    (n) => (ctx.bindingNames.has(n) ? noValueFor(n) : new Error(`typeshade/debug: unbound ${n}`)),
+    (table, n, v) => setSlot(table, n, v, ctx, table !== ctx.privates),
+  );
+}
+
 function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Place> {
-  if (target.op === 'varref' || target.op === 'param') {
-    const name = target.name;
-    if (env.has(name))
-      return { get: () => env.get(name) as CpuValue, set: (v) => env.set(name, v) };
-    for (const table of [ctx.privates, ctx.vars, ctx.bindings]) {
-      if (name in table) {
-        return {
-          get: () => table[name] as CpuValue,
-          set: (v) => setSlot(table, name, v, ctx, table !== ctx.privates),
-        };
-      }
-    }
-    if (ctx.bindingNames.has(name)) throw noValueFor(name);
-    throw new Error(`typeshade/debug: unbound ${name}`);
-  }
+  if (target.op === 'varref' || target.op === 'param') return placeOf(target.name, env, ctx);
   const logged = isMemoryRoot(rootName(target), env, ctx);
   if (isColumnElement(target)) {
     const base = yield* locateStep(target.base.base, env, ctx, evalExpr);
@@ -360,7 +350,7 @@ function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Pl
       set: (v) => setSlot(slots, i, v, ctx, logged),
     });
   }
-  throw new Error(`typeshade/debug: bad atomic location ${target.op}`);
+  throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
 }
 
 function* evalAtomic(
@@ -380,31 +370,6 @@ function* evalAtomic(
   if (e.fn !== 'atomicLoad') ref.set(step.next);
   if (ctx.lockstep && at !== undefined) yield { stmt: at, frames: ctx.frames, atomic: 'after' };
   return step.result;
-}
-
-function* setLValue(
-  target: Expr,
-  value: CpuValue,
-  env: Map<string, CpuValue>,
-  ctx: StepCtx,
-): Step<void> {
-  if (target.op === 'varref' || target.op === 'param') {
-    if (!env.has(target.name)) {
-      for (const table of [ctx.privates, ctx.vars, ctx.bindings]) {
-        if (target.name in table) {
-          setSlot(table, target.name, value, ctx, table !== ctx.privates);
-          return;
-        }
-      }
-    }
-    env.set(target.name, value);
-    return;
-  }
-  if (target.op === 'member' || target.op === 'index') {
-    (yield* refOf(target, env, ctx)).set(value);
-    return;
-  }
-  throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
 }
 
 export function* execBody(
@@ -437,7 +402,7 @@ export function* execBody(
       case 'assign': {
         const before = ctx.stubHits;
         const value = bindValue(yield* evalExpr(s.expr, env, ctx), s.expr.type);
-        yield* setLValue(s.target, value, env, ctx);
+        (yield* refOf(s.target, env, ctx)).set(value);
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }
@@ -523,7 +488,8 @@ function* execTreeFor(
   ctx: StepCtx,
 ): Step<Signal | undefined> {
   const { reductions } = loop;
-  const saved = reductions.map((r) => env.get(r.name) as CpuValue);
+  const reduced = reductions.map((r) => placeOf(r.name, env, ctx));
+  const saved = reduced.map((p) => p.get());
   const bags = reductions.map((): CpuValue[] => []);
   const identity = (r: LoopReduction) => (): CpuValue => reductionIdentity(r.op, r.type);
   const combine = (r: LoopReduction) => {
@@ -540,20 +506,20 @@ function* execTreeFor(
         ),
       );
   };
-  const scatter = loop.scatters;
-  const arrays = scatter.map((n) => env.get(n) as number[]);
-  const run = scatter.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
-  scatter.forEach((n, j) => env.set(n, run!.view(j)));
+  const targets = loop.scatters.map((n) => placeOf(n, env, ctx));
+  const arrays = targets.map((p) => p.get() as number[]);
+  const run = targets.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
+  targets.forEach((p, j) => p.set(run!.view(j)));
   const leave = (): void => {
     if (run === undefined) return;
     run.finish();
-    scatter.forEach((n, j) => env.set(n, run.real(j)));
+    targets.forEach((p, j) => p.set(run.real(j)));
   };
   yield* execBody([s.init], env, ctx);
   while (yield* evalExpr(s.cond, env, ctx)) {
-    reductions.forEach((r) => env.set(r.name, identity(r)()));
+    reductions.forEach((r, k) => reduced[k]!.set(identity(r)()));
     const res = yield* execBody(s.body, env, ctx);
-    reductions.forEach((r, k) => bags[k]!.push(env.get(r.name) as CpuValue));
+    reduced.forEach((p, k) => bags[k]!.push(p.get()));
     run?.end();
     if (res.kind === 'return' || res.kind === 'discard') {
       leave();
@@ -564,7 +530,7 @@ function* execTreeFor(
   reductions.forEach((r, k) => {
     const c = combine(r);
     const folded = kernelTree(bags[k]!, c, identity(r));
-    env.set(r.name, folded === undefined ? saved[k]! : c(saved[k]!, folded));
+    reduced[k]!.set(folded === undefined ? saved[k]! : c(saved[k]!, folded));
   });
   leave();
   return undefined;

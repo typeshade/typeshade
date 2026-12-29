@@ -62,6 +62,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { namePlace } from './oracle/name-place.js';
 import { saturatingCastOf } from './ir/cast-of.js';
 import { bindValue } from './oracle/bind-value.js';
 import type { CpuModule } from './oracle/cpu-module.js';
@@ -119,12 +120,8 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     case 'externref':
       return readHost(ctx.host, 'cpu', e.name);
     case 'param':
-    case 'varref': {
-      if (env.has(e.name)) return env.get(e.name) as CpuValue;
-      if (e.name in ctx.bindings) return ctx.bindings[e.name] as CpuValue;
-      if (e.name in ctx.vars) return ctx.vars[e.name] as CpuValue;
-      throw new Error(`typeshade/cpu: unbound ${e.name}`);
-    }
+    case 'varref':
+      return placeOf(e.name, env, ctx).get();
     case 'binop': {
       const av = evalExpr(e.a, env, ctx),
         bv = evalExpr(e.b, env, ctx);
@@ -306,20 +303,18 @@ const zeroIn = (ctx: Ctx) => (t: ShaderType) => zeroOf(t, ctx.structs, ctx.overr
 const reach = (e: Expr, env: Map<string, CpuValue>, ctx: Ctx): Located =>
   locate(e, (x) => evalExpr(x, env, ctx), zeroIn(ctx));
 
+const unbound = (name: string) => new Error(`typeshade/cpu: unbound ${name}`);
+
+const placeOf = (name: string, env: Map<string, CpuValue>, ctx: Ctx): Place =>
+  namePlace(name, env, [ctx.vars], ctx.bindings, unbound);
+
 /** A read-and-write handle on an assignment target, resolved ONCE: an atomic builtin reads
  *  the location and writes it back as one step, and resolving `xs[i]` twice would evaluate an
  *  index expression that may itself carry an atomic call twice. A bare binding name writes
  *  the host's binding table, so a counter in `storage<atomic<u32>>` is read back by the host
  *  the way an array element is. */
 function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
-  if (target.op === 'varref' || target.op === 'param') {
-    const name = target.name;
-    if (env.has(name))
-      return { get: () => env.get(name) as CpuValue, set: (v) => env.set(name, v) };
-    if (name in ctx.vars) return slotPlace(ctx.vars, name);
-    if (name in ctx.bindings) return slotPlace(ctx.bindings, name);
-    throw new Error(`typeshade/cpu: unbound ${name}`);
-  }
+  if (target.op === 'varref' || target.op === 'param') return placeOf(target.name, env, ctx);
   if (isColumnElement(target)) {
     const m = reach(target.base.base, env, ctx);
     const column = evalExpr(target.base.idx, env, ctx) as number;
@@ -347,7 +342,7 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
     }
     return elementPlace(base, target, i, zeroIn(ctx));
   }
-  throw new Error(`typeshade/cpu: bad atomic location ${target.op}`);
+  throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
 }
 
 /** `atomicAdd(xs[i], v)` and its family: one {@link atomicStep} on the resolved location. The
@@ -386,35 +381,10 @@ function storeBack(
   params.forEach((p, i) => {
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
-    if (arg.op === 'varref' || arg.op === 'param') setLValue(arg, out[i] as CpuValue, env, ctx);
-    else places[i]?.set(out[i] as CpuValue);
+    const named = arg.op === 'varref' || arg.op === 'param';
+    (named ? refOf(arg, env, ctx) : places[i])?.set(out[i] as CpuValue);
   });
   return value;
-}
-
-function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
-  if (target.op === 'varref' || target.op === 'param') {
-    // A module-level name that is not shadowed by a local (a module variable, a scalar
-    // binding) is written in the module's own table, so the host and the next invocation see
-    // the value; a local is the frame's. `let`/`var` always put a local in the env first.
-    if (!env.has(target.name)) {
-      if (target.name in ctx.vars) {
-        ctx.vars[target.name] = value;
-        return;
-      }
-      if (target.name in ctx.bindings) {
-        ctx.bindings[target.name] = value;
-        return;
-      }
-    }
-    env.set(target.name, value);
-    return;
-  }
-  if (target.op === 'member' || target.op === 'index') {
-    refOf(target, env, ctx).set(value);
-    return;
-  }
-  throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
 }
 
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
@@ -430,7 +400,8 @@ function execTreeFor(
   ctx: Ctx,
 ): Signal | undefined {
   const { reductions } = loop;
-  const saved = reductions.map((r) => env.get(r.name) as CpuValue);
+  const reduced = reductions.map((r) => placeOf(r.name, env, ctx));
+  const saved = reduced.map((p) => p.get());
   const bags = reductions.map((): CpuValue[] => []);
   const identity = (r: LoopReduction) => (): CpuValue => reductionIdentity(r.op, r.type);
   const combine = (r: LoopReduction) => {
@@ -447,26 +418,20 @@ function execTreeFor(
   };
   // The scatter targets: each is read and written through the run's view, so an iteration sees
   // its own sum of contributions and the loop folds the sums per element (change 0056, option C).
-  const scatter = loop.scatters.length > 0 ? loop.scatters : undefined;
-  const run =
-    scatter === undefined
-      ? undefined
-      : new ScatterRun(
-          scatter.map((n) => env.get(n) as number[]),
-          ctx.f32 ?? false,
-        );
-  const arrays = scatter?.map((n) => env.get(n));
-  scatter?.forEach((n, j) => env.set(n, run!.view(j)));
+  const targets = loop.scatters.map((n) => placeOf(n, env, ctx));
+  const arrays = targets.map((p) => p.get() as number[]);
+  const run = targets.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
+  targets.forEach((p, j) => p.set(run!.view(j)));
   const leave = (): void => {
     if (run === undefined) return;
     run.finish();
-    scatter!.forEach((n, j) => env.set(n, arrays![j]!));
+    targets.forEach((p, j) => p.set(run.real(j)));
   };
   execBody([s.init], env, ctx);
   while (evalExpr(s.cond, env, ctx)) {
-    reductions.forEach((r) => env.set(r.name, identity(r)()));
+    reductions.forEach((r, k) => reduced[k]!.set(identity(r)()));
     const res = execBody(s.body, env, ctx);
-    reductions.forEach((r, k) => bags[k]!.push(env.get(r.name) as CpuValue));
+    reduced.forEach((p, k) => bags[k]!.push(p.get()));
     run?.end();
     if (res.kind === 'return' || res.kind === 'discard') {
       leave();
@@ -477,7 +442,7 @@ function execTreeFor(
   reductions.forEach((r, k) => {
     const c = combine(r);
     const folded = kernelTree(bags[k]!, c, identity(r));
-    env.set(r.name, folded === undefined ? saved[k]! : c(saved[k]!, folded));
+    reduced[k]!.set(folded === undefined ? saved[k]! : c(saved[k]!, folded));
   });
   leave();
   return undefined;
@@ -498,11 +463,13 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
           s.init ? bindValue(evalExpr(s.init, env, ctx), s.type) : zeroOf(s.type, ctx.structs),
         );
         break;
-      case 'assign':
+      case 'assign': {
         // Through bindValue, as `let`/`var` are: an aggregate is copied into the target
         // rather than shared with the source.
-        setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
+        const value = bindValue(evalExpr(s.expr, env, ctx), s.expr.type);
+        refOf(s.target, env, ctx).set(value);
         break;
+      }
       case 'assignOp': {
         const place = refOf(s.target, env, ctx);
         const cur = place.get();
