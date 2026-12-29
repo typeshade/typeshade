@@ -160,3 +160,105 @@ ${vs}
     expect(glsl).not.toContain('_err');
   });
 });
+
+describe('the names of the record give way to a name of the author', () => {
+  const cast = 'const s: Shape = new Disc(); const q = s as Square;';
+
+  it('moves each WGSL name that the author has, and keeps the author names', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+${shapes}
+${out}
+const _err_word: f32 = 1;
+function _Err(_err: f32): f32 {
+  let s = _err;
+  for (let k = 0; k < 3; k++) { if (s > 2) { return s; } s += _err_word; }
+  return s;
+}
+@compute([4]) export function pick(g: builtin<"global_invocation_id">) {
+  const _err_stop = g.x < 4;
+  ${cast}
+  if (_err_stop) { out[g.x] = q.side + _Err(1); }
+}
+`).result;
+    expect(wgsl).toContain('var<storage, read_write> _err_: _Err_;');
+    expect(wgsl).toContain('atomicMax(&_err_.word,');
+    expect(wgsl).toContain('var<private> _err_stop_: bool;');
+    expect(wgsl).toContain('let _err_stop = (g.x < 4u);');
+    expect(wgsl).toContain('fn _Err(_err: f32) -> f32');
+  });
+
+  it.each(['_err_stop', '_err_word', '_err_out_value'])(
+    'emits GLSL for a fragment input named %s',
+    (name) => {
+      const { glsl } = bothTake(`"use typeshade";
+${shapes}
+@fragment export function fs(${name}: location<0, f32>): vec4 {
+  ${cast}
+  return vec4(q.side + ${name}, 0, 0, 1);
+}
+`).result;
+      expect(glsl!.fragment).toContain(`in float ${name};`);
+      expect(glsl!.fragment).not.toMatch(new RegExp(`\\b(?:bool|uint) ${name}\\b`));
+    },
+  );
+
+  const loop = (local: string, step: string): string => `function h(x: f32): f32 {
+  let ${local} = x;
+  for (let i = 0; i < 3; i++) { if (${local} > 9.) { return ${local}; } ${local} += ${step}; }
+  return ${local};
+}`;
+
+  it('avoids the spelling that the plan gives a builtin parameter named _err_stop$', () => {
+    const { wgsl, glsl } = bothTake(`"use typeshade";
+${shapes}
+${loop('_err_stop', '1.')}
+@fragment export function fs(_err_stop$: builtin<"front_facing">, x: location<0, f32>): vec4 {
+  ${cast}
+  return vec4(q.side, h(x), select(0., 1., _err_stop$), 1.);
+}
+`).result;
+    expect(wgsl).toContain('@builtin(front_facing) _err_stop_: bool');
+    expect(wgsl).toMatch(/var<private> _err_stop_\w+: bool;/);
+    expect(glsl!.fragment).toContain('bool _err_stop_ = gl_FrontFacing;');
+    expect(glsl!.fragment).toMatch(/bool _err_stop_\w+ = false;/);
+  });
+
+  it('avoids the spelling that the plan gives a constant named _err$', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+${shapes}
+${out}
+const _err$: f32 = 2.;
+${loop('_err', '_err$')}
+@compute([4]) export function cs(g: builtin<"global_invocation_id">) { ${cast} out[g.x] = h(q.side); }
+`).result;
+    expect(wgsl).toContain('const _err_: f32 = 2.0;');
+    expect(wgsl).toMatch(/var<storage, read_write> _err_\w+: _Err;/);
+  });
+
+  it('avoids the spelling that the plan gives a constant named _Err__fs', () => {
+    const { glsl } = bothTake(`"use typeshade";
+${shapes}
+const _Err__fs: f32 = 2.;
+@fragment export function fs(x: location<0, f32>): vec4 {
+  ${cast}
+  let _Err_fs = x;
+  if (x > 0.) { _Err_fs += _Err__fs; }
+  return vec4(q.side, _Err_fs, 0., 1.);
+}
+`).result;
+    expect(glsl!.fragment).toContain('const float _Err_fs_ = 2.0;');
+    expect(glsl!.fragment).not.toContain('struct _Err_fs_ {');
+  });
+
+  it('refuses a binding named _err, which is the name the host gives the record', () => {
+    const halves = bothHalves(`"use typeshade";
+${shapes}
+declare const _err: storage<array<f32>, "read_write">;
+@compute([4]) export function pick(g: builtin<"global_invocation_id">) { ${cast} _err[g.x] = q.side; }
+`);
+    expect(halves.editor).toEqual([]);
+    expect(halves.compiler.join('\n')).toContain(
+      'in a module that declares a binding "_err", the name the host gives the record',
+    );
+  });
+});

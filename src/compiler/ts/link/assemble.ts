@@ -2,6 +2,8 @@ import type { Identifier } from 'typescript/ast';
 import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
+import type { ApartMembers } from './apart/apart-members.js';
+import { createFreshNames } from './apart/fresh-names.js';
 import { assignNames } from './emitted-names.js';
 import { hostNamesUnderEnumMembers, namesUnderEnumMembers } from './under-enum-members.js';
 import type { NameBook } from './emitted-names.js';
@@ -31,6 +33,7 @@ export interface Analysis {
   readonly plain: PlainUses;
   readonly isInserted: IsInserted;
   readonly hiding: ReadonlySet<Identifier>;
+  readonly apart: readonly ApartMembers[];
 }
 
 export interface Assembly {
@@ -119,7 +122,11 @@ export function assembleFrom(
     isInserted: analysis.isInserted,
     plainEdits: placed.edits,
   };
-  const localNames = localNamesOf(editInputs, files);
+  const localNames = localNamesOf(
+    editInputs,
+    files,
+    createFreshNames(analysis.apart, uses.written),
+  );
   for (const f of reach.keptFiles) editsByFile.set(f, editsOf(editInputs, localNames, f));
   const all = linkedFilesOf(files, reach.keptFiles);
   const text = emitLinkedText({

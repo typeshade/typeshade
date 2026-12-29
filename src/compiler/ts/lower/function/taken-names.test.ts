@@ -118,17 +118,6 @@ describe('the name the compiler gives a local function is one that nothing else 
     });
   }
 
-  it('still refuses two declarations of the file that share a name the author wrote', () => {
-    bothRefuse(
-      program(
-        'return N.f(x) + N_f(x);',
-        `namespace N { export const f = (y: f32): f32 => y; }\n${plus1000('N_f')}`,
-      ),
-      'TS8023',
-      '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
-    );
-  });
-
   const HELD = {
     'of written types': '(y: f32): f32 => y',
     'that takes a number': '(y: number): f32 => f32(y)',
@@ -143,54 +132,64 @@ describe('the name the compiler gives a local function is one that nothing else 
   };
   for (const [kind, held] of Object.entries(HELD)) {
     for (const [other, declared] of Object.entries(DECLARED_BESIDE)) {
-      it(`refuses a held function of a namespace ${kind}, beside ${other} (issue 2731)`, () => {
+      it(`reads a held function of a namespace ${kind}, beside ${other} (issue 2731)`, () => {
         const argument = kind === 'that takes a function' ? '(y) => y' : '1.';
-        const local = declared.startsWith('const') ? 'N_f' : 'f';
-        bothRefuse(
+        const want = other === 'a generic function' ? 1001 : 1002;
+        takesAsTypeScript(
           program(
             `return N.f(${argument}) + N_f(1.);`,
             `namespace N { export const f = ${held}; }\n${declared}`,
           ),
-          'TS8023',
-          `"N_f" is both a function of this module and the emitted name of the local "${local}"; ` +
-            'rename one of them.',
+          'h',
+          [2.5],
+          want,
         );
       });
     }
   }
 
-  it('says nothing more of a name that reads the function that has the name', () => {
-    bothRefuse(
+  it('reads both through a name that holds a call', () => {
+    takesAsTypeScript(
       program(
         'const q = N_f(1.);\nreturn q + N.f(1.);',
         `namespace N { export const f = (y: f32): f32 => y; }\n${plus1000('N_f')}`,
       ),
-      'TS8023',
-      '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
+      'h',
+      [2.5],
+      1002,
     );
   });
 
-  it('says nothing more of a variable that holds a call of one of the two, where one takes a function', () => {
-    const takes = '(g: (p: f32) => f32, y: f32): f32';
-    for (const [top, first, second] of [
-      [
-        `namespace N { export const f = (y: f32): f32 => y; }\nfunction N_f${takes} { return g(y); }`,
-        'N_f((e) => e * 2., 1.)',
-        'N.f(1.)',
-      ],
-      [
-        `namespace N { export const f = ${takes} => g(y); }\n${plus1000('N_f')}`,
-        'N.f((e) => e * 2., 1.)',
-        'N_f(1.)',
-      ],
-    ] as const) {
-      bothRefuse(
-        program(`let q = ${first};\nq += ${second};\nreturn q;`, top),
-        'TS8023',
-        '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
-      );
-    }
-  });
+  const TAKES = '(g: (p: f32) => f32, y: f32): f32';
+  const ONE_TAKES: readonly (readonly [string, string, string, string, number])[] = [
+    [
+      'the function of the file',
+      `namespace N { export const f = (y: f32): f32 => y; }\nfunction N_f${TAKES} { return g(y); }`,
+      'N_f((e) => e * 2., 1.)',
+      'N.f(1.)',
+      3,
+    ],
+    [
+      'the member',
+      `namespace N { export const f = ${TAKES} => g(y); }\n${plus1000('N_f')}`,
+      'N.f((e) => e * 2., 1.)',
+      'N_f(1.)',
+      1003,
+    ],
+    [
+      'the function beside a static field',
+      `class N { x = 1.; static f = (y: f32): f32 => y; }\nfunction N_f${TAKES} { return g(y); }`,
+      'N_f((e) => e * 2., 1.)',
+      'N.f(1.)',
+      3,
+    ],
+  ];
+  for (const [which, top, first, second, want] of ONE_TAKES) {
+    it(`reads both where ${which} takes a function`, () => {
+      const source = program(`let q = ${first};\nq += ${second};\nreturn q;`, top);
+      takesAsTypeScript(source, 'h', [2.5], want);
+    });
+  }
 
   it('says nothing more of a variable that holds a call of a static method, beside a held function', () => {
     bothRefuse(
@@ -204,17 +203,22 @@ describe('the name the compiler gives a local function is one that nothing else 
     );
   });
 
-  it('says nothing more of a variable that holds a call of the first of two held functions', () => {
+  it('reads the first of two held functions, one of a namespace', () => {
     const plain = 'namespace N { export const g = (y: f32): f32 => y; }';
-    const takes = 'const N_g = (f: (p: f32) => f32, y: f32): f32 => f(y);';
-    for (const [top, local] of [
-      [`${plain}\n${takes}`, 'N_g'],
-      [`${takes}\n${plain}`, 'g'],
-    ] as const) {
+    const takes = `const N_g = ${TAKES} => g(y);`;
+    for (const top of [`${plain}\n${takes}`, `${takes}\n${plain}`]) {
+      takesAsTypeScript(program('let s = N.g(x);\ns += 1.;\nreturn s;', top), 'h', [2.5], 3.5);
+    }
+  });
+
+  it('says nothing more of a variable that holds a call of a static field, beside a held function', () => {
+    const plain = 'class N { x = 1.; static g = (y: f32): f32 => y; }';
+    const takes = `const N_g = ${TAKES} => g(y);`;
+    for (const top of [`${plain}\n${takes}`, `${takes}\n${plain}`]) {
       bothRefuse(
         program('let s = N.g(x);\ns += 1.;\nreturn s;', top),
         'TS8023',
-        `"N_g" is both a function of this module and the emitted name of the local "${local}"; rename one of them.`,
+        '"N_g" is both a function of this module and the emitted name of the local "N_g"; rename one of them.',
       );
     }
   });

@@ -51,5 +51,9 @@ describe('a sentence in the names the author wrote', () => {
 
   it('adds no mark for a renamed name that is no library type', () => {
     expect(writtenSentence('lib_g is not g.', RENAMES)).toBe('g is not g.');
+    expect(writtenSentence('lib_g_k is not g_k.', RENAMES)).toBe('g_k is not g_k.');
+    expect(writtenSentence('lib_g_k is not g.', RENAMES, new Set(['lib_g_k']))).toBe(
+      'lib_g_k is not g.',
+    );
   });
 });
