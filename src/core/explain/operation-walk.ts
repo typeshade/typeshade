@@ -1,6 +1,7 @@
 import { isBuiltinCall } from '../builtin-ids.js';
 import type { Expr, FuncDecl, Stmt } from '../ir/index.js';
 import { eachStmtExpr, mapChildren } from '../ir/visit.js';
+import { isConsoleCall } from '../passes/console-buffer.js';
 import type { Place, Unknown } from './count.js';
 import {
   bothOf,
@@ -118,6 +119,10 @@ class OperationWalk {
   }
 
   private expr(e: Expr, around: Owner, into: Tally): void {
+    if (!isConsoleCall(e)) this.evaluated(e, around, into);
+  }
+
+  private evaluated(e: Expr, around: Owner, into: Tally): void {
     const owner = this.program.owners?.ofExpression(e, around) ?? NO_LINE;
     const kind = operationOf(e);
     if (kind !== undefined) into.add(owner, oneOperation(kind));

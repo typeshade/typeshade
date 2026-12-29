@@ -133,9 +133,8 @@ export function explainModule(
       const inTarget = loopsInTarget(program, target.module, target.functions);
       const walked = targetOperations(program, runs, owners, target, at);
       const loops = runs.loops.map(({ key, ...loop }): LoopCost => {
-        const held = inTarget(key);
-        const turn = held.form === 'loop' ? walked.inOneTurn.get(key) : undefined;
-        return { ...loop, ...held, operationsInOneTurn: turn ?? null };
+        const operationsInOneTurn = walked.inOneTurn.get(key) ?? null;
+        return { ...loop, ...inTarget(key), operationsInOneTurn };
       });
       const runInLoop = program.cycles
         .filter((c) => inTarget(c.loop.key).form === 'loop')

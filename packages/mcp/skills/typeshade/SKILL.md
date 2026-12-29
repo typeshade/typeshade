@@ -47,7 +47,8 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    off counts too. A `+` marks a number that counts a loop with unknown turns, or a recursion, once.
    Not counted: conversions, constructors, reads, choices between two values, atomic and subgroup
    operations, barriers, texture reads (their own rows), the minus of a literal, the comparisons of a
-   `switch` and module constants. `mod` in WGSL, and `%`, integer `/`, `fma`, the bit functions and
+   `switch`, module constants and the arguments of a `console.*` call, unless they have an effect.
+   `**` is the math call `pow`. `mod` in WGSL, and `%`, integer `/`, `fma`, the bit functions and
    a conversion to an integer in GLSL, count once although the text spells several operations. The
    report does not say whether the picture stayed the same, so tell the author when an edit can
    change it. With a shell, `npx typeshade explain <paths>` (package `@typeshade/cli`) prints the

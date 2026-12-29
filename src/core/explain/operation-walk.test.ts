@@ -41,7 +41,26 @@ const report = (source: string) => {
   const cost = explained(source);
   const entry: EntryCost = cost.entries[0]!;
   const wgsl = costIn(cost, 'wgsl');
-  return { entry, wgsl, written: both(entry.writtenOperations), total: both(wgsl.operations) };
+  return {
+    entry,
+    wgsl,
+    written: both(entry.writtenOperations),
+    total: both(wgsl.operations),
+  };
+};
+
+const bothCompute = (body: string) => {
+  const cost = explained(`"use typeshade";
+declare const out: storage<f32[], "read_write">;
+function bump(x: f32): f32 { out[0] = out[0] + 1.; return sin(x) * 2.; }
+@compute([1])
+export function cs(id: builtin<"global_invocation_id">): void {
+  let a = f32(id.x);
+${body}
+  out[1] = a;
+}
+`);
+  return { entry: cost.entries[0]!, wgsl: costIn(cost, 'wgsl') };
 };
 
 const WAVE = 'function wave(x: f32): f32 { return sin(x) * 2.; }';
@@ -177,6 +196,58 @@ describe('the operations of a spelling of several operations', () => {
   });
 });
 
+describe('the operations of a console call', () => {
+  const HEAVY = 'function heavy(x: f32): f32 { return sin(x) * cos(x); }';
+
+  it('counts none of its arguments, which no target evaluates', () => {
+    const { written, total, wgsl, entry } = report(
+      fragment(
+        '  for (let i = 0; i < 100; i++) { console.log("h", heavy(a), a * 2., sin(a)); a += 1.; }',
+        HEAVY,
+      ),
+    );
+    expect([written, total]).toEqual([
+      [0, 301],
+      [0, 301],
+    ]);
+    expect(rows(wgsl)).toEqual({ fs: [0, 301], heavy: [0, 0] });
+    expect(turns(wgsl)).toEqual([[8, 'loop', [0, 3]]]);
+    if (!('loops' in entry.glsl)) throw new Error('no numbers for glsl');
+    expect(both(entry.glsl.operations)).toEqual([0, 301]);
+  });
+
+  it('counts an argument with an effect, which the compiler runs before the call', () => {
+    const { wgsl, entry } = bothCompute(
+      '  for (let i = 0; i < 10; i++) { console.log(bump(a), a * 2.); }',
+    );
+    expect(both(entry.writtenOperations)).toEqual([10, 41]);
+    expect(both(wgsl.operations)).toEqual([10, 41]);
+    expect(rows(wgsl).bump).toEqual([10, 20]);
+  });
+});
+
+describe('the turns of a target', () => {
+  it('uses the turns of its own loop before those of the source', () => {
+    const source = fragment('  for (let i = 0; i < 40; i++) { a = sin(a); }');
+    const { module } = compile(source, { fileName: '/p/a.shade.ts' });
+    const longer = (m: ModuleDecl): ModuleDecl => ({
+      ...m,
+      funcs: m.funcs.map((f) => ({
+        ...f,
+        body: f.body.map((s) =>
+          s.s === 'for' && s.counted !== undefined
+            ? { ...s, counted: { ...s.counted, trips: 50 } }
+            : s,
+        ),
+      })),
+    });
+    const entry = explainModule(module, longer).entries[0]!;
+    if (!('loops' in entry.glsl)) throw new Error('no numbers for glsl');
+    expect(both(entry.writtenOperations)).toEqual([40, 81]);
+    expect(both(entry.glsl.operations)).toEqual([50, 101]);
+  });
+});
+
 describe('the operations of a recursion', () => {
   const RECURSIVE = `function down(n: i32): f32 {
   if (n < 1) { return 0.; }
@@ -194,6 +265,9 @@ describe('the operations of a recursion', () => {
     expect(entry.writtenOperations.mathCalls.unknown.map((u) => u.reason)).toEqual([CALLS_ITSELF]);
     expect(wgsl.operations.mathCalls.countedOnce.map((u) => u.reason)).toEqual([RECURSION]);
     expect(rows(wgsl).fs).toEqual([0, 92]);
+    if (!('loops' in entry.glsl)) throw new Error('no numbers for glsl');
+    expect(both(entry.glsl.operations)).toEqual(['41+', '223+']);
+    expect(entry.glsl.operations.mathCalls.countedOnce.map((u) => u.reason)).toEqual([RECURSION]);
   });
 
   it('gives the entry that reaches no recursion both of its numbers', () => {

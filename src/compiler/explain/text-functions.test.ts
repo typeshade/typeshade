@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { explained } from '../../testing/explained.js';
+import { costIn, explained } from '../../testing/explained.js';
 import { namesFrom } from './names.js';
 import { fileRecord } from './report.js';
 import { explainText } from './text.js';
@@ -126,7 +126,72 @@ describe('the order and the signs of the text', () => {
   it('says that the compiler wrote the most operations, when no source line has them', () => {
     const text = textOf(fragment('  const d = f64(a); a += f32(d * d + d);', ''));
     expect(text).toContain(
-      '  no source line known has the most operations: the compiler wrote that code\n',
+      '  no source line known has the most operations: the compiler wrote that code, or shared ' +
+        'it with a function that this entry does not reach\n',
     );
+  });
+
+  it('says that the code can be shared with a function that the entry does not reach', () => {
+    const heavyArgument = 'sin(w) * cos(w) * exp(w) + tan(w) * sqrt(w) + 1. / w';
+    const source = `${HEAD}function outer(x: f32, w: f32): f32 { return inner(x, ${heavyArgument}); }
+function other(x: f32): f32 { const w = u.k; return inner(x * 2., ${heavyArgument}); }
+function inner(a: f32, b: f32): f32 { let y = a; for (let i = 0; i < u.n; i++) { y = y * b; } return y; }
+@fragment export function one(p: builtin<"position">): vec4 { return vec4(outer(p.x, u.k)); }
+@fragment export function two(p: builtin<"position">): vec4 { return vec4(other(p.x)); }
+`;
+    const [one, two] = textOf(source).split('two, @fragment');
+    expect(two).toMatch(/^ {2}no source line known +5 +6 /m);
+    expect(two).toContain('or shared it with a function that this entry does not reach');
+    expect(one).not.toContain('has the most operations');
+  });
+
+  it('says nothing about no source line while one function has more operations', () => {
+    const before = `function big(x: f32): f32 { let y = x; ${'y = sin(y) * 2.; '.repeat(200)}return y; }`;
+    const text = textOf(fragment('  const d = f64(a); a += f32(d * d + d) + big(a);', before));
+    expect(text).toMatch(/^ {2}no source line known +\d+ +[1-9]/m);
+    expect(text).not.toContain('has the most operations');
+  });
+
+  it('says no side of a recursion apart, which has no number as written', () => {
+    const before =
+      'function down(n: i32): f32 { if (n < 1) { return 0.; } return 1. + down(n - 1); }';
+    const text = textOf(fragment('  a += down(u.n);', before));
+    expect(text).toMatch(/^ {2}arithmetic, unknown loops once +unknown +\d+\+ +\d+\+$/m);
+    expect(text).not.toMatch(/counts as one turn .* only$/m);
+  });
+
+  it('gives the reason of a total that is too large, and no sign to it', () => {
+    const text = textOf(
+      fragment(
+        '  for (let i = 0; i < 90000000; i++) {\n    for (let j = 0; j < 90000000; j++) { a += 1.; }\n  }\n  for (let k = 0; k < u.n; k++) { a += 1.; }',
+        '',
+      ),
+    );
+    expect(text).toMatch(/^ {2}arithmetic, unknown loops once +unknown +unknown +unknown$/m);
+    expect(text).toMatch(/^ {2}unknown, line \d+: the number is too large to count exactly$/m);
+  });
+
+  it('shows the operations of WGSL for each function and loop when GLSL has others', () => {
+    const before =
+      'function ins(x: u32): u32 { return insertBits(x, 5, 1, 3) + extractBits(x, 1, 3); }';
+    const source = fragment('  for (let i = 0; i < u.n; i++) { a += f32(ins(u32(a))); }', before);
+    const cost = explained(source);
+    const numbers = (target: 'wgsl' | 'glsl') => {
+      const { functions, loops } = costIn(cost, target);
+      const ins = functions.find((f) => f.decl.name === 'ins')!.operations;
+      const turn = loops[0]!.operationsInOneTurn!;
+      return [ins, turn].map((o) => [o.mathCalls.value, o.arithmetic.value]);
+    };
+    expect(numbers('wgsl')).toEqual([
+      [2, 1],
+      [2, 4],
+    ]);
+    expect(numbers('glsl')).toEqual([
+      [1, 3],
+      [1, 6],
+    ]);
+    const text = textOf(source);
+    expect(text).toMatch(/^ {2}ins +4 +unknown +2\+ +1\+ /m);
+    expect(text).toMatch(/^ {2}line \d+ +unknown +unknown +2 +4 /m);
   });
 });

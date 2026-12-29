@@ -247,10 +247,10 @@ fs, @fragment, line 15
 
 `math calls` and `arithmetic` count operations (change 0227). The column `as written` reads the program before the optimizer. The columns `WGSL` and `GLSL` read the last program that the compiler has before it writes that text, after it has merged, removed, inlined and added code. A constant that the compiler computes while it reads the file, such as `2. * 3.`, is in neither.
 
-- **Math calls** are calls of a built-in function that computes a value from its arguments, such as `sin`, `mix`, `dot`, `normalize`, `dpdx` and `unpack4x8unorm`.
+- **Math calls** are calls of a built-in function that computes a value from its arguments, such as `sin`, `mix`, `dot`, `normalize`, `dpdx` and `unpack4x8unorm`. `**` is the math call `pow`.
 - **Arithmetic** is `+ - * / %`, the bit operations, the comparisons, `&&`, `||`, `!`, a minus sign before a value and an assignment such as `+=`. The counter of a loop counts too.
 - An operation on a vector or a matrix counts as one.
-- Not counted: a conversion such as `f32(i)`, a constructor, a read of a field, an element or a buffer, a choice between two values, atomic and subgroup operations, barriers, the texture reads (they have their own two rows), the minus sign of a literal (`-1.`), the comparisons of a `switch`, the value of a module constant and a call of a function of the host.
+- Not counted: a conversion such as `f32(i)`, a constructor, a read of a field, an element or a buffer, a choice between two values, atomic and subgroup operations, barriers, the texture reads (they have their own two rows), the minus sign of a literal (`-1.`), the comparisons of a `switch`, the value of a module constant, a call of a function of the host and the arguments of a `console.*` call, which the text does not hold. An argument with an effect, such as a call that writes a buffer, runs before the `console.*` call, so it counts.
 - A call of a function that you wrote is no math call, also when it has the name of a built-in function, such as `step`.
 - A built-in call or an operator counts once, also where the text of the target spells it with several operations: `mod` in WGSL, and `%`, an integer `/`, `fma`, the bit functions and a conversion to an integer in GLSL.
 
@@ -258,7 +258,7 @@ Every branch counts as taken. A loop with `unknown` turns counts as one turn, an
 
 `math calls in one turn` and `arithmetic in one turn` are one test of the condition, the step, the body and the functions that the body calls. The last test, which ends the loop, is in the totals and not in the turn. Where the text holds several copies of the loop, the copy with the most operations gives both numbers. A loop that the text holds as no loop of its own has `-`.
 
-The number of a function is the operations that you wrote in it. When the compiler merges the code of two functions, some move to a neighbour, so the report compares the source and a target for the entry alone. `no source line known` holds the operations that the compiler wrote, such as most of the `f64` arithmetic, and the rows add up to the totals.
+The number of a function is the operations that you wrote in it. When the compiler merges the code of two functions, some move to a neighbour, so the report compares the source and a target for the entry alone. `no source line known` holds the operations that no function of the entry has: code that the compiler wrote, such as most of the `f64` arithmetic, and code that it shared with a function that the entry does not reach. The rows add up to the totals.
 
 The functions and the loops with the most operations stand first. The text shows the 8 functions with the most operations, the 8 with the most characters and the entry, so at most 17 and at least 12 when the file has that many. The columns of the functions and the loops that count operations are those of WGSL, or of GLSL when WGSL cannot hold the entry.
 

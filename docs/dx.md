@@ -198,8 +198,8 @@ The command `typeshade explain <file>` gives the first part of the `explain` rep
 loops of each entry, how often its functions run and how much text each one adds, by their lines
 in the source, and the texture reads of one run (change 0211). It also counts math calls and
 arithmetic, of the source and of the compiled program (change 0227). It does not count
-conversions, constructors, reads, choices between two values, atomic and subgroup operations or
-barriers, and the count is no time. On Windows, `--driver fxc` adds what
+conversions, constructors, reads, choices between two values, atomic and subgroup operations,
+barriers or the arguments of `console.*` calls that have no effect, and the count is no time. On Windows, `--driver fxc` adds what
 FXC makes of each fragment entry: the link time on that machine and an instruction count (change
 0224). The count measures generated code, and the report uses it as a measure only: it shows no
 generated text or name (principle 2). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call

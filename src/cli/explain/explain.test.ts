@@ -166,7 +166,7 @@ describe('typeshade explain', () => {
         line 5 of src/lib.shade.ts          3             unknown                       -                       -  written out
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        no source line known has the most operations: the compiler wrote that code
+        no source line known has the most operations: the compiler wrote that code, or shared it with a function that this entry does not reach
         functions                                  line  at most in one run  math calls  arithmetic      WGSL  called at line         in the text
         (arrow function, line 3)  3 of src/lib.shade.ts             unknown           0         12+   10   2%  3 of src/lib.shade.ts  1 call site inlined
         noise                     2 of src/lib.shade.ts             unknown          3+          5+  197  33%  8                      1 function
@@ -191,7 +191,7 @@ describe('typeshade explain', () => {
         line 5 of src/lib.shade.ts        3                   3                       -                       -  written out
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        no source line known has the most operations: the compiler wrote that code
+        no source line known has the most operations: the compiler wrote that code, or shared it with a function that this entry does not reach
         functions                                  line  at most in one run  math calls  arithmetic      WGSL  called at line         in the text
         (arrow function, line 3)  3 of src/lib.shade.ts                  12           0          12   10   2%  3 of src/lib.shade.ts  1 call site inlined
         noise                     2 of src/lib.shade.ts                   1           3           5  197  41%  12                     1 function

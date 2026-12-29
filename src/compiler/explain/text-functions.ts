@@ -85,7 +85,9 @@ export function functionLines(
   const more = all.length - shown.length;
   return [
     ...(all.every((f) => sizeOf(f.operations) < unowned)
-      ? [`  ${NO_SOURCE_LINE} has the most operations: the compiler wrote that code`]
+      ? [
+          `  ${NO_SOURCE_LINE} has the most operations: the compiler wrote that code, or shared it with a function that this entry does not reach`,
+        ]
       : []),
     ...table(
       [

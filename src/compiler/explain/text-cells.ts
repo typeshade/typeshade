@@ -14,7 +14,7 @@ export const plural = (n: number, word: string): string =>
   `${String(n)} ${word}${n === 1 ? '' : 's'}`;
 
 export const signed = ({ value, countedOnce }: OperationCount): string =>
-  `${shownCount(value)}${countedOnce.length > 0 ? '+' : ''}`;
+  `${shownCount(value)}${value !== null && countedOnce.length > 0 ? '+' : ''}`;
 
 export const operationCells = (o: Operations | null): readonly string[] =>
   o === null ? ['-', '-'] : [signed(o.mathCalls), signed(o.arithmetic)];

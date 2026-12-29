@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { costIn, explained } from '../../testing/explained.js';
 import { BUILTIN_IDS } from '../builtin-ids.js';
-import { isMathCall } from './operations.js';
+import { isMathCall, operationOf } from './operations.js';
 
 const MATH_CALLS = `abs absU acos acosh all any asin asinh atan atan2 atanh ceil clamp cos cosh
   countLeadingZeros countOneBits countTrailingZeros cross degrees determinant distance dot
@@ -70,7 +70,10 @@ describe('the operations of a program', () => {
       'n -= 1; a = f32(n);',
       'const v = u.v * u.v; a = v.x;',
     ])
-      expect({ body, counted: counted(body) }).toEqual({ body, counted: [0, 1] });
+      expect({ body, counted: counted(body) }).toEqual({
+        body,
+        counted: [0, 1],
+      });
   });
 
   it('counts each comparison and each logical operator', () => {
@@ -106,6 +109,36 @@ describe('the operations of a program', () => {
 
   it('counts no value of a module constant, and a constant computed from literals once read', () => {
     expect(counted('a = K;', 'const K = 2. * 3.;')).toEqual([0, 0]);
+  });
+
+  it('counts the minus sign of a literal in neither number', () => {
+    for (const body of ['a = -1.;', 'a = -1. * a;']) {
+      const { writtenOperations } = explained(shader(body)).entries[0]!;
+      expect(writtenOperations.arithmetic.value).toBe(body.includes('*') ? 1 : 0);
+    }
+  });
+
+  it('counts no math call for a function of the host', () => {
+    const before = 'declare function hosted(x: f32): f32;';
+    const cost = explained(shader('a = hosted(a);', before)).entries[0]!;
+    expect(cost.writtenOperations.mathCalls.value).toBe(0);
+    if (!('loops' in cost.wgsl)) throw new Error(JSON.stringify(cost.wgsl));
+    expect(cost.wgsl.operations.mathCalls.value).toBe(0);
+  });
+
+  it('counts no call that is marked as a host call, also with no declaration on it', () => {
+    const call = {
+      op: 'call',
+      type: { kind: 'scalar', scalar: 'f32' },
+      fn: 'sin',
+      args: [],
+    } as const;
+    expect(operationOf(call)).toBe('mathCalls');
+    expect(operationOf({ ...call, host: true })).toBeUndefined();
+  });
+
+  it('counts ** as the math call pow', () => {
+    expect(counted('a = a ** u.k;')).toEqual([1, 0]);
   });
 
   it('counts no math call for a function of the author with the name of a builtin', () => {

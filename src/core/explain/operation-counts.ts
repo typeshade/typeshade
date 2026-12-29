@@ -13,7 +13,7 @@ import { notCounted, type Operations } from './operations.js';
 import type { MarkedProgram } from './origins.js';
 import type { Owner, Owners } from './owners.js';
 import { CALLS_ITSELF, type EntryRuns } from './runs.js';
-import { NOT_COUNTED, RECURSION, turnsOf, type ForStmt, type Turns } from './turns.js';
+import { NOT_COUNTED, turnsOf, type ForStmt, type Turns } from './turns.js';
 
 export interface TargetModule {
   readonly module: ModuleDecl;
@@ -52,8 +52,7 @@ function turnsFor(
 ): LoopTurns {
   const source = program.loopOf(loop);
   const written = source?.turns;
-  const recursion = typeof written === 'object' && written.reason === RECURSION;
-  if (!recursion && typeof emitted === 'number') return { turns: emitted };
+  if (typeof emitted === 'number') return { turns: emitted };
   if (typeof written === 'number') return { turns: written };
   const { file, line } = runs.loops.find((l) => l.key === source?.key)?.at[0] ?? at;
   const uncounted = typeof emitted === 'object' ? emitted.reason : NOT_COUNTED;

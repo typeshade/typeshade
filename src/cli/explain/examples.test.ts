@@ -78,6 +78,7 @@ function turnByTurn(
     if (kind !== undefined) totals[kind]++;
   };
   const expr = (e: Expr): void => {
+    if (e.op === 'call' && e.fn.startsWith('console.')) return;
     node(e);
     mapChildren(e, (c) => {
       expr(c);
