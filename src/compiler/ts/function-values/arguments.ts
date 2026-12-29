@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import type { Expression, SourceFile } from 'typescript/ast';
+import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import {
   isArrowFunction,
   isCallExpression,
@@ -10,11 +10,16 @@ import {
   isParenthesizedExpression,
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { logicalTypeKey as typeKey, optionalInner } from '../optional.js';
 import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
+
+export const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
+  isCallExpression(node) || isNewExpression(node);
 
 function bare(e: Expression): Expression {
   let x = e;
@@ -54,7 +59,7 @@ export function withoutValueArguments(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ReadonlySet<number> {
-  if (!isCallExpression(call) && !isNewExpression(call)) return new Set();
+  if (!isCallOrNew(call)) return new Set();
   const args = call.arguments ?? [];
   return new Set(
     [...(functionParams ?? [])].filter((i) => {
@@ -64,5 +69,14 @@ export function withoutValueArguments(
         !holdsAValue(arg, functionContextOf(functionParams, i, sourceFile), sourceFile, scope)
       );
     }),
+  );
+}
+
+export function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
+  return (
+    want !== undefined &&
+    isFunctionValue(value.type) &&
+    isFunctionValue(optionalInner(want) ?? want) &&
+    typeKey(value.type) !== typeKey(want)
   );
 }

@@ -15,7 +15,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { namesVisibleIn } from './fresh-names.js';
 import { hoistInPlace } from './hoist-in-place.js';
-import { conditionalRules } from './select-composite.js';
+import { conditionalRules, type ConditionalRules } from './select-composite.js';
 
 function containsMatch(e: Expr): boolean {
   let found = false;
@@ -24,6 +24,12 @@ function containsMatch(e: Expr): boolean {
   });
   return found;
 }
+
+export const holdsMatchStatement =
+  ({ becomesIf }: Pick<ConditionalRules, 'becomesIf'>) =>
+  (e: Expr): boolean =>
+    e.op === 'matchExpr' ||
+    (e.op === 'select' && [e.ifTrue, e.ifFalse].some(containsMatch) && becomesIf(e));
 
 function statementHolds(s: Stmt): boolean {
   let found = false;
@@ -64,10 +70,8 @@ function refuseMatchInHeader(s: Stmt): void {
  */
 export function lowerModule(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => f.body.some(statementHolds))) return m;
-  const { becomesIf, ...rules } = conditionalRules(m);
-  const needsStatement = (e: Expr): boolean =>
-    e.op === 'matchExpr' ||
-    (e.op === 'select' && [e.ifTrue, e.ifFalse].some(containsMatch) && becomesIf(e));
+  const rules = conditionalRules(m);
+  const needsStatement = holdsMatchStatement(rules);
   const lowerFunc = (f: FuncDecl): FuncDecl => {
     f.body.forEach(refuseMatchInHeader);
     const taken = namesVisibleIn(m, f);

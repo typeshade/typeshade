@@ -13,6 +13,7 @@ const VALUES = {
   f32: Math.fround,
   i32: (v: number): number => Math.trunc(v) | 0,
   u32: (v: number): number => Math.trunc(v) >>> 0,
+  max: Math.max,
   select: (no: unknown, yes: unknown, when: boolean): unknown => (when ? yes : no),
 };
 

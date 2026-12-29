@@ -29,9 +29,9 @@ export function afterCalls(cx: Cx, e: Expr, flow: Flow): Flow {
   let env: Env = flow.env;
   eachExpr(e, (x) => {
     if (x.op !== 'call') return;
-    for (const [root, value] of nonUniformObjects(cx, { ...flow, env }, x)) {
+    for (const [root, taint] of nonUniformObjects(cx, { ...flow, env }, x)) {
       const prior = env.get(root);
-      env = new Map(env).set(root, prior === undefined ? value : joinKnown(prior, value));
+      env = new Map(env).set(root, prior === undefined ? taint : joinKnown(prior, taint));
     }
   });
   return env === flow.env ? flow : { ...flow, env };

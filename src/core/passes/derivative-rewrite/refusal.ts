@@ -8,6 +8,8 @@ export type DerivativeRewriteReason =
   | { readonly kind: 'loop-trips' }
   | { readonly kind: 'no-gradient'; readonly texture: string; readonly what: 'depth' | '1d' }
   | { readonly kind: 'loop-variant' }
+  | { readonly kind: 'capture' }
+  | { readonly kind: 'rounds'; readonly most: number }
   | { readonly kind: 'other' };
 
 export function reasonKey(v: Pick<UniformityViolation, 'callee' | 'span'>): string {

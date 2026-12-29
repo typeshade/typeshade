@@ -48,6 +48,80 @@ ${shapes}
     expect(halves.result.wgsl).toMatch(/if \(_err_stop\) \{\s*return vec4<f32>\(0\.0\);\s*\}/);
   });
 
+  it('returns after the call that takes an argument that can fail', () => {
+    const program = (stop: string): string => `"use typeshade";
+declare const k: uniform<f32>;
+function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
+@fragment export function fs(q: location<0, vec2>): vec4 {
+  let f: (x: f32) => f32 = (x: f32): f32 => x; if (k > 0.) { f = (x: f32): f32 => dpdx(x); }
+  ${stop} }`;
+    const wgsl = wgslOf(program('return vec4(f(fac(3.) * q.x));'));
+    const entry = wgsl.slice(wgsl.indexOf('@fragment'), wgsl.indexOf('fn _rs_run'));
+    const [argument, choice, stop] = ['let _arg = ', 'switch f.tag', 'if (_err_stop)'].map((part) =>
+      entry.indexOf(part),
+    );
+    expect(argument).toBeGreaterThan(0);
+    expect(choice).toBeGreaterThan(argument!);
+    expect(stop).toBeGreaterThan(choice!);
+    expect(entry.split('_err_stop').length - 1).toBe(1);
+    for (const second of ['q.y', 'k + dpdy(q.y)', 'q.y + count()']) {
+      const two = wgslOf(`"use typeshade";
+declare const k: uniform<f32>;
+let n: f32 = 0.;
+function count(): f32 { n += 1.; return n; }
+function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
+function slope(x: f32, y: f32): f32 { return dpdx(x) + dpdy(x * 2.) + y; }
+function times(x: f32, y: f32): f32 { return x * y; }
+@fragment export function fs(q: location<0, vec2>): vec4 {
+  const g = q.x > 0. ? slope : times; return vec4(g(fac(3.) * q.x, ${second})); }`);
+      for (const derivative of ['dpdx(', 'dpdy('])
+        expect(two.lastIndexOf(derivative)).toBeLessThan(two.indexOf('if (_err_stop)'));
+    }
+    const nested = wgslOf(
+      program('if (k > 2.) { const r = f(fac(q.x)); return vec4(r); } return vec4(f(fac(2.)));'),
+    );
+    expect(nested.slice(0, nested.indexOf('fn _rs_run'))).not.toMatch(
+      /_err_stop\) \{[^}]*\}\s*(var \w+: f32;\s*)?switch f\.tag/,
+    );
+  });
+
+  it.each([
+    ['const _arg = fac(o[0]); const _b = w(); o[2] = _arg + _b;', 'let _b = w()'],
+    ['const _argh = fac(o[0]); const _t = w(); o[2] = _argh + _t;', 'let _t = w()'],
+    ['const _arg = fac(o[0]); const _arg_1 = w(); o[2] = _arg + _arg_1;', 'let _arg_1 = w()'],
+    ['while (o[0] < 1.) { o[1] = o[1] + 1.; const _arg = fac(o[1]); } o[2] = 1.;', 'o[2] = 1.0'],
+    ['const h = o[7] > 0. ? add : sub; o[2] = h(fac(o[1]), w());', 'w();'],
+  ])('returns ahead of the next write, whatever the author names a value: %s', (body, write) => {
+    const wgsl = wgslOf(`"use typeshade";
+declare const o: storage<array<f32>, "read_write">;
+function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
+function w(): f32 { o[5] = 9.; return 2.; }
+function add(a: f32, b: f32): f32 { return a + b; }
+function sub(a: f32, b: f32): f32 { return a - b; }
+@compute([1]) export function main(id: builtin<"local_invocation_id">): void { ${body} }`);
+    const entry = wgsl.slice(wgsl.indexOf('fn main('), wgsl.indexOf('fn _rs_run'));
+    const failing = entry.indexOf('fac(o[');
+    const stop = entry.indexOf('if (_err_stop)', failing);
+    expect(failing).toBeGreaterThan(0);
+    expect(stop).toBeGreaterThan(failing);
+    expect(entry.indexOf(write, failing)).toBeGreaterThan(stop);
+  });
+
+  it('returns before the call where no chosen function takes the argument that can fail', () => {
+    const wgsl = wgslOf(`"use typeshade";
+declare const o: storage<array<f32>, "read_write">;
+let n: f32 = 0.;
+function once(): f32 { n += 1.; return n; }
+function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
+@compute([4]) export function main(id: builtin<"local_invocation_id">): void {
+  const g: (x: f32, y: f32) => f32 = id.x > 1 ? (x: f32): f32 => x : (x: f32): f32 => x * 2.;
+  o[0] = g(1., fac(once())); o[1] = 1.; }`);
+    const entry = wgsl.slice(wgsl.indexOf('@compute'), wgsl.indexOf('fn _rs_run'));
+    const stop = entry.indexOf('if (_err_stop)');
+    expect(stop).toBeGreaterThan(entry.indexOf('fac('));
+    expect(entry.indexOf('switch g.tag')).toBeGreaterThan(stop);
+  });
+
   it('adds no record to a program with no checked operation', () => {
     const wgsl = wgslOf(compute('out[g.x] = 1.;'));
     expect(wgsl).not.toContain('_err');
