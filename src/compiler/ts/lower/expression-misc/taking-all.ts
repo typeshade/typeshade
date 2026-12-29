@@ -5,12 +5,13 @@ import { typeKey, voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { nameHelper } from '../../function-values/state.js';
+import { isReference } from '../../sequence/old-reads.js';
 import { lowerIntoPlace } from '../counter-reading.js';
 import { hasEffect } from '../hoist-order.js';
 import { shareParamDefaults } from '../param-defaults.js';
 
-export const writesAnObject = (decl: FuncDecl, leading: number): boolean =>
-  decl.params.slice(leading).some((p) => p.mode === 'inout');
+export const takesAnObject = (decl: FuncDecl, leading: number): boolean =>
+  decl.params.slice(leading).some((p) => p.mode === 'inout' || isReference(p.type));
 
 export function takingAll(
   decl: FuncDecl,

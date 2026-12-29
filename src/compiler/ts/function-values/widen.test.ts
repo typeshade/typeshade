@@ -419,3 +419,92 @@ function pick(b: boolean) { return b ? d : e; }
     givesFrom(`${head}function f(): f32 { ${body} }`, value);
   });
 });
+
+describe('a held function that reads an object which a dropped argument writes (#3484)', () => {
+  const head = `${WRITES}type A2 = array<f32, 2>;
+interface H { p: P; }
+let last = 0.;
+function reads(p: P): f32 { return p.k; }
+function both(p: P, q: P): f32 { return p.k * 10. + q.k; }
+function notes(p: P) { last = p.k; }
+function same(p: P): P { return p; }
+function first(a: A2): f32 { return a[0]; }
+function fills(a: A2): f32 { a[0] = 7.; return 1.; }
+function replaces(h: H): f32 { h.p = { k: 5. }; return 3.; }
+`;
+  describe.each([
+    ['optional', 'i?: f32'],
+    ['rest', '...x: f32[]'],
+  ])('under a type with an %s parameter', (_, more) => {
+    const type = (taken: string, result = 'f32'): string => `(${taken}, ${more}) => ${result}`;
+    it.each([
+      ['a result', `const g: ${type('p: P')} = reads; return g(p, seven(p));`, 7],
+      [
+        'a test',
+        `const g: ${type('p: P')} = reads; if (g(p, seven(p)) > 6.) { return 1.; } return 0.;`,
+        1,
+      ],
+      ['a statement', `const g: ${type('p: P', 'void')} = notes; g(p, seven(p)); return last;`, 7],
+      [
+        'a returned object',
+        `const g: ${type('p: P', 'P')} = same; const r = g(p, seven(p)); return r.k;`,
+        7,
+      ],
+      [
+        'an array',
+        `const a: A2 = [1., 2.]; const g: ${type('a: A2')} = first; return g(a, fills(a));`,
+        7,
+      ],
+      [
+        'a chosen object',
+        `const z: P = { k: 5. }; const g: ${type('p: P')} = reads; return g(p.k > 0. ? p : z, seven(p));`,
+        7,
+      ],
+      ['a parameter', 'return through(reads, p);', 7],
+      [
+        'an operand before the call',
+        `const g: ${type('p: P')} = reads; return p.k * 10. + g(p, seven(p));`,
+        17,
+      ],
+      ['two objects', `const g: ${type('p: P, q: P')} = both; return g(p, p, seven(p));`, 77],
+      [
+        'a loop test with an operand before the call',
+        `const g: ${type('p: P')} = reads; let n = 0.; while (n + g(p, seven(p)) < 9.) { n += 1.; } return n;`,
+        2,
+      ],
+      [
+        'a replaced field',
+        `const h: H = { p: { k: 1. } }; const g: ${type('p: P')} = reads; return g(h.p, replaces(h)) * 10. + h.p.k;`,
+        15,
+      ],
+    ])('gives the value of TypeScript for %s', (_form, body, value) => {
+      const through = `function through(g: ${type('p: P')}, p: P): f32 { return g(p, seven(p)); }\n`;
+      givesFrom(withP(head + through, body), value);
+    });
+  });
+
+  it.each([
+    [
+      'a scalar',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t = 3.; return t; }; return g(p, s());',
+      13,
+    ],
+    [
+      'a vector',
+      'let t = vec2(1., 2.); const g: Rest = (q) => q.k * 10. + t.x; const s = (): f32 => { t = vec2(3., 4.); return 1.; }; return g(p, s());',
+      13,
+    ],
+    [
+      'a scalar beside the object',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t = 3.; p.k = 2.; return t; }; return g(p, s());',
+      23,
+    ],
+    [
+      'a scalar in a loop test',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t += 1.; return t; }; let c = 0.; while (g(p, s()) < 15. && c < 20.) { c += 1.; } return c * 100. + t;',
+      305,
+    ],
+  ])('reads what a dropped argument writes into a captured variable: %s', (_form, body, value) => {
+    givesFrom(withP(`${head}type Rest = (p: P, ...x: f32[]) => f32;\n`, body), value);
+  });
+});
