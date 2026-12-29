@@ -76,6 +76,8 @@ import { giveEntryLocations } from './entry-locations.js';
 import { withWrittenStructs } from './written-context.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { readingByParts } from './source-file/reading-by-parts.js';
+import { beginByParts } from './patterns/by-parts.js';
 import { compileLinked } from './source-file/compile-linked.js';
 import { settleDiagnostics } from './source-file/settle-diagnostics.js';
 import { interstageDiagnostics } from './source-file/interstage.js';
@@ -189,8 +191,10 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
-  beginSourceRun(parsed.sourceFile, options);
-  const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
+  const compiled = readingByParts(parsed, options, (read) => {
+    beginSourceRun(parsed.sourceFile, read);
+    return withWrittenStructs(() => compileOneSource(parsed, read));
+  });
   dropWarningsBesideErrors(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
@@ -265,6 +269,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 
   reportMisplacedDirective(sourceFile, directive, diagnostics);
   openExpressionTable(sourceFile);
+  beginByParts(sourceFile);
   resetAbstractConsts(sourceFile);
   analyzeSemantics(sourceFile, diagnostics);
   const enables = collectEnables(sourceFile, diagnostics);

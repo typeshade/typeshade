@@ -338,7 +338,7 @@ ${use}
       bothRefuse(
         '"use typeshade";\nconst L = [select(0, 1, true), 2];\nexport function f(n: i32): i32 { return L[0] + n; }\n',
         'TS8003',
-        'Module const "L" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.',
+        'Module const "L" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource, or take a component, field or element inside a larger expression.',
       );
     });
   });

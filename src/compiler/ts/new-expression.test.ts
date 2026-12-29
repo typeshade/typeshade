@@ -576,7 +576,7 @@ describe('a module-scope value, and every read and write of it, says one sentenc
     bothRefuse(
       `"use typeshade"\nclass S {\n  static K: f32 = dpdx(1.)\n}\n${fs('  return vec4(S.K)')}`,
       TS_CODES.TYPE_MISMATCH,
-      'Static field "S.K" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.',
+      'Static field "S.K" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource, or take a component, field or element inside a larger expression.',
     );
     expect(
       errorsOf(

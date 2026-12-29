@@ -28,6 +28,8 @@ import { isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { lowerOne } from './module-const/lower-one.js';
+import { readsRefusedList, refuseShortList } from './module-const/pattern-const.js';
+import { boundNames } from './patterns/bound-names.js';
 
 export function collectModuleConsts(
   sourceFile: SourceFile,
@@ -39,6 +41,7 @@ export function collectModuleConsts(
   setModuleClasses(scope, structs);
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
+  const refusedLists = new Set<string>();
   const sites: { stmt: Statement; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     sites.push({ stmt, prefix });
@@ -120,9 +123,13 @@ export function collectModuleConsts(
         continue;
       }
       if (moduleVarSpace(decl.type) !== undefined) continue;
-      if (isFunctionConstant(decl)) continue;
+      if (isIdentifier(decl.name) && isFunctionConstant(decl)) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
       if (isMixinApplication(decl)) continue;
+      if (readsRefusedList(decl, refusedLists)) {
+        for (const bound of boundNames(decl.name)) refuseModuleName(sourceFile, bound);
+        continue;
+      }
       const c = lowerOne(
         decl,
         sourceFile,
@@ -134,6 +141,10 @@ export function collectModuleConsts(
           : namespaceMemberName(prefix, decl.name.text),
       );
       if (!c) continue;
+      if (refuseShortList(decl, c, sourceFile, diagnostics)) {
+        refusedLists.add(c.name);
+        continue;
+      }
       out.push(c);
       if (c.valueExpr) valueExprs.set(c.name, c.valueExpr);
     }

@@ -1236,8 +1236,11 @@ integer one can bound a loop, and the CPU oracle computes the same call. A const
 (a bit builtin, some integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the GLSL holds its value:
 `const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation with a typed operand (`i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A conversion of written numbers has one value (Rule 5.6), so `i32(round(2.5))` is 2. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
-not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
-take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
+not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`) or read a resource.
+A constant may be one part of an earlier constant, when the part is its whole value:
+`const a = UP.x`, `const b = u.k`, `const c = xs[1]` and the swizzle `const s = v.zx`
+([#3337](https://github.com/typeshade/typeshade/issues/3337)). A component, a field or an element
+inside a larger expression is refused: `vec3(UP.x, 0., 0.)`, even though both writers
 would fold it. `XS.length` is a constant too, so an array constant can bound a loop. An array
 **of arrays** is not supported yet in a module constant (Rule 1.2). The GLSL backend does not
 flatten it. Write one `array<f32, 4>` indexed by `row * width + column`.
@@ -1325,8 +1328,8 @@ an `f32` constant that narrows one. Each function that reads the constant comput
 shader runs (Rule 6.3), as it does for an `f32` operation past the range (§22):
 `const FAR: vec2f64 = vec2f64(1e30, 1.) * 1e30;` is an infinity and `1e30` on the GPU.
 
-Declared-function calls, resources, field or element reads and nonconstant operands retain their
-refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+Declared-function calls, resources, field or element reads inside a larger expression and
+nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -1366,6 +1369,41 @@ function value (`TS8099`); a rest element and a default (`TS8099`); a member `Ma
 other module can import; and a member handed to a function that takes one, `ap(Math.sqrt, x)`
 (`TS8099`). A `let` of a constant member copies the number, as `let p = Math.PI` does, in a
 function body. `console` and every other object stay refused.
+
+### A destructuring pattern at module scope
+
+A pattern in a `const` of a file or of a namespace's body is the constants and the function names
+that it stands for (Rule 6.3, §14,
+[#3337](https://github.com/typeshade/typeshade/issues/3337)). Each name is the constant or the
+function alias that you write by hand, also when the statement has `export`:
+
+```ts
+function h(a: f32): f32 { return a * 5.; }
+const v = vec2(1., 2.);
+const xs = [3., 4., 5.];
+
+const { h: g, k } = { h, k: 3. };   // const g = h;     const k = 3.;
+const [p, , q] = [h, 1., 2.];       // const p = h;     const q = 2.;
+const { x, y: b } = v;              // const x = v.x;   const b = v.y;
+const [first] = xs;                 // const first = xs[0];
+
+export function f(t: f32): f32 { return g(k) + p(t) + q + x + b + first; }
+```
+
+The source is a written object or list, a constant of a vector, a struct or an array, a namespace, a
+class with statics, a module namespace (`import * as M`), or an object of a plain TypeScript file, with
+its lists and its nested objects. A written source may stand in parentheses, or with `as const` or `!`.
+A nested pattern reads a part of a part. A list pattern, and a pattern over a value that is no name,
+emit one more constant that holds the source, `_d`. The file does not export it. A written element
+that no name takes stays in the program as such a constant.
+
+These stay refused, once in both halves: a default, a rest element, a key that is no plain name, a type
+annotation on an object pattern, a `let`, a member that the source does not have, a list pattern
+longer than its source, and a source with no constant value. TypeScript refuses a field of a written
+object that no name takes, `const { a } = { a: 1., b: 2. }`, and the compiler does too. An object
+literal with a method, an accessor or a spread is refused (`TS8014`).
+
+### An array or an object of functions
 
 A top-level `const` may hold functions the file declares, in an array or an object (Rule 6.3, change
 0214). The elements are function values, so an index known only at run time chooses one:
@@ -2018,6 +2056,26 @@ block may hold two such declarations.
 An object pattern takes no type annotation, since each name takes the type of the field it
 reads. Defaults (`{ x = 1. }`), rest (`{ ...r }`) and computed field names remain refused.
 
+An object pattern over an object literal does not need a struct of the same fields
+([#3337](https://github.com/typeshade/typeshade/issues/3337)). Each name takes the value of its
+field, and a value may be a function:
+
+```ts
+const { h: g, k } = { h, k: 3. };   // const g = h;   const k = 3.;
+const { k: n, h: m } = N;           // a namespace, a class's statics or a module namespace
+```
+
+The values are evaluated once, in the order written in the literal. In a function, a literal that can
+build the one declared struct with its fields builds it, and each name has the type of that field:
+with `class Q { a: f32; k: u32 }`, `const { a, k } = { a: 1, k: 3 }` makes `a` an `f32` and `k` a
+`u32`. A literal that cannot build one struct gives each name its written value: no struct has the
+fields, two structs have them, or a value has another type than its field. A pattern at module scope
+never builds a struct: `const { a } = { a: 1 }` is `const a = 1`, an integer-written constant that
+takes its type from each use (§12).
+
+An empty pattern evaluates its source and binds nothing, as in JavaScript: `const {} = t()` calls
+`t` once. Over a namespace, a class's statics or a module namespace it is no code at all.
+
 A pattern over `Math`, `const { sqrt, PI: pi } = Math`, binds each name to the member of its key
 and lowers to nothing: the name is an alias of the member, not a local that reads a field (§12,
 change 0113). It takes no annotation, and a rest element, a default, a computed name and a nested
@@ -2037,6 +2095,10 @@ const [a, b]: [u32, u32] = [1, 2];
 A tuple or `array<T, N>` annotation supplies the initializer's type under the existing rules.
 Without one, a list in this binding context infers its element type and fixed length exactly
 as `array(...)` does: elements must agree, and bare integer literals default to `f32`.
+A list that can be one array stays one array, with the element type that its elements share:
+`const [a, b] = [1, x]` gives two `f32` values for an `f32` `x`. A list that cannot be one array gives
+each name its element, as if declared by hand: `const [g, k] = [h, 2.]`, and a number beside a vector
+or an `f32` beside a `u32` ([#3337](https://github.com/typeshade/typeshade/issues/3337)).
 Nested object and array patterns reuse ordinary field access, including getters and access
 control. Each bound name keeps its own type, source location, scope and `const` or `let`
 mutability. A `let` binding copies its value; changing it does not write the source array.
@@ -5667,8 +5729,8 @@ holds a function is called.
 
 A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
 call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
-pattern at module scope binds (`const { h: g } = { h };`) cannot be called yet, and `g(x)` says the
-last sentence.
+pattern binds (`const { h: g } = { h };`) is called as the function it names, at module scope and in
+a function (§12, §14).
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with

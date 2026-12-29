@@ -42,6 +42,7 @@ import {
   operatorCandidates,
   reduceCandidates,
 } from './projection/candidates.js';
+import { patternValueCandidates } from './projection/pattern-values.js';
 import { hasOperator } from './projection/erasing-operators.js';
 import { analyseWritten, type ownSentences } from './projection/written-analysis.js';
 import type { LiteralInsertion } from './projection/inserted-text.js';
@@ -71,6 +72,7 @@ export function planInsertions(
     reduceCandidates(syntax).length === 0 &&
     logicalBitwiseOperations(syntax).length === 0 &&
     listCandidates(syntax).length === 0 &&
+    patternValueCandidates(syntax).length === 0 &&
     computedLengthForms(syntax).length === 0 &&
     lengthNames(syntax).length === 0
   ) {
@@ -149,6 +151,14 @@ export function planInsertions(
     if (type?.kind !== 'scalar' || type.scalar !== 'bool') continue;
     out.push({ at: op.getStart(sf), text: '((' });
     out.push({ at: op.getEnd(), text: `) as unknown as ${spelling.library('bool')})` });
+  }
+  for (const value of patternValueCandidates(sf)) {
+    const type = typeOf(value);
+    const spelled =
+      type?.kind === 'vec' || type?.kind === 'mat' ? spelling.ambient(type) : undefined;
+    if (spelled === undefined) continue;
+    out.push({ at: value.getStart(sf), text: '((' });
+    out.push({ at: value.getEnd(), text: `) as unknown as ${spelled})` });
   }
   return out.sort((a, b) => a.at - b.at);
 }
