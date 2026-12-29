@@ -23,7 +23,6 @@ import {
   isUnionTypeNode,
   isVariableDeclaration,
   isVariableDeclarationList,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import { namesOfOneObject } from './object-reference.js';
 import { calleesOf } from './object-reference/callees.js';
@@ -31,9 +30,9 @@ import { writesArgument } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { aliasedCall, isObjectType, newObject } from './new-object.js';
 import { Reader, eachOwn, isStatement, loopsAround, within } from './source-types.js';
-import { type Fn, usesOfDeclared, eachRunBy, ASSIGNS, ownerOf } from './object-share/uses.js';
-import { losesItsObject, namedPlaces, type NamedPlace } from './object-share/named-places.js';
-import { placesReplacedBy } from './object-share/replaces.js';
+import { type Fn, ASSIGNS, ownerOf } from './object-share/uses.js';
+import { isHeldApart } from './object-share/held-apart.js';
+import { replacedWhileNamed } from './object-share/replaced-while-named.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
@@ -219,52 +218,23 @@ export function sharedObjects(
     });
   });
 
-  const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, objectLike);
   eachOwn(body, (n) => {
     if (!isVariableDeclaration(n) || !isIdentifier(n.name) || n.initializer === undefined) return;
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
-    const places = placesOf(from);
-    const loses = (replaced: readonly NamedPlace[]): boolean =>
-      replaced.some((r) => places.some((named) => losesItsObject(named, r, reader)));
-    let region: Node = list.parent;
-    if (isVariableStatement(region)) region = region.parent;
-    const uses = places.length === 0 ? [] : usesOfDeclared(n, region, sourceFile);
-    if (uses.length === 0) return;
-    const loops = (t: Node): Node[] => loopsAround(t, body).filter((l) => !within(n, l));
-    const put = (t: Node): void => {
-      if (t.getStart(sourceFile) < n.end || out.some((o) => o.node === t)) return;
-      const later = uses.some(
-        (u) => u.getStart(sourceFile) >= t.end || loops(t).some((l) => within(u, l)),
-      );
-      if (!later) return;
+    if (!isPlainPlace(from, sourceFile) || !objectLike(from) || isHeldApart(n)) return;
+    const name = n.name.getText(sourceFile);
+    for (const { node } of replacedWhileNamed(n, from, body, reader, objectLike)) {
+      if (out.some((o) => o.node === node)) continue;
       out.push({
-        node: t,
+        node,
         text:
-          `"${n.name.getText(sourceFile)}" names "${text(from)}", and this statement puts another ` +
-          `object there while "${n.name.getText(sourceFile)}" is still used. That is not ` +
-          `supported yet (change 0142, stage 2). Read what you need from ` +
-          `"${n.name.getText(sourceFile)}" before this statement.`,
+          `"${name}" names "${text(from)}", and this statement puts another object there while ` +
+          `"${name}" is still used. That is not supported yet (change 0142, stage 2). Read what ` +
+          `you need from "${name}" before this statement.`,
       });
-    };
-    const check = (t: Node, at: Node): void => {
-      if (isBinaryExpression(t) && ASSIGNS.has(t.operatorToken.kind)) {
-        const left = bare(t.left);
-        const targets = isArrayLiteralExpression(left) ? left.elements : [left];
-        const own = (x: Expression): boolean => {
-          const id = bare(x);
-          return isIdentifier(id) && id.text === n.name.getText(sourceFile) && uses.includes(id);
-        };
-        if (targets.some((x) => !isOmittedExpression(x) && !own(x) && loses(placesOf(x)))) put(at);
-      }
-      if (loses(placesReplacedBy(t, placesOf, reader))) put(at);
-    };
-    eachOwn(body, (t) => {
-      check(t, t);
-      eachRunBy(t, reader, (u) => check(u, t));
-    });
+    }
   });
   return out;
 }

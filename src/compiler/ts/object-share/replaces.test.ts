@@ -128,6 +128,7 @@ describe('a call that replaces an object below the one that a name holds', () =>
     ['a function that is handed on', 'const c = q[0]; run(q, clear); return c.v;'],
     ['another element', 'const n = q[1].held; run(q, clear); return n.w;'],
     ['a module variable', 'const c = ga[0]; clearGlobal(); return c.v;'],
+    ['the replaced object of a module variable', 'const c = ga[0]; resetGlobal(); return c.v;'],
     ['this', 'const h = new Host(); h.q[0].v = 5.; return h.reset();'],
   ] as const)
     it(`keeps the name: ${name}`, () => {
@@ -145,7 +146,11 @@ describe('a call that replaces an object below the one that a name holds', () =>
       'const n = q[0].held; run(q, clear); return n.w;',
       replaced('n', 'q[0].held'),
     ],
-    ['a module variable', 'const c = ga[0]; resetGlobal(); return c.v;', replaced('c', 'ga[0]')],
+    [
+      'a module variable',
+      'const c = ga[0]; ga[0].v = 4.; resetGlobal(); return c.v;',
+      replaced('c', 'ga[0]'),
+    ],
   ] as const)
     it(`is refused where the name names the replaced object: ${name}`, () => {
       bothRefuse(fragmentProgram(ARRAY + body, RESET), TS_CODES.UNSUPPORTED, [sentence]);

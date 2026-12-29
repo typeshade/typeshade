@@ -130,6 +130,14 @@ export function losesItsObject(named: NamedPlace, replaced: NamedPlace, reader: 
   return sameRoot(named, replaced) && losesBelow(named, replaced);
 }
 
+const isKnown = (p: NamedPlace): boolean => p.root !== ANY_ROOT && p.root !== SOME_OBJECT;
+
+export const mayBeInside = (named: NamedPlace, written: NamedPlace): boolean =>
+  !isKnown(named) ||
+  !isKnown(written) ||
+  (sameRoot(named, written) &&
+    written.steps.every((s, i) => i >= named.steps.length || sameStep(s, named.steps[i])));
+
 const isThisOfAnother = (p: NamedPlace, named: NamedPlace): boolean =>
   p.root === SOME_OBJECT ||
   (p.root === THIS && !(named.root === THIS && named.declared === p.declared));

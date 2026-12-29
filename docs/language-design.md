@@ -947,7 +947,7 @@ Rule 3. A new object is one the source shows to be new: `new`, an object or an a
 A store of a new object is no refusal.
 Rule 4. The result of any other call that gives an object may be an object that has a name. A `const` may take it where the function, after that declaration, writes no object and only reads the `const`. Any other declaration of it, a `let` included, is `TS8099`.
 Where the object is a module variable or a part of one, a function that is called after the declaration and writes that object is such a write, when a read of the `const` comes after the call.
-Rule 5. A place that a second name names stays that place while the name is read. A statement that assigns the place, or a holder of it, with a read of the name after it, is `TS8099`.
+Rule 5. A place that a second name names stays that place while the name is read. A statement that assigns the place, or a holder of it, with a read of the name after it, is `TS8099`. Where only calls put the other object there, and nothing writes into the object while it has the name, the name keeps the object from before: the compiler holds a copy, which no write can tell apart from it.
 A call of a function declared inside the function runs that function's body where the call is, and a use of a getter or a setter that may write runs its body on its object; rules 4 and 5 and the loop of rule 1 read both there.
 Rule 6. An object of a type that the program never writes is a copy, because no write shows through a second name and `===` between objects is refused (`TS8003`).
 So a store of such an object (rule 2), a name for such an object that a call or a conditional gives (rule 4) and a `let` second name that is assigned whole later (rule 1) are accepted, and the compiler makes a copy.

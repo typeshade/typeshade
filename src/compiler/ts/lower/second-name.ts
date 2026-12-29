@@ -32,6 +32,8 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
+import { holdApart } from '../object-share/held-apart.js';
+import { canBeHeldApart } from '../object-share/replaced-while-named.js';
 import { bare } from '../object-reference/places.js';
 import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
@@ -182,6 +184,10 @@ export function secondNameOf(
     });
     return 'none';
   }
+  if (canHoldACopy(decl, direct, type, sourceFile)) {
+    holdApart(decl);
+    return 'none';
+  }
   const mutable = !isConst;
   try {
     if (plain) {
@@ -216,6 +222,16 @@ export function secondNameOf(
   }
   for (const use of uses) scope.setChainAlias(use, (): Expr => cloneIr(fixed));
   return 'bound';
+}
+
+function canHoldACopy(
+  decl: VariableDeclaration,
+  from: Expression,
+  type: ShaderType,
+  sourceFile: SourceFile,
+): boolean {
+  if (type.kind === 'array' && type.size === undefined) return false;
+  return canBeHeldApart(decl, aliasedCall(decl)?.argument ?? from, sourceFile);
 }
 
 function capturedSecondName(name: string): string {

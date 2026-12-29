@@ -1,6 +1,6 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, PropertyAccessExpression } from 'typescript/ast';
+import type { Expression, Identifier, Node, PropertyAccessExpression } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -108,7 +108,9 @@ function distinct(places: readonly NamedPlace[]): readonly NamedPlace[] {
 }
 
 function distinctRoots(places: readonly NamedPlace[]): readonly NamedPlace[] {
-  const whole = places.map((p): NamedPlace => ({ ...p, steps: [], orDeeper: true }));
+  const whole = places.map((p): NamedPlace =>
+    p.steps.length === 0 ? p : { ...p, steps: [], orDeeper: true },
+  );
   return [...new Map(whole.map((p) => [keyOfPlace(p), p])).values()];
 }
 
@@ -154,7 +156,7 @@ function bodyOf(fn: Runs): Body {
   const replaced: NamedPlace[] = [];
   const edges: Edge[] = [];
   const visit = (n: Node): void => {
-    replaced.push(...assigned(n, placesOf, reader), ...filled(n, placesOf));
+    replaced.push(...assigned(n, fn, placesOf, reader), ...filled(n, placesOf));
     if (runsAnUnknownFunction(n, reader)) replaced.push(...everythingGivenTo(fn));
     edges.push(...edgesOf(n, placesOf, reader));
     n.forEachChild(visit);
@@ -165,13 +167,20 @@ function bodyOf(fn: Runs): Body {
   return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
 }
 
-function assigned(n: Node, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
+function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
   if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right)) return [];
   return writeTargets(n).flatMap((t) => {
     const place = bare(t);
+    if (isIdentifier(place)) return outerVariable(place, fn, reader);
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
     return reader.typeOf(place) === undefined || reader.isObject(place) ? placesOf(place) : [];
   });
+}
+
+function outerVariable(id: Identifier, fn: Runs, reader: Reader): readonly NamedPlace[] {
+  const declared = reader.declOf(id.text, id);
+  if (declared === undefined || within(declared, fn)) return [];
+  return [{ root: id.text, declared, steps: [] }];
 }
 
 function filled(n: Node, placesOf: PlacesOf): readonly NamedPlace[] {

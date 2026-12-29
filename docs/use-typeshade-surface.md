@@ -13878,7 +13878,10 @@ export function f(): f32 {
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
    refusal for `const p = ps[i]`. A call is such a statement where a function that it may
    run puts another object there: a function, a method, a function that a field or a parameter
-   holds, or a method of an object literal.
+   holds, or a method of an object literal. Where only calls put another object there, and
+   nothing writes into the object while `q` is read, the program compiles: `q` holds a copy from
+   its declaration, as in `const q = m; f(); return q.a;` with an `f` that does `m = { … }`. A write
+   of another object is no such write, for a module variable.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.
