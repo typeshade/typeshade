@@ -299,4 +299,27 @@ declare const out: storage<array<f32>, "read_write">;
     expect(r.model.out).toEqual([5]);
     expect(JSON.stringify(planOf(src, 'main').module.funcs)).toContain('"_phLoad"');
   });
+
+  it('reads and writes the lanes that r, g, b and a name, as x, y, z and w', () => {
+    const src = (one: string, swizzle: string): string => `"use typeshade";
+declare const ps: storage<array<vec4>, "read_write">;
+declare const out: storage<array<vec4>, "read_write">;
+@compute([4, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
+  out[gid.x].${one} = ps[gid.x].${swizzle}.y;
+}
+`;
+    const make = (): Bindings => ({
+      ps: Array.from({ length: 4 }, (_, i) => [i + 1, i + 10, i + 20, i + 30]) as never,
+      out: Array.from({ length: 4 }, () => [0, 0, 0, 0]) as never,
+    });
+    for (const [one, swizzle, inXyzw, lanes] of [
+      ['b', 'gba', ['z', 'yzw'], [20, 21, 22, 23].map((lane) => [0, 0, lane, 0])],
+      ['r', 'ar', ['x', 'wx'], [1, 2, 3, 4].map((lane) => [lane, 0, 0, 0])],
+    ] as const) {
+      const r = both(src(one, swizzle), 'main', make);
+      expect(r.model).toEqual(r.oracle);
+      expect(r.model.out).toEqual(lanes as never);
+      expect(both(src(inXyzw[0], inXyzw[1]), 'main', make).model).toEqual(r.model);
+    }
+  });
 });

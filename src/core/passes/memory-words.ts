@@ -54,7 +54,7 @@ const asU32 = (e: Expr): Expr =>
       ? lit(e.value as number)
       : { op: 'call', type: u32T, fn: 'u32', args: [e] };
 
-const FIELD = 'xyzw';
+const LANES = 'xyzwrgba';
 
 export function lowerMemoryWords(plan: PhasePlan): WordPlan {
   const m = plan.module;
@@ -187,7 +187,7 @@ class Words {
         return { root: base.root, word: add(base.word, lit(this.fieldWord(t, e.field))) };
       return {
         root: base.root,
-        word: add(base.word, lit(FIELD.indexOf(e.field))),
+        word: add(base.word, lit(LANES.indexOf(e.field) % 4)),
         loStep: this.loStepOf(t),
       };
     }
@@ -317,7 +317,7 @@ class Words {
           op: 'construct',
           type: e.type,
           args: [...e.field].map((c) =>
-            this.load(s, base.root, add(base.word, lit(FIELD.indexOf(c))), step),
+            this.load(s, base.root, add(base.word, lit(LANES.indexOf(c) % 4)), step),
           ),
         };
       }
@@ -365,7 +365,7 @@ class Words {
             root,
             add(word, lit(k)),
             f64T,
-            { op: 'member', type: f64T, base: v, field: FIELD[k]! },
+            { op: 'member', type: f64T, base: v, field: LANES[k]! },
             plane,
           ),
         ).flat();
@@ -378,7 +378,7 @@ class Words {
           store(
             add(word, lit(k)),
             bits(
-              { op: 'member', type: { kind: 'scalar', scalar: t.elem }, base: v, field: FIELD[k]! },
+              { op: 'member', type: { kind: 'scalar', scalar: t.elem }, base: v, field: LANES[k]! },
               t.elem,
             ),
           ),
