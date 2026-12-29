@@ -14751,8 +14751,10 @@ taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected"
 for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
 | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so after that test
 fails `u` may still be either member, as in TypeScript. A test and a `switch` take each operand,
-`mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. Only a name and a path of fields from
-it are narrowed. A subclass or an interface may declare a key field with fewer keys than its base,
+`mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that makes the
+object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may give
+`undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a name
+and a path of fields from it are narrowed. A subclass or an interface may declare a key field with fewer keys than its base,
 `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it, and a test
 of the field tells such members apart.
 

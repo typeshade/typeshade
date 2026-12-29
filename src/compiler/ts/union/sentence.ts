@@ -17,12 +17,8 @@ export function unnarrowedUnionSentence(
   spelling: Spelling,
 ): string {
   const members = unionMembers(union)!;
-  const written = node.getText(sourceFile);
-  const x = skipParens(node);
-  const name = isIdentifier(x) || isMemberPath(x) ? written : 'it';
-  const head =
-    `"${written}" is "${authorTypeText(union)}" here, and ${positionPhrase(node, sourceFile)} ` +
-    `${wanted === undefined ? 'one of its members' : anOf(authorTypeText(wanted))}.`;
+  const name = nameIn(node, sourceFile);
+  const head = headOf(node, union, wanted, sourceFile);
   const tests = (wanted === undefined ? members : [wanted])
     .map((m) => memberTest(members, m, name, spelling, (unionAbsence(union) & 2) !== 0))
     .filter((t): t is string => t !== undefined);
@@ -32,6 +28,35 @@ export function unnarrowedUnionSentence(
       `"${authorTypeText(union)}".`
     );
   }
-  const note = name === 'it' ? 'Take it in a const first, then test it, ' : 'Test it first, ';
-  return `${head} ${note}${tests.map((t) => `"if (${t})"`).join(' or ')}.`;
+  return `${head} ${noteOf(name)}${tests.map((t) => `"if (${t})"`).join(' or ')}.`;
 }
+
+export function absentUnionSentence(
+  node: Expression,
+  union: ShaderType,
+  sourceFile: SourceFile,
+): string {
+  const name = nameIn(node, sourceFile);
+  const absence = unionAbsence(union);
+  const test = ['!== undefined', '!== null', '!= null'][absence - 1]!;
+  const head = headOf(node, union, undefined, sourceFile);
+  return `${head} ${noteOf(name)}"if (${name} ${test})".`;
+}
+
+const noteOf = (name: string): string =>
+  name === 'it' ? 'Take it in a const first, then test it, ' : 'Test it first, ';
+
+function nameIn(node: Expression, sourceFile: SourceFile): string {
+  const x = skipParens(node);
+  return isIdentifier(x) || isMemberPath(x) ? node.getText(sourceFile) : 'it';
+}
+
+const headOf = (
+  node: Expression,
+  union: ShaderType,
+  wanted: ShaderType | undefined,
+  sourceFile: SourceFile,
+): string =>
+  `"${node.getText(sourceFile)}" is "${authorTypeText(union)}" here, and ` +
+  `${positionPhrase(node, sourceFile)} ` +
+  `${wanted === undefined ? 'one of its members' : anOf(authorTypeText(wanted))}.`;
