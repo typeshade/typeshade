@@ -2,18 +2,21 @@ import type { ModuleDecl } from '../ir/index.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { hostSpelling, isPlaceholder, type HostTarget } from '../host-spelling.js';
 import { plannedNames, spellingsOf } from '../spelling-plan.js';
+import { canonicalLanes } from './canonical-lanes.js';
 import { isolateHostSymbols } from './host-symbols.js';
 import { sequenceHostCalls } from './host-sequence.js';
 import { sanitizeVariableNames } from './variable-names.js';
 import { validate } from './validate.js';
 
-export function sealHostSymbols(m: ModuleDecl, target: HostTarget | undefined): ModuleDecl {
+export function sealHostSymbols(authored: ModuleDecl, target: HostTarget | undefined): ModuleDecl {
+  const m = canonicalLanes(authored);
   if (m.externs?.every((x) => isPlaceholder(x.name)) !== false) return m;
   validate(m);
   return sequenceHostCalls(isolateHostSymbols(m, target));
 }
 
-export function validateForCpu(m: ModuleDecl): ModuleDecl {
+export function validateForCpu(authored: ModuleDecl): ModuleDecl {
+  const m = canonicalLanes(authored);
   validate(m);
   return m.externs?.every((x) => isPlaceholder(x.name)) !== false
     ? m

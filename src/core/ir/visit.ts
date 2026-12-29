@@ -37,6 +37,7 @@
 // `Set` whose iteration order reaches emitted text, so reordering here would move
 // bytes.
 
+import { memberOn } from './lanes.js';
 import type { Expr, Stmt } from './nodes.js';
 
 /** Visit `e` and every descendant (pre-order). */
@@ -101,7 +102,7 @@ export function mapChildren(e: Expr, f: (c: Expr) => Expr): Expr {
     case 'construct':
       return { ...e, args: e.args.map(f) };
     case 'member':
-      return { ...e, base: f(e.base) };
+      return memberOn(e, f(e.base));
     case 'index':
       return { ...e, base: f(e.base), idx: f(e.idx) };
     case 'select':

@@ -1,3 +1,4 @@
+import { SWIZZLE_NAME } from '../../core/ir/lanes.js';
 import { lexShader } from '../../core/shader-lex.js';
 
 export type Target = 'wgsl' | 'glsl';
@@ -18,7 +19,6 @@ const KEYWORDS = new Set(
   ),
 );
 const AFTER_GLSL_NAME = new Set(['=', ';', '(', ',', ')', '[', '{']);
-const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
 export const isName = (text: string): boolean => /^[A-Za-z_]/.test(text);
 
@@ -78,7 +78,7 @@ export function tokensOf(source: string, target: Target): Token[] {
     const chunk = chunkOf[i]!;
     let role: Role | undefined;
     if (isName(text)) {
-      if (words[i - 1] === '.') role = SWIZZLE.test(text) ? 'fixed' : 'member';
+      if (words[i - 1] === '.') role = SWIZZLE_NAME.test(text) ? 'fixed' : 'member';
       else if (nested[i] && structs.has(chunk) && declares(words, i, target)) role = 'member';
       else if (nested[i] && locals.has(`${chunk} ${text}`)) role = 'local';
       else role = globals.has(text) ? 'global' : 'fixed';

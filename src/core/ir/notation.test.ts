@@ -25,19 +25,19 @@ describe('scalar-node × vec-node broadcast', () => {
 describe('inferred swizzles', () => {
   it('infers the result key from the components string', () => {
     const g = fn('swz', { v: vec4fT }, ({ v }) => v.swizzle('yx').x);
-    expect(emitOne(g)).toContain('v.yx');
+    expect(emitOne(g)).toContain('return v.y;');
   });
 
   it('works on u32 vectors (impossible with the old f32-only getters)', () => {
     const h = fn('swzu', { u: vec4uT }, ({ u }) => u.swizzle('wzy').x);
     const wgsl = emitOne(h);
-    expect(wgsl).toContain('u.wzy');
+    expect(wgsl).toContain('return u.w;');
     expect(wgsl).toContain('-> u32'); // elem-typed result, not a lied f32
   });
 
   it('rgba aliases resolve against the lane count', () => {
     const g = fn('swzc', { c: vec4fT }, ({ c }) => c.swizzle('bgra').x);
-    expect(emitOne(g)).toContain('c.bgra');
+    expect(emitOne(g)).toContain('return c.z;');
   });
 
   it('validates components and lane bounds', () => {

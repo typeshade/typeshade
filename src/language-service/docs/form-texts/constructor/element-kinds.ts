@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../../../core/ir/lanes.js';
 import type { Element } from '../../text/form-types/facts.js';
 
 const SUFFIX_ELEMENT: Readonly<Record<string, Element>> = {
@@ -36,7 +37,7 @@ export const laneNames = (types: readonly string[]): string[] => {
   let next = 0;
   return types.map((type) => {
     const width = parseVectorType(type)?.lanes ?? 1;
-    const letters = 'xyzw'.slice(next, next + width);
+    const letters = LANE_LETTERS.slice(next, next + width);
     next += width;
     return types.length === 1 ? 'value' : letters;
   });

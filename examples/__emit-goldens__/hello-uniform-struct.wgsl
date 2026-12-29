@@ -19,6 +19,6 @@ fn vs(@builtin(vertex_index) idx: u32) -> VsOut {
 
 @fragment
 fn fs(vo: VsOut) -> @location(0) vec4<f32> {
-  let rgb = (u.tint.rgb * vo.uv.y);
-  return vec4<f32>(rgb, u.tint.a);
+  let rgb = (u.tint.xyz * vo.uv.y);
+  return vec4<f32>(rgb, u.tint.w);
 }

@@ -1,3 +1,4 @@
+import { isVectorType, laneIndex } from '../ir/lanes.js';
 import type { ShaderType, StructDecl } from '../ir/index.js';
 import { setOwnField } from '../own-field.js';
 import type { NumKind } from '../scalar-arith.js';
@@ -28,11 +29,9 @@ export interface CpuStruct {
   [k: string]: CpuValue;
 }
 
-export const FIELD_IDX: Record<string, number> = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 };
-
 export function fieldIndex(field: string): number {
-  const index = FIELD_IDX[field];
-  if (index === undefined) throw new Error(`typeshade/cpu: no component named '${field}'`);
+  const index = laneIndex(field);
+  if (index < 0) throw new Error(`typeshade/cpu: no component named '${field}'`);
   return index;
 }
 
@@ -43,9 +42,6 @@ export function isArr(value: unknown): value is unknown[] {
 export type ElemKind = NumKind | 'f64' | 'bool';
 
 export type Builtin = (...args: CpuValue[]) => CpuValue;
-
-export const isVectorType = (t: ShaderType): t is Extract<ShaderType, { kind: 'vec' | 'vec64' }> =>
-  t.kind === 'vec' || t.kind === 'vec64';
 
 export function isAggregateType(t: ShaderType): boolean {
   return isVectorType(t) || t.kind === 'mat' || t.kind === 'array' || t.kind === 'struct';

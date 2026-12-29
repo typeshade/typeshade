@@ -76,19 +76,12 @@
 // flattening, and specialize-calls to synthesized helper bodies after splitting local structs.
 // It is a bit-exact value MOVER, legal at any tier.
 
+import { laneIndex } from '../../ir/lanes.js';
 import type { Expr, ModuleDecl, StructDecl } from '../../ir/index.js';
 import { typeKey } from '../../ir/types.js';
 import { exprHasEffect, fnWrites } from '../effects.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots, eachExpr, refsLocal } from './expr-utils.js';
-
-/** Component index of a single-character vector field, or -1. Both spellings the
- *  targets accept — WGSL and GLSL ES 3.00 each allow `xyzw` and `rgba`. */
-function componentIndex(field: string): number {
-  if (field.length !== 1) return -1;
-  const i = 'xyzw'.indexOf(field);
-  return i >= 0 ? i : 'rgba'.indexOf(field);
-}
 
 /** Does `e` call anything? A call can `discard`, so it may be neither duplicated nor
  *  sunk into a conditional — see the call exclusion above. */
@@ -115,7 +108,7 @@ export function pickField(
     return i < 0 ? undefined : base.args[i];
   }
   if (t.kind !== 'vec') return undefined;
-  const i = componentIndex(field);
+  const i = laneIndex(field);
   if (i < 0 || i >= t.n) return undefined;
   // One arg per component: an arity of n admits no sub-vector, but assert scalar
   // anyway so the index-is-component claim is checked rather than inferred.

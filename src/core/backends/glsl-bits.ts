@@ -15,6 +15,7 @@
 // the signed `firstLeadingBit` as the highest bit that differs from the sign bit, and the
 // offset and count of `extractBits` and `insertBits` clamped to the 32 bits.
 
+import { LANE_LETTERS } from '../ir/lanes.js';
 import { GLSL_BIT_HELPERS } from '../glsl-writer-names.js';
 import type { ShaderType } from '../ir/types.js';
 
@@ -161,7 +162,7 @@ function bitfieldDef(fn: string, T: string): string {
 function idotDef(T: string): string {
   const elem = isSigned(T) ? 'int' : 'uint';
   const n = Number(T.slice(-1));
-  const sum = ['x', 'y', 'z', 'w']
+  const sum = [...LANE_LETTERS]
     .slice(0, n)
     .map((c) => `a.${c} * b.${c}`)
     .join(' + ');

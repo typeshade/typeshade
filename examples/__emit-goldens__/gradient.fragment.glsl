@@ -14,5 +14,5 @@ in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  _ret = vec4(mix(u.bottom.rgb, u.top.rgb, (uv.y + u.mix_bias)), 1.0);
+  _ret = vec4(mix(u.bottom.xyz, u.top.xyz, (uv.y + u.mix_bias)), 1.0);
 }

@@ -21,6 +21,7 @@
 // Each helper is written once per type the module uses, a vector overload component by
 // component through the scalar one, ahead of the module's own functions.
 
+import { LANE_LETTERS } from '../ir/lanes.js';
 import { GLSL_INT_HELPERS } from '../glsl-writer-names.js';
 import type { BinOp, Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
@@ -175,7 +176,7 @@ function scalarDef(helper: string): string {
 /** One helper's vector overload of the GLSL type `T`, through the scalar one. */
 function vectorDef(helper: string, T: string): string {
   const n = Number(T.slice(-1));
-  const lanes = ['x', 'y', 'z', 'w'].slice(0, n);
+  const lanes = [...LANE_LETTERS].slice(0, n);
   if (helper === '_f2i' || helper === '_f2u') {
     const src = `vec${String(n)}`;
     return `${T} ${helper}(${src} x) {

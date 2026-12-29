@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../../core/ir/lanes.js';
 import type {
   ArrayLiteralExpression,
   CallExpression,
@@ -290,7 +291,7 @@ function spreadElements(
       ? written
       : `(${written})`;
   if (type?.kind === 'vec' || type?.kind === 'vec64') {
-    return ['x', 'y', 'z', 'w']
+    return [...LANE_LETTERS]
       .slice(0, type.n)
       .map((c) => `${shown}.${c}`)
       .join(', ');

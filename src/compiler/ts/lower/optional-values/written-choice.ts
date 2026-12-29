@@ -1,3 +1,4 @@
+import { fieldLanes } from '../../../../core/ir/lanes.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
@@ -78,7 +79,7 @@ function mayReach(writes: ReadonlySet<string>, reached: Reached): boolean {
     (w) =>
       reached.fields.has(plainName(w)) ||
       (w === AN_ELEMENT && reached.elements) ||
-      (reached.components && /^[xyzwrgba]+$/.test(w)),
+      (reached.components && w !== '' && fieldLanes(w).every((lane) => lane >= 0)),
   );
 }
 

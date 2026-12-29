@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../ir/lanes.js';
 import {
   construct,
   f32T,
@@ -42,7 +43,7 @@ export const DF64_VEC_STRUCTS: ReadonlyMap<Width, StructDecl> = new Map(
   ]),
 );
 
-export const lanesOf = (n: Width): readonly string[] => ['x', 'y', 'z', 'w'].slice(0, n);
+export const lanesOf = (n: Width): readonly string[] => [...LANE_LETTERS.slice(0, n)];
 export const laneWord = (plane: ReadonlyNode, lane: string): Word =>
   member(plane, lane, f32T) as Word;
 

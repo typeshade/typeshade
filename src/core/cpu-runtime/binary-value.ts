@@ -2,7 +2,8 @@ import type { Expr } from '../ir/index.js';
 import { matMulShaped, matVecShaped, vecMatShaped } from './matrix.js';
 import { applyBin } from './operators.js';
 import { numKindOf } from './convert.js';
-import { type CpuValue, isVectorType } from './values.js';
+import { isVectorType } from '../ir/lanes.js';
+import type { CpuValue } from './values.js';
 
 export function binaryValue(e: Extract<Expr, { op: 'binop' }>, a: CpuValue, b: CpuValue): CpuValue {
   const [left, right] = [e.a.type, e.b.type];

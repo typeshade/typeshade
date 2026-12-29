@@ -29,6 +29,6 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let lit = dot(passes, vec4<f32>(0.25));
   let toLight = vec3<f32>((uv - 0.5), 0.5);
   let litPoint = textureSampleCompare(pointShadows, shadowSmp, normalize(toLight), layer, length(toLight));
-  let shade = ((mix(sky.rgb, dull.rgb, 0.5) * (0.4 + ((0.6 * lit) * litPoint))) + (heat.rgb * edge));
+  let shade = ((mix(sky.xyz, dull.xyz, 0.5) * (0.4 + ((0.6 * lit) * litPoint))) + (heat.xyz * edge));
   return vec4<f32>((shade * clamp((steps * 0.00390625), 0.5, 1.0)), 1.0);
 }

@@ -1,5 +1,6 @@
+import { laneAt } from '../../ir/lanes.js';
 import type { Expr, StructDecl } from '../../ir/nodes.js';
-import { u32T, vec4uT, type ShaderType } from '../../ir/types.js';
+import { vec4uT, type ShaderType } from '../../ir/types.js';
 import { index, lit, member, ref } from './expr.js';
 
 export const CTL = '_phx_ctl';
@@ -13,14 +14,13 @@ export const ctlStruct: StructDecl = {
   ],
 };
 export const ctl = (field: 'nwg' | 'misc', k: number): Expr =>
-  member(member(ref(CTL, ctlT), field, vec4uT), 'xyzw'[k]!, u32T);
+  laneAt(member(ref(CTL, ctlT), field, vec4uT), k);
 export const lens = (r: number): Expr =>
-  member(
+  laneAt(
     index(
       member(ref(CTL, ctlT), 'lens', { kind: 'array', elem: vec4uT, size: 4 }),
       lit(r >> 2),
       vec4uT,
     ),
-    'xyzw'[r & 3]!,
-    u32T,
+    r & 3,
   );

@@ -35,6 +35,7 @@ import {
   arrayT,
 } from './types.js';
 import type { Expr, BinOp, CmpOp } from './nodes.js';
+import { isVectorType, laneAt, laneIndex, readSwizzle, swizzle } from './lanes.js';
 import { divergentIntegerId } from './divergent-int.js';
 import { dslError } from '../diagnostics/error.js';
 
@@ -222,9 +223,6 @@ function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
   }
   throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
 }
-
-const VEC_FIELD_INDEX: Record<'x' | 'y' | 'z' | 'w', number> = { x: 0, y: 1, z: 2, w: 3 };
-const SWIZZLE_ALIAS: Record<string, string> = { r: 'x', g: 'y', b: 'z', a: 'w' };
 
 type StrLen<S extends string, A extends readonly unknown[] = []> = S extends `${string}${infer R}`
   ? StrLen<R, [...A, 1]>
@@ -429,18 +427,10 @@ export class ReadonlyNode<K extends string = string> {
   /** Vector component access: `.x`, `.y`, `.z` or `.w`, returning the element scalar. */
   comp(field: 'x' | 'y' | 'z' | 'w'): Node<ElemKey<K>> {
     const t = this.type;
-    if (isVec64(t)) {
-      if (VEC_FIELD_INDEX[field] >= t.n) throw dslError('SD0007', `.${field} on ${typeKey(t)}`);
-      return new Node<ElemKey<K>>({ op: 'member', type: f64T, base: this.expr, field });
-    }
-    if (!isVec(t)) throw dslError('SD0006', `.${field} on ${typeKey(t)}`);
-    if (VEC_FIELD_INDEX[field] >= t.n) throw dslError('SD0007', `.${field} on ${typeKey(t)}`);
-    return new Node<ElemKey<K>>({
-      op: 'member',
-      type: { kind: 'scalar', scalar: t.elem },
-      base: this.expr,
-      field,
-    });
+    if (!isVectorType(t)) throw dslError('SD0006', `.${field} on ${typeKey(t)}`);
+    const lane = laneIndex(field);
+    if (lane >= t.n) throw dslError('SD0007', `.${field} on ${typeKey(t)}`);
+    return new Node<ElemKey<K>>(laneAt(this.expr, lane));
   }
   get x(): Node<ElemKey<K>> {
     return this.comp('x');
@@ -463,28 +453,16 @@ export class ReadonlyNode<K extends string = string> {
   swizzle<S extends string>(comps: S): Node<SwizzleKey<K, S>>;
   swizzle(comps: string): Node {
     const t = this.type;
-    if (!isVec(t) && !isVec64(t)) throw dslError('SD0008', `.${comps} on ${typeKey(t)}`);
-    const n = comps.length;
-    if (n < 1 || n > 4) throw dslError('SD0008', `.${comps} — a swizzle takes 1-4 components`);
-    let family: 'xyzw' | 'rgba' | undefined;
-    for (const c of comps) {
-      const fam: 'xyzw' | 'rgba' = SWIZZLE_ALIAS[c] !== undefined ? 'rgba' : 'xyzw';
-      if (family !== undefined && fam !== family)
-        throw dslError('SD0008', `.${comps} — mixes xyzw and rgba component sets (WGSL forbids)`);
-      family = fam;
-      const idx = VEC_FIELD_INDEX[(SWIZZLE_ALIAS[c] ?? c) as 'x' | 'y' | 'z' | 'w'];
-      if (idx === undefined)
-        throw dslError('SD0008', `.${comps} — '${c}' is not a component (xyzw/rgba)`);
-      if (idx >= t.n) throw dslError('SD0007', `.${comps} on ${typeKey(t)}`);
-    }
-    const type: ShaderType = isVec64(t)
-      ? n === 1
-        ? f64T
-        : { kind: 'vec64', n: n as 2 | 3 | 4 }
-      : n === 1
-        ? { kind: 'scalar', scalar: t.elem }
-        : { kind: 'vec', n: n as 2 | 3 | 4, elem: t.elem };
-    return new Node({ op: 'member', type, base: this.expr, field: comps });
+    if (!isVectorType(t)) throw dslError('SD0008', `.${comps} on ${typeKey(t)}`);
+    const read = readSwizzle(comps, t.n);
+    if (!('fault' in read)) return new Node(swizzle(this.expr, read));
+    if (read.fault === 'range') throw dslError('SD0007', `.${comps} on ${typeKey(t)}`);
+    const said = {
+      count: 'a swizzle takes 1-4 components',
+      mixed: 'mixes xyzw and rgba component sets (WGSL forbids)',
+      letter: `'${read.letter}' is not a component (xyzw/rgba)`,
+    }[read.fault];
+    throw dslError('SD0008', `.${comps} — ${said}`);
   }
   get r(): Node<ElemKey<K>> {
     return this.comp('x');

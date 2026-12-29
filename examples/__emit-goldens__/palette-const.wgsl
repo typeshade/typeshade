@@ -21,6 +21,6 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   if ((t > STOPS[2])) {
     band = PALETTE[2];
   }
-  let tinted = ((band.rgb * HALF) + (GREY * HALF));
+  let tinted = ((band.xyz * HALF) + (GREY * HALF));
   return vec4<f32>(tinted, 1.0);
 }

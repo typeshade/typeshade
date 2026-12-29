@@ -1,3 +1,4 @@
+import { isVectorType } from '../ir/lanes.js';
 import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
@@ -27,7 +28,6 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
-  isVectorType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
 import { readHost } from '../host-value-error.js';

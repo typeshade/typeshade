@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../ir/lanes.js';
 import { GLSL_BIT_FORMAT_PARAMETERS } from '../glsl-writer-names.js';
 import type { ShaderType } from '../ir/types.js';
 
@@ -5,7 +6,7 @@ const join = (args: readonly string[]): string => args.join(', ');
 
 type Text = (args: readonly string[]) => string;
 
-const AXES = ['x', 'y', 'z', 'w'] as const;
+const AXES = [...LANE_LETTERS];
 
 // Why: GLSL ES 3.00 leaves the direction of `round` at one half to the driver, and WGSL defines the pack as floor(0.5 + x).
 const packUnorm = (v: string): string =>

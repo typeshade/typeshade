@@ -1,3 +1,4 @@
+import { SWIZZLE_NAME } from '../../core/ir/lanes.js';
 import type { Identifier, Node, StringLiteralLikeNode } from 'typescript/ast';
 import {
   isBindingElement,
@@ -11,12 +12,10 @@ import {
 } from 'typescript/ast/is';
 import { VEC_TYPE_ELEM } from '../ambient/vector-types.js';
 
-const PICK_OF_SEVERAL = /^(?:[xyzw]{2,4}|[rgba]{2,4})$/;
-
 export type PickName = Identifier | StringLiteralLikeNode;
 
 export function isPickText(text: string): boolean {
-  return PICK_OF_SEVERAL.test(text);
+  return text.length > 1 && SWIZZLE_NAME.test(text);
 }
 
 export function isPickName(node: Node): node is PickName {
