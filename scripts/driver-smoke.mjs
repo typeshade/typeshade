@@ -31,6 +31,36 @@ ${body}
 const loop =
   '  for (let i = 0; i < 64; i++) { c = sin(c * 1.01 + c.yzx); if (c.x > p.y) { break; } }';
 
+const compiled = (file) =>
+  import(
+    pathToFileURL(join(root, 'node_modules', 'typeshade', 'dist', 'src', 'cli', 'explain', file))
+      .href
+  );
+
+// The report gives no text of PowerShell, so a count that is missing is asked again with its error.
+async function sayWhyNotCounted(temp) {
+  const { SLOTS_SCRIPT } = await compiled('slots.js');
+  const hlsl = join(temp, 'why.hlsl');
+  writeFileSync(hlsl, 'float4 main() : SV_Target { return 1; }');
+  const windows = process.env.SystemRoot;
+  for (const folder of [temp, process.env.TEMP]) {
+    const env = {
+      ...process.env,
+      PSModulePath: undefined,
+      TEMP: folder,
+      TMP: folder,
+      TYPESHADE_DLL: join(windows, 'System32', 'd3dcompiler_47.dll'),
+      TYPESHADE_HLSL: hlsl,
+      TYPESHADE_PROFILE: 'ps_5_0',
+      TYPESHADE_FLAGS: '49152',
+    };
+    const shell = join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const args = ['-NoProfile', '-NonInteractive', '-Command', SLOTS_SCRIPT];
+    const run = spawnSync(shell, args, { env, encoding: 'utf8', timeout: 120_000 });
+    console.log(`the count with TEMP=${folder}: exit ${run.status}`, run.stdout, run.stderr);
+  }
+}
+
 const work = mkdtempSync(join(root, 'driver smoke 한글 '));
 const pids = join(work, 'pids.json');
 try {
@@ -55,6 +85,7 @@ try {
   explain();
   const rows = JSON.parse(explain('--format', 'json')).files.map((f) => f.entries[0].driver);
   assert.equal(rows.length, 2);
+  if (rows.some((row) => row.instructionSlots === null)) await sayWhyNotCounted(temp);
   for (const row of rows) {
     assert.match(row.renderer ?? '', /Direct3D11|D3D11/, JSON.stringify(row));
     assert.ok(row.linkMilliseconds >= 0, JSON.stringify(row));
@@ -66,17 +97,7 @@ try {
   const left = readdirSync(temp).filter((n) => n.startsWith('typeshade-driver-'));
   assert.deepEqual(left, [], 'the command left a temporary folder');
 
-  const runner = join(
-    root,
-    'node_modules',
-    'typeshade',
-    'dist',
-    'src',
-    'cli',
-    'explain',
-    'run-limited.js',
-  );
-  const { runLimited } = await import(pathToFileURL(runner).href);
+  const { runLimited } = await compiled('run-limited.js');
   const parent = `
     const { spawn } = require('node:child_process');
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
