@@ -19,6 +19,7 @@ import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { losesItsObject, mayBeInside, namedPlaces, type NamedPlace } from './named-places.js';
 import { placesReplacedBy } from './replaces.js';
+import { staticFieldOf } from './static-places.js';
 import {
   ASSIGNS,
   eachRunBy,
@@ -98,7 +99,8 @@ export function canBeHeldApart(
   const replacing = replacedWhileNamed(decl, from, body, reader, isObject);
   if (replacing.length === 0 || !replacing.every((r) => r.leavesACopy)) return false;
   const places = namedPlaces(from, reader, isObject);
-  if (!places.every(isOfTheModule)) return false;
+  if (!places.every((p) => isOfTheModule(p) || staticFieldOf(p, sourceFile) !== undefined))
+    return false;
   const written = objectsWrittenAround(decl, sourceFile);
   return written.every((w) => {
     const into = namedPlaces(w, reader, isObject);

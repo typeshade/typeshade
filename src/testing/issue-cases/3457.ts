@@ -11,8 +11,7 @@ function sx(): void { [gx[0], gx[1]] = [gx[1], gx[0]]; }
 function wx(): void { gx[1].a = 9.; }
 export function t(x: f32): f32 { gx = [{ a: 1., b: 2. }, { a: 3., b: 4. }]; const n = sp(gx[0]); sx(); wx(); return n.a; }`,
       call: { fn: 't', args: [0] },
-      want: 9,
-      now: { value: [1] },
+      want: { refused: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

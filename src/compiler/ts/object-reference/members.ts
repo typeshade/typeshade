@@ -26,6 +26,7 @@ import {
   isMethodSignatureDeclaration,
   isParenthesizedTypeNode,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
   isSetAccessorDeclaration,
   isTypeReferenceNode,
   isUnionTypeNode,
@@ -35,6 +36,7 @@ import {
   everyLevel,
   extending,
   inStaticMember,
+  isStatic,
   lineOf,
   linesThrough,
   memberOf,
@@ -123,6 +125,22 @@ export function constructorsOf(made: Expression): readonly ConstructorDeclaratio
   });
   return [...new Set(found.flat())];
 }
+
+export const fieldsMade = (made: Expression): readonly PropertyDeclaration[] =>
+  linesMade(made).flatMap(({ levels }) =>
+    levels.flatMap((level) =>
+      [...level.members].filter(
+        (m): m is PropertyDeclaration =>
+          isPropertyDeclaration(m) && m.initializer !== undefined && !isStatic(m),
+      ),
+    ),
+  );
+
+export const gettersNamed = (name: string, sourceFile: SourceFile): readonly Running[] =>
+  [
+    ...everyLevel(sourceFile).flatMap((c) => membersOf(c).get(name) ?? []),
+    ...literalMembersNamed(name, sourceFile),
+  ].filter((m): m is Running => isKind(m, 'get') && m.body !== undefined);
 
 function linesMade(made: Expression): readonly Line[] {
   if (made.kind === SyntaxKind.SuperKeyword)

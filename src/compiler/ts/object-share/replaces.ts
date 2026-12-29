@@ -1,18 +1,29 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, PropertyAccessExpression } from 'typescript/ast';
+import type {
+  BindingElement,
+  Expression,
+  Identifier,
+  Node,
+  ParameterDeclaration,
+  PropertyAccessExpression,
+  PropertyDeclaration,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isBindingElement,
   isCallExpression,
   isConstructorDeclaration,
   isElementAccessExpression,
   isIdentifier,
   isLiteralExpression,
   isNewExpression,
+  isObjectBindingPattern,
   isParameterDeclaration,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
   isSpreadElement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -20,7 +31,7 @@ import { newObject } from '../new-object.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
 import { calleesOf, type Call, type Callee } from '../object-reference/callees.js';
 import { functionsRunAsACallback } from '../object-reference/held-functions.js';
-import { mayRun, type Running } from '../object-reference/members.js';
+import { fieldsMade, gettersNamed, mayRun, type Running } from '../object-reference/members.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import { writesArgument } from '../object-reference/written.js';
@@ -37,7 +48,12 @@ import {
 } from './named-places.js';
 import { ASSIGNS } from './uses.js';
 
-type Runs = Callee | Running;
+type Runs = Callee | Running | PropertyDeclaration;
+
+const parametersOf = (f: Runs): readonly ParameterDeclaration[] =>
+  isPropertyDeclaration(f) ? [] : f.parameters;
+
+const codeOf = (f: Runs): Node | undefined => (isPropertyDeclaration(f) ? f.initializer : f.body);
 
 interface Edge {
   readonly callee: Runs;
@@ -126,8 +142,8 @@ function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {
 }
 
 const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
-  { root: THIS, declared: ownerOfThis(fn.body ?? fn), steps: [], orDeeper: true },
-  ...fn.parameters.map((q): NamedPlace => ({
+  { root: THIS, declared: ownerOfThis(codeOf(fn) ?? fn), steps: [], orDeeper: true },
+  ...parametersOf(fn).map((q): NamedPlace => ({
     root: isIdentifier(q.name) ? q.name.text : '',
     declared: q,
     steps: [],
@@ -142,7 +158,7 @@ function inTermsOfTheCall(
   replaced: readonly NamedPlace[],
 ): readonly NamedPlace[] {
   return replaced.flatMap((p) => {
-    const at = callee.parameters.findIndex((q) => q === p.declared);
+    const at = parametersOf(callee).findIndex((q) => q === p.declared);
     if (at >= 0) return (taken.get(at) ?? []).map((outer) => underneath(outer, p));
     if (p.root !== THIS) return [p];
     if (p.declared === callee || isOfTheReceiver(callee, field, p.declared))
@@ -162,8 +178,12 @@ function bodyOf(fn: Runs): Body {
     edges.push(...edgesOf(n, placesOf, reader));
     n.forEachChild(visit);
   };
-  for (const q of fn.parameters) if (q.initializer !== undefined) visit(q.initializer);
-  if (fn.body !== undefined) visit(fn.body);
+  for (const q of parametersOf(fn)) {
+    if (!isIdentifier(q.name)) visit(q.name);
+    if (q.initializer !== undefined) visit(q.initializer);
+  }
+  const code = codeOf(fn);
+  if (code !== undefined) visit(code);
   const ofTheNewObject = (p: NamedPlace): boolean =>
     isConstructorDeclaration(fn) && p.root === THIS && p.declared === fn;
   return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
@@ -221,6 +241,7 @@ function isNumber(value: Expression): boolean {
 
 function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
   if (isPropertyAccessExpression(n)) return accessorEdges(n, placesOf, reader);
+  if (isBindingElement(n)) return destructuredEdges(n, placesOf, reader);
   if (!isCallExpression(n) && !isNewExpression(n)) return [];
   const callee = bare(n.expression);
   const receiver =
@@ -236,6 +257,11 @@ function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
   return [
     ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver, ...called })),
     ...callbackEdges(n, placesOf),
+    ...(isNewExpression(n) ? fieldsMade(callee) : []).map((f): Edge => ({
+      callee: f,
+      taken: new Map(),
+      receiver: [],
+    })),
   ];
 }
 
@@ -290,4 +316,24 @@ function accessorEdges(
   const { parent } = n;
   const value = isBinaryExpression(parent) && parent.left === n ? placesOf(parent.right) : [];
   return running.map((f) => ({ callee: f, taken: new Map([[0, value]]), receiver }));
+}
+
+function destructuredEdges(
+  element: BindingElement,
+  placesOf: PlacesOf,
+  reader: Reader,
+): readonly Edge[] {
+  const pattern = element.parent;
+  const key = element.propertyName ?? element.name;
+  if (!isObjectBindingPattern(pattern) || key === undefined || !isIdentifier(key)) return [];
+  const from = isVariableDeclaration(pattern.parent) ? pattern.parent.initializer : undefined;
+  const running =
+    from === undefined
+      ? gettersNamed(key.text, reader.sourceFile)
+      : mayRun(from, key.text, 'get', reader);
+  const receiver =
+    from === undefined
+      ? [{ root: SOME_OBJECT, steps: [], orDeeper: true as const }]
+      : placesOf(from);
+  return running.map((f) => ({ callee: f, taken: new Map(), receiver }));
 }

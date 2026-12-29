@@ -3,6 +3,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { movedTempOf, runsFirst } from '../../sequence/moved.js';
 import { unitsOf, Waiting } from '../../sequence/waiting.js';
 import type { ObjectEffects } from './effects.js';
+import { addMoves, isGone, movedOnward, writesIntoMoved, type Move } from './moves.js';
 import {
   chainOf,
   isObject,
@@ -37,11 +38,12 @@ export interface StaleArgument {
 interface Since {
   readonly writes: readonly WriteSeen[];
   readonly gone: readonly Place[];
+  readonly moved: readonly Move[];
 }
 
 type State = ReadonlyMap<CopyOfModule, Since>;
 
-const NOTHING_YET: Since = { writes: [], gone: [] };
+const NOTHING_YET: Since = { writes: [], gone: [], moved: [] };
 
 interface Loop {
   readonly breaks: State[];
@@ -54,6 +56,7 @@ function joinSince(a: Since, b: Since): Since {
   return {
     writes: [...a.writes, ...b.writes.filter((w) => !known.has(placeKey(w.place)))],
     gone: a.gone.filter((place) => both.has(placeKey(place))),
+    moved: [...new Set([...a.moved, ...b.moved])],
   };
 }
 
@@ -144,7 +147,12 @@ export class StaleReads {
           return this.declare(s, root.name, s.expr, state);
         }
         state = this.write(this.effects.writesTo(s.target, this.f), undefined, state);
-        return this.replace(this.effects.replacements.madeBy(s), state);
+        return this.replace(
+          this.effects.replacements.madeBy(s),
+          this.effects.movesBy(s, this.f),
+          state,
+          true,
+        );
       }
       case 'assignOp': {
         const state = this.expression(s.expr, this.expression(s.target, from));
@@ -233,17 +241,31 @@ export class StaleReads {
     const ofModule = places.filter((p) => typeof p.root === 'string');
     if (ofModule.length === 0) return from;
     const state = new Map(from);
-    for (const [copy, { writes, gone }] of from) {
+    for (const [copy, { writes, gone, moved }] of from) {
       const reaching = ofModule.filter((place) => !gone.some((whole) => replaces(whole, place)));
-      state.set(copy, { writes: [...writes, ...reaching.map((place) => ({ place, by }))], gone });
+      const elsewhere = ofModule.flatMap((place) => writesIntoMoved(moved, place));
+      const all = [...reaching, ...elsewhere];
+      state.set(copy, { writes: [...writes, ...all.map((p) => ({ place: p, by }))], gone, moved });
     }
     return state;
   }
 
-  private replace(places: readonly Place[], from: State): State {
-    if (places.length === 0) return from;
+  private replace(
+    places: readonly Place[],
+    moves: readonly Move[],
+    from: State,
+    wasTakenBefore = false,
+  ): State {
+    if (places.length === 0 && moves.length === 0) return from;
     return new Map(
-      [...from].map(([copy, since]) => [copy, { ...since, gone: [...since.gone, ...places] }]),
+      [...from].map(([copy, since]) => {
+        const next = copy.objects.flatMap((object) =>
+          movedOnward(object, since.moved, moves, !wasTakenBefore && isGone(object, since.gone)),
+        );
+        const kept = since.moved.filter(({ to }) => !isGone(to, places));
+        const gone = [...since.gone, ...places];
+        return [copy, { ...since, gone, moved: addMoves(kept, next) }];
+      }),
     );
   }
 
@@ -290,6 +312,7 @@ export class StaleReads {
         this.callWith(e);
         return this.replace(
           this.effects.replacements.madeByCall(e),
+          this.effects.movesOf(e, this.f),
           this.write(this.effects.writesOf(e, this.f), e.fn, state),
         );
       default:

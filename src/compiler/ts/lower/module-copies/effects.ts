@@ -4,7 +4,17 @@ import { isCopy } from '../../copied-value.js';
 import { isOptional } from '../../optional.js';
 import { unitsOf } from '../../sequence/waiting.js';
 import { ParameterReads } from './parameter-reads.js';
-import { addPlaces, chainOf, isObject, NEW_OBJECT, replaces, within, type Place } from './place.js';
+import {
+  addPlaces,
+  chainOf,
+  isObject,
+  NEW_OBJECT,
+  placeKey,
+  replaces,
+  within,
+  type Place,
+} from './place.js';
+import { addMoves, Moves, movesAfter, movesInto, writesIntoMoved, type Move } from './moves.js';
 import { Replacements } from './replacements.js';
 
 type Places = Map<string, Place>;
@@ -18,6 +28,8 @@ export class ObjectEffects {
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly parameterReads: ParameterReads;
   readonly replacements: Replacements;
+  private readonly moves: Moves;
+  private readonly lists = new Map<FuncDecl, Map<string, readonly Expr[]>>();
 
   constructor(
     funcs: readonly FuncDecl[],
@@ -28,9 +40,11 @@ export class ObjectEffects {
       this.given.set(f.name, new Map());
       this.written.set(f.name, new Map());
       this.held.set(f.name, new Map());
+      this.lists.set(f, new Map());
     }
     this.parameterReads = new ParameterReads(funcs, this.byName);
     this.replacements = new Replacements(funcs, variables);
+    this.moves = new Moves(funcs);
     let grew = true;
     while (grew) {
       grew = false;
@@ -40,6 +54,29 @@ export class ObjectEffects {
 
   writesOf(call: Expr & { op: 'call' }, f: FuncDecl): Place[] {
     return this.through(this.written.get(call.fn), call, f).filter((p) => p.root !== NEW_OBJECT);
+  }
+
+  movesOf(call: Expr & { op: 'call' }, f: FuncDecl): Move[] {
+    return this.moves.of(call.fn).flatMap(({ from, to }) => {
+      const at = (place: Place): Place[] =>
+        this.through(new Map([[placeKey(place), place]]), call, f);
+      return movesInto(at(to), at(from));
+    });
+  }
+
+  movesBy(s: Stmt & { s: 'assign' }, f: FuncDecl): Move[] {
+    if (!isObject(s.target.type)) return [];
+    const { root, steps } = chainOf(s.expr);
+    const list = root.op === 'varref' ? this.lists.get(f)?.get(root.name) : undefined;
+    const [at, ...inside] = steps;
+    const objects =
+      list === undefined
+        ? this.objectsOf(s.expr, f)
+        : list
+            .filter((_, i) => at === undefined || at === i)
+            .flatMap((element) => this.objectsOf(element, f))
+            .map((object) => within(object, inside));
+    return movesInto(this.writesTo(s.target, f), objects);
   }
 
   objectsOf(e: Expr, f: FuncDecl): Place[] {
@@ -86,9 +123,16 @@ export class ObjectEffects {
   private read(f: FuncDecl): boolean {
     let grew = false;
     const gone: Place[] = [];
+    let moved: readonly Move[] = [];
+    const movedHere: Move[] = [];
     const write = (places: readonly Place[]): void => {
       const reaching = places.filter((p) => !gone.some((whole) => replaces(whole, p)));
-      if (addPlaces(this.written.get(f.name)!, reaching)) grew = true;
+      const elsewhere = places.flatMap((p) => writesIntoMoved(moved, p));
+      if (addPlaces(this.written.get(f.name)!, [...reaching, ...elsewhere])) grew = true;
+    };
+    const move = (moves: readonly Move[]): void => {
+      if (this.moves.note(f.name, moves)) grew = true;
+      movedHere.push(...moves);
     };
     const locals = this.held.get(f.name)!;
     const hold = (name: string, value: Expr): void => {
@@ -98,7 +142,11 @@ export class ObjectEffects {
       if (addPlaces(places, this.objectsOf(value, f))) grew = true;
     };
     const visit = (s: Stmt): void => {
-      if (s.s === 'let') hold(s.name, s.expr);
+      if (s.s === 'let') {
+        hold(s.name, s.expr);
+        if (s.expr.op === 'construct' && s.expr.type.kind === 'array')
+          this.lists.get(f)!.set(s.name, s.expr.args);
+      }
       if (s.s === 'var') {
         if (s.init !== undefined) hold(s.name, s.init);
         else if (!locals.has(s.name)) locals.set(s.name, new Map([[NEW_OBJECT, ANOTHER[0]!]]));
@@ -112,18 +160,22 @@ export class ObjectEffects {
           hold(root.name, s.expr);
         }
         write(this.writesTo(s.target, f));
+        if (s.s === 'assign') move(this.movesBy(s, f));
       }
       eachStmtExpr(
         s,
         (e) =>
           eachExpr(e, (x) => {
-            if (x.op === 'call') write(this.writesOf(x, f));
+            if (x.op !== 'call') return;
+            write(this.writesOf(x, f));
+            move(this.movesOf(x, f));
           }),
         visit,
       );
     };
     for (const unit of unitsOf(f.body)) {
       unit.forEach(visit);
+      moved = addMoves(moved, movesAfter(moved, movedHere.splice(0)));
       gone.push(...unit.flatMap((s) => this.replacements.madeBy(s)));
     }
     return grew;

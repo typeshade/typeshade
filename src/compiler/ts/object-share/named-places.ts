@@ -19,6 +19,7 @@ import { bare } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
 import { partsThatMayBe } from './held-this.js';
+import { classOfStaticThis, inItsClass } from './static-places.js';
 import type { Step } from './uses.js';
 
 export interface NamedPlace {
@@ -48,9 +49,12 @@ export function namedPlaces(
   const within = (x: Expression): readonly NamedPlace[] => namedPlaces(x, reader, isObject, depth);
   const at = bare(e);
   if (at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword)
-    return [{ root: THIS, declared: ownerOfThis(at), steps: [] }];
+    return [classOfStaticThis(at) ?? { root: THIS, declared: ownerOfThis(at), steps: [] }];
   if (isIdentifier(at)) return placesOfName(at, reader, isObject, depth);
-  if (isPropertyAccessExpression(at)) return deeper(within(at.expression), at.name.text);
+  if (isPropertyAccessExpression(at))
+    return deeper(within(at.expression), at.name.text).map((p) =>
+      p.steps.length === 1 ? inItsClass(p, reader.sourceFile) : p,
+    );
   if (isElementAccessExpression(at)) {
     const index = bare(at.argumentExpression);
     return deeper(within(at.expression), isNumericLiteral(index) ? Number(index.text) : undefined);
