@@ -40,7 +40,7 @@ import { refuseAliasedList } from './list-alias.js';
 import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
-import { bindIndexes } from './bind-indexes.js';
+import { bindForCompound, bindIndexes } from './bind-indexes.js';
 import { undecidedTarget } from './undecided-target.js';
 
 export function splitSwizzleWrite(
@@ -51,12 +51,14 @@ export function splitSwizzleWrite(
   const t = stmt.target;
   if (!isSwizzle(t) || t.field.length < 2) return stmt;
   const out: Stmt[] = [];
-  const base = bindIndexes(t.base, scope, out);
-  const read: Expr = { ...t, base };
-  const value: Expr =
-    stmt.s === 'assign'
-      ? stmt.expr
-      : { op: 'binop', type: t.type, bop: stmt.bop, a: read, b: stmt.expr };
+  let base: Expr;
+  let value = stmt.expr;
+  if (stmt.s === 'assign') base = bindIndexes(t.base, scope, out);
+  else {
+    const bound = bindForCompound(t.base, scope, out);
+    base = bound.target;
+    value = { op: 'binop', type: t.type, bop: stmt.bop, a: { ...t, base: bound.read }, b: value };
+  }
   const snap = scope.defineTemp('_sw', t.type);
   out.push({ s: 'let', name: snap, expr: value });
   const held: Expr = { op: 'varref', type: t.type, name: snap };
