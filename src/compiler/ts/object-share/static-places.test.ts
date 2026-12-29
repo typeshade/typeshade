@@ -108,3 +108,43 @@ describe('a static field that a subclass declares again', () => {
     agrees(withoutSuper(body), 1);
   });
 });
+
+const INHERITED = (body: string): string => `"use typeshade";
+interface P { a: f32; }
+class T {
+  static xs: array<P, 2> = [{ a: 1. }, { a: 3. }];
+  static put(): void { this.xs[0] = { a: 7. }; }
+  static swap(): void { [this.xs[0], this.xs[1]] = [this.xs[1], this.xs[0]]; }
+  static get next(): f32 { this.xs[0] = { a: 8. }; return 1.; }
+}
+class U extends T { static u: f32 = 1.; }
+class Z extends U { static z: f32 = 1.; }
+class Maker { v: f32; constructor() { U.put(); this.v = 1.; } }
+function run(): void { Z.put(); }
+export function t(x: f32): f32 { ${body} }
+`;
+
+describe('a static field that a subclass inherits', () => {
+  for (const name of ['T', 'U', 'Z'])
+    for (const by of [
+      'T.put();',
+      'U.put();',
+      'Z.put();',
+      'const n = U.next;',
+      'run();',
+      'const m = new Maker();',
+    ])
+      it(`is one place under each class: ${name}.xs[0], ${by}`, () => {
+        agrees(INHERITED(`const q = ${name}.xs[0]; ${by} return q.a;`), 1);
+      });
+
+  it.each(['T', 'U', 'Z'])('is refused where a swap moves the element: %s.swap()', (by) => {
+    bothRefuse(
+      INHERITED(`const q = U.xs[0]; ${by}.swap(); return q.a;`),
+      'TS8099',
+      '"q" names "U.xs[0]", and this statement puts another object there while "q" is still ' +
+        'used. That is not supported yet (change 0142, stage 2). Read what you need from "q" ' +
+        'before this statement.',
+    );
+  });
+});

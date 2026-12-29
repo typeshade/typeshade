@@ -163,6 +163,8 @@ function renew(): f32 { m = { a: 80., b: 1. }; return 1.; }
 class K { v: f32 = renew(); }
 class L extends K { w: f32 = 2.; }
 class O { k: K = new K(); }
+class Later { run: () => f32 = () => renew(); k: f32 = 2.; }
+class Now { run: () => f32 = () => renew(); k: f32 = this.run(); }
 class G { get z(): f32 { return renew(); } get y(): f32 { return 2.; } }
 function open({ z }: G): f32 { return z; }
 `;
@@ -172,6 +174,7 @@ describe('a name of an object that code without a call of its own replaces', () 
     'const k = new K();',
     'const k = new L();',
     'const k = new O();',
+    'const k = new Now();',
     'const { z } = new G();',
     'const { z: e } = new G();',
     'const e = open(new G());',
@@ -189,4 +192,11 @@ describe('a name of an object that code without a call of its own replaces', () 
         replaced('q', 'm'),
       );
     });
+
+  it('runs no function that a field initializer only makes', () => {
+    agreesWithTypeScript(
+      'm = { a: 1., b: 2. }; const q = m; const o = new Later(); q.a = 4.; return m.a + o.k;',
+      RUNS,
+    );
+  });
 });

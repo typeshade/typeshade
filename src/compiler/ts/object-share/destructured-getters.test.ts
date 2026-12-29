@@ -20,6 +20,11 @@ class G { k: f32 = 1.; get x(): f32 { return renew(); } }
 class Sub extends G { z: f32 = 1.; }
 class Holder { g: G = new G(); }
 class Plain { x: f32 = 5.; }
+type Alias = G;
+function make() { return new G(); }
+function ofAlias({ x }: Alias): f32 { return x; }
+function ofBound<K extends G>({ x }: K): f32 { return x; }
+function ofLiteral({ x }: { x: f32 }): f32 { return x; }
 function ofGetter({ x }: G): f32 { return x; }
 function ofFields({ x, y }: V): f32 { return x + y; }
 function ofVector({ x, y }: vec2f): f32 { return x + y; }
@@ -34,6 +39,12 @@ describe('a getter that a destructuring runs and that replaces a named object', 
     'const { x } = i > 0. ? new G() : new G();',
     'const { g: { x } } = new Holder();',
     'const x = ofGetter(new Sub());',
+    'const x = ofAlias(new G());',
+    'const x = ofBound(new G());',
+    'const { x } = make();',
+    'const arrow = () => new G(); const { x } = arrow();',
+    'const gs = [new G()]; const { x } = gs[0];',
+    'const { g } = new Holder(); const { x } = g;',
     'const o = { get x(): f32 { return renew(); } }; const { x } = o;',
   ])('leaves the name its object: %s', (run) => {
     const source = program(`const q = cur; ${run} return q.a * 10. + x;`);
@@ -50,6 +61,8 @@ describe('a destructuring of another type beside a getter of the same name', () 
     ['const x = ofFields({ x: 3., y: 4. }); const y = 0.;', 97],
     ['const n: N = { v: { x: 3., y: 4. } }; const { v: { x, y } } = n;', 97],
     ['const { x } = new Plain(); const y = 2.;', 97],
+    ['const x = ofLiteral({ x: 7. }); const y = 0.;', 97],
+    ['const { x, y } = vec2f(3., 4.);', 97],
   ] as const)('writes through the name as before: %s', (run, want) => {
     const source = program(`const q = cur; q.a = 9.; ${run} return q.a * 10. + x + y;`);
     givesOnEachEngine(bothTake(source), 't', [1], want);

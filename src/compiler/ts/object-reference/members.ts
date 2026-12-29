@@ -136,6 +136,12 @@ export const fieldsMade = (made: Expression): readonly PropertyDeclaration[] =>
     ),
   );
 
+export const gettersNamed = (name: string, sourceFile: SourceFile): readonly Running[] =>
+  [
+    ...everyLevel(sourceFile).flatMap((c) => membersOf(c).get(name) ?? []),
+    ...literalMembersNamed(name, sourceFile),
+  ].filter((m): m is Running => isKind(m, 'get') && m.body !== undefined);
+
 function linesMade(made: Expression): readonly Line[] {
   if (made.kind === SyntaxKind.SuperKeyword)
     return linesThrough(findAncestor(made, isClassLikeDeclaration)!).map(({ above }) => above);

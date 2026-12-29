@@ -44,19 +44,33 @@ export const isAClass = (place: NamedPlace, sourceFile: SourceFile): boolean => 
   return owner !== undefined && isClassDeclaration(owner);
 };
 
-export const inItsClass = (place: NamedPlace, sourceFile: SourceFile): NamedPlace => {
-  const root = staticFieldOf(place, sourceFile);
-  return root === undefined ? place : { ...place, root };
+const classesOf = (place: NamedPlace, thisRoot: string): readonly string[] | undefined => {
+  if (place.root !== thisRoot) return place.declared === undefined ? [place.root] : undefined;
+  if (place.declared === undefined || !inStaticMember(place.declared)) return undefined;
+  const around = findAncestor(place.declared, isClassDeclaration);
+  return around && [around, ...extending(around)].flatMap((c) => c.name?.text ?? []);
 };
 
-export function inEachClass(place: NamedPlace, thisRoot: string): readonly NamedPlace[] {
-  const { declared, ...rest } = place;
-  if (place.root !== thisRoot || declared === undefined || !inStaticMember(declared))
-    return [place];
-  const around = findAncestor(declared, isClassDeclaration);
-  if (around === undefined) return [place];
-  const sourceFile = declared.getSourceFile();
-  const names = [around, ...extending(around)].flatMap((c) => c.name?.text ?? []);
-  const places = names.map((root) => inItsClass({ ...rest, root }, sourceFile));
-  return [...new Map(places.map((p) => [p.root, p])).values()];
+function lineNamed(root: string, sourceFile: SourceFile): readonly string[] {
+  const owner = ownerNamed(root, sourceFile);
+  if (owner === undefined || !isClassDeclaration(owner)) return [root];
+  return lineOf(owner).levels.flatMap(({ name }) =>
+    name !== undefined && isIdentifier(name) ? name.text : [],
+  );
+}
+
+export function inEachClass(
+  place: NamedPlace,
+  thisRoot: string,
+  sourceFile: SourceFile,
+): readonly NamedPlace[] {
+  const roots = classesOf(place, thisRoot);
+  if (roots === undefined || roots.length === 0) return [place];
+  const { declared: _, ...rest } = place;
+  const inClasses = roots.flatMap((root) =>
+    place.steps.length === 0
+      ? lineNamed(root, sourceFile)
+      : (staticFieldOf({ ...rest, root }, sourceFile) ?? root),
+  );
+  return [...new Set(inClasses)].map((root) => ({ ...rest, root }));
 }

@@ -116,7 +116,10 @@ export function canBeHeldApart(
     const into = namedPlaces(w, reader, isObject);
     return (
       into.length > 0 &&
-      !into.some((p) => !isAClass(p, sourceFile) && places.some((named) => mayBeInside(named, p)))
+      !into.some(
+        (p) =>
+          !isAClass(p, sourceFile) && places.some((named) => mayBeInside(named, p, sourceFile)),
+      )
     );
   });
 }
@@ -128,4 +131,4 @@ const isOfTheModule = (place: NamedPlace): boolean =>
   isOfAVariable(place) && ownerOf(place.declared!) === undefined;
 
 const isOfAStaticField = (place: NamedPlace, sourceFile: SourceFile): boolean =>
-  inEachClass(place, THIS).every((p) => staticFieldOf(p, sourceFile) !== undefined);
+  inEachClass(place, THIS, sourceFile).every((p) => staticFieldOf(p, sourceFile) !== undefined);

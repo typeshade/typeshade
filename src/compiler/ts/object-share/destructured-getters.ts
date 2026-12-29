@@ -1,62 +1,50 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
+import { SyntaxKind } from 'typescript/ast';
 import type {
   BindingElement,
   Expression,
-  GetAccessorDeclaration,
   Node,
   ObjectBindingPattern,
   PropertyDeclaration,
 } from 'typescript/ast';
 import {
+  isBinaryExpression,
   isBindingElement,
-  isClassDeclaration,
+  isCallExpression,
   isConditionalExpression,
   isGetAccessorDeclaration,
   isIdentifier,
+  isImportDeclaration,
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
+  isPrefixUnaryExpression,
+  isTypeLiteralNode,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { extending, lineOf, memberOf, nearest } from '../object-reference/class-lines.js';
-import { ownerOfType } from '../object-reference/members.js';
+import { lineOf, memberOf, nearest } from '../object-reference/class-lines.js';
+import { gettersNamed, type Running } from '../object-reference/members.js';
+import { CHOICES } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
+import { fileFunctionNamed } from '../file-function.js';
 import type { Reader } from '../source-types.js';
-import type { SourceType } from '../source-types/element-type.js';
+import { eitherShape, shapeOf, UNKNOWN, type TypeShape } from './type-shape.js';
 
-const isRunning = (n: Node): n is GetAccessorDeclaration =>
-  isGetAccessorDeclaration(n) && n.body !== undefined;
-
-function gettersOfType(
-  type: SourceType | undefined,
-  name: string,
-  reader: Reader,
-): readonly GetAccessorDeclaration[] {
-  const owner = ownerOfType(type, reader.sourceFile);
-  if (owner === undefined || !isClassDeclaration(owner)) return [];
-  const found = [owner, ...extending(owner)].flatMap((c) =>
-    nearest(lineOf(c).levels, name, false, () => true),
-  );
-  return [...new Set(found)].filter(isRunning);
+interface Value {
+  readonly literals: readonly Node[];
+  readonly shape: TypeShape;
 }
 
-function gettersOfValue(
-  value: Expression,
-  name: string,
-  reader: Reader,
-): readonly GetAccessorDeclaration[] {
-  const e = bare(value);
-  if (isConditionalExpression(e))
-    return [e.whenTrue, e.whenFalse].flatMap((arm) => gettersOfValue(arm, name, reader));
-  if (isObjectLiteralExpression(e))
-    return [...e.properties].filter(isRunning).filter((m) => keyOf(m.name) === name);
-  const type = reader.typeOf(e);
-  if (type !== undefined || !isIdentifier(e)) return gettersOfType(type, name, reader);
-  const declared = reader.declOf(e.text, e);
-  return declared !== undefined && isVariableDeclaration(declared) && declared.initializer
-    ? gettersOfValue(declared.initializer, name, reader)
-    : [];
-}
+const typed = (shape: TypeShape): Value => ({ literals: [], shape });
+
+const either = (values: readonly Value[]): Value => ({
+  literals: values.flatMap((v) => v.literals),
+  shape: eitherShape(values.map((v) => v.shape)),
+});
+
+const isRunning = (n: Node): n is Running => isGetAccessorDeclaration(n) && n.body !== undefined;
+
+const nameOf = (member: Node): Node | undefined => (member as { name?: Node }).name;
 
 const keyOf = (name: Node | undefined): string | undefined =>
   name !== undefined && isIdentifier(name) ? name.text : undefined;
@@ -64,31 +52,80 @@ const keyOf = (name: Node | undefined): string | undefined =>
 const keyRead = (element: BindingElement): string | undefined =>
   keyOf(element.propertyName ?? element.name);
 
-function typeOfPattern(pattern: ObjectBindingPattern, reader: Reader): SourceType | undefined {
-  const holder = pattern.parent;
-  if (isVariableDeclaration(holder) || isParameterDeclaration(holder))
-    return holder.type ?? (holder.initializer && reader.typeOf(holder.initializer));
-  if (!isBindingElement(holder) || !isObjectBindingPattern(holder.parent)) return undefined;
-  const key = keyRead(holder);
-  if (key === undefined) return undefined;
-  const owner = ownerOfType(typeOfPattern(holder.parent, reader), reader.sourceFile);
-  const [field] = owner === undefined ? [] : memberOf(owner, key);
-  if (field === undefined || isGetAccessorDeclaration(field))
-    return field === undefined ? undefined : (field as GetAccessorDeclaration).type;
-  const { type, initializer } = field as PropertyDeclaration;
-  return type ?? (initializer && reader.typeOf(initializer));
+const isArithmetic = (kind: SyntaxKind): boolean =>
+  !CHOICES.has(kind) && kind !== SyntaxKind.CommaToken && kind !== SyntaxKind.EqualsToken;
+
+function valueOf(value: Expression, reader: Reader): Value {
+  const e = bare(value);
+  const of = (x: Expression): Value => valueOf(x, reader);
+  if (isConditionalExpression(e)) return either([of(e.whenTrue), of(e.whenFalse)]);
+  if (isPrefixUnaryExpression(e)) return NOTHING;
+  if (isBinaryExpression(e)) {
+    if (CHOICES.has(e.operatorToken.kind)) return either([of(e.left), of(e.right)]);
+    return isArithmetic(e.operatorToken.kind) ? NOTHING : typed(UNKNOWN);
+  }
+  if (isObjectLiteralExpression(e)) return { literals: [e], shape: KNOWN };
+  const type = reader.typeOf(e);
+  if (type !== undefined) return typed(shapeOf(type));
+  if (isCallExpression(e)) return isOfTheLanguage(e.expression, reader) ? NOTHING : typed(UNKNOWN);
+  if (!isIdentifier(e)) return typed(UNKNOWN);
+  const declared = reader.declOf(e.text, e);
+  if (declared === undefined) return typed(UNKNOWN);
+  if (isBindingElement(declared)) return valueOfElement(declared, reader);
+  return isVariableDeclaration(declared) && declared.initializer !== undefined
+    ? of(declared.initializer)
+    : typed(UNKNOWN);
 }
 
-export function gettersDestructured(
-  element: BindingElement,
-  reader: Reader,
-): readonly GetAccessorDeclaration[] {
-  const pattern = element.parent;
+const KNOWN: TypeShape = { classes: [], fieldsOf: [], isKnown: true };
+const NOTHING: Value = typed(KNOWN);
+
+function isOfTheLanguage(callee: Expression, reader: Reader): boolean {
+  const e = bare(callee);
+  return (
+    isIdentifier(e) &&
+    reader.declOf(e.text, e) === undefined &&
+    fileFunctionNamed(e) === undefined &&
+    !reader.sourceFile.statements.some(isImportDeclaration)
+  );
+}
+
+function valueOfElement(element: BindingElement, reader: Reader): Value {
+  const key = keyRead(element);
+  if (key === undefined || !isObjectBindingPattern(element.parent)) return typed(UNKNOWN);
+  const { literals, shape } = valueOfPattern(element.parent, reader);
+  if (literals.length > 0 || !shape.isKnown) return typed(UNKNOWN);
+  return either(
+    shape.fieldsOf.map((owner) => {
+      const field = isTypeLiteralNode(owner)
+        ? [...owner.members].find((m) => keyOf(nameOf(m)) === key)
+        : memberOf(owner, key)[0];
+      if (field === undefined) return typed(UNKNOWN);
+      const { type, initializer } = field as PropertyDeclaration;
+      if (type !== undefined) return typed(shapeOf(type));
+      return initializer === undefined ? typed(UNKNOWN) : valueOf(initializer, reader);
+    }),
+  );
+}
+
+function valueOfPattern(pattern: ObjectBindingPattern, reader: Reader): Value {
+  const holder = pattern.parent;
+  if (isBindingElement(holder)) return valueOfElement(holder, reader);
+  if (!isVariableDeclaration(holder) && !isParameterDeclaration(holder)) return typed(UNKNOWN);
+  if (holder.type !== undefined) return typed(shapeOf(holder.type));
+  return isVariableDeclaration(holder) && holder.initializer !== undefined
+    ? valueOf(holder.initializer, reader)
+    : typed(UNKNOWN);
+}
+
+export function gettersDestructured(element: BindingElement, reader: Reader): readonly Running[] {
   const name = keyRead(element);
-  if (name === undefined || !isObjectBindingPattern(pattern)) return [];
-  const { parent } = pattern;
-  const value = isVariableDeclaration(parent) && !parent.type ? parent.initializer : undefined;
-  return value === undefined
-    ? gettersOfType(typeOfPattern(pattern, reader), name, reader)
-    : gettersOfValue(value, name, reader);
+  if (name === undefined || !isObjectBindingPattern(element.parent)) return [];
+  const { literals, shape } = valueOfPattern(element.parent, reader);
+  if (!shape.isKnown) return gettersNamed(name, reader.sourceFile);
+  const written = literals.flatMap((l) =>
+    isObjectLiteralExpression(l) ? [...l.properties].filter((m) => keyOf(nameOf(m)) === name) : [],
+  );
+  const held = shape.classes.flatMap((c) => nearest(lineOf(c).levels, name, false, () => true));
+  return [...new Set([...written, ...held])].filter(isRunning);
 }

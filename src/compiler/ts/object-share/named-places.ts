@@ -1,6 +1,13 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { CallExpression, Expression, ForOfStatement, Identifier, Node } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  ForOfStatement,
+  Identifier,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -19,7 +26,7 @@ import { bare } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
 import { partsThatMayBe } from './held-this.js';
-import { inEachClass, inItsClass, placeOfStaticSuper } from './static-places.js';
+import { inEachClass, placeOfStaticSuper } from './static-places.js';
 import type { Step } from './uses.js';
 
 export interface NamedPlace {
@@ -51,10 +58,7 @@ export function namedPlaces(
   if (at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword)
     return [{ root: THIS, declared: ownerOfThis(at), steps: [] }];
   if (isIdentifier(at)) return placesOfName(at, reader, isObject, depth);
-  if (isPropertyAccessExpression(at))
-    return deeper(holdersOf(at.expression, within), at.name.text).map((p) =>
-      p.steps.length === 1 ? inItsClass(p, reader.sourceFile) : p,
-    );
+  if (isPropertyAccessExpression(at)) return deeper(holdersOf(at.expression, within), at.name.text);
   if (isElementAccessExpression(at)) {
     const index = bare(at.argumentExpression);
     return deeper(within(at.expression), isNumericLiteral(index) ? Number(index.text) : undefined);
@@ -141,10 +145,12 @@ const isSamePlaceOfThis = (a: NamedPlace, b: NamedPlace): boolean =>
 function inSomeClass(
   a: NamedPlace,
   b: NamedPlace,
+  sourceFile: SourceFile,
   holds: (a: NamedPlace, b: NamedPlace) => boolean,
 ): boolean {
   if (isSamePlaceOfThis(a, b)) return holds(a, b);
-  return inEachClass(a, THIS).some((p) => inEachClass(b, THIS).some((q) => holds(p, q)));
+  const inClasses = (p: NamedPlace): readonly NamedPlace[] => inEachClass(p, THIS, sourceFile);
+  return inClasses(a).some((p) => inClasses(b).some((q) => holds(p, q)));
 }
 
 const sameRoot = (a: NamedPlace, b: NamedPlace): boolean =>
@@ -154,7 +160,7 @@ const sameRoot = (a: NamedPlace, b: NamedPlace): boolean =>
     (a.declared === undefined || b.declared === undefined || a.declared === b.declared));
 
 export const losesItsObject = (named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean =>
-  inSomeClass(named, replaced, (p, q) => losesIt(p, q, reader));
+  inSomeClass(named, replaced, reader.sourceFile, (p, q) => losesIt(p, q, reader));
 
 function losesIt(named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean {
   if (isThisOfAnother(replaced, named))
@@ -172,8 +178,11 @@ export const isWholeVariable = ({ steps, orDeeper, declared }: NamedPlace): bool
 
 const isKnown = (p: NamedPlace): boolean => p.root !== ANY_ROOT && p.root !== SOME_OBJECT;
 
-export const mayBeInside = (named: NamedPlace, written: NamedPlace): boolean =>
-  inSomeClass(named, written, isInside);
+export const mayBeInside = (
+  named: NamedPlace,
+  written: NamedPlace,
+  sourceFile: SourceFile,
+): boolean => inSomeClass(named, written, sourceFile, isInside);
 
 const isInside = (named: NamedPlace, written: NamedPlace): boolean =>
   !isKnown(named) ||

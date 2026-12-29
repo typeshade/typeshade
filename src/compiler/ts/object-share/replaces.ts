@@ -16,6 +16,7 @@ import {
   isCallExpression,
   isConstructorDeclaration,
   isElementAccessExpression,
+  isFunctionLike,
   isIdentifier,
   isLiteralExpression,
   isNewExpression,
@@ -172,7 +173,9 @@ function bodyOf(fn: Runs): Body {
   const placesOf: PlacesOf = (e) => namedPlaces(e, reader, (x) => reader.isObject(x));
   const replaced: NamedPlace[] = [];
   const edges: Edge[] = [];
+  const isOfAField = isPropertyDeclaration(fn);
   const visit = (n: Node): void => {
+    if (isOfAField && isFunctionLike(n)) return;
     replaced.push(...assigned(n, fn, placesOf, reader), ...filled(n, placesOf));
     if (runsAnUnknownFunction(n, reader)) replaced.push(...everythingGivenTo(fn));
     edges.push(...edgesOf(n, placesOf, reader));
