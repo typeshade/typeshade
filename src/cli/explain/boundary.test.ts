@@ -25,11 +25,21 @@ const importers = (into: string): string[] =>
       ),
     );
 
+const layersInto = (into: string): string[] => [
+  ...new Set(
+    importers(into)
+      .filter((path) => !path.startsWith(into))
+      .map((path) => /^(?:compiler\/explain|[^/]+)/.exec(path)![0]),
+  ),
+];
+
 describe('the cost report stays out of a browser bundle', () => {
-  it('only src/cli/ imports src/core/explain/', () => {
-    const from = importers('core/explain/').filter((path) => !path.startsWith('core/explain/'));
-    expect(from.length).toBeGreaterThan(0);
-    expect(from.filter((path) => !path.startsWith('cli/'))).toEqual([]);
+  it('only its text, the command and the MCP server import src/core/explain/', () => {
+    expect(layersInto('core/explain/').sort()).toEqual(['cli', 'compiler/explain', 'mcp']);
+  });
+
+  it('only the command and the MCP server import src/compiler/explain/', () => {
+    expect(layersInto('compiler/explain/').sort()).toEqual(['cli', 'mcp']);
   });
 
   it('no module outside src/cli/ imports src/cli/', () => {

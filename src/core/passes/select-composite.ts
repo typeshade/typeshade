@@ -135,6 +135,7 @@ export interface ConditionalRules {
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly becomesIf: (e: Expr) => boolean;
+  readonly keepsAnEffect: (e: Expr) => boolean;
 }
 
 export function conditionalRules(m: ModuleDecl): ConditionalRules {
@@ -144,6 +145,8 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
   const mustStayConditional = (e: Expr): boolean =>
     armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, effects.writes);
   const isCollective = (e: Expr): boolean => holdsCollective(e, collective);
+  const keepsAnEffect = (e: Expr): boolean =>
+    e.op === 'select' && [e.ifTrue, e.ifFalse].some((arm) => exprHasEffect(arm, effects.writes));
   const becomesIf = (e: Expr): boolean => {
     if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
     if (!hasOperator(e.type)) return true;
@@ -153,7 +156,7 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
       !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
     return !isOperator && !arms.some(isCollective);
   };
-  return { effects, mustStayConditional, isCollective, becomesIf };
+  return { effects, mustStayConditional, isCollective, becomesIf, keepsAnEffect };
 }
 
 const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;

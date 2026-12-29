@@ -147,7 +147,7 @@ export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean
   return hit;
 }
 
-function isHandle(t: ShaderType): boolean {
+export function isHandle(t: ShaderType): boolean {
   return (
     t.kind === 'texture' ||
     t.kind === 'storage-texture' ||

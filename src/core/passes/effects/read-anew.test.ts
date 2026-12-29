@@ -181,8 +181,11 @@ function pu(a: u32): u32 { let s: u32 = 0; for (let i: u32 = 0; i < 3; i++) { if
     ).result.wgsl!;
 
   it('runs a workgroupUniformLoad ahead of the test, in uniform control flow', () => {
-    const text = main('n > 2 ? 9 : (workgroupUniformLoad(wu) > 1 ? pu(n) : 0)');
-    expect(text.indexOf('workgroupUniformLoad(&wu)')).toBeLessThan(text.indexOf('(n > 2u)'));
+    const text = main(
+      'workgroupUniformLoad(wu) > 7 ? 9 : (workgroupUniformLoad(wu) > 1 ? pu(n) : 0)',
+    );
+    const lines = text.split('\n').filter((line) => line.includes('workgroupUniformLoad(&wu)'));
+    expect(lines.map((line) => line.search(/\S/))).toEqual([2, 2]);
   });
 
   it('nests less deep than Tint takes, for 140 arms that load an atomic', () => {

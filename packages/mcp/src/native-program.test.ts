@@ -26,6 +26,7 @@ const PLATFORM = `@typescript/typescript-${process.platform}-${process.arch}`;
 const COMPILER_TOOLS = [
   'check',
   'compile',
+  'explain',
   'definition',
   'hover',
   'outline',
@@ -103,7 +104,7 @@ describe('the server when the system refuses TypeScript 7.1 native program', () 
 
   const argumentsOf = (name: (typeof COMPILER_TOOLS)[number]): Record<string, unknown> => {
     if (name === 'run') return { file: 'clean.shade.ts', function: 'tint', args: [3] };
-    if (name === 'check' || name === 'compile' || name === 'outline') {
+    if (['check', 'compile', 'explain', 'outline'].includes(name)) {
       return { file: 'clean.shade.ts' };
     }
     return { file: 'clean.shade.ts', line: 7, symbol: 'tint' };
@@ -124,7 +125,7 @@ describe('the server when the system refuses TypeScript 7.1 native program', () 
       expect(docs.isError).toBeFalsy();
       expect(textOf(docs)).toContain('mix');
       const { tools } = await client!.listTools();
-      expect(tools.length).toBe(8);
+      expect(tools.length).toBe(COMPILER_TOOLS.length + 1);
     },
     60_000,
   );

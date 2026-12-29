@@ -6,14 +6,14 @@ import { FULLSCREEN_VERTEX_GLSL } from '../../core/fullscreen-vertex.js';
 import { entryIo } from '../../core/ir/entry-io.js';
 import { stageOf, type ModuleDecl } from '../../core/ir/nodes.js';
 import type { LinkedPair } from './driver.js';
-import type { NameOf } from './names.js';
+import type { NameOf } from '../../compiler/explain/names.js';
 import {
   DRIVER_COMPUTE,
   DRIVER_SEVERAL_VERTICES,
   DRIVER_VERTEX_ALONE,
   GLSL_REFUSED,
   type DriverRow,
-} from './report.js';
+} from '../../compiler/explain/report.js';
 
 const FULL_SCREEN = 'a full-screen vertex shader';
 

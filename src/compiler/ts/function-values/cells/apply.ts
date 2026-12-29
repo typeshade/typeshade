@@ -21,6 +21,8 @@ import {
   type CelledName,
 } from './registry.js';
 import { cellIndexName, nameCellIndexes } from './index-names.js';
+import { shownCallee } from '../state.js';
+import { noteCaptureStores } from './capture-stores.js';
 import { nameCells } from './cell-names.js';
 import { allocationCounts } from './capacity.js';
 import { exportedNames, settleShared } from './checks.js';
@@ -192,12 +194,13 @@ export function applyCells(
   const first = kinds.find((k) => k.sites.length > 0)?.sites[0];
   const twice = reachedTwoWays(rewritten);
   if (twice !== undefined && first !== undefined && !diagnostics.some(isError))
-    diagnostics.push(twoWays(sourceFile, first, twice.callee));
+    diagnostics.push(twoWays(sourceFile, first, shownCallee(sourceFile, twice.callee)));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
   const names = [...declared, ...structs.keys(), ...renamedOf(sourceFile).values()];
   const passed = takeIndexes(rewritten, exportedNames(sourceFile), names);
   const named = nameCells([...passed.funcs, ...passed.added], kinds, names);
+  noteCaptureStores(sourceFile, named.kinds);
   writeBack(
     funcs,
     named.funcs,
