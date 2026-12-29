@@ -21,6 +21,7 @@ import {
   optionalInner,
   optionalT,
 } from '../../optional.js';
+import { unionMembers } from '../../union/registry.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
 
@@ -100,7 +101,7 @@ export function once(
     diagnostics,
     sourceFile,
     node,
-    `"${node.getText(sourceFile)}" is read twice here, for its flag and its value, and runs ` +
+    `"${node.getText(sourceFile)}" is read twice here, for its ${unionMembers(value.type) === undefined ? 'flag' : 'tag'} and its value, and runs ` +
       `once: take it in a const on a line of its own first, or, in a loop's condition, in a ` +
       `local the body assigns.`,
     TS_CODES.UNSUPPORTED,

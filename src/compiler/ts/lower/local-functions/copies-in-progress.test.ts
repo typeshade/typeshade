@@ -116,9 +116,18 @@ describe('a generic function that calls itself at an ever larger type (issue 258
     );
   });
 
+  it('is taken where a union with a member it has gives the same union', () => {
+    const source = program(
+      'function a<T>(n: i32): f32 { if (n <= 0) { return 1.; } return a<T | f32>(n - 1) + 1.; }',
+      'a<u32>(3)',
+    );
+    expect(typeScriptValue(source)).toBe(4);
+    expect(valuesAt(source)).toEqual([4, 4, 4]);
+  });
+
   it.each([
     ['an optional element', 'array<T | undefined, 1>'],
-    ['a union', 'T | f32'],
+    ['a list of a union', 'array<T | f32, 1>'],
   ])('is refused where the type grows through %s', (_, type) => {
     bothRefuse(
       program(

@@ -18,6 +18,8 @@ import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
 import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
+import { fullMask } from './classes.js';
+import { mayWriteUnseen } from './unseen-writes.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
@@ -57,17 +59,31 @@ function testsTheTag(node: Expression): boolean {
   );
 }
 
+export function tagsLeft(
+  union: ShaderType,
+  node: Expression,
+  scope: LoweringScope,
+): number | undefined {
+  const x = skipParens(node);
+  if (unionMembers(union) === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
+  const key = pathKey(x);
+  if (key === undefined) return undefined;
+  const reading = readingOf(union, scope);
+  const mask = tagMaskAt(x, key, reading);
+  return mask === fullMask(reading.count) || singleTag(mask) !== undefined
+    ? mask
+    : tagMaskAt(x, key, reading, (regions) => mayWriteUnseen(x, key, regions));
+}
+
 export function narrowedMember(
   value: Expr,
   node: Expression,
   scope: LoweringScope,
 ): Expr | undefined {
   const members = unionMembers(value.type);
-  const x = skipParens(node);
-  if (members === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
-  const key = pathKey(x);
-  if (key === undefined || testsTheTag(node)) return undefined;
-  const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
+  if (members === undefined || testsTheTag(node)) return undefined;
+  const mask = tagsLeft(value.type, node, scope);
+  const tag = mask === undefined ? undefined : singleTag(mask);
   if (tag === undefined || tag >= members.length) return undefined;
   return { op: 'member', type: members[tag]!, base: value, field: unionSlotName(tag) };
 }
