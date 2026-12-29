@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { compile } from '../../compiler/ts/compile.js';
-import { emitModuleAt } from '../backends/wgsl.js';
 import {
   DISCARD_EFFECT,
   SYNC_WRITE,
