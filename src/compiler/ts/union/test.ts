@@ -3,18 +3,18 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { boolT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
-import { fullMask, tagsOf } from './classes.js';
+import { fullMask } from './classes.js';
+import { heldTest, tagIn } from './key-test.js';
 import { peek } from '../lower/peek.js';
 import {
   absentTest,
   discriminantTest,
-  heldMask,
+  heldTags,
   isEquality,
   pathKey,
   typeofWord,
@@ -22,24 +22,6 @@ import {
 import { readingOf } from './read.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { absentTagOf, unionMembers, unionTagCount } from './registry.js';
-
-const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
-
-export function tagIn(value: Expr, mask: number, count: number): Expr {
-  const tags = tagsOf(mask, count);
-  if (tags.length === 0) return literal(false);
-  if (tags.length === count) return literal(true);
-  const tag: Expr = { op: 'member', type: u32T, base: value, field: 'tag' };
-  return tags
-    .map<Expr>((k) => ({
-      op: 'compare',
-      type: boolT,
-      cop: '==',
-      a: tag,
-      b: { op: 'lit', type: u32T, value: k },
-    }))
-    .reduce((a, b) => ({ op: 'logical', type: boolT, lop: '||', a, b }));
-}
 
 export function lowerUnionTest(
   node: BinaryExpression,
@@ -69,8 +51,8 @@ export function lowerUnionTest(
   const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   const key = pathKey(operand);
-  const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
-  if (mask === undefined) {
+  const held = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
+  if (held === undefined) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -82,9 +64,7 @@ export function lowerUnionTest(
   }
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
-  const count = unionTagCount(value.type);
-  const chosen = isUnequal(node) ? fullMask(count) & ~mask : mask;
-  return tagIn(settled, chosen, count);
+  return heldTest(settled, held, field, isUnequal(node), scope);
 }
 
 export function unionAbsentTest(
@@ -96,11 +76,11 @@ export function unionAbsentTest(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const key = pathKey(operand);
-  const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
+  const mask = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   const count = unionTagCount(value.type);
-  const held = mask ?? absentMaskOf(node, value.type);
+  const held = mask?.may ?? absentMaskOf(node, value.type);
   return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held : held, count);
 }
 

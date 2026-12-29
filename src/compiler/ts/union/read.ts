@@ -23,9 +23,10 @@ import { mayWriteUnseen } from './unseen-writes.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
+import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
 
-export const readingOf = (union: ShaderType, scope: LoweringScope) => ({
+export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
   members: unionMembers(union)!,
   count: unionTagCount(union),
   undefinedTag: absentTagOf(union, 'undefined'),

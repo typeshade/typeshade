@@ -11,22 +11,13 @@ import {
   isStringLiteralLikeNode,
   isTypeOfExpression,
 } from 'typescript/ast/is';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
+import { heldByKeys, type Held, type Reading } from './held.js';
 import { optionalTestOperand } from '../optional/syntax.js';
 
 export interface Facts {
   readonly t: number;
   readonly f: number;
-}
-
-export interface Reading {
-  readonly members: readonly ShaderType[];
-  readonly count: number;
-  readonly undefinedTag: number | undefined;
-  readonly nullTag: number | undefined;
-  readonly extendsStruct: (derived: string, base: string) => boolean;
-  readonly keysOfField: (struct: string, field: string) => readonly string[] | undefined;
 }
 
 export const skip = (e: Expression): Expression =>
@@ -71,53 +62,49 @@ export function conditionFacts(cond: Expression, key: string, reading: Reading):
   if (!isBinaryExpression(x)) return undefined;
   const op = x.operatorToken.kind;
   if (op === SyntaxKind.AmpersandAmpersandToken || op === SyntaxKind.BarBarToken) {
-    const a = conditionFacts(x.left, key, reading) ?? { t: all, f: all };
-    const b = conditionFacts(x.right, key, reading) ?? { t: all, f: all };
+    const unknown = { t: all, f: all };
+    const a = conditionFacts(x.left, key, reading) ?? unknown;
+    const b = conditionFacts(x.right, key, reading) ?? unknown;
     return op === SyntaxKind.AmpersandAmpersandToken
       ? { t: a.t & b.t, f: a.f | b.f }
       : { t: a.t | b.t, f: a.f & b.f };
   }
-  const held = heldMask(x, key, reading);
+  const held = heldTags(x, key, reading);
   if (held === undefined) return undefined;
-  const negated = UNEQUAL.has(op);
-  if (!negated && !EQUAL.has(op) && op !== SyntaxKind.InstanceOfKeyword) return undefined;
-  return negated ? { t: all & ~held, f: held } : { t: held, f: all & ~held };
+  const equal = { t: held.may, f: all & ~held.sure };
+  return UNEQUAL.has(op) ? { t: equal.f, f: equal.t } : equal;
 }
 
-export function heldMask(e: BinaryExpression, key: string, reading: Reading): number | undefined {
+const certain = (mask: number): Held => ({ may: mask, sure: mask });
+
+export function heldTags(e: BinaryExpression, key: string, reading: Reading): Held | undefined {
   if (e.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
     const cls = skip(e.right);
     if (pathKey(e.left) !== key || !isIdentifier(cls)) return undefined;
-    return maskWhere(
-      reading.members,
-      (m) =>
-        m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text)),
+    return certain(
+      maskWhere(
+        reading.members,
+        (m) =>
+          m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text)),
+      ),
     );
   }
   if (!isEquality(e.operatorToken.kind)) return undefined;
   const field = discriminantTest(e);
-  if (field !== undefined) {
-    if (pathKey(field.base) !== key) return undefined;
-    return discriminantMask(field.name, field.value, reading);
-  }
+  if (field !== undefined)
+    return pathKey(field.base) === key ? heldByKeys(field.name, [field.value], reading) : undefined;
   const absent = absentTest(e);
   if (absent !== undefined) {
     if (pathKey(absent.operand) !== key) return undefined;
-    return (
+    return certain(
       (absent.undefined ? bitOf(reading.undefinedTag) : 0) |
-      (absent.null ? bitOf(reading.nullTag) : 0)
+        (absent.null ? bitOf(reading.nullTag) : 0),
     );
   }
   const test = typeofWord(e);
   if (test === undefined || pathKey(test.operand) !== key) return undefined;
-  return typeofHeld(test.word, reading);
+  return certain(typeofHeld(test.word, reading));
 }
-
-const discriminantMask = (field: string, value: string, reading: Reading): number =>
-  maskWhere(
-    reading.members,
-    (m) => m.kind === 'struct' && reading.keysOfField(m.name, field)?.includes(value) === true,
-  );
 
 const typeofHeld = (word: string, reading: Reading): number =>
   typeofMask(reading.members, word) |
@@ -136,10 +123,15 @@ export function switchScrutinee(e: Expression): SwitchScrutinee | undefined {
   return undefined;
 }
 
-export const labelMask = (scrutinee: SwitchScrutinee, label: string, reading: Reading): number =>
-  scrutinee.kind === 'typeof'
-    ? typeofHeld(label, reading)
-    : discriminantMask(scrutinee.name, label, reading);
+export function labelsHeld(
+  scrutinee: SwitchScrutinee,
+  labels: readonly string[],
+  reading: Reading,
+): Held {
+  return scrutinee.kind === 'typeof'
+    ? certain(labels.reduce((mask, label) => mask | typeofHeld(label, reading), 0))
+    : heldByKeys(scrutinee.name, labels, reading);
+}
 
 const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
 

@@ -14748,7 +14748,9 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
+| 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, and what it leaves
+out is no member, as TypeScript reads it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
