@@ -79,6 +79,43 @@ describe('an absent argument takes the default of the method that runs (#3388, R
     );
   });
 
+  it('keeps the class of the object where only the method below has a default', () => {
+    const value = 'return pick(1.).m(count(6.)) + pick(x).m(count(6.)) * 100.;';
+    gives(program(m('a: f32'), m('a: f32 = 5.', 10), value), 6006);
+    gives(program(m('a: f32'), `m(a?: f32): f32 { return (a ?? 5.) * 10.; }`, value), 6006);
+  });
+
+  it('takes an argument that is there where the method below has no default', () => {
+    const value =
+      'const l = [4., 6.]; return pick(x).m(l[1]) + pick(x).m(count(3.)) + pick(x).m(x > 2. ? l[0] : 9.);';
+    gives(program(m('a: f32 = 1.'), m('a: f32', 10), value), 130);
+  });
+
+  it('fills the arguments in their order', () => {
+    const method = (a: string): string => `m(a: f32 = ${a}, b: f32 = G): f32 { return b; }`;
+    const set = 'function set(v: f32): f32 { G = v; return v; }';
+    const source = program(method('1.'), method('set(5.)'), 'return pick(x).m();');
+    gives(source.replace('class Q', `${set}\nclass Q`), 5);
+  });
+
+  it('reads a module variable for one more parameter below', () => {
+    const inB = 'm(a: f32 = 2., z: f32 = G): f32 { return a + z * 10.; }';
+    gives(program('m(G: f32 = 1.): f32 { return G; }', inB, 'return pick(x).m();'), 72);
+  });
+
+  it('takes an object of a class below the parameter', () => {
+    const more = `class R extends Q { b: f32 = 9.; }
+function made(k: f32): Q { return new Q(k); }
+function below(): R { return new R(3.); }`;
+    const value = 'return pick(x).m(made(2.)) + pick(x).m(below()) * 10. + pick(x).m() * 100.;';
+    const source = program(
+      'm(a: Q = new Q(1.)): f32 { return a.a; }',
+      'm(a: Q = made(4.)): f32 { return a.a; }',
+      value,
+    );
+    gives(source.replace('class A', `${more}\nclass A`), 432);
+  });
+
   it('refuses a method below that has no default', () => {
     bothRefuse(
       program(m('a: f32 = 1.'), m('a: f32'), 'return pick(x).m(o);'),

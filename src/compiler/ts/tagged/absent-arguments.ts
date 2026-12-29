@@ -1,14 +1,18 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
+  isConditionalExpression,
   isIdentifier,
   isPrefixUnaryExpression,
   isSpreadElement,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import type { LoweringScope } from '../context.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { readonlyClassUpcast } from '../class-upcasts.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
+import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
 import { declarationOf } from '../lower/closures.js';
 import { defaultInScope } from '../lower/default-readers.js';
 import { isLiteralNode } from '../lower/hoist-order.js';
@@ -23,6 +27,11 @@ import {
   presentFlagOf,
   valueOf,
 } from '../optional.js';
+
+export const ANOTHER_DEFAULT = 'gives an argument another default';
+
+export const takesAnother = (p: FuncDecl['params'][number]): string =>
+  `takes ${authorTypeText(p.type)} as "${shownParamName(p)}"`;
 
 function sameDefault(
   a: Expression | 'absent' | undefined,
@@ -58,20 +67,29 @@ const BUILT: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ThisKeyword,
 ]);
 
+const holdsAValue = (type: ShaderType | undefined): boolean =>
+  type !== undefined && type.kind !== 'void' && !isOptional(type);
+
 function isAlwaysThere(argument: Expression, scope: LoweringScope): boolean {
   const x = skipParens(argument);
   if (isLiteralNode(x) || isPrefixUnaryExpression(x) || BUILT.has(x.kind)) return true;
-  if (isBinaryExpression(x)) return NEVER_ABSENT.has(x.operatorToken.kind);
+  if (isBinaryExpression(x))
+    return x.operatorToken.kind === SyntaxKind.QuestionQuestionToken
+      ? isAlwaysThere(x.right, scope)
+      : NEVER_ABSENT.has(x.operatorToken.kind);
+  if (isConditionalExpression(x))
+    return isAlwaysThere(x.whenTrue, scope) && isAlwaysThere(x.whenFalse, scope);
+  if (isCallExpression(x) && isIdentifier(x.expression))
+    return holdsAValue(scope.resolveCallee(x.expression.text)?.ret);
   if (!isIdentifier(x)) return false;
-  const held = scope.resolve(x.text)?.type;
-  return held !== undefined && held.kind !== 'void' && !isOptional(held);
+  return holdsAValue(scope.resolve(x.text)?.type);
 }
 
-export const otherAbsence = (target: FuncDecl, decl: FuncDecl, i: number): boolean =>
+const otherAbsence = (target: FuncDecl, decl: FuncDecl, i: number): boolean =>
   target.params[i] !== undefined &&
   isOptional(target.params[i]!.type) !== isOptional(decl.params[i]!.type);
 
-export function mayLeaveOut(
+function mayLeaveOut(
   node: Node,
   given: number,
   i: number,
@@ -85,6 +103,25 @@ export function mayLeaveOut(
   return argument === undefined || !isAlwaysThere(argument, scope);
 }
 
+export function argumentsLeftOut(
+  decl: FuncDecl,
+  targets: readonly FuncDecl[],
+  node: Node,
+  given: number,
+  scope: LoweringScope,
+): number[] {
+  const out: number[] = [];
+  for (const [i, { mode }] of decl.params.entries()) {
+    if (i === 0) continue;
+    const differs = targets.some((t) => anotherDefault(t, decl, i));
+    const fillsAfterAnother = out.length > 0 && defaultNodeOf(decl, i) !== undefined;
+    if (!differs && !fillsAfterAnother) continue;
+    const isTaken = differs && targets.some((t) => otherAbsence(t, decl, i));
+    if (isTaken || mayLeaveOut(node, given, i, mode, scope)) out.push(i);
+  }
+  return out;
+}
+
 export const canTakeAbsent = ({ type, mode }: FuncDecl['params'][number]): boolean =>
   mode !== 'inout' && (isOptional(type) || mayBeOptional(type));
 
@@ -95,19 +132,28 @@ export function givenOrDefault(
   target: FuncDecl,
   i: number,
   given: FuncDecl['params'][number],
+  node: Node,
   scope: LoweringScope,
-): Expr | undefined {
+  sourceFile: SourceFile,
+  needs: ((i: number) => void) | undefined,
+): Expr | { readonly unlike: string } {
   const argument: Expr = { op: 'param', name: given.name, type: given.type };
   const { name, type: want } = target.params[i]!;
   if (typeKey(want) === typeKey(given.type)) return argument;
   const inner = optionalInner(given.type);
-  if (inner === undefined || typeKey(want) !== typeKey(inner)) return undefined;
   const params = [{ name: 'given', type: given.type }];
   const left = defaultInScope(target, i, scope, params);
-  if (left === undefined) return undefined;
-  const value: Expr = { op: 'param', ...params[0]! };
+  if (inner === undefined || (left === undefined && needs === undefined))
+    return { unlike: ANOTHER_DEFAULT };
+  const value: Expr = left === undefined ? argument : { op: 'param', ...params[0]! };
+  const there = readonlyClassUpcast(valueOf(value, inner), want, node, scope, sourceFile, 'any');
+  if (typeKey(there.type) !== typeKey(want)) return { unlike: takesAnother(target.params[i]!) };
+  if (left === undefined) {
+    needs!(i);
+    return there;
+  }
   const filled = scope.buildFunction(
-    `given-or-default:${target.name}:${i}`,
+    `given-or-default:${target.name}:${i}:${typeKey(given.type)}`,
     `${target.name}_given_${name}`,
     `${target.name}.${name}`,
     [],
@@ -118,13 +164,13 @@ export function givenOrDefault(
       body: [
         {
           s: 'if',
-          arms: [
-            { cond: presentFlagOf(value), body: [{ s: 'return', expr: valueOf(value, inner) }] },
-          ],
+          arms: [{ cond: presentFlagOf(value), body: [{ s: 'return', expr: there }] }],
         },
         { s: 'return', expr: left },
       ],
     }),
   );
-  return filled && { op: 'call', type: want, fn: filled.name, args: [argument], declRef: filled };
+  return filled === undefined
+    ? { unlike: ANOTHER_DEFAULT }
+    : { op: 'call', type: want, fn: filled.name, args: [argument], declRef: filled };
 }

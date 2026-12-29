@@ -4,9 +4,9 @@ import { structT, type ShaderType } from '../../../core/ir/types.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
-import { paramDefault } from '../lower/param-defaults.js';
+import { defaultInScope } from '../lower/default-readers.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { givenOrDefault } from './absent-arguments.js';
+import { givenOrDefault, takesAnother } from './absent-arguments.js';
 import { lowerFromTagged } from './convert.js';
 import { declaredFieldsOf } from './hierarchy.js';
 
@@ -20,6 +20,8 @@ export interface DispatchShape {
   readonly base: string;
   readonly params: FuncDecl['params'];
   readonly absent: ReadonlySet<number>;
+  readonly given: number;
+  readonly needs: (i: number) => void;
   readonly ret: ShaderType;
   readonly node: Node;
   readonly sourceFile: SourceFile;
@@ -27,8 +29,6 @@ export interface DispatchShape {
 }
 
 export type Case = { readonly body: Stmt[] } | { readonly unlike: string };
-
-export const ANOTHER_DEFAULT = 'gives an argument another default';
 
 const same = (a: ShaderType, b: ShaderType): boolean => typeKey(a) === typeKey(b);
 
@@ -71,7 +71,7 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
     if (i === 0) continue;
     const given = params[i];
     if (given === undefined) {
-      const value = paramDefault(t.decl, i, (n) => scope.structByName(n));
+      const value = defaultInScope(t.decl, i, scope, params);
       if (value === undefined) return { unlike: `takes more arguments` };
       args.push(value);
       continue;
@@ -79,8 +79,16 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
     if (given.mode !== want.mode)
       return { unlike: `writes its argument "${shownParamName(want)}"` };
     if (shape.absent.has(i)) {
-      const value = givenOrDefault(t.decl, i, given, scope);
-      if (value === undefined) return { unlike: ANOTHER_DEFAULT };
+      const value = givenOrDefault(
+        t.decl,
+        i,
+        given,
+        node,
+        scope,
+        sourceFile,
+        i > shape.given ? undefined : shape.needs,
+      );
+      if ('unlike' in value) return value;
       args.push(value);
       continue;
     }
@@ -92,8 +100,7 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       sourceFile,
       'any',
     );
-    if (!same(value.type, want.type))
-      return { unlike: `takes ${authorTypeText(want.type)} as "${shownParamName(want)}"` };
+    if (!same(value.type, want.type)) return { unlike: takesAnother(want) };
     args.push(value);
   }
   return args;

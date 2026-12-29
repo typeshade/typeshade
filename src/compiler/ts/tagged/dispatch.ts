@@ -6,19 +6,19 @@ import { TS_CODES } from '../codes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { classOfStruct, type LoweringScope } from '../context.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
-import { shareParamDefaults, takeAbsentAt } from '../lower/param-defaults.js';
+import { refuseAbsentAt, shareParamDefaults, takeAbsentAt } from '../lower/param-defaults.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import {
+  ANOTHER_DEFAULT,
   anotherDefault,
+  argumentsLeftOut,
   canTakeAbsent,
-  mayLeaveOut,
-  otherAbsence,
   takingAbsent,
 } from './absent-arguments.js';
-import { ANOTHER_DEFAULT, caseFor, type Target } from './dispatch-case.js';
+import { caseFor, type Target } from './dispatch-case.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
 import { fieldGetter, fieldSetter } from './field-getter.js';
 import { mayHold, memberPicked } from './lost-classes.js';
@@ -76,12 +76,12 @@ export function dispatchDecl(
   for (const t of targets)
     if (!scope.calleeReady(t.decl, node, sourceFile, diagnostics)) return undefined;
   const inout = decl.params[0]?.mode === 'inout';
-  const leftOut = decl.params.flatMap(({ mode }, i) =>
-    i > 0 &&
-    targets.some((t) => anotherDefault(t.decl, decl, i)) &&
-    (targets.some((t) => otherAbsence(t.decl, decl, i)) || mayLeaveOut(node, given, i, mode, scope))
-      ? [i]
-      : [],
+  const leftOut = argumentsLeftOut(
+    decl,
+    targets.map((t) => t.decl),
+    node,
+    given,
+    scope,
   );
   const absent = new Set(leftOut.filter((i) => canTakeAbsent(decl.params[i]!)));
   const params = decl.params.map((p, i) =>
@@ -90,26 +90,29 @@ export function dispatchDecl(
   const ret = resultOf(base, member, role, decl, scope);
   const returns = typeKey(ret) !== 'void';
   const cases: { values: number[]; body: Stmt[] }[] = [];
+  const isHeld = (cls: string): boolean =>
+    cls === base ? !scope.isAbstractStruct(base) : mayHold(cls, sourceFile, scope);
+  const refusals = new Map<number, string>();
   for (const t of targets) {
+    const written = (cls: string): string => classOfStruct(cls).written;
+    const refusal = (unlike: string): string =>
+      `"${written(base)}.${member}" runs "${written(t.cls)}.${member}" for a "${written(t.cls)}", ` +
+      `which ${unlike}, unlike the one it is called as. This is not supported yet: write ` +
+      `both alike, or call it on a value typed "${written(t.cls)}" (Rule 8.9).`;
+    const needed: number[] = [];
+    const needs = (i: number): void => void needed.push(i);
     const made = leftOut.some((i) => !absent.has(i) && anotherDefault(t.decl, decl, i))
       ? { unlike: ANOTHER_DEFAULT }
-      : caseFor(t, { base, params, absent, ret, node, sourceFile, scope });
+      : caseFor(t, { base, params, absent, given, needs, ret, node, sourceFile, scope });
     if (made === undefined) return undefined;
     if ('body' in made) {
       cases.push({ values: [t.tag], body: made.body });
+      if (needed.length > 0 && isHeld(t.cls))
+        needed.forEach((i) => refusals.set(i, refusals.get(i) ?? refusal(ANOTHER_DEFAULT)));
       continue;
     }
-    if (!mayHold(t.cls, sourceFile, scope)) continue;
-    const written = (cls: string): string => classOfStruct(cls).written;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${written(base)}.${member}" runs "${written(t.cls)}.${member}" for a "${written(t.cls)}", ` +
-        `which ${made.unlike}, unlike the one it is called as. This is not supported yet: write ` +
-        `both alike, or call it on a value typed "${written(t.cls)}" (Rule 8.9).`,
-      TS_CODES.UNSUPPORTED,
-    );
+    if (!isHeld(t.cls)) continue;
+    pushDiag(diagnostics, sourceFile, node, refusal(made.unlike), TS_CODES.UNSUPPORTED);
     return undefined;
   }
   if (cases.length === 0) return undefined;
@@ -156,6 +159,7 @@ export function dispatchDecl(
   if (built !== undefined) {
     shareParamDefaults(decl, built);
     if (absent.size > 0) takeAbsentAt(built, [...absent]);
+    if (refusals.size > 0) refuseAbsentAt(built, refusals);
   }
   return built;
 }
