@@ -275,12 +275,14 @@ export function lowerHeldCallStatement(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
-  const found = scope.tentatively(() => heldCallee(node.expression, sourceFile, scope, []));
+  const said: TsCompilerDiagnostic[] = [];
+  const found = scope.tentatively(() => heldCallee(node.expression, sourceFile, scope, said));
   const { value } = found;
   if (value === undefined) {
     found.drop();
     return undefined;
   }
+  diagnostics.push(...said);
   const body: HeldBody = (held, args, into) => {
     const calls = heldMemberCalls(node, held, sourceFile, scope, into, args, node.arguments);
     return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;
