@@ -16,19 +16,20 @@ const requires = (module: Parameters<typeof reflect>[0]): string[] =>
   reflect(module).requires.map((r) => r.wgsl);
 
 describe('a name the compiler makes gives way to a host global (D2)', () => {
-  const MADE: readonly (readonly [string, string, string])[] = [
-    ['a static field', 'class u { static gain: f32 = 3.; }', 'u.gain'],
-    ['a static readonly field', 'class u { static readonly gain = 3.; }', 'u.gain'],
-    ['a namespace constant', 'namespace u { export const gain: f32 = 3.; }', 'u.gain'],
-    ['an enum member', 'enum u { gain = 3 }', 'f32(u.gain)'],
+  const MADE: readonly (readonly [string, string, string, string])[] = [
+    ['a static field', 'class u { static gain: f32 = 3.; }', 'u.gain', 'u_gain_1'],
+    ['a static readonly field', 'class u { static readonly gain = 3.; }', 'u.gain', 'u_gain_1'],
+    ['a namespace constant', 'namespace u { export const gain: f32 = 3.; }', 'u.gain', 'u_a_gain'],
+    ['an enum member', 'enum u { gain = 3 }', 'f32(u.gain)', 'u_gain_1'],
   ];
-  for (const [what, declaration, read] of MADE)
+  for (const [what, declaration, read, made] of MADE)
     it(`reads the constant of ${what} and the host global apart`, () => {
       const { result } = bothTake(`${GAIN}${declaration}\n${fs(`${read}, u_gain`)}`);
-      expect(result.wgsl).toContain('const u_gain_1');
-      expect(result.wgsl).toMatch(/u_gain_1\)?, u_gain, 0\.0/);
-      expect(result.glsl!.fragment).toMatch(/const (float|int) u_gain_1 = 3/);
-      expect(result.glsl!.fragment).toMatch(/u_gain_1\)?, u_gain, 0\.0/);
+      const reads = new RegExp(`${made}\\)?, u_gain, 0\\.0`);
+      expect(result.wgsl).toContain(`const ${made}`);
+      expect(result.wgsl).toMatch(reads);
+      expect(result.glsl!.fragment).toMatch(new RegExp(`const (float|int) ${made} = 3`));
+      expect(result.glsl!.fragment).toMatch(reads);
       expect(requires(result.module)).toEqual(['u_gain']);
     });
 

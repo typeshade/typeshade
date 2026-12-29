@@ -3,6 +3,7 @@ import { u32T } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { freshLocal } from './fresh-local.js';
 import { glslDeclaredNames } from './moved-locals.js';
+import { markMade } from '../../ir/made.js';
 
 type ArrayBinding = ModuleDecl['bindings'][number] & {
   readonly type: { readonly kind: 'array'; readonly size: number };
@@ -57,7 +58,7 @@ export function copyStorageByElement(m: ModuleDecl): ModuleDecl {
     if (known !== undefined) return known;
     const name = freshLocal(`${b.name}_copy`, taken);
     taken.push(name);
-    const fn = copyFunction(b, name);
+    const fn = markMade(copyFunction(b, name));
     made.set(b.name, fn);
     return fn;
   };

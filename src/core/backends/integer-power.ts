@@ -6,6 +6,7 @@ import { constValue, type Components, type Env } from '../passes/const-value.js'
 import { namesInModule, namesVisibleIn } from '../passes/fresh-names.js';
 import { mapExpr } from '../passes/opt/ir-transform.js';
 import { isAtom, isNonNegative, type SignFacts } from './non-negative.js';
+import { markMade } from '../ir/made.js';
 
 type Kind = 'zero' | 'even' | 'odd' | 'reciprocal';
 
@@ -83,7 +84,7 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
       let name = base;
       for (let i = 1; taken.has(name); i++) name = `${base}_${String(i)}`;
       taken.add(name);
-      helper = helperDecl(name, kind, t);
+      helper = markMade(helperDecl(name, kind, t));
       helpers.set(base, helper);
     }
     return helper;

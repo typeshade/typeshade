@@ -18,6 +18,7 @@ import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { namesReadBy } from './spelling-const-reads.js';
 import { sharedNames } from './spelling-shared-names.js';
+import { moduleUsesF64 } from './passes/fp64-lower/usage.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { cannotDefine, definable } from './glsl-macro-names.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
@@ -72,6 +73,7 @@ export interface TargetSpellings {
 export interface SpellingPlan {
   readonly wgsl: TargetSpellings;
   readonly glsl: TargetSpellings;
+  readonly addedBindings: ReadonlySet<string>;
 }
 
 /** Whether no name of `t` is renamed. */
@@ -155,7 +157,7 @@ export function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
 
 /** The plan of one target. Each kind is allocated once per distinct authored name, in the order
  *  of section 2.3, so the numbering is deterministic. */
-function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
+function planTarget(m: ModuleDecl, t: SpellTarget, added: ReadonlySet<string>): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
   const unspell = (name: string): boolean => unspellable(t, name);
@@ -164,6 +166,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     t === 'glsl' && (name === GLSL_FRAGMENT_OUTPUT || GLSL_WRITER_OWNED.has(name));
   const hidesPredeclared = (name: string): boolean =>
     unspell(name) || predeclared.has(name) || writerOwned(name) || host.has(name);
+  const hidesFunctionName = (name: string): boolean => hidesPredeclared(name) || added.has(name);
   const hostStructs = hostStructNames(m);
 
   const allocate = (
@@ -189,26 +192,27 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const { besideFunction, besideStruct, besideValue } = sharedNames(m, t, hostStructs);
   const funcs = allocate(
     helpers,
-    (name) => hidesPredeclared(name) || besideFunction.has(name),
+    (name) => hidesFunctionName(name) || besideFunction.has(name),
     hidesPredeclared,
   );
   const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
     unspell(name) || writerOwned(name) || predeclaredHere.has(name) || host.has(name);
+  const givesWay = (name: string): boolean => shadowed(name) || added.has(name);
   // Constants and module variables: a name the target cannot spell, or WGSL predeclares.
   const consts = allocate(
     m.consts.map((c) => c.name),
-    (name) => shadowed(name) || besideValue.has(name),
+    (name) => givesWay(name) || besideValue.has(name),
     unspell,
   );
   const vars = allocate(
     (m.vars ?? []).map((v) => v.name),
-    (name) => shadowed(name) || besideValue.has(name),
+    (name) => givesWay(name) || besideValue.has(name),
     unspell,
   );
   // Entry points: WGSL also renames a name it predeclares (Q1: unconditionally); GLSL spells
   // every entry `main`, so only a name it cannot spell is renamed.
-  const entryNeeds = t === 'wgsl' ? hidesPredeclared : unspell;
+  const entryNeeds = t === 'wgsl' ? hidesFunctionName : unspell;
   const entryMap = allocate(entries, entryNeeds, hidesPredeclared);
   // Bindings, overrides and structs: a name the target cannot spell, or WGSL predeclares. A
   // host-owned binding and a host struct keep their names (Q3: an unspellable one is refused by
@@ -227,13 +231,13 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    (name) => shadowed(name) || besideValue.has(name) || (t === 'glsl' && cannotDefine(name)),
+    (name) => givesWay(name) || besideValue.has(name) || (t === 'glsl' && cannotDefine(name)),
     unspell,
     t === 'glsl' ? definable : undefined,
   );
   const structs = allocate(
     nonHostStructs.map((s) => s.name),
-    (name) => shadowed(name) || besideStruct.has(name),
+    (name) => givesWay(name) || besideStruct.has(name),
     unspell,
   );
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry
@@ -265,6 +269,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     memberNames,
     (name) =>
       unspell(name) ||
+      (entryParams.has(name) && added.has(name)) ||
       (entryParams.has(name) && host.has(name)) ||
       (entryParams.has(name) &&
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
@@ -326,7 +331,12 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
 /** The plan of `m`, for both targets. A pure function of the authored module: the same module
  *  (or the same module after a portable round trip) gives the same plan. */
 export function planSpellings(m: ModuleDecl): SpellingPlan {
-  return { wgsl: planTarget(m, 'wgsl'), glsl: planTarget(m, 'glsl') };
+  const addedBindings = new Set(moduleUsesF64(m) ? ['_fp64'] : []);
+  return {
+    wgsl: planTarget(m, 'wgsl', addedBindings),
+    glsl: planTarget(m, 'glsl', addedBindings),
+    addedBindings,
+  };
 }
 
 const plans = new WeakMap<ModuleDecl, SpellingPlan>();

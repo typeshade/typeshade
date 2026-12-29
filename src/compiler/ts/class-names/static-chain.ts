@@ -27,6 +27,8 @@ import { isAccessorKind, nearestIn } from './static-member.js';
 
 type Target = Expression | EntityName;
 
+export type ClassAt = (target: Target) => Node | undefined;
+
 interface Applied {
   readonly body: ClassLikeDeclaration;
   readonly call?: CallExpression;
@@ -44,32 +46,36 @@ export const classNamed = (target: Target): Node | undefined =>
       ? namespaceMemberOf(target)
       : undefined;
 
-function mixinBase(body: ClassLikeDeclaration, call: CallExpression): Target | undefined {
+function mixinBase(
+  body: ClassLikeDeclaration,
+  call: CallExpression,
+  classAt: ClassAt,
+): Target | undefined {
   const target = baseTarget(body);
-  const decl = target && classNamed(target);
+  const decl = target && classAt(target);
   return decl !== undefined && isParameterDeclaration(decl) ? call.arguments[0] : target;
 }
 
-function addBodies(target: Target | undefined, into: Applied[]): void {
+function addBodies(target: Target | undefined, into: Applied[], classAt: ClassAt): void {
   if (target === undefined) return;
   if (isCallExpression(target)) {
     const body = mixinClassOf(target);
     if (body === undefined || into.some((a) => a.body === body)) return;
     into.push({ body, call: target });
-    addBodies(mixinBase(body, target), into);
+    addBodies(mixinBase(body, target, classAt), into, classAt);
     return;
   }
-  const decl = classNamed(target);
+  const decl = classAt(target);
   if (decl === undefined) return;
   if (isVariableDeclaration(decl)) {
     if (decl.initializer !== undefined && isCallExpression(decl.initializer)) {
-      addBodies(decl.initializer, into);
+      addBodies(decl.initializer, into, classAt);
     }
     return;
   }
   if (!isClassLikeDeclaration(decl) || into.some((a) => a.body === decl)) return;
   into.push({ body: decl });
-  addBodies(baseTarget(decl), into);
+  addBodies(baseTarget(decl), into, classAt);
 }
 
 interface Chain {
@@ -77,13 +83,23 @@ interface Chain {
   readonly bodies: readonly ClassLikeDeclaration[];
 }
 
+function appliedOf(cls: ClassLikeDeclaration, classAt: ClassAt): readonly Applied[] {
+  const applied: Applied[] = [{ body: cls }];
+  addBodies(baseTarget(cls), applied, classAt);
+  return applied;
+}
+
+export const staticBodiesThrough = (
+  cls: ClassLikeDeclaration,
+  classAt: ClassAt,
+): readonly ClassLikeDeclaration[] => appliedOf(cls, classAt).map((a) => a.body);
+
 const chains = nodeRunTable<ClassLikeDeclaration, Chain>();
 
 function chainOf(cls: ClassLikeDeclaration): Chain {
   const had = chains.get(cls);
   if (had !== undefined) return had;
-  const applied: Applied[] = [{ body: cls }];
-  addBodies(baseTarget(cls), applied);
+  const applied = appliedOf(cls, classNamed);
   const chain = { applied, bodies: applied.map((a) => a.body) };
   chains.set(cls, chain);
   return chain;

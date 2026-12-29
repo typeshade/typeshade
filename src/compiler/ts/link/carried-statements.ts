@@ -1,11 +1,7 @@
 import type { Identifier, Statement } from 'typescript/ast';
-import {
-  isExportAssignment,
-  isExportDeclaration,
-  isImportDeclaration,
-  isImportEqualsDeclaration,
-} from 'typescript/ast/is';
+import { isExportAssignment, isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
 import { isDirectiveStatement } from '../directive-statement.js';
+import { isModuleAlias } from './module-syntax.js';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface CarryInputs {
@@ -21,7 +17,7 @@ export function carries(inputs: CarryInputs, f: ProgramFile, stmt: Statement): b
   if (
     isDirectiveStatement(stmt) ||
     isImportDeclaration(stmt) ||
-    isImportEqualsDeclaration(stmt) ||
+    isModuleAlias(stmt) ||
     (isExportDeclaration(stmt) && (stmt.moduleSpecifier !== undefined || f !== entry)) ||
     (isExportAssignment(stmt) && f !== entry && f !== aliasTarget)
   ) {

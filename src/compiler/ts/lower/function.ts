@@ -292,20 +292,20 @@ export function lowerSourceFunctions(
     ready.push({ node: stmt, stub, prefix });
   }
   const classFns = collectClassFunctions(structs, sourceFile, diagnostics, refused).filter((cf) => {
-    const taken = callees.get(cf.stub.name);
-    if (taken !== undefined) {
+    const { name } = cf.stub;
+    if (callees.has(name) || (cf.takesFunctions !== undefined && generics.has(name))) {
       const at = cf.node ?? cf.struct.members?.node ?? sourceFile;
       pushDiag(
         diagnostics,
         sourceFile,
         at,
-        `"${cf.stub.name}" is both the function "${taken.name}" and the emitted name of ` +
+        `"${name}" is both the function "${name}" and the emitted name of ` +
           `"${cf.shown}"; rename one of them.`,
         TS_CODES.DUPLICATE_SYMBOL,
       );
       return false;
     }
-    callees.set(cf.stub.name, cf.stub);
+    callees.set(name, cf.stub);
     return true;
   });
   recordModuleValues(callees, [consts, bindings, overrides, vars]);
@@ -315,7 +315,7 @@ export function lowerSourceFunctions(
   const localTemplates = new Map<string, LocalTemplate>();
   noteTemplates(sourceFile, generics, localTemplates);
   const isTaken = takenNames(
-    [callees, generics, refused, localTemplates],
+    [callees, fns.generics, refused, localTemplates],
     [structs.map((st) => st.decl), consts, bindings, overrides, vars],
   );
   const names = { refused, isTaken };

@@ -5,7 +5,6 @@ import {
   isExpressionWithTypeArguments,
   isHeritageClause,
   isImportDeclaration,
-  isImportEqualsDeclaration,
   isPropertyAccessExpression,
   isQualifiedName,
   isTypeReferenceNode,
@@ -25,6 +24,7 @@ import {
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
+import { isModuleAlias } from './module-syntax.js';
 import type { PlainUses } from './plain-uses.js';
 import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
@@ -104,7 +104,7 @@ export function collectUses(inputs: UseInputs): UseTable {
       if (
         isImportDeclaration(stmt) ||
         (isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
-        isImportEqualsDeclaration(stmt)
+        isModuleAlias(stmt)
       ) {
         continue;
       }
