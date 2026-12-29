@@ -1,5 +1,5 @@
 ---
-id: '0227'
+id: "0227"
 title: An author sees which function of a shader computes most, in the report of `typeshade explain`
 status: draft
 rules: []
@@ -79,6 +79,20 @@ After (the numbers are measured, and the layout is a proposal):
 
 **2. A shader of 4261 lines**, `capsule-corp-namek-class`. `Noise.hash12` has the most operations of all functions: 98004 math calls and 163340 arithmetic, of 215262 and 443933. The text of the command does not name it today, because it is number 58 of 73 by the characters of GLSL. `ShipMaterial.shade`, which stands first today, runs once.
 
+**3. A kernel of a real product**, `chooseInst` of `engine/shaders/clusters.shade.ts` in `typeshade/radiance` at `eca8b84`. It is the entry of the scene where the owner asked to try `explain`. It reaches 28 functions, and the compiler cannot count the turns of its loops, because buffers hold them. A first prototype gave `unknown` for the two numbers of nearly every function, so the table had no order. With rule 3 below, the first rows are:
+
+| Function      | Math calls | Arithmetic |
+| ------------- | ---------- | ---------- |
+| `inView`      | 86         | 118        |
+| `throws`      | 60         | 144        |
+| `behind`      | 19         | 153        |
+| `Quat.rotate` | 36         | 72         |
+| `shut`        | 12         | 76         |
+| `consider`    | 2          | 57         |
+| `chooseInst`  | 0          | 56         |
+
+By characters, `consider` and `chooseInst` stand first today, and neither `inView` nor `throws` is in the first five.
+
 ### What each number means
 
 - **Math calls.** Calls of a built-in function that computes a value from its arguments, such as `sin`, `mix`, `dot`, `normalize`, `dpdx` and `unpack4x8unorm`.
@@ -90,18 +104,19 @@ After (the numbers are measured, and the layout is a proposal):
 
 1. **The count reads the program as the author wrote it**, before the compiler merges, removes or adds anything. So it is one number, and not one for each target. The number of runs of change 0211 is counted in the same way.
 2. **Every branch counts as taken**, as for `at most in one run`.
-3. **Unknown stays unknown.** When the compiler cannot count the turns of a loop, the operations inside are `unknown`, with the line and the reason of today.
+3. **A loop with unknown turns counts as one turn, and the number says so.** When the compiler cannot count the turns of a loop, or a function calls itself, the operations inside count for one turn or one call. The number then has a `+` after it, as in `86+`, and the text explains the sign once under the table. Such a number is neither a maximum nor a minimum: it compares the functions of one entry. The columns of today do not change: the runs stay `unknown`, with the line and the reason.
 4. **No score, no weight and no time.** The report does not print the two numbers as one, and it gives no operation a cost: a `sin` and an `abs` differ by GPU, and the compiler has no measurement of it. The help, `README.md` and the skill say so.
-5. **The order.** The table puts the function with the most operations first, the two numbers taken together, and an unknown before all. The sum only sorts. Where two are equal, the longer text is first.
+5. **The order.** The table puts the function with the most operations first, the two numbers taken together. The `+` does not change the order. The sum only sorts. Where two are equal, the longer text is first.
 6. **Which functions the command shows.** Today it shows the 12 with the most characters. It will show the 8 with the most operations and the 8 with the most characters, so at most 16, and the entry. The second group keeps the use of issue #2638: the text that makes a driver's compiler slow. The tool of the MCP server lists every function, as today.
 7. **The whole entry.** The last row gives the totals, so that an author can compare two versions. `no source line known` has operations too: those in functions that the compiler writes, such as the loop of a `reduce`. The rows add up to the totals.
-8. **JSON.** Each function of a target gains `operations`, with `mathCalls`, `arithmetic` and `unknown`, the list of reasons. Each entry gains `operations` and `noSourceLineOperations` of the same shape. No field goes away and the order of the functions does not change, so `version` stays 1.
+8. **JSON.** Each function of a target gains `operations`, with `mathCalls`, `arithmetic` and `countedOnce`, the list of the loops and the functions that rule 3 counts once, each with its line and its reason. The list is empty when the numbers are a maximum. Each entry gains `operations` and `noSourceLineOperations` of the same shape. No field goes away and the order of the functions does not change, so `version` stays 1.
 
 ### Not in this change
 
 - **The kernel functions that a host calls.** The report names them as `not reported yet`. They belong to X4 of `docs/roadmap.md`, with a proposal of its own.
 - **A comparison of two versions of a file** as an option of the command. It needs a new name that an author types.
-- **The counts of the emitted code** (Alternatives).
+- **The counts of the emitted code** (Alternatives). The owner asked in the work on that engine whether the source is wasteful or the compiler misses an optimization. The count of the source answers the first half only.
+- **A value that a turn computes and does not use.** In `chooseInst` the outer loop computes `tp`, `iq` and `tq`, which only the inner loop reads, and the inner loop can have no turn. The count shows the operations and not that waste.
 
 ## Why
 
@@ -120,6 +135,7 @@ After (the numbers are measured, and the layout is a proposal):
 
 ### Alternatives
 
+- **Leave the numbers of rule 3 `unknown`.** The first version of this proposal had this. On the file of example 3 it gave an unknown number for 88 of the 114 rows of functions in 15 entries, so the report said nothing where the author needs it.
 - **Count the emitted code of each target.** It sees what the optimizer removed. But the optimizer moves and merges the code of several functions, so many operations have no single function. It needs four columns in place of two, and its numbers change when the compiler changes and the shader does not. It can come later as its own numbers.
 - **One score, with a weight for each function.** It gives one column. The weights are not measured, and `docs/computing-platform-plan.md` says that a number with no measurement behind it is not reported.
 - **Sort by the number of runs.** It needs no new number. In example 1 `cheap` and `costly` stay equal.
@@ -131,7 +147,7 @@ After (the numbers are measured, and the layout is a proposal):
 - OD-3: an author writes nothing new in a shader.
 - OD-4: example 1 was shown to the owner before the decision.
 - OD-6: nothing is released, so the report can still change.
-- OD-13: nothing is left out with no word: the documents name what is not counted, and an unknown number has its reason.
+- OD-13: nothing is left out with no word: the documents name what is not counted, and a number that counts a loop once has its sign and its reason.
 - OD-14: `math calls` and `arithmetic` are new words of the report. The owner saw them first.
 
 This proposal reverses no entry.
@@ -164,6 +180,8 @@ Pending.
 ### Approval and plan record
 
 The owner approved the direction in the conversation on 2026-12-29 (KST). The agent had shown `costly` and `cheap` of example 1 before and after with these numbers, the two column names, that no single score is made and that the table is sorted by the operations. It asked whether to write the proposal, to merge it after the review and the required checks, and to go on to the implementation. The owner answered: "네, 연산 수 제안서 쓰고 구현까지 진행해주세요" (yes, write the proposal on the number of operations and go on to the implementation).
+
+The owner then asked to use `explain` on the forest engine and on work that is really needed: "실제 제품인 숲 엔진쪽 부분에서 사용해보면서 실제로 필요한 작업에서 한번 봐줘야할 것 같아요". Rule 3 and example 3 come from that trial. The owner has not yet seen rule 3.
 
 The agent decided these points after that, and the merge report names them to the owner: the 8 and 8 functions of rule 6, the last row of rule 7, and the count of the source and not of the emitted code.
 
