@@ -411,8 +411,7 @@ Deviations of stage 2:
   `texture_2d_array` binding has one, and it binds what it is given as `TEXTURE_2D`. It draws black with no
   exception, for a runtime 2D `Texture` (no GL error) and for a host `WebGLTexture` of `TEXTURE_2D_ARRAY`
   (`INVALID_OPERATION`). Measured on 2026-12-29 on SwiftShader. It has been so since change 0054
-  (`cc776b9c9`, 2026-10-06). Disposition: open, not in this proposal. Next action: the orchestrating
-  session decides on an issue.
+  (`cc776b9c9`, 2026-10-06). Disposition: open, not in this proposal, in #3392.
 - Found by the review of this stage on a real WebGL2 context, and fixed: a native texture of the wrong
   target in a 3D slot drew the volume of an earlier draw. `bindTexture` failed (`INVALID_OPERATION`) and the
   earlier texture stayed on the unit. A 3D texture's `.texture` in a 2D slot did the same within a pass. Now
