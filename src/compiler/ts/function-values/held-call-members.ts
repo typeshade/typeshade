@@ -1,5 +1,5 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
-import type { Expression, FunctionLikeDeclaration, SourceFile } from 'typescript/ast';
+import type { Expression, FunctionLikeDeclaration, Node, SourceFile } from 'typescript/ast';
 import { isFunctionLike, isGetAccessorDeclaration, isMethodDeclaration } from 'typescript/ast/is';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { membersNamed } from '../source-types/members.js';
@@ -13,6 +13,17 @@ export function noteHeldCall(call: Expression, structName: string): void {
   const types = HELD_TYPES.get(call) ?? new Set<string>();
   HELD_TYPES.set(call, types.add(structName));
 }
+
+const REFUSED = nodeRunTable<Node, true>();
+
+export function notedIfRefused<T>(call: Expression, value: T | undefined): T | undefined {
+  if (value === undefined) REFUSED.set(call, true);
+  return value;
+}
+
+export const holdsRefusedCall = (node: Node): boolean =>
+  REFUSED.get(node) === true ||
+  node.forEachChild((child) => holdsRefusedCall(child) || undefined) === true;
 
 type Written = readonly FunctionLikeDeclaration[] | undefined;
 

@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import type { Expression, SourceFile } from 'typescript/ast';
+import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import {
   isArrowFunction,
   isCallExpression,
@@ -17,6 +17,9 @@ import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
+
+export const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
+  isCallExpression(node) || isNewExpression(node);
 
 function bare(e: Expression): Expression {
   let x = e;
@@ -56,7 +59,7 @@ export function withoutValueArguments(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ReadonlySet<number> {
-  if (!isCallExpression(call) && !isNewExpression(call)) return new Set();
+  if (!isCallOrNew(call)) return new Set();
   const args = call.arguments ?? [];
   return new Set(
     [...(functionParams ?? [])].filter((i) => {

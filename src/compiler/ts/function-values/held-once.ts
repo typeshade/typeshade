@@ -1,5 +1,6 @@
 // Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
@@ -12,9 +13,11 @@ import { absentLiteral, isOptional, logicalTypeKey, optionalInner } from '../opt
 import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
+import { stripParens } from '../select-arms.js';
 import { runningFirst } from '../sequence/moved.js';
 import { argumentsRunFirst } from '../sequence/runs-once.js';
 import { asPassedPlace } from './copied-places.js';
+import { holdsRefusedCall } from './held-call-members.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, nameHelper, ownTypesOf, slotLayoutOf } from './state.js';
 import { takesTheIds } from './values-ahead.js';
@@ -71,6 +74,22 @@ export interface HeldArguments {
   readonly params: FuncDecl['params'];
 }
 
+export interface RefusedArgument {
+  readonly refused: Expression;
+}
+
+export const isRefused = (passed: HeldArguments | RefusedArgument): passed is RefusedArgument =>
+  'refused' in passed;
+
+export const isRefusedForAll = (passed: HeldArguments | RefusedArgument): boolean =>
+  isRefused(passed) && holdsRefusedCall(passed.refused);
+
+function withoutKnownPresence(value: Expr): Expr {
+  if (value.op !== 'construct' || !isOptional(value.type)) return value;
+  const [inner, present] = value.args;
+  return present?.op === 'lit' && present.value === true ? inner! : value;
+}
+
 function lowerForOptional(
   written: Expression,
   type: ShaderType | undefined,
@@ -78,7 +97,10 @@ function lowerForOptional(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const inner = absentLiteral(written) === undefined ? optionalInner(type) : undefined;
+  const inner =
+    absentLiteral(written) === undefined && !isCallExpression(stripParens(written))
+      ? optionalInner(type)
+      : undefined;
   if (inner !== undefined) {
     const found: TsCompilerDiagnostic[] = [];
     const keeps = (value: Expr | undefined): boolean =>
@@ -90,8 +112,13 @@ function lowerForOptional(
       keeps,
     );
     if (keeps(value)) return value;
+    if (holdsRefusedCall(written)) {
+      diagnostics.push(...found);
+      return value;
+    }
   }
-  return lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
+  const value = lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
+  return value && withoutKnownPresence(value);
 }
 
 export function argumentsFor(
@@ -100,7 +127,7 @@ export function argumentsFor(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): HeldArguments | undefined {
+): HeldArguments | RefusedArgument {
   const signature = functionValueSignature(held.type)!;
   const { name } = held.type as { name: string };
   const { of } = slotLayoutOf(sourceFile, name);
@@ -119,7 +146,7 @@ export function argumentsFor(
       by === undefined
         ? lowerForOptional(written, type, sourceFile, scope, diagnostics)
         : lowerReferenceArgument(written, by, writer!.name, sourceFile, scope, diagnostics);
-    if (lowered === undefined) return undefined;
+    if (lowered === undefined) return { refused: written };
     const arg = type === undefined ? lowered : retargetIntLitCtx(lowered, written, type);
     args.push(arg);
     const param = { name: `a${String(i)}`, type: arg.type };
@@ -146,12 +173,15 @@ export function calledThroughHelper(
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),
   );
-  if (!again && (passed === undefined || !argumentsRunFirst(passed.args, scope))) {
+  const runsFirst = isRefused(passed)
+    ? isRefusedForAll(passed)
+    : argumentsRunFirst(passed.args, scope);
+  if (!again && !runsFirst) {
     drop();
     return undefined;
   }
   diagnostics.push(...found);
-  if (passed === undefined) return { call: undefined };
+  if (isRefused(passed)) return { call: undefined };
   return throughHelper(held, passed, body, sourceFile, scope, diagnostics);
 }
 

@@ -1,7 +1,7 @@
 import { forNoArgument, runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
-import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
-import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
+import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf, type Expr, type FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
@@ -11,6 +11,7 @@ import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import {
   functionContextOf,
+  isCallOrNew,
   wantsContext,
   withoutValueArguments,
 } from '../function-values/arguments.js';
@@ -56,9 +57,6 @@ import {
   valueOrDefault,
   writtenDefault,
 } from './optional-arguments.js';
-
-const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
-  isCallExpression(node) || isNewExpression(node);
 
 export function lowerUserCall(
   node: Expression,

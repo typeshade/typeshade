@@ -7,6 +7,8 @@ import { isReference, isTheSameLater } from '../sequence/arguments.js';
 import { mustRunOnce, argumentsRunFirst } from '../sequence/runs-once.js';
 import {
   argumentsFor,
+  isRefused,
+  isRefusedForAll,
   takeTheIdsOf,
   throughHelper,
   type HeldArguments,
@@ -47,8 +49,12 @@ export function runBeforeChoice(
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),
   );
+  if (isRefusedForAll(passed)) {
+    diagnostics.push(...found);
+    return { call: undefined };
+  }
   if (
-    passed === undefined ||
+    isRefused(passed) ||
     !argumentsRunFirst(passed.args, scope) ||
     (isReference(signature.ret) && passed.args.every((arg) => scope.isAlreadyHeld(arg)))
   ) {

@@ -37,7 +37,7 @@ import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { runBeforeChoice } from './before-choice.js';
 import { afterCallee, calledThroughHelper, takenOnce, type HeldBody } from './held-once.js';
-import { noteHeldCall } from './held-call-members.js';
+import { noteHeldCall, notedIfRefused } from './held-call-members.js';
 import { callsRefusedHolder } from '../function-constants/held-writes.js';
 import {
   functionValueCaptures,
@@ -234,7 +234,10 @@ export function heldMemberCalls(
   return calls;
 }
 
-export function lowerHeldCall(
+export const lowerHeldCall: typeof heldCall = (node, ...rest) =>
+  notedIfRefused(node, heldCall(node, ...rest));
+
+function heldCall(
   node: Expression,
   callee: Expr,
   sourceFile: SourceFile,

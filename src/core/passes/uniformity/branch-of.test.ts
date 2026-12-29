@@ -263,6 +263,16 @@ describe('an argument that must run once, given to a held function (Rule 8.5)', 
     expect(compiler).toEqual(['typeshade TS8022: Unknown identifier "missing".']);
   });
 
+  it('reports one error for an unknown name in a deep nest of optional parameters', () => {
+    const declared = `function add(x: f32, y: f32 = 1.): f32 { return x + y; }
+function scale(x: f32, y: f32 = 2.): f32 { return x * y; }
+`;
+    const optional = 'const h: (x: f32, y?: f32) => f32 = q.x > 0. ? add : scale;';
+    const nested = `${'h(1., '.repeat(24)}missing${')'.repeat(24)}`;
+    const { compiler } = bothHalves(fragment(`${optional} return vec4(${nested});`, declared));
+    expect(compiler).toEqual(['typeshade TS8022: Unknown identifier "missing".']);
+  });
+
   it('keeps the argument on the right of && where it runs only there', () => {
     const count1 = `let n: f32 = 0.;
 function step1(x: f32): f32 { n += 1.; return x; }

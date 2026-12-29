@@ -349,6 +349,8 @@ function sb(x: f32, s: 'a' | 'b' = 'a'): f32 { return s === 'a' ? x * 3. : x * 4
 `;
   const values = `${state}function A(x: f32, y: f32 = mark(4.)): f32 { return x - y; }
 function B(x: f32, y: f32 = 5.): f32 { return x * y; }
+function A1(x: f32): f32 { return x + 1.; }
+function B1(x: f32): f32 { return x * 3.; }
 `;
 
   it.each([
@@ -372,9 +374,16 @@ function B(x: f32, y: f32 = 5.): f32 { return x * y; }
     ['nothing', 'h(mark(2.))'],
     ['a value that may be undefined', 'h(mark(2.), maybe(x))'],
     ['an argument that writes', 'h(mark(2.), mark(3.))'],
-  ] as const)('takes %s after an argument that writes, where a default calls', (_name, call) => {
+    ['a call of a builtin function', 'h(mark(2.), max(k, 3.))'],
+    ['a call of a held function', 'h(mark(2.), g(x))'],
+    ['an optional result of a held argument', 'h(1., maybe(g(x)))'],
+    ['an optional result of a held argument that writes', 'h(1., maybe(g(mark(x))))'],
+    ['a ?: of an optional result', 'h(1., x > 1. ? maybe(g(x)) : g(2.))'],
+    ['a nest of optional results', 'h(1., maybe(h(1., maybe(h(1., maybe(g(x)))))))'],
+  ] as const)('takes %s where a default calls', (_name, call) => {
     agrees(
-      `n = 0.; const k = 2.; const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B; return ${call} + n;`,
+      `n = 0.; const k = 2.; const g = x > 1. ? A1 : B1;
+const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B; return ${call} + n;`,
       values,
     );
   });
