@@ -4,7 +4,7 @@ import { memberOrigin, noteMember } from './identity/members.js';
 import { originOf } from './identity/origin.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
-import { asOneUnit, runningFirst } from '../sequence/moved.js';
+import { asOneUnit, readAtCall, runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -194,7 +194,7 @@ export function heldMemberCalls(
         field: `c${String(slot)}`,
       };
       const cell = mine[j]?.cell;
-      return cell === undefined ? read : cellRead(cell, read);
+      return cell === undefined ? read : readAtCall(cellRead(cell, read));
     });
     const own: TsCompilerDiagnostic[] = [];
     const mark = scope.hoistMark();

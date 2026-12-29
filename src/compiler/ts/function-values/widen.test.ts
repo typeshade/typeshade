@@ -482,4 +482,29 @@ function replaces(h: H): f32 { h.p = { k: 5. }; return 3.; }
       givesFrom(withP(head + through, body), value);
     });
   });
+
+  it.each([
+    [
+      'a scalar',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t = 3.; return t; }; return g(p, s());',
+      13,
+    ],
+    [
+      'a vector',
+      'let t = vec2(1., 2.); const g: Rest = (q) => q.k * 10. + t.x; const s = (): f32 => { t = vec2(3., 4.); return 1.; }; return g(p, s());',
+      13,
+    ],
+    [
+      'a scalar beside the object',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t = 3.; p.k = 2.; return t; }; return g(p, s());',
+      23,
+    ],
+    [
+      'a scalar in a loop test',
+      'let t = 1.; const g: Rest = (q) => q.k * 10. + t; const s = (): f32 => { t += 1.; return t; }; let c = 0.; while (g(p, s()) < 15. && c < 20.) { c += 1.; } return c * 100. + t;',
+      305,
+    ],
+  ])('reads what a dropped argument writes into a captured variable: %s', (_form, body, value) => {
+    givesFrom(withP(`${head}type Rest = (p: P, ...x: f32[]) => f32;\n`, body), value);
+  });
 });
