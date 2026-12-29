@@ -114,6 +114,17 @@ function meet(x: f32): f32 { workgroupBarrier(); return x; }
     }
   });
 
+  it.each(['declare', '@pure declare'])('keeps a host function in its arm: %s', (declared) => {
+    const source = sourceOf('return vec4(q.y > 0.3 ? f(fbm(q.x)) + probe(1.) : 1.);');
+    const { compiler, editor } = bothHalves(
+      source.replace('function plus', `${declared} function probe(x: f32): f32;\nfunction plus`),
+    );
+    expect(editor).toEqual(compiler);
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('TS8052');
+    expect(compiler[0]).toContain('in an arm of a ?: whose condition reads "q"');
+  });
+
   it('names the ?: around a barrier that it keeps, and one beside it', () => {
     const beside = `o[id.x] = id.x > 1 ? f(plus(1.)) : 1.;
       if (k > 2.) { o[1] = id.x > 1 ? count() + subgroupAdd(1.) : 1.; }`;

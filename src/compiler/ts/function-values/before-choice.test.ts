@@ -392,3 +392,17 @@ export function f(x: f32): f32 {
     );
   });
 });
+
+describe('a held value that an argument replaces (Rule 7.9)', () => {
+  it('calls the function and reads the capture from before the arguments', () => {
+    agrees(
+      'cur = x > 0. ? made(10.) : other(3.); return cur(swap()) * 1000. + cur(2.);',
+      `type Fn = (x: f32) => f32;
+let cur: Fn;
+function made(c: f32): Fn { return (x: f32): f32 => x + c; }
+function other(c: f32): Fn { return (x: f32): f32 => x * c; }
+function swap(): f32 { cur = other(100.); return 1.; }
+`,
+    );
+  });
+});
