@@ -2,8 +2,9 @@ import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { stripOrdered } from './sequence/ordered-select.js';
-import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
-import { stripOrigins } from './function-values/identity/origin.js';
+import { runWithNext, unitOf } from './sequence/moved.js';
+import { moveFactsOf, settleMoves } from './sequence/settle-moves.js';
+import { undoMoves } from './sequence/undo-moves.js';
 import { heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
@@ -11,7 +12,7 @@ import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pendi
 import { factsOf, passStateOf } from './sequence/pass-state.js';
 import { NONE, hasWrite, readsAny, isPlace, type Fn } from './sequence/writes.js';
 import { bind, noteNames } from './sequence/names.js';
-import { nameChainBranches, quietChoices } from './sequence/receiver-choice.js';
+import { quietChoices } from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/ordered-loop.js';
 import { seqExpr, seqPlace } from './sequence/expressions.js';
 
@@ -22,18 +23,17 @@ export function sequenceEffects(
 ): Fn['built'] {
   const built: Fn['built'] = new Map();
   const shared = { ...factsOf(m), built, sourceFile, diagnostics };
+  const moveFacts = moveFactsOf(m);
   for (const f of m.funcs) {
     const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
-    (f as { body: readonly Stmt[] }).body = quietChoices(f.body, fn);
+    (f as { body: readonly Stmt[] }).body = quietChoices(undoMoves(f.body, moveFacts(fn)), fn);
     if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
     for (const s of f.body) noteNames(s, fn.taken);
     const body = seqBody(f.body, fn);
     if (body !== f.body) (f as { body: readonly Stmt[] }).body = body;
   }
   stripOrdered(m);
-  nameChainBranches(m.funcs, built);
-  stripMoved(m.funcs);
-  stripOrigins(m.funcs);
+  settleMoves(m, built);
   return built;
 }
 

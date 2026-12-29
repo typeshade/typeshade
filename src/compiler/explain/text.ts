@@ -13,10 +13,9 @@ import {
   type TargetRecord,
   type TargetTable,
 } from './report.js';
-import { deviceOf } from './edge.js';
+import { deviceOf } from './device.js';
 import { table, type Column } from './table.js';
 
-export const FUNCTIONS_SHOWN = 12;
 const LINES_SHOWN = 8;
 const NO_SOURCE_LINE = 'no source line known';
 
@@ -107,13 +106,18 @@ function inTheText(rows: readonly (readonly [title: string, row: FunctionRow])[]
   return rows.map(([title, f]) => `${title}: ${formsOf(f)}`).join('; ');
 }
 
-function functionLines(entry: EntryRecord, tables: readonly NamedTable[], home: string) {
+function functionLines(
+  entry: EntryRecord,
+  tables: readonly NamedTable[],
+  home: string,
+  limit: number,
+) {
   const all = tables[0]![1].functions;
   const isEntry = (f: FunctionRow): boolean => f.id === entry.id;
-  const first = all.slice(0, FUNCTIONS_SHOWN);
+  const first = all.slice(0, limit);
   const shown = first.some(isEntry)
     ? first
-    : [...first.slice(0, FUNCTIONS_SHOWN - 1), ...all.filter(isEntry)];
+    : [...first.slice(0, limit - 1), ...all.filter(isEntry)];
   const rows = shown.map((f) => {
     const each = tables.map(
       ([title, t]) => [title, t.functions.find((g) => g.id === f.id)!, t] as const,
@@ -218,6 +222,7 @@ function entryLines(
   entry: EntryRecord,
   home: string,
   notReported: readonly NotReported[],
+  limit: number,
 ): readonly string[] {
   const where = entry.file === home ? '' : ` of ${entry.file}`;
   const head = `${entry.name}, @${entry.stage}, line ${String(entry.line)}${where}`;
@@ -241,21 +246,24 @@ function entryLines(
     '',
     ...loopLines(tables, home),
     '',
-    ...functionLines(entry, tables, home),
+    ...functionLines(entry, tables, home, limit),
     '',
     ...(unknown.length === 0 ? [] : [...unknown, '']),
   ];
 }
 
-function unreachedLine({ file, reachedByNoEntry: all }: FileRecord): readonly string[] {
+function unreachedLine(
+  { file, reachedByNoEntry: all }: FileRecord,
+  limit: number,
+): readonly string[] {
   if (all.length === 0) return [];
-  const shown = all.slice(0, FUNCTIONS_SHOWN).map((f) => `${f.name}, line ${linesOf([f], file)}`);
+  const shown = all.slice(0, limit).map((f) => `${f.name}, line ${linesOf([f], file)}`);
   const more = all.length - shown.length;
   const rest = more > 0 ? ` and ${plural(more, 'more function')}; --format json gives all` : '';
   return [`no entry reaches these functions: ${shown.join('; ')}${rest}`];
 }
 
-export function explainText(file: FileRecord): string {
+export function explainText(file: FileRecord, functionsShown: number): string {
   const kernels = file.notReported.filter((n) => n.what === CALLED_BY_A_HOST);
   const lines = [
     file.file,
@@ -263,9 +271,9 @@ export function explainText(file: FileRecord): string {
     ...(file.entries.length === 0
       ? ['no entry: nothing in this file runs without a call from another file or a host', '']
       : []),
-    ...file.entries.flatMap((e) => entryLines(e, file.file, file.notReported)),
+    ...file.entries.flatMap((e) => entryLines(e, file.file, file.notReported, functionsShown)),
     ...kernels.map((n) => `not reported yet: ${n.name}, line ${String(n.line)}, ${n.what}`),
-    ...unreachedLine(file),
+    ...unreachedLine(file, functionsShown),
     ...(kernels.length + file.reachedByNoEntry.length === 0 ? [] : ['']),
   ];
   return `${lines.join('\n')}\n`;

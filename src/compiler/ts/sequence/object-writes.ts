@@ -15,7 +15,8 @@ import {
   type Place,
   type Step,
 } from './object-places.js';
-import { isReadAtCall, movedTempOf, runsFirst, runWithNext } from './moved.js';
+import { isReadAtCall, movedTempOf, runsFirst } from './moved.js';
+import { unitsOf, Waiting } from './waiting.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 interface Summary {
@@ -125,7 +126,7 @@ class Walk {
   readonly writes = new Map<string, Place>();
   readonly always: Replaced = new Map();
   private mayHaveLeft = false;
-  private readonly waiting: Map<string, readonly Stmt[]>;
+  private readonly waiting: Waiting;
 
   constructor(
     private readonly summaries: ReadonlyMap<string, Summary>,
@@ -133,14 +134,11 @@ class Walk {
     private readonly scope: Scope,
     waiting: ReadonlyMap<string, readonly Stmt[]> = new Map(),
   ) {
-    this.waiting = new Map(waiting);
+    this.waiting = new Waiting(waiting);
   }
 
   private runWaiting(name: string, replaced: Replaced): void {
-    const statements = this.waiting.get(name);
-    if (statements === undefined) return;
-    this.waiting.delete(name);
-    for (const s of statements) this.statement(s, replaced);
+    for (const s of this.waiting.take(name)) this.statement(s, replaced);
   }
 
   private write(p: Place, replaced: Replaced): void {
@@ -196,15 +194,14 @@ class Walk {
     if (e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr') {
       const first = e.op === 'select' ? e.cond : e.op === 'logical' ? e.a : e.scrutinee;
       this.expr(first, replaced);
-      const ends: Replaced[] = [];
+      const arms: Expr[] = [];
       mapChildren(e, (c) => {
-        if (c === first) return c;
-        const end = new Map(replaced);
-        this.expr(c, end);
-        ends.push(end);
+        if (c !== first) arms.push(c);
         return c;
       });
-      if (e.op === 'select') addCommon(replaced, ends);
+      const ends = arms.map(() => new Map(replaced));
+      this.waiting.inEach(arms.map((arm, i) => () => this.expr(arm, ends[i]!)));
+      if (e.op !== 'logical') addCommon(replaced, ends);
       return;
     }
     if (e.op === 'call') {
@@ -228,16 +225,18 @@ class Walk {
       if (!this.body(body, end)) ends.push(end);
     };
     if (s.s === 'if') {
-      for (const [k, a] of s.arms.entries()) {
-        this.expr(a.cond, k === 0 ? replaced : new Map(replaced));
-        run(a.body);
-      }
-      run(s.elseBody ?? []);
+      const from = (k: number): void => {
+        const arm = s.arms[k];
+        if (arm === undefined) return run(s.elseBody ?? []);
+        this.expr(arm.cond, k === 0 ? replaced : new Map(replaced));
+        this.waiting.inEach([() => run(arm.body), () => from(k + 1)]);
+      };
+      from(0);
       addCommon(replaced, ends);
     } else if (s.s === 'switch') {
       this.expr(s.scrut, replaced);
       const bodies = [...s.cases.map((c) => c.body), s.defaultBody ?? []].map(withoutLastBreak);
-      for (const b of bodies) run(b);
+      this.waiting.inEach(bodies.map((b) => () => run(b)));
       if (!bodies.some((b) => leaves(b, ['break']))) addCommon(replaced, ends);
     }
   }
@@ -262,13 +261,7 @@ class Walk {
 
   private unit(run: readonly Stmt[], replaced: Replaced): void {
     const start = new Map(replaced);
-    const names = new Set<string>();
-    for (const s of run) {
-      const name = movedTempOf(s);
-      if (name === undefined) continue;
-      names.add(name);
-      this.waiting.set(name, [...(this.waiting.get(name) ?? []), s]);
-    }
+    const names = this.waiting.add(run);
     for (const s of run) if (movedTempOf(s) === undefined) this.statement(s, replaced);
     for (const name of names) {
       const end = new Map(start);
@@ -278,10 +271,7 @@ class Walk {
   }
 
   body(stmts: readonly Stmt[], replaced: Replaced, outermost = false): boolean {
-    for (let i = 0, end = 0; i < stmts.length; i = end) {
-      end = i + 1;
-      while (end < stmts.length && runWithNext(stmts[end - 1]!, stmts[end]!)) end++;
-      const run = stmts.slice(i, end);
+    for (const run of unitsOf(stmts)) {
       this.unit(run, replaced);
       if (outermost && !this.mayHaveLeft) for (const [k, p] of replaced) this.always.set(k, p);
       if (run.some((s) => s.s === 'return' || s.s === 'discard')) this.mayHaveLeft = true;

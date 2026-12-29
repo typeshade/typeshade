@@ -21,7 +21,7 @@ function typescriptValues(source: string): number[] {
     }),
   ).outputText;
   const exports: Record<string, (x: number, y: number) => number> = {};
-  new Function('exports', 'f32', js)(exports, Math.fround);
+  new Function('exports', 'f32', 'u32', js)(exports, Math.fround, Math.trunc);
   return ARGS.map((a) => Math.fround(exports['t']!(...a)));
 }
 
@@ -464,6 +464,56 @@ function f(p: P, v: f32): f32 { return p.a * v + p.b; }
 function touch(p: P): f32 { p.b = p.b + 1; return 5; }
 function mk(p: P, v: f32): P { const r = new P(); r.a = p.a * 10 + v; return r; }
 export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return f(mk(q, touch(q)), bump(q)); }
+`,
+  ],
+  [
+    'a held function that writes the list after its argument replaced it, in a for-of',
+    `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function rep(y: f32): f32 { ga = [y, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function wr(a: f32): f32 { ga[0] = a; return a; }
+export function t(x: f32, y: f32): f32 { ga = [1., 2.]; const g = y > 0. ? plus : wr; let r = 0.; for (const e of ga) { r = r * 10. + e; g(rep(5.)); } return r; }
+`,
+  ],
+  [
+    'such a held function in an index',
+    `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function rep(y: f32): f32 { ga = [y, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function wr(a: f32): f32 { ga[0] = a; return a; }
+export function t(x: f32, y: f32): f32 { ga = [1., 2.]; const g = y > 0. ? plus : wr; return ga[u32(g(rep(1.))) % 2] + ga[0] * 10.; }
+`,
+  ],
+  [
+    'such a held function in the arms of a ?:',
+    `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function rep(y: f32): f32 { ga = [y, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function wr(a: f32): f32 { ga[0] = a; return a; }
+export function t(x: f32, y: f32): f32 { ga = [1., 2.]; const g = y > 0. ? plus : wr; const r = x > 2. ? g(rep(1.)) : g(rep(2.)); return r + ga[0] * 10.; }
+`,
+  ],
+  [
+    'such a held function on the right of an &&',
+    `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function rep(y: f32): f32 { ga = [y, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function wr(a: f32): f32 { ga[0] = a; return a; }
+export function t(x: f32, y: f32): f32 { ga = [1., 2.]; const g = y > 0. ? plus : wr; const r = x > 2. && g(rep(1.)) > 0.; return ga[0] * 10. + (r ? 1. : 2.); }
+`,
+  ],
+  [
+    'such held functions in the tests of an else-if',
+    `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function rep(y: f32): f32 { ga = [y, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function wr(a: f32): f32 { ga[0] = a; return a; }
+export function t(x: f32, y: f32): f32 { ga = [1., 2.]; const g = y > 0. ? plus : wr; let r = 0.; if (g(rep(1.)) > 5.) { r = 1.; } else if (g(rep(3.)) > 0.) { r = 2.; } return r + ga[0] * 10.; }
 `,
   ],
 ];

@@ -3,7 +3,7 @@
 A [Model Context Protocol](https://modelcontextprotocol.io) server that gives coding agents
 (Claude Code, Codex, Cursor, VS Code agent mode, Gemini CLI) TypeShade's own answers about
 `"use typeshade"` shader files: the diagnostics the editor shows, the WGSL and GLSL the compiler
-emits, types and navigation, the vocabulary, and a run of a shader function on the CPU.
+emits, where a shader spends its work, types and navigation, the vocabulary, and a run of a shader function on the CPU.
 
 It is an adapter over the compiler's `TypeshadeLanguageService`, as the tsserver plugin and the
 VS Code extension are, so an agent and a person looking at the same file see the same errors. The
@@ -12,16 +12,17 @@ design and the decisions are in
 
 ## Tools
 
-| Tool         | What it answers                                                                                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | The errors and warnings in a shader, a list of them, or every shader under a directory, plus anything the WGSL or GLSL emitter refuses. Also takes source text. |
-| `compile`    | The emitted WGSL, the GLSL ES 3.00 vertex and fragment programs, the reflection (bind groups, uniform layouts, entry points) or the determinism report.         |
-| `hover`      | The compiler's type for the name at a position, and its documentation.                                                                                          |
-| `definition` | Where the name at a position is declared.                                                                                                                       |
-| `references` | Every use of the name at a position, across the workspace's shaders.                                                                                            |
-| `outline`    | A shader's structs, resources with their `@group` and `@binding`, functions and entry points.                                                                   |
-| `docs`       | A type, builtin, attribute or `builtin<"id">` id with every overload signature; a name from another shading language is corrected (`lerp` → `mix`).             |
-| `run`        | One function run on the CPU at f32, with arguments, builtin inputs and uniform values, optionally stopping at lines to report every local.                      |
+| Tool         | What it answers                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | The errors and warnings in a shader, a list of them, or every shader under a directory, plus anything the WGSL or GLSL emitter refuses. Also takes source text.      |
+| `compile`    | The emitted WGSL, the GLSL ES 3.00 vertex and fragment programs, the reflection (bind groups, uniform layouts, entry points) or the determinism report.              |
+| `explain`    | How often each loop and function of a shader runs at most in one run, who calls it, the characters it adds to the WGSL and the GLSL, and the texture reads. No time. |
+| `hover`      | The compiler's type for the name at a position, and its documentation.                                                                                               |
+| `definition` | Where the name at a position is declared.                                                                                                                            |
+| `references` | Every use of the name at a position, across the workspace's shaders.                                                                                                 |
+| `outline`    | A shader's structs, resources with their `@group` and `@binding`, functions and entry points.                                                                        |
+| `docs`       | A type, builtin, attribute or `builtin<"id">` id with every overload signature; a name from another shading language is corrected (`lerp` → `mix`).                  |
+| `run`        | One function run on the CPU at f32, with arguments, builtin inputs and uniform values, optionally stopping at lines to report every local.                           |
 
 Every tool only reads. Positions are one-based lines, with either a column or the symbol's own
 text (`{ "line": 13, "symbol": "tint" }`). The ambient declarations are also served as the

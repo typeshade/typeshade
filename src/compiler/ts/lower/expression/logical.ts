@@ -5,6 +5,7 @@ import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { shortCircuit } from '../../sequence/moved.js';
 import { pushDiag } from '../push-diag.js';
 
 export function lowerLogical(
@@ -30,8 +31,8 @@ export function lowerLogical(
   if (rightSetup.length > 0) {
     const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
     return log === '&&'
-      ? scope.selectWithSetup(node, left, right, fixed, rightSetup)
-      : scope.selectWithSetup(node, left, fixed, right, [], rightSetup);
+      ? scope.selectWithSetup(node, left, right, fixed, rightSetup, [], shortCircuit)
+      : scope.selectWithSetup(node, left, fixed, right, [], rightSetup, shortCircuit);
   }
   return { op: 'logical', type: boolT, lop: log, a: left, b: right };
 }
