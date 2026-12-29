@@ -1812,6 +1812,9 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   argument tested a union. Both give the value of JavaScript now. Where a held
   function reads a captured variable, its numbers and vectors are computed ahead of the choice of the
   function, so `g(h())` compiles where `h` writes that variable. It was refused before (`TS8099`).
+  A call is refused (`TS8099`) where a default may replace an object that the call passes, and the
+  function or another default writes into it: `io(o, ga)` for `io(a: f32 = rep(3.), l: array<f32, 2>)`.
+  Which object the function gets depends on the run there, and an absent `o` gave a wrong value before.
 - **GLSL no longer gets a name that WebGL reserves** (bug fix, Rule 3.2 and Rule 3.4, closes #2094).
   Before, ANGLE refused `let webgl_x: f32 = 2.;` (`'webgl_x' : reserved built-in name`), a vertex
   parameter `_x` (spelled `a__x`: `identifiers containing two consecutive underscores (__) are
