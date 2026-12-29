@@ -57,17 +57,26 @@ function testsTheTag(node: Expression): boolean {
   );
 }
 
+export function tagsLeft(
+  union: ShaderType,
+  node: Expression,
+  scope: LoweringScope,
+): number | undefined {
+  const x = skipParens(node);
+  if (unionMembers(union) === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
+  const key = pathKey(x);
+  return key === undefined ? undefined : tagMaskAt(x, key, readingOf(union, scope));
+}
+
 export function narrowedMember(
   value: Expr,
   node: Expression,
   scope: LoweringScope,
 ): Expr | undefined {
   const members = unionMembers(value.type);
-  const x = skipParens(node);
-  if (members === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
-  const key = pathKey(x);
-  if (key === undefined || testsTheTag(node)) return undefined;
-  const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
+  if (members === undefined || testsTheTag(node)) return undefined;
+  const mask = tagsLeft(value.type, node, scope);
+  const tag = mask === undefined ? undefined : singleTag(mask);
   if (tag === undefined || tag >= members.length) return undefined;
   return { op: 'member', type: members[tag]!, base: value, field: unionSlotName(tag) };
 }

@@ -6,6 +6,7 @@ import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { isOneType, settleUnion, withOneKeyMember } from './union/map.js';
+import { unionAbsence, unionMembers } from './union/registry.js';
 import { mapFunctionTypeNode } from './function-values/written-type.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -628,11 +629,10 @@ function mapUnion(
   let absence =
     (typeNode.types.some(isNull) ? 2 : 0) |
     (typeNode.types.some((m) => m.kind === SyntaxKind.UndefinedKeyword) ? 1 : 0);
-  const written = members.map((m) => {
+  const written = members.flatMap((m): readonly (ShaderType | undefined)[] => {
     const t = literalBase(m) ?? mapType(m, sourceFile, undefined, resolving, sizeOverrides);
-    if (t === undefined) return undefined;
-    absence |= optionalAbsence(t) ?? 0;
-    return optionalInner(t) ?? t;
+    absence |= (optionalAbsence(t) ?? 0) | unionAbsence(t);
+    return unionMembers(t) ?? [optionalInner(t) ?? t];
   });
   const mapped = withOneKeyMember(written);
   const optional = absence !== 0;
@@ -654,11 +654,11 @@ function mapUnion(
     );
     return undefined;
   }
-  if (optional && members.length === 1) {
+  if (optional && mapped.length === 1) {
     mapType(members[0]!, sourceFile, diagnostics, resolving, sizeOverrides);
     return undefined;
   }
-  const settled = settleUnion(typeNode, mapped, absence, members.length, sourceFile, diagnostics);
+  const settled = settleUnion(typeNode, mapped, absence, mapped.length, sourceFile, diagnostics);
   if (settled !== 'refuse') return settled;
   const a = members[0]?.getText(sourceFile) ?? '?';
   const b = members.find((t) => t.getText(sourceFile) !== a)?.getText(sourceFile) ?? '?';

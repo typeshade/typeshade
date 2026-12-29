@@ -14713,21 +14713,24 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
-by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
-and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
-is a member of its own beside a number, in `K | u32` too, and several named key types are one member
-of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
-kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
-equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
-needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
-named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
-there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
-take an operator or a number builtin yet, also after a test. Two values of a union that holds a
-vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
-no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
-without a written element type, and no two sides of `??` where the left is one of the two or an
-absent state. A union of an optional member takes one more tag value for the absent state. A union
-in a binding, a module variable, an override or an entry's or a kernel function's parameter or
+by a narrowing test. A union named in a union gives its members, so with `type A = K | f32` the type
+`A | C` is `K | f32 | C`. A value of a union goes into a union that holds each of its members, and
+one that a test left with some members goes into the union of those. `typeof` gives the word that
+JavaScript gives: `"string"` for a key type (§75) and `"function"` for a function value, so `typeof
+r === "string"` reads the `K` of `K | f32`. A key is a member of its own beside a number, in `K |
+u32` too, and several named key types are one member of all their literals. `===` and `!==` between
+two unions, or a union and a value of one of its kinds, take a case of two kinds of value (a key, a
+number, a `bool`, `undefined`, `null`) as never equal, so `r === 0.` is `false` where `r` is a key.
+Every other operator, and a builtin of numbers, needs a test first in a union with a key: `r + 1.`,
+`~r` and `abs(r)` are refused with the key case named. A test does not hold yet where the tested
+branch writes the variable (`r += 1.`); test a copy there, `const c = r`, and read it before the
+write. An operator or a builtin after a test reads the members that the test left: `r + 1.` takes
+the `i32 | f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Two values of a union that
+holds a vector, and a union and an optional value of one type, are not compared yet. A key and a
+`u32` are no two arms of one `select` or of a `?:` without a declared type, no two elements of an
+`array(…)` without a written element type, and no two sides of `??` where the left is one of the two
+or an absent state. A union of an optional member takes one more tag value for the absent state. A
+union in a binding, a module variable, an override or an entry's or a kernel function's parameter or
 result is refused as not supported yet. A function whose result type does not include `undefined`
 and that has a path to the end of its body without a `return` is refused with `TS8021` in the
 compiler and in the editor. A statement after a statement that returns on every path is unreachable,

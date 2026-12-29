@@ -68,6 +68,7 @@ import { lowerTypeClaim } from './expression/type-claim.js';
 import { lowerPower } from './expression/power.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
+import { widenedUnion } from '../union/widen.js';
 import { withUnionTag } from '../union/coerce.js';
 import {
   lowerUndefinedValue,
@@ -145,7 +146,7 @@ export function lowerExpression(
       lowered = convertOptional(lowered, contextual!, node, sourceFile, scope, diagnostics);
   }
   lowered = withUnionTag(lowered, contextual, scope);
-  return lowered;
+  return lowered && widenedUnion(lowered, contextual, node, sourceFile, scope, diagnostics);
 }
 
 function lowerExpressionNode(
