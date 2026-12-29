@@ -4,6 +4,7 @@ import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import {
   expandedZero,
   isLargeZero,
+  isZeroValue,
   LARGE_ZERO_LIMIT,
   largeZeroElement,
   literalCount,
@@ -11,12 +12,17 @@ import {
 } from './marker.js';
 import { FreshNames, namesOf } from './names.js';
 
-function usesByType(f: FuncDecl): Map<string, number> {
+const sharingKey = (marker: LargeZero): string =>
+  `${typeKey(marker.type)} ${isZeroValue(marker) ? 'zeros' : JSON.stringify(largeZeroElement(marker))}`;
+
+function usesOf(f: FuncDecl): Map<string, number> {
   const uses = new Map<string, number>();
   f.body.forEach((s) =>
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
-        if (isLargeZero(x)) uses.set(typeKey(x.type), (uses.get(typeKey(x.type)) ?? 0) + 1);
+        if (!isLargeZero(x)) return;
+        const key = sharingKey(x);
+        uses.set(key, (uses.get(key) ?? 0) + 1);
       }),
     ),
   );
@@ -32,7 +38,7 @@ export class ZeroHoist {
 
   constructor(f: FuncDecl) {
     this.names = new FreshNames(namesOf(f));
-    this.uses = usesByType(f);
+    this.uses = usesOf(f);
   }
 
   expr(e: Expr): Expr {
@@ -45,7 +51,7 @@ export class ZeroHoist {
   }
 
   private zero(marker: LargeZero): Expr {
-    const key = typeKey(marker.type);
+    const key = sharingKey(marker);
     const known = this.shared.get(key);
     if (known !== undefined) return known;
     const elem = this.expr(largeZeroElement(marker));

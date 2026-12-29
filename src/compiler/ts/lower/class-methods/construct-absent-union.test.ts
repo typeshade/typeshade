@@ -61,6 +61,22 @@ export function f(x: f32): f32 { return g[2].r === undefined ? 1. : 2.; }
     }
   });
 
+  it('beside a large array of the same type that is filled with its first member', () => {
+    for (const lines of [
+      ['const c = array<U, 20000>();', 'const b = new Array(20000).fill({ r: 0 } as U);'],
+      ['const b = new Array(20000).fill({ r: 0 } as U);', 'const c = array<U, 20000>();'],
+    ]) {
+      const source = `${DECLARED}class U { r: i32 | f32 | undefined; }
+@fragment export function f(uv: location<0, vec2>): location<0, vec4> {
+  ${lines.join('\n  ')}
+  return vec4(b[3].r === undefined ? 1. : 2., c[3].r === undefined ? 1. : 2., 0., 1.);
+}
+`;
+      bothTake(source);
+      expect(compileModule(compile(source).module!).fns['f']!([0, 0])).toEqual([2, 1, 0, 1]);
+    }
+  });
+
   it('beside a matrix or a double, which the zero of a class does not spell', () => {
     for (const other of ['m: mat2x2 = mat2x2(vec2(1., 0.), vec2(0., 1.));', 'd: f64 = f64(1.);']) {
       const source = `${DECLARED}class M { ${other} r: i32 | f32 | undefined; }
