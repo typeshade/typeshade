@@ -84,4 +84,28 @@ function h2(x: f32): f32 { return h1(x); }`);
     expect(choosesByTag(result.module.funcs)).toBe(true);
     expect(choosesByTag(chain(3).funcs)).toBe(false);
   });
+
+  it('joins what every caller hands on, and names the first cause in the order of the file', () => {
+    const under = (name: string, buffer: string): string =>
+      `function ${name}(): void { if (${buffer}[0] > .5) { h(); } }`;
+    const always = 'function b(): void { h(); }';
+    const programs: readonly (readonly [string, string, string])[] = [
+      [under('a', 's'), always, 's'],
+      [always, under('a', 's'), 's'],
+      [under('a', 's'), under('b', 'r'), 's'],
+      [under('b', 'r'), under('a', 's'), 'r'],
+    ];
+    for (const [first, second, cause] of programs)
+      bothRefuse(
+        `"use typeshade";
+declare const s: storage<array<f32>, "read_write">;
+declare const r: storage<array<f32>, "read_write">;
+function h(): void { workgroupBarrier(); }
+${first}
+${second}
+@compute([1]) export function cs(): void { a(); b(); }`,
+        'TS8052',
+        `workgroupBarrier() is reached under "${cause}" (a read_write storage buffer), and every invocation of the workgroup has to reach it: one that does not is a workgroup that waits forever. Move it out of the branch, or branch on a value the whole workgroup shares (a uniform, a module const, builtin<"workgroup_id">).`,
+      );
+  });
 });
