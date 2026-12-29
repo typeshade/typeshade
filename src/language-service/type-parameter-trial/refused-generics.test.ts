@@ -280,11 +280,11 @@ function e<T extends f32 | vec2>(f: T): T { k(f * 2.); return f; }`,
 const KEPT: readonly (readonly [name: string, declares: string, codes: readonly number[]])[] = [
   ...(
     [
-      ['string', 2322, 2352],
-      ['string[]', 2322, 2352],
-      ['null', 2322, 2352],
-      ['1', 2322],
-      ['f32 | string', 2322],
+      ['string', 2322, 2352, 2362],
+      ['string[]', 2322, 2352, 2362],
+      ['null', 2322, 2352, 2362],
+      ['1', 2322, 2362],
+      ['f32 | string', 2322, 2362],
     ] as const
   ).map(
     ([type, ...codes]) =>
@@ -299,6 +299,25 @@ const KEPT: readonly (readonly [name: string, declares: string, codes: readonly 
     'function e<T extends f32 | vec2>(f: T): T { const k = f satisfies string; return f; }',
     [1360],
   ],
+  ...(
+    [
+      ['a claim in angle brackets', 'return <string>(f * 2.);', [2322, 2352, 2362]],
+      ['a claim read through a name', 'const s = f as unknown as string; return s;', [2322]],
+      [
+        'a claim read through a call',
+        'const k = () => f as unknown as string; return k();',
+        [2322],
+      ],
+      [
+        'a wrong default of a local function',
+        'const k = (a: f32, b: vec3 = f * 2.): vec3 => b; const q = k(1., vec3(1.)); return f;',
+        [2322, 2362],
+      ],
+    ] as const
+  ).map(
+    ([name, body, codes]) =>
+      [name, `function e<T extends f32 | vec2>(f: T): T { ${body} }`, codes] as const,
+  ),
   [
     'an unrelated comparison',
     'function e<T extends f32 | vec2>(f: T): T { { const a = f; } const a = 1; const b = a === 2; return f * 2.; }',

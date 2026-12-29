@@ -976,9 +976,10 @@ into. No rule guesses which of these reports is false: the compiler decides
 TS1360, TS2322, TS2339, TS2345, TS2352, TS2356, TS2362, TS2363, TS2365, TS2367, TS2769 and
 TS7053, it stands inside a generic, and the expression it is about reads a value of a type
 parameter whose constraint holds numbers, vectors and matrices only. The declarations decide what
-an expression reads, not the names. An expression with an `as` or a `satisfies` of a type that is
-neither numeric nor a type parameter makes no candidate, because the compiler does not judge each
-such claim.
+an expression reads, not the names. A generic that holds an `as`, a `<X>value` or a `satisfies` of
+a type that is neither numeric nor a type parameter makes no candidate, because the compiler does
+not judge each such claim. The default of a parameter of a local function makes none either
+(#3494).
 
 - When the analysis of the document lowered the body, for an instance that the program makes, the
   candidate is dropped. A mistake there has the compiler's own error.

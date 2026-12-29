@@ -6000,7 +6000,8 @@ are:
 - a generic that a new function beside it cannot name or build: a `private` or `protected` method,
   a method of an object literal or of a class with no name, and an abstract class;
 - a generic with a type that the editor cannot choose: a second type parameter, of the generic or
-  of its class, that is not numeric, or a parameter that writes no type;
+  of its class, that is not numeric, a constraint that is the type parameter of the generic around
+  it, or a parameter that writes no type;
 - a generic with a function parameter whose type is an alias or whose result is a function;
 - a generic past the bound of the work: 64 combinations of members for one generic, and 256 for
   the file, where the generics with the fewest go first.
@@ -6010,8 +6011,9 @@ errors.
 
 Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool` or a generic alias, is
 TypeScript's limit, also when the program calls the generic: `a + a` is
-`Operator '+' cannot be applied to types 'T' and 'T'` in the editor. A claim of another type in the
-expression, as in `(f * 2.) as string`, keeps TypeScript's errors too.
+`Operator '+' cannot be applied to types 'T' and 'T'` in the editor. A generic keeps TypeScript's errors
+too when it holds a claim of another type, as in `(f * 2.) as string` or `<string>f`. So does
+arithmetic in the default of a parameter of a local function inside a generic.
 
 **A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
 members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:

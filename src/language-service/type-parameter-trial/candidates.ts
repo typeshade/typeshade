@@ -17,6 +17,7 @@ import {
   isPropertyDeclaration,
   isReturnStatement,
   isSatisfiesExpression,
+  isTypeAssertion,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Checker } from 'typescript/sync';
@@ -70,8 +71,16 @@ function loweredBodyAround(path: readonly Node[]): Node | undefined {
   return body.members.find((member) => member.kind === SyntaxKind.Constructor) ?? body;
 }
 
+const isInDefaultOfLocalFunction = (path: readonly Node[]): boolean =>
+  path.some(
+    (node, index) =>
+      isParameterDeclaration(node) &&
+      path.slice(index + 2).some((around) => isFunctionLike(around)),
+  );
+
 export class Candidates {
   private readonly names = new Map<Node, DerivedNames>();
+  private readonly claims = new Map<Node, boolean>();
 
   constructor(
     private readonly checked: CheckedText,
@@ -88,13 +97,20 @@ export class Candidates {
     const subject = subjectOf(path, diagnostic);
     const body = loweredBodyAround(path);
     if (subject === undefined || body === undefined) return undefined;
-    if (this.claimsAnotherType(subject)) return undefined;
+    if (isInDefaultOfLocalFunction(path) || this.holdsOtherClaim(owners)) return undefined;
     if (!this.derivedIn(owners).areReadIn(subject)) return undefined;
     return { diagnostic, owners, body: body.getStart() };
   }
 
+  private holdsOtherClaim(owners: readonly GenericOwner[]): boolean {
+    const outermost = owners[owners.length - 1]!;
+    const known = this.claims.get(outermost) ?? this.claimsAnotherType(outermost);
+    this.claims.set(outermost, known);
+    return known;
+  }
+
   private claimsAnotherType(node: Node): boolean {
-    if (isAsExpression(node) || isSatisfiesExpression(node)) {
+    if (isAsExpression(node) || isSatisfiesExpression(node) || isTypeAssertion(node)) {
       if (!this.members.isNumeric(node.type)) return true;
     }
     return node.forEachChild((child) => this.claimsAnotherType(child) || undefined) ?? false;
