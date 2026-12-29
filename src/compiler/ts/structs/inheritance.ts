@@ -47,7 +47,6 @@ import type {
 } from '../struct-model.js';
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
-import { keepNarrowedKeys } from './narrowed-keys.js';
 import { eachTypeName } from './type-names.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 
@@ -315,8 +314,7 @@ export function applyInheritance(
         );
         return;
       }
-      if (typeKeyOf(prior.field.type) === typeKeyOf(f.type))
-        return keepNarrowedKeys(fields, prior, f);
+      if (typeKeyOf(prior.field.type) === typeKeyOf(f.type)) return;
       diagnostics.push(
         diag(
           sourceFile,
