@@ -14,6 +14,7 @@ import {
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { functionValueSignature } from '../function-values/registry.js';
 import { peek } from '../lower/peek.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
@@ -44,7 +45,10 @@ function namesPlainFunction(name: string, scope: LoweringScope): boolean {
 }
 
 function isBuiltinCallee(callee: Expression, scope: LoweringScope): boolean {
-  if (isIdentifier(callee)) return !namesUserFunction(callee.text, scope);
+  if (isIdentifier(callee)) {
+    const isHeld = functionValueSignature(scope.resolve(callee.text)?.type) !== undefined;
+    return !isHeld && !namesUserFunction(callee.text, scope);
+  }
   return (
     isPropertyAccessExpression(callee) &&
     isIdentifier(callee.expression) &&
