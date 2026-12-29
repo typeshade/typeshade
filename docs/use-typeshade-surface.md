@@ -1918,8 +1918,10 @@ runs:
   one texture of each use, as with an index that only the run knows:
   `"s" holds a texture: a texture is a resource handle, which is not a value, and no object or list can hold one. Pass each texture as a parameter of its own.`
 
-`const l = [tex, tex2];` with `l[0]`, and `const s = { t: tex, k: 1. };` with `s.t`, are accepted. A
-kernel function on the CPU tier may do all of this.
+`const l = [tex, tex2];` with `l[0]`, and `const s = { t: tex, k: 1. };` with `s.t`, are accepted. So
+is such an object given to a function, `ld({ t: tex, k: 6. }) + ld({ t: tex2, k: 1. })`, and an
+instance of a class that holds a texture. The emitted function takes each texture as a parameter of
+its own. A kernel function on the CPU tier may do all of this.
 
 Two parameters may be one texture, as in `g(tex, tex)`. A read through one and a store through the
 other keep the order of TypeScript.

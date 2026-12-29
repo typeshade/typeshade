@@ -13,11 +13,10 @@ import {
   withRenamedTemps,
 } from '../sequence/moved.js';
 import { mapInOrder } from '../sequence/ordered-select.js';
+import type { KernelInlineGap } from './kernel-gap.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { untilItDecides } from './array-methods/first-decision.js';
 import type { KernelAccess } from './kernel-access.js';
-import { isMemoryName } from '../../../core/passes/caller-memory.js';
-import { isChosenHandle } from './canonical-handles/mark.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
@@ -37,23 +36,6 @@ export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
     );
   }
   return kept;
-}
-
-export interface KernelInlineGap {
-  readonly fn: string;
-  readonly why: 'return' | 'header' | 'order';
-  readonly at?: SourceSpan | undefined;
-}
-
-export function gapSentence(why: KernelInlineGap['why'], array: string, written: string): string {
-  switch (why) {
-    case 'return':
-      return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
-    case 'header':
-      return `A method on ${array} is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`;
-    case 'order':
-      return `A method on ${array} is part of an expression that reads or writes a variable that its function also uses, or that may not run it, which is not supported yet. Read it into a const in a statement of its own first.`;
-  }
 }
 
 export function inlineKernelMethods(
@@ -163,7 +145,13 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
   const order = callsIn(s, callbacks)
     ? orderOfLoops(s, (x) => inlined(x, callbacks), c.access)
     : undefined;
-  for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  for (const { call, effect } of order?.refused ?? [])
+    c.gaps.push({
+      fn: call.fn,
+      why: effect === undefined ? 'order' : 'effect',
+      effect,
+      at: call.span,
+    });
   const waits = order !== undefined && (clashes || order.waits);
   const rewrite = (e: Expr): Expr => {
     const x = mapInOrder(e, rewrite);
@@ -183,8 +171,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
   const all = shallow.s === 'call' && shallow.expr === VOID ? before : [...before, shallow];
   return waits ? inTheUnit(st, all) : all;
 }
-
-const isSteadyHandle = (e: Expr): boolean => isMemoryName(e.type) && !isChosenHandle(e);
 
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
 
@@ -250,7 +236,7 @@ function written(
     const arg = call.args[k];
     if (arg === undefined) return;
     const live = isReadAtCall(arg);
-    const steady = arg.op === 'lit' || live || isSteadyHandle(arg) || !mayRun.includes(true, k + 1);
+    const steady = arg.op === 'lit' || live || !mayRun.includes(true, k + 1);
     if (p.mode === 'inout' || (isName(arg) && steady && !assigned.has(p.name))) {
       subst.set(p.name, arg);
       if (arg.op === 'varref' && shownName(arg.name).startsWith('_') && !c.names.has(arg.name))

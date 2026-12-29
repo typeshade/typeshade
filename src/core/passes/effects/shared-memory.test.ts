@@ -21,10 +21,24 @@ describe('two names of one kind of memory', () => {
     expect(mayBeOne(name('tex', true), name('tex', true))).toBe(true);
   });
 
-  it('is told by the type without the access, and only for memory that a shader writes', () => {
+  it('may be one texture that is read as a sampled one and stored through a storage one', () => {
+    const sampled: ShaderType[] = [
+      { kind: 'texture', dim: '2d', elem: 'f32' },
+      { kind: 'depth-texture', dim: '2d' },
+    ] as ShaderType[];
+    const collection = memoryOf({ kind: 'collection', key: 'u32' })!;
+    for (const type of sampled) {
+      const read = { name: 's', memory: memoryOf(type)!, isBinding: false };
+      expect(mayBeOne(read, name('a', false))).toBe(true);
+      expect(mayBeOne(name('tex', true), read)).toBe(true);
+      expect(mayBeOne({ ...read, isBinding: true }, name('tex', true))).toBe(false);
+      expect(mayBeOne(read, { name: 'm', memory: collection, isBinding: false })).toBe(false);
+    }
+  });
+
+  it('is told by the type without the access, and never for a sampler', () => {
     expect(memoryOf(texture('r32float', 'write'))).toBe(memory);
     expect(memoryOf(texture('rgba8unorm', 'write'))).not.toBe(memory);
-    expect(memoryOf({ kind: 'texture', dim: '2d', elem: 'f32' } as ShaderType)).toBeUndefined();
     expect(memoryOf({ kind: 'sampler' })).toBeUndefined();
   });
 });

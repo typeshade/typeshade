@@ -5,6 +5,7 @@ import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/optimize.js';
 import { lowerKernel } from '../../../core/passes/kernel-lower.js';
 import { proveKernels } from '../../../core/passes/parallel-loop.js';
+import { mayNotRun } from '../../../testing/may-not-run.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const entry = (body: string, before = ''): string => `"use typeshade";
@@ -159,9 +160,7 @@ describe('a store through a second name is seen by each reader, as in JavaScript
         `out[0] = xs[0] > 9. ? xs.reduce((a, x) => { const q = t; textureStore(q, ${AT}, vec4(7.)); return a + x; }, 0.) : 1.;`,
       ),
       'TS8099',
-      'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
-        'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
-        'a const in a statement of its own first.',
+      mayNotRun('an array of "f"', 'writes "t"'),
     );
   });
 });
@@ -186,6 +185,15 @@ ${rest}export function f(t: ${RW}, u: ${RW}, xs: array<f32>, n: u32) {
     expect(planOf(loop('const q = t; textureStore(q, vec2u(i % n, i / n), vec4(xs[i]));'))).toBe(
       'plan',
     );
+  });
+
+  it('runs there with a texture beside a start value that is worked out first', () => {
+    expect(
+      planOf(`"use typeshade";
+export function f(t: ${RW}, xs: array<f32>, n: u32): f32 {
+  return xs.reduce((s, x) => s + x * textureLoad(t, vec2u(0, 0)).x * f32(n), 0.);
+}`),
+    ).toBe('plan');
   });
 
   it('stays on the CPU where a function that it calls chooses a texture', () => {

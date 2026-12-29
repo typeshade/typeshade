@@ -16,6 +16,7 @@ interface Refusal {
   readonly why: 'chosen' | 'hidden' | 'returned' | 'unknown' | 'held';
   readonly sentence: string;
   readonly at: SourceSpan | undefined;
+  readonly isSettled?: boolean;
 }
 
 const BY_CAUSE: readonly Refusal['why'][] = ['chosen', 'hidden', 'returned', 'held', 'unknown'];
@@ -53,19 +54,35 @@ function heldWord(t: ShaderType, m: ModuleDecl): string {
   return handleWord(handleIn(t)!);
 }
 
-function heldIn(f: FuncDecl, m: ModuleDecl): Refusal[] {
+function declaredTypes(f: FuncDecl | undefined): ReadonlyMap<string, ShaderType> {
+  const types = new Map<string, ShaderType>();
+  const visit = (s: Stmt): void => {
+    if (s.s === 'let') types.set(s.name, s.expr.type);
+    if (s.s === 'var') types.set(s.name, s.type);
+    eachStmtExpr(s, () => {}, visit);
+  };
+  f?.body.forEach(visit);
+  return types;
+}
+
+function heldIn(f: FuncDecl, m: ModuleDecl, split: ModuleDecl): Refusal[] {
   const holders = structsWithHandles(m.structs);
   const holds = (t: ShaderType): boolean => holdsHandle(t, holders);
+  const left = declaredTypes(split.funcs.find((g) => g.name === f.name));
   const out: Refusal[] = [];
-  const add = (type: ShaderType, name: string | undefined, at: SourceSpan | undefined): void => {
+  const add = (type: ShaderType, local: string | undefined, at: SourceSpan | undefined): void => {
     if (!holds(type)) return;
+    const stays = local === undefined ? undefined : left.get(local);
+    const isSettled = stays === undefined || !holds(stays);
+    const name = local && writtenAs(f, local);
     const what = heldWord(type, m);
     if (isHandle(type) && name !== undefined) {
       const sentence = `"${name}" names one ${what} or another${readWhereUsed(what)}`;
-      out.push({ why: 'unknown', at, sentence });
+      out.push({ why: 'unknown', at, sentence, isSettled });
     } else if (!isHandle(type)) {
       const holder = name === undefined ? 'An object or a list here' : `"${name}"`;
-      out.push({ why: 'held', at, sentence: `${holder} holds a ${what}${passAlone(what)}` });
+      const sentence = `${holder} holds a ${what}${passAlone(what)}`;
+      out.push({ why: 'held', at, sentence, isSettled });
     }
   };
   if (isHandle(f.ret)) {
@@ -75,15 +92,15 @@ function heldIn(f: FuncDecl, m: ModuleDecl): Refusal[] {
   }
   if (holds(f.ret)) return [];
   const visit = (s: Stmt): void => {
-    if (s.s === 'let') add(s.expr.type, writtenAs(f, s.name), sourceSpanOf(s));
-    if (s.s === 'var') add(s.type, writtenAs(f, s.name), sourceSpanOf(s));
+    if (s.s === 'let') add(s.expr.type, s.name, sourceSpanOf(s));
+    if (s.s === 'var') add(s.type, s.name, sourceSpanOf(s));
     const made = (x: Expr): void => {
       if (x.op === 'construct' || x.op === 'call') add(x.type, undefined, sourceSpanOf(s));
     };
     eachStmtExpr(s, (e) => eachExpr(e, made), visit);
   };
   f.body.forEach(visit);
-  return out.slice(0, 1);
+  return [out.find((r) => r.isSettled === false) ?? out[0]].filter((r) => r !== undefined);
 }
 
 function hiddenBy(entry: FuncDecl, reached: readonly FuncDecl[], m: ModuleDecl): Refusal[] {
@@ -112,18 +129,26 @@ function chosenFrom(m: ModuleDecl, roots: readonly FuncDecl[]): Refusal[] {
   });
 }
 
+export interface HeldCode {
+  readonly entries: readonly FuncDecl[];
+  readonly reached: readonly FuncDecl[];
+  readonly split: ModuleDecl;
+}
+
 export function refuseHeldHandles(
   sourceFile: SourceFile,
   m: ModuleDecl,
-  { entries, reached }: { entries: readonly FuncDecl[]; reached: readonly FuncDecl[] },
+  { entries, reached, split }: HeldCode,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const all = [
     ...chosenFrom(m, entries),
     ...entries.flatMap((e) => hiddenBy(e, reached, m)),
-    ...reached.flatMap((f) => heldIn(f, m)),
+    ...reached.flatMap((f) => heldIn(f, m, split)),
   ];
   const cause = BY_CAUSE.find((why) => all.some((r) => r.why === why));
-  for (const { sentence, at } of all.filter((r) => r.why === cause))
+  const found = all.filter((r) => r.why === cause);
+  const notSettled = found.filter((r) => r.isSettled === false);
+  for (const { sentence, at } of notSettled.length > 0 ? notSettled : found)
     diagnostics.push(diagnosticAtSpan(sourceFile, at, undefined, sentence, TS_CODES.UNSUPPORTED));
 }

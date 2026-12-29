@@ -3,6 +3,7 @@ import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { movedTempOf } from '../sequence/moved.js';
 import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
+  effectOf,
   type KernelAccess,
   mayHold,
   meet,
@@ -14,8 +15,13 @@ import {
 
 type Call = Expr & { op: 'call' };
 
+export interface RefusedLoop {
+  readonly call: Call;
+  readonly effect: string | undefined;
+}
+
 export interface LoopOrder {
-  readonly refused: readonly Call[];
+  readonly refused: readonly RefusedLoop[];
   readonly waits: boolean;
 }
 
@@ -24,7 +30,7 @@ export function orderOfLoops(
   loops: (e: Expr) => FuncDecl | undefined,
   access: KernelAccess,
 ): LoopOrder {
-  const refused: Call[] = [];
+  const refused: RefusedLoop[] = [];
   const objects: Place[] = [];
   let waits = false;
   let staying = noAccesses();
@@ -32,7 +38,8 @@ export function orderOfLoops(
     const { reads, writes } = access.of(e);
     const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
     const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
-    if (conditional && (passes || writes.length > 0)) refused.push(e);
+    if (conditional && (passes || writes.length > 0))
+      refused.push({ call: e, effect: effectOf(writes) });
     else if (passes || replaces) waits = true;
   };
   const name = (e: Expr): void => {

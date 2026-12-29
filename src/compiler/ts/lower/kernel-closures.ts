@@ -9,14 +9,10 @@ import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import { canonicalHandles } from './canonical-handles.js';
 import { lowerSourceFunctions } from './function.js';
+import { gapSentence, type KernelInlineGap } from './kernel-gap.js';
 import { KernelAccess } from './kernel-access.js';
 import { guardUnitsLater } from './kernel-guarded.js';
-import {
-  gapSentence,
-  inlineKernelMethods,
-  withoutKernelLoops,
-  type KernelInlineGap,
-} from './kernel-methods.js';
+import { inlineKernelMethods, withoutKernelLoops } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 
 function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
@@ -59,14 +55,14 @@ function settleKernelBody(f: FuncDecl): void {
   (f as { body: readonly Stmt[] }).body = guardUnitsLater(guarded);
 }
 
-const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>
+const sentenceOf = (f: FuncDecl, gap: KernelInlineGap): string =>
   f.kernel === true
     ? gapSentence(
-        why,
+        gap,
         `an array of "${f.name}"`,
         ". On a kernel function's array the function is written into the loop",
       )
-    : gapSentence(why, 'an array that a local function captures', ', which is not supported yet');
+    : gapSentence(gap, 'an array that a local function captures', ', which is not supported yet');
 
 export function lowerFunctionsWithKernelLoops(
   ...args: Parameters<typeof lowerSourceFunctions>
@@ -91,7 +87,7 @@ export function lowerFunctionsWithKernelLoops(
           sourceFile,
           g.at ?? sourceSpanOf(f),
           undefined,
-          sentenceOf(f, g.why),
+          sentenceOf(f, g),
           TS_CODES.UNSUPPORTED,
         ),
       );

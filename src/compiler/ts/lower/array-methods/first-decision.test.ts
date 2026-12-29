@@ -1,4 +1,5 @@
 // Verifies: Rule 7.9, Rule 8.18, Rule 8.22
+import { mayNotRun, SEEN_BY_THE_HOST } from '../../../../testing/may-not-run.js';
 import { describe, expect, it } from 'bun:test';
 import { CpuTexture } from '../../../../core/cpu-texture.js';
 import { compileModule } from '../../../../core/oracle.js';
@@ -25,10 +26,7 @@ const kernel = (body: string, before = ''): string =>
 const NEXT = 'let c = 1.; const next = (d: f32): f32 => { c += d; return c; };';
 const END = 'out[i] = r + c * 100.;';
 
-const MAY_NOT_RUN =
-  'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
-  'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
-  'a const in a statement of its own first.';
+const MAY_NOT_RUN = mayNotRun('an array of "f"', 'writes "c"');
 
 describe('a predicate that writes, on an array of a kernel function (issue #3404)', () => {
   it.each([
@@ -183,7 +181,7 @@ function up(n: i32): f32 { return down(n - 1); }
         cycle,
       ),
       'TS8099',
-      MAY_NOT_RUN,
+      mayNotRun('an array of "f"', 'writes "g"'),
     );
   });
 
@@ -257,7 +255,7 @@ function up(n: i32): f32 { return down(n - 1); }
       'const p = (k: u32): f32 => { const a = make(k); return (a as D).w; };',
       'class A { v: f32 = 1.; }\nclass D extends A { w: f32 = 5.; }\nclass E extends A { z: f32 = 6.; }\nfunction make(k: u32): A { if (k > 2) { return new E(); } return new D(); }\n',
     ],
-  ])('refuses a method whose function %s where it may not run', (_effect, helper, before) => {
+  ])('refuses a method whose function %s where it may not run', (effect, helper, before) => {
     bothRefuse(
       over(
         `${helper} const r = xs[0] > 9. ? xs.reduce((a, x, j) => a + p(u32(j)), 0.) : 0.;`,
@@ -265,7 +263,7 @@ function up(n: i32): f32 { return down(n - 1); }
         before,
       ),
       'TS8099',
-      MAY_NOT_RUN,
+      mayNotRun('an array of "f"', effect === 'stores a texel' ? 'writes "t"' : SEEN_BY_THE_HOST),
     );
   });
 

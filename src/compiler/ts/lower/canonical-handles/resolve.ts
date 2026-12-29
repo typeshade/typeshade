@@ -9,6 +9,9 @@ export type { HandleName } from './flow.js';
 const RESULT = '';
 const nodeOf = (name: string, steps: Steps): string => name + steps.join('');
 
+const isNamed = (e: Expr): e is Expr & { op: 'varref' | 'param' } =>
+  e.op === 'varref' || e.op === 'param';
+
 const isPart = (e: Expr): e is Expr & { op: 'member' | 'index' } =>
   e.op === 'member' || e.op === 'index';
 
@@ -20,13 +23,25 @@ export function placeOf(e: Expr): { readonly root: Expr; readonly steps: Steps }
 
 export interface Callees {
   readonly of: (x: Expr & { op: 'call' }) => FuncDecl | undefined;
-  readonly resultOf: (f: FuncDecl) => Root;
+  readonly resultOf: (f: FuncDecl, part: Steps) => Root;
+  readonly keepsParts?: (f: FuncDecl, p: Param) => boolean;
+  readonly givenAs?: (p: Param, part: Steps) => HandleName | undefined;
+  readonly argumentOf?: (f: FuncDecl, name: string) => Argument | undefined;
+}
+
+type Param = FuncDecl['params'][number];
+
+export interface Argument {
+  readonly index: number;
+  readonly part: Steps;
 }
 
 export class HandleRoots {
   private readonly flow = new HandleFlow();
   private readonly parts = new Map<string, readonly Steps[]>();
+  private readonly divided = new Set<string>();
   private readonly hidden: ReadonlySet<string>;
+  private readonly returned: readonly Steps[];
 
   constructor(
     f: FuncDecl,
@@ -34,6 +49,8 @@ export class HandleRoots {
     private readonly callees: Callees,
   ) {
     this.hidden = new Set(f.params.map((p) => p.name));
+    this.returned = types.partsOf(f.ret);
+    for (const p of f.params) this.receive(p);
     f.body.forEach((s) => this.declare(s));
     f.body.forEach((s) => this.collect(s));
   }
@@ -42,15 +59,29 @@ export class HandleRoots {
     return this.parts.has(name);
   }
 
-  rootOf(e: Expr): HandleName | undefined {
-    const root = this.sourcesOf(e, [])
+  private isGivenWhole(e: Expr & { name: string }): boolean {
+    return e.op === 'param' && !this.divided.has(e.name);
+  }
+
+  rootOf(e: Expr, part: Steps = []): HandleName | undefined {
+    const root = this.sourcesOf(e, part)
       .map((source) => this.flow.valueOf(source) ?? MANY)
       .reduce<Root>(joined, undefined);
     return root === MANY ? undefined : root;
   }
 
-  get result(): Root {
-    return this.flow.valueOf({ at: RESULT }) ?? MANY;
+  resultOf(part: Steps): Root {
+    return this.flow.valueOf({ at: nodeOf(RESULT, part) }) ?? MANY;
+  }
+
+  private receive(p: Param): void {
+    const parts = this.types.partsOf(p.type);
+    const given = parts.map((part) => this.callees.givenAs?.(p, part));
+    if (parts.length === 0 || given.includes(undefined)) return;
+    const name = p.name;
+    this.parts.set(name, parts);
+    this.divided.add(name);
+    parts.forEach((part, i) => this.flow.give(nodeOf(name, part), given[i]!));
   }
 
   private declare(s: Stmt): void {
@@ -70,10 +101,13 @@ export class HandleRoots {
     if (s.s === 'var' && s.init !== undefined) this.store(s.name, [], s.type, s.init);
     if (s.s === 'assign') {
       const { root, steps } = placeOf(s.target);
-      if (root.op === 'varref') this.store(root.name, steps, s.target.type, s.expr);
+      if (isNamed(root) && !this.isGivenWhole(root))
+        this.store(root.name, steps, s.target.type, s.expr);
     }
-    if (s.s === 'return' && s.expr !== undefined && this.types.holds(s.expr.type))
-      for (const source of this.sourcesOf(s.expr, [])) this.flow.give(RESULT, source);
+    if (s.s === 'return' && s.expr !== undefined)
+      for (const part of this.returned)
+        for (const source of this.sourcesOf(s.expr, part))
+          this.flow.give(nodeOf(RESULT, part), source);
     eachStmtExpr(
       s,
       (e) =>
@@ -94,15 +128,17 @@ export class HandleRoots {
   }
 
   private lendParts(x: Expr & { op: 'call' }): void {
-    this.callees.of(x)?.params.forEach((p, i) => {
+    const callee = this.callees.of(x);
+    callee?.params.forEach((p, i) => {
       const given = x.args[i];
-      if (p.mode === 'inout' && given !== undefined) this.losePlace(given);
+      const isKept = this.callees.keepsParts?.(callee, p);
+      if (p.mode === 'inout' && given !== undefined && isKept !== true) this.losePlace(given);
     });
   }
 
   private losePlace(place: Expr): void {
     const { root, steps } = placeOf(place);
-    if (root.op === 'varref') this.loseParts(root.name, steps);
+    if (isNamed(root) && !this.isGivenWhole(root)) this.loseParts(root.name, steps);
   }
 
   private loseParts(name: string, steps: Steps): void {
@@ -118,7 +154,7 @@ export class HandleRoots {
   private sourcesOf(e: Expr, steps: Steps): readonly Source[] {
     if (isPart(e)) return this.sourcesOf(e.base, [stepOf(e), ...steps]);
     if (e.op === 'varref' || e.op === 'param' || e.op === 'constref') {
-      if (e.op === 'param' || !this.isLocal(e.name)) return [steps.length === 0 ? e : MANY];
+      if (this.isGivenWhole(e) || !this.isLocal(e.name)) return [steps.length === 0 ? e : MANY];
       const nodes = this.nodesUnder(e.name, steps);
       return nodes.length === 0 ? [MANY] : nodes.map((at) => ({ at }));
     }
@@ -127,15 +163,18 @@ export class HandleRoots {
       const given = this.types.givenTo(e, step);
       return given.flatMap((a) => (a === undefined ? [MANY] : this.sourcesOf(a, rest)));
     }
-    return e.op === 'call' && step === undefined ? this.returnedBy(e) : [MANY];
+    return e.op === 'call' ? this.returnedBy(e, steps) : [MANY];
   }
 
-  private returnedBy(x: Expr & { op: 'call' }): readonly Source[] {
+  private returnedBy(x: Expr & { op: 'call' }, part: Steps): readonly Source[] {
     const callee = this.callees.of(x);
-    const root = callee && this.callees.resultOf(callee);
+    const root = callee && this.callees.resultOf(callee, part);
     if (callee === undefined || root === undefined || root === MANY) return [MANY];
     if (root.op !== 'param') return [this.hidden.has(root.name) ? MANY : root];
-    const at = callee.params.findIndex((p) => p.name === root.name);
-    return this.sourcesOf(x.args[at]!, []);
+    const { index, part: inside } = this.callees.argumentOf?.(callee, root.name) ?? {
+      index: callee.params.findIndex((p) => p.name === root.name),
+      part: [],
+    };
+    return this.sourcesOf(x.args[index]!, inside);
   }
 }

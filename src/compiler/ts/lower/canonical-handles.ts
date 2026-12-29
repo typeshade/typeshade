@@ -5,7 +5,7 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import { bodyHasRaw } from '../../../core/passes/opt/expr-utils/statements.js';
 import { MANY, type Root } from './canonical-handles/flow.js';
-import { HandleTypes } from './canonical-handles/parts.js';
+import { HandleTypes, type Steps } from './canonical-handles/parts.js';
 import { HandleRoots } from './canonical-handles/resolve.js';
 import { type ModuleNames, uncoverModuleNames } from './canonical-handles/shadowing.js';
 import { withoutUnusedHolders } from './canonical-handles/unused.js';
@@ -86,15 +86,15 @@ class CanonicalHandles {
           f,
           new HandleRoots(f, this.types, {
             of: (x) => this.byName.get(x.fn) ?? x.declRef,
-            resultOf: (callee) => this.resultOf(callee),
+            resultOf: (callee, part) => this.resultOf(callee, part),
           }),
         );
     }
     return this.roots.get(f);
   }
 
-  private resultOf(f: FuncDecl): Root {
-    return isMemoryName(f.ret) ? (this.rootsIn(f)?.result ?? MANY) : MANY;
+  private resultOf(f: FuncDecl, part: Steps): Root {
+    return this.rootsIn(f)?.resultOf(part) ?? MANY;
   }
 
   private isQuiet(expr: Expr): boolean {

@@ -1,5 +1,6 @@
 // Verifies: Rule 8.17
 import { describe, expect, it } from 'bun:test';
+import { mayNotRun } from '../../testing/may-not-run.js';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import {
   agrees,
@@ -82,10 +83,6 @@ describe('an array method on a captured array in a closure of a kernel function 
     expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
   });
 
-  const order = (array: string): string =>
-    `A method on ${array} is part of an expression that reads or writes a variable that its ` +
-    `function also uses, or that may not run it, which is not supported yet. Read it into a ` +
-    `const in a statement of its own first.`;
   const sum = 'xs.reduce((a, x) => { n += 1.; return a + x; }, 0.)';
 
   it.each([
@@ -95,12 +92,12 @@ describe('an array method on a captured array in a closure of a kernel function 
     bothRefuse(
       program(kernel(`const g = (): f32 => { let n = 0.; ${body} return n + r; }; out[i] = g();`)),
       'TS8099',
-      order('an array that a local function captures'),
+      mayNotRun('an array that a local function captures', 'writes "n"'),
     );
     bothRefuse(
       program(kernel(`let n = 0.; ${body} out[i] = n + r;`)),
       'TS8099',
-      order('an array of "f"'),
+      mayNotRun('an array of "f"', 'writes "n"'),
     );
   });
 
@@ -162,7 +159,7 @@ describe('an array method on a captured array in a closure of a kernel function 
   it('refuses a method that the choice of a function value may not run', () => {
     const body =
       'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;';
-    bothRefuse(program(kernel(body, three)), 'TS8099', order('an array of "f"'));
+    bothRefuse(program(kernel(body, three)), 'TS8099', mayNotRun('an array of "f"', 'writes "c"'));
   });
 
   it.each([

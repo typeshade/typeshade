@@ -3,7 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { CpuTexture } from '../../../core/cpu-texture.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { mayNotRun, SEEN_BY_THE_HOST } from '../../../testing/may-not-run.js';
 import {
   agreesWithJavaScript,
   textureEntry,
@@ -138,5 +139,62 @@ export function f(out: array<f32>, xs: array<f32>): void {
       fns['f']!(out as never, [0.5, 2] as never);
       expect([out[0], ...textures.map((t) => t.load([0, 0])[0])]).toEqual([302.5, 3, 2]);
     }
+  });
+});
+
+describe('a method that may not run', () => {
+  const CHOOSES = 'let q = a; if (x > 1.) { q = b; }';
+
+  it('may give a local of its function one texture and then another', () => {
+    agreesWithJavaScript(
+      textureKernel(
+        `out[0] = n > 2 ? xs.reduce((s, x) => { ${CHOOSES} return s + rd(q, 0); }, 0.) : 0.;
+out[1] = xs.some((x) => { ${CHOOSES} return rd(q, 0) > 6.; }) ? 1. : 0.;`,
+      ),
+    );
+  });
+
+  it.each([
+    ['stores into a texture', 'wr(a, 0, x)', 'writes "a"'],
+    ['logs', 'logged(x)', SEEN_BY_THE_HOST],
+    [
+      'stores into a texture that it chooses',
+      'chosen(a, b, x)',
+      'writes memory that only the run knows',
+    ],
+  ])('is refused with its effect where its function %s', (_name, call, effect) => {
+    const helpers = `function logged(x: f32): f32 { console.log(x); return x; }
+function chosen(a: RW, b: RW, x: f32): f32 { ${CHOOSES} return wr(q, 0, x); }`;
+    for (const body of [
+      `out[0] = n > 2 ? xs.reduce((s, x) => s + ${call}, 0.) : 0.;`,
+      `out[0] = n > 2 && xs.some((x) => ${call} > 0.) ? 1. : 0.;`,
+    ])
+      bothRefuse(textureKernel(body, helpers), 'TS8099', mayNotRun('an array of "main"', effect));
+  });
+
+  it('is refused after a part that writes what its function reads, and the advised form is right', () => {
+    const next = 'let c = 1.; const next = (): f32 => { c += 1.; return c; };';
+    bothRefuse(
+      textureKernel(`${next} out[0] = next() + (n > 2 ? xs.reduce((s, x) => s + x * c, 0.) : 0.);`),
+      'TS8099',
+      'A method on an array of "main" is in a part of an expression that may not run, after a part ' +
+        'that writes what its function reads, which is not supported yet. Take the parts before it ' +
+        'in a const each, and call the method inside an "if", as in ' +
+        '"const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".',
+    );
+    agreesWithJavaScript(
+      textureKernel(
+        `${next} const first = next(); let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + x * c, 0.); } out[0] = first + r;`,
+      ),
+    );
+  });
+
+  it('runs only where the condition holds, in the form that the refusal advises', () => {
+    for (const least of [0, 9])
+      agreesWithJavaScript(
+        textureKernel(
+          `let r = 0.; if (n > ${String(least)}) { r = xs.reduce((s, x) => s + wr(a, 0, x), 0.); } out[0] = r;`,
+        ),
+      );
   });
 });

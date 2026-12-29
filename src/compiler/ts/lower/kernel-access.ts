@@ -1,4 +1,5 @@
 import { isSwizzle, fieldLanes } from '../../../core/ir/lanes.js';
+import { shownName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isChosenHandle } from './canonical-handles/mark.js';
@@ -21,6 +22,15 @@ const ANY = '*';
 const OF_MODULE = 'module ';
 const ANYWHERE: Place = { root: ANY, steps: [] };
 const HOST: Place = { root: OF_MODULE + HOST_STATE, steps: [] };
+
+export function effectOf(writes: readonly Place[]): string | undefined {
+  const root = writes[0]?.root;
+  if (root === undefined) return undefined;
+  if (root === HOST.root)
+    return 'logs, calls the host, orders memory, discards or has a cast that can fail';
+  if (root === ANY) return 'writes memory that only the run knows';
+  return `writes "${shownName(root.replace(OF_MODULE, ''))}"`;
+}
 
 export interface Accesses {
   readonly reads: Place[];
@@ -53,6 +63,8 @@ export function placeOf(e: Expr): Place | undefined {
   const base = placeOf(e.base);
   return base && { ...base, steps: [...base.steps, stepOf(e)] };
 }
+
+const nameOnly = (e: Expr): Place => ({ root: 'name' in e ? e.name : ANY, steps: [] });
 
 export function indicesOf(place: Expr): Expr[] {
   if (place.op === 'index') return [...indicesOf(place.base), place.idx];
@@ -206,7 +218,8 @@ export class KernelAccess {
   private gatherStmt(s: Stmt, out: Accesses): void {
     if (s.s === 'assign' || s.s === 'assignOp') {
       const place = placeOf(s.target);
-      if (place !== undefined) out.writes.push(place);
+      const isRenaming = isMemoryName(s.target.type) && place?.steps.length === 0;
+      if (place !== undefined) out.writes.push(isRenaming ? nameOnly(s.target) : place);
     }
     if (s.s === 'discard') out.writes.push(HOST);
     eachStmtExpr(
