@@ -14768,15 +14768,14 @@ object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `
 and a path of fields from it are narrowed. A subclass or an interface may declare a key field with
 fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the
 same key from it, and a test of the field tells such members apart where the object cannot hold
-another key. With a `declare` field, a base whose method or accessor writes the field, a generic
-function or class that writes a field of that name, or an object literal that gives the field a
-value other than one of the fewer keys, the test reads the base's keys. A discriminant that may hold
-no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the same way, but only while
-`u` is not narrowed: after `u.kind === 'c'` fails and leaves one member, `u.kind === 'a'` on such a
-key is refused. One that a getter gives, or one of a union type, is read in its member alone: where
-the member may hold the key, `u.kind === 'a'` is refused, and `u instanceof C` comes first. So is
-any test of a discriminant whose getter writes a value or logs one, because the test does not run
-the getter.
+another key. With a `declare` field, a mixin, or a write or an object literal in the file that gives
+a field of that name a value other than one of the fewer keys, the test reads the base's keys. A
+discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the
+same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
+`u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
+in its member alone: where the member may hold the key, `u.kind === 'a'` is refused, and `u
+instanceof C` comes first. So is any test of a discriminant whose getter writes a value or logs one,
+because the test does not run the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

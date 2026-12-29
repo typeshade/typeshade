@@ -10,12 +10,12 @@ import type {
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isClassLikeDeclaration,
   isConditionalExpression,
   isConstructorDeclaration,
   isElementAccessExpression,
   isExpressionStatement,
   isForOfStatement,
-  isFunctionLike,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -28,15 +28,18 @@ import type { KeySet } from '../key-types.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import type { CollectedStruct } from '../struct-model.js';
 
+const isFieldOfThis = (x: Expression, field: string): boolean =>
+  isPropertyAccessExpression(x) &&
+  x.expression.kind === SyntaxKind.ThisKeyword &&
+  x.name.text === field;
+
 function storesInConstructor(statement: Node, field: string): boolean {
   if (!isExpressionStatement(statement)) return false;
   const x = statement.expression;
   return (
     isBinaryExpression(x) &&
     x.operatorToken.kind === SyntaxKind.EqualsToken &&
-    isPropertyAccessExpression(x.left) &&
-    x.left.expression.kind === SyntaxKind.ThisKeyword &&
-    x.left.name.text === field
+    isFieldOfThis(x.left, field)
   );
 }
 
@@ -71,27 +74,6 @@ function namesProperty(target: Expression, field: string): boolean {
   );
 }
 
-const targetsOf = (n: Node): readonly Expression[] =>
-  isForOfStatement(n) && !isVariableDeclarationList(n.initializer)
-    ? [n.initializer]
-    : writeTargets(n);
-
-function writesInCode(cls: ClassDeclaration, field: string): boolean {
-  const visit = (n: Node, inCode: boolean): true | undefined => {
-    if (inCode && targetsOf(n).some((t) => namesProperty(t, field))) return true;
-    const within = inCode || (isFunctionLike(n) && !isConstructorDeclaration(n));
-    return n.forEachChild((c) => visit(c, within));
-  };
-  return visit(cls, false) === true;
-}
-
-function writesThroughATypeParameter(n: Node, field: string, isGeneric = false): boolean {
-  if (isGeneric && targetsOf(n).some((t) => namesProperty(t, field))) return true;
-  const { typeParameters } = n as { readonly typeParameters?: readonly Node[] };
-  const within = isGeneric || (typeParameters?.length ?? 0) > 0;
-  return n.forEachChild((c) => writesThroughATypeParameter(c, field, within) || undefined) ?? false;
-}
-
 export interface Sought {
   readonly field: string;
   readonly keys: KeySet;
@@ -107,17 +89,44 @@ function isOneOf(value: Expression, keys: KeySet): boolean {
   return isStringLiteralLikeNode(x) && keys.includes(x.text);
 }
 
-function literalMayGive(node: Node, sought: Sought): true | undefined {
-  const gives =
+function writeMayGive(n: Node, { field, keys }: Sought): boolean {
+  const isLoop = isForOfStatement(n) && !isVariableDeclarationList(n.initializer);
+  const targets = isLoop ? [n.initializer as Expression] : writeTargets(n);
+  if (!targets.some((t) => namesProperty(t, field))) return false;
+  const isPlain = isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken;
+  return !(isPlain && isOneOf(n.right, keys));
+}
+
+function writesOfClassMayGive(cls: ClassDeclaration, sought: Sought): boolean {
+  const visit = (n: Node): boolean =>
+    writeMayGive(n, sought) ||
+    (!isConstructorDeclaration(n) && (n.forEachChild((c) => visit(c) || undefined) ?? false));
+  return visit(cls);
+}
+
+function isOnAnObjectOfARootClass(n: Node, field: string): boolean {
+  if (!isBinaryExpression(n) || !isFieldOfThis(n.left, field)) return false;
+  let at = n.parent;
+  while (at !== undefined && !isClassLikeDeclaration(at)) at = at.parent;
+  return at !== undefined && at.heritageClauses === undefined;
+}
+
+function literalMayGive(node: Node, sought: Sought): boolean {
+  return (
     isObjectLiteralExpression(node) &&
     sought.required.every((n) => node.properties.some((p) => nameOf(p) === n)) &&
     node.properties.some(
       (p) =>
         nameOf(p) === sought.field &&
         !(isPropertyAssignment(p) && isOneOf(p.initializer, sought.keys)),
-    );
-  return gives || node.forEachChild((c) => literalMayGive(c, sought)) ? true : undefined;
+    )
+  );
 }
+
+const mayGiveOtherKey = (n: Node, sought: Sought): boolean =>
+  literalMayGive(n, sought) ||
+  (writeMayGive(n, sought) && !isOnAnObjectOfARootClass(n, sought.field)) ||
+  (n.forEachChild((c) => mayGiveOtherKey(c, sought) || undefined) ?? false);
 
 export function mayStoreOtherKey(
   declarer: CollectedStruct,
@@ -126,7 +135,7 @@ export function mayStoreOtherKey(
   file: SourceFile,
 ): boolean {
   const { field } = sought;
-  if (literalMayGive(file, sought) || writesThroughATypeParameter(file, field)) return true;
+  if (mayGiveOtherKey(file, sought)) return true;
   if (declarer.spelling !== 'class') return false;
   if (declarer.classNode === undefined || !storesItsOwn(declarer.classNode, field)) return true;
   const chain = new Set([declarer]);
@@ -136,7 +145,7 @@ export function mayStoreOtherKey(
       const above = byName.get(base);
       if (above?.classNode === undefined) {
         if (above?.spelling !== 'interface') return true;
-      } else if (writesInCode(above.classNode, field)) return true;
+      } else if (writesOfClassMayGive(above.classNode, sought)) return true;
       else chain.add(above);
     }
   }
