@@ -5233,7 +5233,10 @@ function is lowered once.
 
 A namespace is a named group of functions and constants, and the module holds both, so the
 members flatten to `Ns_member`, the joining a method and a static field already take (roadmap
-0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)):
+0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
+flattens to the name of an exported one, the exported member keeps the name and the private one
+takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
+name before both:
 
 ```ts
 namespace Palette {

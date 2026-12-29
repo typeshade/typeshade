@@ -14,7 +14,7 @@ import {
 } from '../lower/class-access/checks.js';
 import { staticOwnerOf } from '../lower/static-field-access.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import { emittedMemberName } from '../class-names/member-names.js';
+import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { emittedNameOf } from '../declared-name.js';
 import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { nearestStaticOf } from '../class-names/nearest-static.js';
@@ -26,16 +26,26 @@ import { methodFnName } from '../lower/class-methods/model.js';
 import { writtenUnder } from '../syntax/written-under.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
-const holders = fileRunTable<Map<string, PropertyDeclaration | undefined>>();
+interface HeldName {
+  readonly owner?: string | undefined;
+  readonly field?: PropertyDeclaration | undefined;
+}
 
-export function noteHolder(
-  sourceFile: SourceFile,
-  emitted: string,
-  field?: PropertyDeclaration,
-): void {
-  const have = holders.get(sourceFile) ?? new Map<string, PropertyDeclaration | undefined>();
+const holders = fileRunTable<Map<string, HeldName[]>>();
+
+export function noteHolder(sourceFile: SourceFile, emitted: string, held: HeldName): void {
+  const have = holders.get(sourceFile) ?? new Map<string, HeldName[]>();
   holders.set(sourceFile, have);
-  have.set(emitted, field);
+  const others = have.get(emitted)?.filter((h) => h.owner !== held.owner) ?? [];
+  have.set(emitted, [...others, held]);
+}
+
+function fieldNamed(
+  node: PropertyAccessExpression,
+  held: readonly HeldName[] | undefined,
+): PropertyDeclaration | undefined {
+  const fields = held?.flatMap(({ field }) => field ?? []) ?? [];
+  return fields.find((f) => writtenMemberName(f.name) === node.name.text);
 }
 
 export function reachesHeld(
@@ -46,11 +56,13 @@ export function reachesHeld(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const emitted = emittedMemberName(node.name.text);
-  const field = [...(holders.get(sourceFile) ?? [])].find(
-    ([name, at]) =>
-      at !== undefined && scope.calleeTable().get(name) === held && name.endsWith(`_${emitted}`),
+  const at = [...(holders.get(sourceFile) ?? [])].find(
+    ([name, noted]) =>
+      noted.some((h) => h.field !== undefined) &&
+      scope.calleeTable().get(name) === held &&
+      name.endsWith(`_${emitted}`),
   )?.[1];
-  return reachesField(node, field, sourceFile, scope, diagnostics);
+  return reachesField(node, fieldNamed(node, at), sourceFile, scope, diagnostics);
 }
 
 function reachesField(
@@ -81,8 +93,8 @@ export function heldMemberAt(
 ): FuncDecl | undefined {
   if (readsInheritedAccessor(node)) return undefined;
   const member = emittedMemberAt(node);
-  if (member !== undefined && holders.get(sourceFile)?.has(member) === true) {
-    return emittedCallee(scope, member);
+  if (member !== undefined) {
+    return holders.get(sourceFile)?.has(member) === true ? emittedCallee(scope, member) : undefined;
   }
   const owner = staticOwnerOf(node.expression, scope);
   return owner === undefined ? undefined : heldStatic(owner, node.name.text, sourceFile, scope);
@@ -95,7 +107,7 @@ export function reachesGeneric(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const field = holders.get(sourceFile)?.get(emitted);
+  const field = fieldNamed(node, holders.get(sourceFile)?.get(emitted));
   return reachesField(node, field, sourceFile, scope, diagnostics);
 }
 
@@ -162,7 +174,15 @@ function heldNameOf(
   const nearest = nearestStaticOf(owner, member, scope, sourceFile);
   if (isAccessorKind(nearest?.kind)) return undefined;
   if (nearest?.kind === 'merged') return emittedNameOf(nearest.declared[0]!, member);
-  return [owner, scope.staticHolderOf(nearest?.owner ?? owner)]
-    .map((at) => methodFnName(at, emittedMemberName(member)))
-    .find((name) => holders.get(sourceFile)?.has(name) === true);
+  for (const at of [owner, scope.staticHolderOf(nearest?.owner ?? owner)]) {
+    const name = methodFnName(at, emittedMemberName(member));
+    if (
+      holders
+        .get(sourceFile)
+        ?.get(name)
+        ?.some((h) => h.owner === at)
+    )
+      return name;
+  }
+  return undefined;
 }
