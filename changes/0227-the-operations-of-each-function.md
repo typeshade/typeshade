@@ -1,7 +1,7 @@
 ---
 id: "0227"
 title: An author sees which function of a shader computes most, in the report of `typeshade explain`
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0227, `accepted`.                                                                                                                                                            |
+| Identity and status           | Change 0227, `implemented`.                                                                                                                                                         |
 | Date and attribution          | 2026-12-29, KST (authorship). Written by an agent session after the owner asked to improve `explain`. This row is not an approval.                                                  |
 | Applicability / Effectivity   | `src/core/explain/`, `src/compiler/explain/`, the command `typeshade explain` and the tool `explain` of `@typeshade/mcp`. No shader output changes. No release version is assigned. |
 | Review baseline               | `main` at `00c1dfd4`.                                                                                                                                                               |
@@ -214,7 +214,38 @@ The agent decided these points after that, and shows them to the owner before th
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the tests above and a check of the documents.
+**Delivery.** Branch `claude/busy-keller-dfl8f8` on `main` at `625db72e`, with the commits `55ce66bf` (the count), `4aa64a91` (the report and the help), `ff0bfafd` (the documents) and the commit that holds this record. The pull request, its required checks and its merge are not in this record.
+
+**Where each rule is.** Rule 1: `operations.ts`, `operation-walk.ts`. Rule 2: `operation-counts.ts` (`writtenOperations`). Rule 3: `operation-walk.ts` with `owners.ts`. Rules 4 to 7: `operation-walk.ts`, `operation-counts.ts`. Rules 8 to 11: `src/compiler/explain/text*.ts`, `src/cli/run.ts` and the documents. Rule 12: `report.ts`.
+
+**Tests**, at `ff0bfafd`, on 2026-12-29 (UTC), with Bun 1.5.0 and Node 22.24.0:
+
+| Test of the proposal        | File                                                               | Result |
+| --------------------------- | ------------------------------------------------------------------ | ------ |
+| 1, 2, 6b                    | `src/core/explain/operations.test.ts`                              | Pass   |
+| 3, 6, 6a, 6c                | `src/core/explain/operation-walk.test.ts`                          | Pass   |
+| 4, 5 (each example)         | `src/cli/explain/examples.test.ts`                                 | Pass   |
+| 6d, the order and the signs | `src/compiler/explain/text-functions.test.ts`                      | Pass   |
+| 7, 8                        | `src/cli/explain/explain.test.ts`, `src/mcp/tools/explain.test.ts` | Pass   |
+
+**Other checks on the same commit:** the tests of `src/core/explain/`, `src/compiler/explain/`, `src/cli/explain/`, `src/cli/run.test.ts`, `src/cli/agent-instructions.test.ts`, `src/mcp/tools/explain.test.ts` and `packages/mcp/src/`; the policy tests of file size, comments, test groups, test location, layers and both halves; `src/api-surface.test.ts`; `src/bundle-ceiling-policy.test.ts`; `bun run lint`; `bun run format:check`; `bun check -p tsconfig.json`; `bun run docs:refs` (0 dead references); `bun run docs:impact` (review items only); `bun run gate:boundary`. All passed. The whole test suite did not run here.
+
+**Measured** with the delivered code, at `ff0bfafd`:
+
+- Example 1 gives 400 math calls and 802 arithmetic, and `fs` 0 and 502, `costly` 300 and 200, `cheap` 100 and 100.
+- The fragment entry of `capsule-corp-namek-class` gives 215262 and 443933 as written, and 214210 and 408182 in WGSL. The arithmetic of `Noise.fbm` is 17391 in WGSL and 41106 in GLSL.
+- `chooseInst` of `typeshade/radiance` at `eca8b84` gives 266+ and 948+ as written, and 265+ and 916+ in WGSL. One turn of the loops of the lines 759, 765 and 268 gives 260+ and 878+, 256+ and 856+, and 220+ and 715+. The numbers come from `explainModule` on the output of `compile()`, because the command refuses the file.
+- `explain` of `capsule-corp-namek-class` took 22.2, 19.9 and 22.0 s at `625db72e`, and 21.6, 18.8 and 19.7 s with this change. The runs alternated, in a Linux container with 4 cores.
+
+**Deviations and observations.**
+
+| Difference                                                                                                                                                                            | Disposition                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| A GLSL `mix` with a `bool` third argument is how that target spells a choice between two values. It is not counted, as "a choice between two values".                                 | Made part of the text by this record |
+| The sign `+` is explained once for a file, under the last entry.                                                                                                                      | Made part of the text by this record |
+| In `chooseInst`, 6 arithmetic of the WGSL stand on `no source line known`. They are of the function `tally`, which has no row in that entry. The characters are treated the same way. | Open                                 |
+| The `mod` that the compiler puts in a function of its own, for an operand with a call, stands on `no source line known`. The total is correct.                                        | Open                                 |
+| The test of an entry that WGSL refuses changes the IR of a program, because no source that was tried reaches that state.                                                              | Closed                               |
 
 ## What it owes downstream
 
