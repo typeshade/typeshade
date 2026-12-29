@@ -1,4 +1,3 @@
-import type { CheckDiagnostic } from '../../language-service/check.js';
 import { byPlace, eachReasonOnce, type Place, type Unknown } from '../../core/explain/count.js';
 import type {
   EntryCost,
@@ -11,8 +10,6 @@ import type { LoopForm } from '../../core/explain/loop-forms.js';
 import { placeOf } from '../../core/explain/origins.js';
 import type { FuncDecl } from '../../core/ir/index.js';
 import type { NameOf } from './names.js';
-
-export const EXPLAIN_JSON_VERSION = 1;
 
 export interface LoopRow extends Place {
   readonly alsoAt: readonly Place[];
@@ -102,11 +99,6 @@ export interface FileRecord {
   readonly entries: readonly EntryRecord[];
   readonly notReported: readonly NotReported[];
   readonly reachedByNoEntry: readonly NamedPlace[];
-}
-
-export interface ExplainReport {
-  readonly files: readonly FileRecord[];
-  readonly diagnostics: readonly CheckDiagnostic[];
 }
 
 export const NOT_LISTED =
@@ -205,6 +197,3 @@ export function fileRecord(
     ],
   };
 }
-
-export const explainJson = (report: ExplainReport): string =>
-  `${JSON.stringify({ version: EXPLAIN_JSON_VERSION, ...report, notListed: NOT_LISTED }, null, 2)}\n`;

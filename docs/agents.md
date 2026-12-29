@@ -96,16 +96,17 @@ compiler ships. `typeshade` gains no `exports` subpath for it.
 
 ## 2. The tools
 
-| Tool         | Answer                                                                                                      | Source                                                            |
-| ------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `check`      | Diagnostics for a file, several, every shader under a directory, or source text                             | `getDiagnostics`, then `compile()`'s `BACKEND` diagnostics (§3.1) |
-| `compile`    | WGSL, GLSL ES 3.00 (both stages), reflection, determinism report, of a shader and what it imports           | `compile()` with a `readDocument`, `reflect()`                    |
-| `hover`      | The compiler's type and the documentation                                                                   | `getHover`                                                        |
-| `definition` | Where a name is declared, or that it is part of the language                                                | `getDefinition`, then the vocabulary                              |
-| `references` | Every use across the workspace's shaders                                                                    | `getReferences`, over every shader under the roots                |
-| `outline`    | Structs, resources with their slots, functions, entries, each with its type                                 | `getDocumentSymbols`, with `getHover` for each type               |
-| `docs`       | A name's sentence and every overload; a name from another shading language, corrected; the whole vocabulary | `TYPE_DOCS` and the five other tables, `SHADE_DTS`                |
-| `run`        | One function's result at f32 or f64, with the lines it logged and breakpoint stops that list every local    | `typeshade/debug` (§3.4)                                          |
+| Tool         | Answer                                                                                                         | Source                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `check`      | Diagnostics for a file, several, every shader under a directory, or source text                                | `getDiagnostics`, then `compile()`'s `BACKEND` diagnostics (§3.1)   |
+| `compile`    | WGSL, GLSL ES 3.00 (both stages), reflection, determinism report, of a shader and what it imports              | `compile()` with a `readDocument`, `reflect()`                      |
+| `explain`    | Per entry and target: how often each loop and function runs at most, the characters it adds, the texture reads | `explainModule`, with the text of `typeshade explain` (change 0225) |
+| `hover`      | The compiler's type and the documentation                                                                      | `getHover`                                                          |
+| `definition` | Where a name is declared, or that it is part of the language                                                   | `getDefinition`, then the vocabulary                                |
+| `references` | Every use across the workspace's shaders                                                                       | `getReferences`, over every shader under the roots                  |
+| `outline`    | Structs, resources with their slots, functions, entries, each with its type                                    | `getDocumentSymbols`, with `getHover` for each type                 |
+| `docs`       | A name's sentence and every overload; a name from another shading language, corrected; the whole vocabulary    | `TYPE_DOCS` and the five other tables, `SHADE_DTS`                  |
+| `run`        | One function's result at f32 or f64, with the lines it logged and breakpoint stops that list every local       | `typeshade/debug` (§3.4)                                            |
 
 Three conventions hold for every tool, and each is there for the model reading the answer.
 
@@ -155,6 +156,8 @@ the file's current text, read at most once per request. The test
 
 One service lives as long as the server, because the ambient lib is most of the cost of a
 program (the editor design §1.3) and a long-lived service parses it once.
+`explain` is the exception: it checks the shader and each file that it imports as `typeshade explain`
+does, in a service of its own for each call. That costs about 0.2 s on a small shader.
 
 ### 3.3 Which files it may read
 
