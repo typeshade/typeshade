@@ -11,8 +11,9 @@ import { isFunctionValue } from '../registry.js';
 import { calledFunction } from './called.js';
 import type { Program } from './by-index.js';
 import { ownObjects, type OwnObjects } from './own-objects.js';
-import { SELF, isWritten, rootName, writtenObjects, type Structs } from './objects.js';
+import { isWritten, rootName, writtenObjects, type Structs } from './objects.js';
 import { LITERAL_METHOD, type SharedCapture } from './requests.js';
+import { SELF } from '../../receiver-name.js';
 
 function reachedFrom(name: string, funcs: ReadonlyMap<string, FuncDecl>): FuncDecl[] {
   const seen = new Set<string>();

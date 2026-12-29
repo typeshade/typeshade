@@ -12,6 +12,7 @@ import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
 import { sealHostSymbols } from '../../passes/host-lowering.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
+import { renameMadeFunctions } from '../../emit/spelled-module.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
@@ -65,11 +66,17 @@ export function lowerForGlsl(
     lowerHostLooseBlocks(
       sanitizeReservedIdents(
         spellModule(
-          lowerWithEntries(src, glslEs300Backend, entries, undefined, opts?.fp64Flavor),
+          renameMadeFunctions(
+            lowerWithEntries(src, glslEs300Backend, entries, undefined, opts?.fp64Flavor),
+            plan.glsl,
+            'glsl',
+            'declarations',
+          ),
           plan.glsl,
           'glsl',
         ),
         plan.glsl,
+        plan.addedBindings,
       ),
     ),
     opts,
@@ -86,7 +93,8 @@ export function lowerForGlsl(
     target: glslEs300Backend.id,
     fragment: entries !== 'module',
   });
-  return inheritSpellings(finished, authored);
+  const spelled = inheritSpellings(finished, authored);
+  return renameMadeFunctions(spelled, plan.glsl, 'glsl', 'declarations and callers');
 }
 
 export function withPortableLowering<T extends GlslEmitOptions>(

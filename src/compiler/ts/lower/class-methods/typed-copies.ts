@@ -51,7 +51,6 @@ export function memberCopyFor(
       params: stub.params.slice(receivers),
       ret: stub.ret,
       around: { types: cf.typeArguments, tag: caller.tag },
-      forbidSelf: cf.kind !== 'static',
     },
     call,
     argTypes,

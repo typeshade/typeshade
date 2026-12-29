@@ -12,6 +12,7 @@ import type { Declared } from '../object-reference/origins.js';
 import { objectWrites } from '../object-reference/written.js';
 import { effectsOnObjects, followObject, type ReachedWrite } from './object-flow.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
+import { SELF } from '../receiver-name.js';
 
 type Var = Stmt & { readonly s: 'var' };
 
@@ -57,7 +58,7 @@ export function refuseLostObjectWrites(
         diagnostics.push(whole);
         continue;
       }
-      const shown = p.name === 'self_' ? 'this' : p.name;
+      const shown = p.name === SELF ? 'this' : p.name;
       const message = hosts
         ? `Cannot write through parameter "${shown}" of a kernel function: ${KERNEL}`
         : `Cannot write through parameter "${shown}": ${COPY}`;

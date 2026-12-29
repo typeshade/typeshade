@@ -8,6 +8,7 @@ import type { Receiver } from '../class-methods/model.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
+import { SELF } from '../../receiver-name.js';
 
 type Param = FuncDecl['params'][number];
 
@@ -35,7 +36,7 @@ export function argumentCaptures(
     if (held === undefined) return { unbound: k === THIS_CAPTURE ? 'this' : capturedName(k) };
     if (k === THIS_CAPTURE) {
       hidden.unshift({
-        name: 'self_',
+        name: SELF,
         type: held.type,
         ...(held.mutable ? { mode: 'inout' as const } : {}),
       });

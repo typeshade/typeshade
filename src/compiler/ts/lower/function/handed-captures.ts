@@ -7,6 +7,7 @@ import type { CaptureBinding } from '../local-functions/captures.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { CallersObject } from '../this-owner.js';
 import { keyName } from './capture-places.js';
+import { SELF } from '../../receiver-name.js';
 
 type Targets = readonly { readonly fn: FuncDecl }[];
 
@@ -72,8 +73,8 @@ export function memberHidden(
   const captures: CaptureBinding[] = [];
   const hidden = own.map((k): FuncDecl['params'][number] => {
     const type = holderOf(k)?.type ?? voidT;
-    const base = k === THIS_CAPTURE ? (isStatic ? 'self_' : 'this_') : keyName(k);
-    const name = base === 'self_' ? base : hiddenName(base);
+    const name =
+      k === THIS_CAPTURE && isStatic ? SELF : hiddenName(k === THIS_CAPTURE ? 'this_' : keyName(k));
     captures.push({
       key: keyIn(k),
       byName: false,
