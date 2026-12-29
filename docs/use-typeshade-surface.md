@@ -14753,8 +14753,8 @@ for such a loop with a `return` after it. A discriminant that holds one of sever
 fails `u` may still be either member, as in TypeScript. A test and a `switch` take each operand,
 `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. Only a name and a path of fields from
 it are narrowed. A subclass or an interface may declare a key field with fewer keys than its base,
-`kind: 'b'` over `kind: 'a' | 'b'`: the test of the field then tells that member apart, and the base
-reads the same key.
+`kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it, and a test
+of the field tells such members apart.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
