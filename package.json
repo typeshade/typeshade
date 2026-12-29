@@ -73,6 +73,9 @@
     "!**/spec-conformance/fixtures",
     "!**/core/coverage",
     "!**/parity-corpus",
+    "!src/testing/issue-cases",
+    "!src/testing/issue-cases.ts",
+    "!src/testing/issue-observation.ts",
     "!**/AGENTS.md",
     "!**/*.tsbuildinfo"
   ],
@@ -126,6 +129,7 @@
     "move:declarations": "node --import ./scripts/node/register.mjs scripts/move-declarations.ts",
     "reexports:remove": "node --import ./scripts/node/register.mjs scripts/remove-reexports.ts",
     "szz": "bun scripts/szz.ts",
+    "issues:status": "bun scripts/issue-status.ts",
     "scope": "bun scripts/scope.ts",
     "scope:backtest": "bun scripts/scope-backtest.ts",
     "reqs:sync": "bun scripts/reqs-sync.ts",
