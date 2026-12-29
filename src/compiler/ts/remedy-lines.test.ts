@@ -746,6 +746,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'names the head of the declaration that replaces a refused stage call, `@vertex export function vs(…)`, with its parameters left open, and of the one that replaces `export default` on an entry, `export function k`: a head and no whole declaration; `typeshade migrate` writes each, and `stage-call.test.ts` holds the file it writes to compile clean in both halves (changes 0130 and 0140)',
     },
     {
+      file: 'function-values/refused-for-now.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the change of two sets of string literals into one, which only the author can choose: no declaration; `function-value-ids.test.ts` holds the refusal in both halves, and the types of one set accepted beside it (Rules 7.10, 8.17)',
+    },
+    {
       file: 'type-map/script-declarations.ts',
       sites: 1,
       lines: 0,

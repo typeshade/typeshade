@@ -17,12 +17,15 @@ import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
+import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
-import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
+import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
+import { refusesChoice } from './common-type.js';
+import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
 import { callsStaticSuper } from '../lower/class-methods/static-super-call.js';
@@ -40,6 +43,9 @@ import {
   functionValueTag,
   slotLayoutOf,
   wantFunctionValue,
+  noteOwnTypes,
+  ownTypesOf,
+  type OwnTypes,
 } from './state.js';
 
 export function functionValueEligible(decl: FuncDecl): boolean {
@@ -65,6 +71,10 @@ export function lowerFunctionValue(
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);
   noteMember(sourceFile, structName, decl.name, originOf(decl));
+  noteOwnTypes(sourceFile, decl.name, {
+    params: decl.params.slice(captured.length).map((p) => p.type),
+    ret: decl.ret,
+  });
   const mine = slotLayoutOf(sourceFile, structName);
   const where = mine.of.get(decl.name) ?? [];
   const args: Expr[] = [
@@ -82,7 +92,7 @@ export function lowerFunctionValue(
 function forwardDeclaration(
   name: string,
   captures: readonly { readonly type: ShaderType }[],
-  signature: FunctionSignature,
+  signature: OwnTypes,
 ): FuncDecl {
   return {
     name,
@@ -95,26 +105,9 @@ function forwardDeclaration(
   };
 }
 
-interface Arm {
+export interface Arm {
   readonly call: Expr;
   readonly setup: readonly Stmt[];
-}
-
-const isValue = (type: ShaderType): boolean =>
-  type.kind === 'scalar' || type.kind === 'vec' || type.kind === 'f64';
-
-function valuesAhead(
-  signature: FunctionSignature,
-  scope: LoweringScope,
-  lower: (into: TsCompilerDiagnostic[]) => readonly Expr[] | undefined | null,
-): readonly Expr[] | null {
-  if (signature.rest !== undefined || !signature.params.every(isValue)) return null;
-  const said: TsCompilerDiagnostic[] = [];
-  const isTyped = (values: readonly Expr[] | undefined | null): boolean =>
-    said.length === 0 &&
-    values?.every((v, i) => typeKey(v.type) === typeKey(signature.params[i]!)) === true;
-  const values = scope.keepingIf(() => lower(said), isTyped);
-  return isTyped(values) ? values! : null;
 }
 
 export function heldMemberCalls(
@@ -132,7 +125,11 @@ export function heldMemberCalls(
   const decls = names.map(
     (name) =>
       emittedCallee(scope, name) ??
-      forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
+      forwardDeclaration(
+        name,
+        functionValueCaptures(sourceFile, structName, name),
+        ownTypesOf(sourceFile, name) ?? signature,
+      ),
   );
   const written = lowered === undefined && isCallExpression(node) ? node : undefined;
   const passed = lowered?.length ?? written?.arguments.length;
@@ -167,11 +164,18 @@ export function heldMemberCalls(
       into,
     );
   const isDropped =
-    written !== undefined && isElastic(signature) && written.arguments.length > least;
+    written !== undefined &&
+    dropsRest(signature, written.arguments.length) &&
+    written.arguments.length > least;
   const readsACell = names.some((name) =>
     functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
   );
-  const isShared = written !== undefined && names.length > 1 && readsACell && scope.canHoist();
+  const isShared =
+    written !== undefined &&
+    names.length > 1 &&
+    readsACell &&
+    scope.canHoist() &&
+    names.every((name) => takesTheIds(signature, ownTypesOf(sourceFile, name)));
   const hoisted = isDropped
     ? ahead(least, diagnostics)
     : isShared
@@ -249,7 +253,9 @@ export function lowerHeldCall(
   }
   const held = takenOnce(node, callee, sourceFile, scope);
   const signature = functionValueSignature(held.type)!;
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
+  const arms = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
+  if (arms === undefined) return undefined;
+  const calls = withOneResult(arms, signature.ret, node, sourceFile, scope, diagnostics);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return afterCallee(calls[0]!.call, held, scope);
@@ -364,7 +370,11 @@ export function lowerHeldCallOf(
   if (invoked !== undefined) return invoked;
   const before = diagnostics.length;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
-  if (value === undefined) return diagnostics.length > before ? { expr: undefined } : undefined;
+  if (value === undefined) {
+    const isRefused =
+      diagnostics.length > before || refusesChoice(node.expression, sourceFile, scope, diagnostics);
+    return isRefused ? { expr: undefined } : undefined;
+  }
   if (!readsStaticMember(node.expression, scope)) receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

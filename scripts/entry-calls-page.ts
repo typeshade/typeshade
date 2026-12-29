@@ -958,7 +958,13 @@ function glTextureOf(rt: Device, t: ProgramTexture): WebGLTexture {
 
 /** A storage texture of the runtime, holding `t`'s texels. */
 function storageTextureOf(rt: Device, t: ProgramTexture): Texture {
-  const tex = rt.texture({ size: [t.size[0], t.size[1]], format: t.format, storage: true });
+  const solid = t.dim === '3d';
+  const tex = rt.texture({
+    size: solid ? [...t.size] : [t.size[0], t.size[1]],
+    dimension: solid ? '3d' : '2d',
+    format: t.format,
+    storage: true,
+  });
   const data = texelsOf(t);
   if (rt.tier === 'webgpu') {
     const device = rt.native as unknown as {
@@ -969,16 +975,18 @@ function storageTextureOf(rt: Device, t: ProgramTexture): Texture {
     device.queue.writeTexture(
       { texture: tex.texture },
       data,
-      { bytesPerRow: t.size[0] * TEXEL_BYTES[t.format] },
-      [t.size[0], t.size[1], 1],
+      { bytesPerRow: t.size[0] * TEXEL_BYTES[t.format], rowsPerImage: t.size[1] },
+      [...t.size],
     );
   } else {
     const gl = rt.native as WebGL2RenderingContext;
     const [, format, type] = glFormatOf(gl, t.format);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.bindTexture(gl.TEXTURE_2D, tex.texture as WebGLTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.size[0], t.size[1], format, type, data);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    const target = solid ? gl.TEXTURE_3D : gl.TEXTURE_2D;
+    gl.bindTexture(target, tex.texture as WebGLTexture);
+    if (solid) gl.texSubImage3D(target, 0, 0, 0, 0, ...t.size, format, type, data);
+    else gl.texSubImage2D(target, 0, 0, 0, t.size[0], t.size[1], format, type, data);
+    gl.bindTexture(target, null);
   }
   return tex;
 }

@@ -76,7 +76,7 @@ describe('a Device on the webgl2 tier holds the frame layer (change 0174)', () =
   it('texture refuses a layered, 3D or multisampled texture with its reason', async () => {
     const { dev } = await open();
     expect(() => dev.texture({ size: [2, 2, 3], format: 'rgba8unorm' })).toThrow(
-      'the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
+      'an array or a 1D texture is not supported yet on the WebGL2 tier (Rule 11.11); it makes a 2D texture of one layer or a 3D texture.',
     );
     expect(() => dev.texture({ size: [2, 2], format: 'rgba8unorm', sampleCount: 4 })).toThrow(
       'a multisampled texture is not supported yet on the WebGL2 tier',

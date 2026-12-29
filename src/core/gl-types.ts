@@ -55,6 +55,7 @@ interface GlContext {
   readonly INVALID_OPERATION: number;
   readonly INVALID_VALUE: number;
   readonly LINK_STATUS: number;
+  readonly MAX_3D_TEXTURE_SIZE: number;
   readonly MAX_ARRAY_TEXTURE_LAYERS: number;
   readonly MAX_TEXTURE_SIZE: number;
   readonly MAX_VERTEX_TEXTURE_IMAGE_UNITS: number;

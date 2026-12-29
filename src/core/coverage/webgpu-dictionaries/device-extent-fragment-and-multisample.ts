@@ -68,10 +68,9 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no WebGPU device.texture call gives a third size entry (src/runtime/resources.ts:226-232); TextureOptions.size',
       645,
     ),
-    webgl2: refused(
-      'Rule 11.11',
-      'size [width, height]',
-      'an array or a 3D texture is not here (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); the read-back GPUTexture.depthOrArrayLayers is typed for one layer',
+    webgl2: typed(
+      'src/runtime/gl-volume-texture.test.ts',
+      'the depth of a 3D texture; also: refused (Rule 11.11) for array layers (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
     ),
   },
   {

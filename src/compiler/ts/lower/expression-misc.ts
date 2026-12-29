@@ -13,6 +13,8 @@ import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
+import { asType } from '../function-values/widen.js';
+import { passedType, resultOf } from '../function-values/passed-keys.js';
 import { refuseWithoutInstance } from './generic-without-instance.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
@@ -21,18 +23,19 @@ import { isObjectType } from '../new-object.js';
 import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
 import { pushDiag } from './push-diag.js';
+import { refuseOtherKeys } from './expression/key-operands.js';
 import { TS_CODES } from '../codes.js';
 import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
-import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
+import { absentLiteral, absentOf, isOptional, optionalInner } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
-import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
+import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
-  isElastic,
+  dropsRest,
   refuseShortRestCall,
   takenArguments,
   type ElasticShape,
@@ -54,7 +57,7 @@ function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
   return (
     want !== undefined &&
     isFunctionValue(value.type) &&
-    isFunctionValue(want) &&
+    isFunctionValue(optionalInner(want) ?? want) &&
     typeKey(value.type) !== typeKey(want)
   );
 }
@@ -110,11 +113,11 @@ export function lowerUserCall(
   )
     return undefined;
   const hoisted =
-    opts.lowered === undefined && isElastic(handed) && all.length > takes
+    opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes
       ? hoistedArguments(
           all,
           takes,
-          (i) => decl.params[leading.length + i]?.type,
+          (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
           shown,
           sourceFile,
           scope,
@@ -125,7 +128,9 @@ export function lowerUserCall(
   const written = takenArguments(all, takes, handed);
   const given = hoisted ?? opts.lowered;
   const preLowered =
-    given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
+    given !== undefined && (hoisted !== null || dropsRest(handed, given.length))
+      ? given.slice(0, takes)
+      : given;
   const args: Expr[] = [...leading];
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
@@ -160,13 +165,12 @@ export function lowerUserCall(
       return undefined;
     for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
+      if (refuseOtherKeys(value, written[i]!, want, sourceFile, diagnostics)) return undefined;
       const inner = optionalInner(want);
       const fitted =
         inner === undefined
           ? orDefault(value, written[i]!, leading.length + i)
-          : typeKey(value.type) === typeKey(inner)
-            ? presentOf(want!, value)
-            : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);
+          : asType(value, want!, { node: written[i]!, sourceFile, scope, diagnostics });
       if (!fitted) return undefined;
       args.push(fitted);
     }
@@ -190,7 +194,7 @@ export function lowerUserCall(
         arg,
         (mayOmit(at) || isIdentifier(arg)
           ? optionalForDefault(arg, decl, at, sourceFile, scope)
-          : undefined) ?? param?.type,
+          : undefined) ?? passedType(param?.type, handed, i),
         sourceFile,
         scope,
         diagnostics,
@@ -266,7 +270,7 @@ export function lowerUserCall(
       return undefined;
     }
   }
-  const call = userCallExpr(decl, args, node, sourceFile);
+  const call = resultOf(userCallExpr(decl, args, node, sourceFile), handed);
   const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
   return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }
@@ -278,12 +282,11 @@ function wrapHandedResult(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const shape = handedShapeOf(node, scope, sourceFile);
-  const inner = optionalInner(shape?.ret);
-  if (shape === undefined || inner === undefined) return call;
-  if (isOptional(call.type))
-    return convertOptional(call, shape.ret!, node, sourceFile, scope, diagnostics);
-  return typeKey(inner) === typeKey(call.type) ? presentOf(shape.ret!, call) : call;
+  const wanted = handedShapeOf(node, scope, sourceFile)?.ret;
+  const settles = wanted && (isOptional(wanted) || isFunctionValue(wanted));
+  return settles && typeKey(call.type) !== typeKey(wanted)
+    ? asType(call, wanted, { node, sourceFile, scope, diagnostics })
+    : call;
 }
 
 function handedShapeOf(

@@ -63,7 +63,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'use a 2D texture; omit depthSlice',
-      'a slice of a 3D texture; the `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts` refuses a dimension other than 2d',
+      'a slice of a 3D texture; `recordPass` of `src/runtime/gl-draw/record-pass.ts` refuses a 3D colour target',
     ),
   },
   {

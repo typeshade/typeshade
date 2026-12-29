@@ -35,7 +35,7 @@ const LAYERS = {
   },
   webgl2: {
     layered:
-      'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
+      'texture(): an array or a 1D texture is not supported yet on the WebGL2 tier (Rule 11.11); it makes a 2D texture of one layer or a 3D texture.',
     past: 'write(): layer 1 is not a whole number from 0 to 0. This texture has 1 layer.',
   },
 };

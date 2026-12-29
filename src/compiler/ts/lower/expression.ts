@@ -89,6 +89,7 @@ import {
   isValueSensitive,
   isEqualityOperator,
 } from './expression/operators.js';
+import { usedWithRefused } from './expression/text-operand.js';
 import { keyLiteral, refuseKeyOperands } from './expression/key-operands.js';
 import { pair } from './expression/operand-reads.js';
 import { lowerArithmeticOf } from './expression/arithmetic.js';
@@ -243,6 +244,7 @@ function lowerExpressionNode(
     return keyLiteral(node, contextual!, sourceFile, diagnostics);
   }
   if (isStringLiteralLikeNode(node) || isTemplateExpression(node)) {
+    if (usedWithRefused(node, sourceFile, diagnostics)) return undefined;
     pushDiag(
       diagnostics,
       sourceFile,
