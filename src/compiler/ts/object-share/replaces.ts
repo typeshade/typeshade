@@ -1,18 +1,29 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, PropertyAccessExpression } from 'typescript/ast';
+import type {
+  BindingElement,
+  Expression,
+  Identifier,
+  Node,
+  ParameterDeclaration,
+  PropertyAccessExpression,
+  PropertyDeclaration,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isBindingElement,
   isCallExpression,
   isConstructorDeclaration,
   isElementAccessExpression,
+  isFunctionLike,
   isIdentifier,
   isLiteralExpression,
   isNewExpression,
   isParameterDeclaration,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
   isSpreadElement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -20,12 +31,13 @@ import { newObject } from '../new-object.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
 import { calleesOf, type Call, type Callee } from '../object-reference/callees.js';
 import { functionsRunAsACallback } from '../object-reference/held-functions.js';
-import { mayRun, type Running } from '../object-reference/members.js';
+import { fieldsMade, mayRun, type Running } from '../object-reference/members.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import { writesArgument } from '../object-reference/written.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { Reader, within } from '../source-types.js';
+import { gettersDestructured } from './destructured-getters.js';
 import { isOfTheReceiver, isOutOfSight, isStored } from './held-this.js';
 import {
   SOME_OBJECT,
@@ -37,7 +49,12 @@ import {
 } from './named-places.js';
 import { ASSIGNS } from './uses.js';
 
-type Runs = Callee | Running;
+type Runs = Callee | Running | PropertyDeclaration;
+
+const parametersOf = (f: Runs): readonly ParameterDeclaration[] =>
+  isPropertyDeclaration(f) ? [] : f.parameters;
+
+const codeOf = (f: Runs): Node | undefined => (isPropertyDeclaration(f) ? f.initializer : f.body);
 
 interface Edge {
   readonly callee: Runs;
@@ -126,8 +143,8 @@ function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {
 }
 
 const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
-  { root: THIS, declared: ownerOfThis(fn.body ?? fn), steps: [], orDeeper: true },
-  ...fn.parameters.map((q): NamedPlace => ({
+  { root: THIS, declared: ownerOfThis(codeOf(fn) ?? fn), steps: [], orDeeper: true },
+  ...parametersOf(fn).map((q): NamedPlace => ({
     root: isIdentifier(q.name) ? q.name.text : '',
     declared: q,
     steps: [],
@@ -142,7 +159,7 @@ function inTermsOfTheCall(
   replaced: readonly NamedPlace[],
 ): readonly NamedPlace[] {
   return replaced.flatMap((p) => {
-    const at = callee.parameters.findIndex((q) => q === p.declared);
+    const at = parametersOf(callee).findIndex((q) => q === p.declared);
     if (at >= 0) return (taken.get(at) ?? []).map((outer) => underneath(outer, p));
     if (p.root !== THIS) return [p];
     if (p.declared === callee || isOfTheReceiver(callee, field, p.declared))
@@ -156,14 +173,20 @@ function bodyOf(fn: Runs): Body {
   const placesOf: PlacesOf = (e) => namedPlaces(e, reader, (x) => reader.isObject(x));
   const replaced: NamedPlace[] = [];
   const edges: Edge[] = [];
+  const isOfAField = isPropertyDeclaration(fn);
   const visit = (n: Node): void => {
+    if (isOfAField && isFunctionLike(n)) return;
     replaced.push(...assigned(n, fn, placesOf, reader), ...filled(n, placesOf));
     if (runsAnUnknownFunction(n, reader)) replaced.push(...everythingGivenTo(fn));
     edges.push(...edgesOf(n, placesOf, reader));
     n.forEachChild(visit);
   };
-  for (const q of fn.parameters) if (q.initializer !== undefined) visit(q.initializer);
-  if (fn.body !== undefined) visit(fn.body);
+  for (const q of parametersOf(fn)) {
+    if (!isIdentifier(q.name)) visit(q.name);
+    if (q.initializer !== undefined) visit(q.initializer);
+  }
+  const code = codeOf(fn);
+  if (code !== undefined) visit(code);
   const ofTheNewObject = (p: NamedPlace): boolean =>
     isConstructorDeclaration(fn) && p.root === THIS && p.declared === fn;
   return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
@@ -221,6 +244,7 @@ function isNumber(value: Expression): boolean {
 
 function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
   if (isPropertyAccessExpression(n)) return accessorEdges(n, placesOf, reader);
+  if (isBindingElement(n)) return destructuredEdges(n, placesOf, reader);
   if (!isCallExpression(n) && !isNewExpression(n)) return [];
   const callee = bare(n.expression);
   const receiver =
@@ -236,6 +260,11 @@ function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
   return [
     ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver, ...called })),
     ...callbackEdges(n, placesOf),
+    ...(isNewExpression(n) ? fieldsMade(callee) : []).map((f): Edge => ({
+      callee: f,
+      taken: new Map(),
+      receiver: [],
+    })),
   ];
 }
 
@@ -290,4 +319,22 @@ function accessorEdges(
   const { parent } = n;
   const value = isBinaryExpression(parent) && parent.left === n ? placesOf(parent.right) : [];
   return running.map((f) => ({ callee: f, taken: new Map([[0, value]]), receiver }));
+}
+
+function destructuredEdges(
+  element: BindingElement,
+  placesOf: PlacesOf,
+  reader: Reader,
+): readonly Edge[] {
+  const { parent } = element.parent;
+  const from = isVariableDeclaration(parent) ? parent.initializer : undefined;
+  const receiver =
+    from === undefined
+      ? [{ root: SOME_OBJECT, steps: [], orDeeper: true as const }]
+      : placesOf(from);
+  return gettersDestructured(element, reader).map((f) => ({
+    callee: f,
+    taken: new Map(),
+    receiver,
+  }));
 }

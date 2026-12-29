@@ -13899,8 +13899,8 @@ export function f(): f32 {
    holds, or a method of an object literal. The program compiles where a copy
    at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
    with an `f` that does `m = { … }`: `q` keeps the first object. The compiler does so
-   only where four things hold. Only calls put another object there. No call swaps the object into another place. The object is in a
-   module variable outside storage and workgroup memory. And nothing may write into the
+   only where four things hold. Only calls, `new` or getters put another object there. None of them swaps the object into another place. The object is in a
+   module variable outside storage and workgroup memory or in a static field. And nothing may write into the
    object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts
