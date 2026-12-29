@@ -1,10 +1,21 @@
 import { isSymbolicLink, type LinkFs } from '../compiler/ts/host-face/view-link.js';
+import { runWatched, type SpawnSync } from './explain/watch.js';
 import { runCli, type CliHost } from './run.js';
 
 interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
   realpathSync(path: string): string;
+  mkdtempSync(prefix: string): string;
+  rmSync(
+    path: string,
+    options: {
+      recursive: true;
+      force: true;
+      maxRetries: number;
+      retryDelay: number;
+    },
+  ): void;
   readdirSync(path: string): string[];
   statSync(
     path: string,
@@ -14,8 +25,13 @@ interface NodeFs extends LinkFs {
 
 interface NodeProcess {
   readonly argv: readonly string[];
+  readonly execPath: string;
+  readonly platform: string;
   cwd(): string;
-  readonly env: { readonly HOME?: string; readonly USERPROFILE?: string };
+  readonly env: Readonly<Record<string, string | undefined>> & {
+    readonly HOME?: string;
+    readonly USERPROFILE?: string;
+  };
   exitCode?: number;
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
@@ -23,6 +39,7 @@ interface NodeProcess {
 
 interface NodeUrl {
   fileURLToPath(url: URL): string;
+  pathToFileURL(path: string): URL;
 }
 
 function versionDifference(project: string, launcher: string): string {
@@ -38,7 +55,11 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
   const fsModule: string = 'node:fs';
   const fs = (await import(fsModule)) as NodeFs;
   const urlModule: string = 'node:url';
-  const { fileURLToPath } = (await import(urlModule)) as NodeUrl;
+  const { fileURLToPath, pathToFileURL } = (await import(urlModule)) as NodeUrl;
+  const childModule: string = 'node:child_process';
+  const { spawnSync } = (await import(childModule)) as { spawnSync: SpawnSync };
+  const osModule: string = 'node:os';
+  const { tmpdir } = (await import(osModule)) as { tmpdir(): string };
   const proc = (globalThis as unknown as { process: NodeProcess }).process;
 
   // Why: the `pathname` of a file URL is `/D:/...` on Windows (#384).
@@ -94,6 +115,20 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
     list: (path) => fs.readdirSync(path),
     stdout: (text) => void proc.stdout.write(text),
     stderr: (text) => void proc.stderr.write(text),
+    system: {
+      platform: proc.platform,
+      env: proc.env,
+      newTemporaryFolder: () => fs.mkdtempSync(`${tmpdir()}/typeshade-driver-`).replace(/\\/g, '/'),
+      removeFolder: (path) =>
+        fs.rmSync(path, {
+          recursive: true,
+          force: true,
+          maxRetries: 20,
+          retryDelay: 250,
+        }),
+      fileUrl: (path) => pathToFileURL(path).href,
+      run: (request) => runWatched(spawnSync, proc.execPath, proc.env, request),
+    },
   };
 
   proc.exitCode = runCli(proc.argv.slice(2), host, { version });

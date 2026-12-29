@@ -11,6 +11,8 @@ import { formatCheckReport } from '../format.js';
 import { relativeTo, resolvePath } from '../paths.js';
 import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
+import { driverRows } from './driver-rows.js';
+import type { Driver } from './driver.js';
 import { namesFrom } from './names.js';
 import { explainJson, fileRecord, NOT_LISTED, type FileRecord } from './report.js';
 import { explainText } from './text.js';
@@ -27,7 +29,12 @@ function printDiagnostics(host: CliHost, report: CheckReport): void {
   host.stdout(formatCheckReport(report, 'text', texts));
 }
 
-export function explain(files: readonly string[], host: CliHost, format: ExplainFormat): number {
+export function explain(
+  files: readonly string[],
+  host: CliHost,
+  format: ExplainFormat,
+  driver?: Driver,
+): number {
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
   const service = createTypeshadeLanguageService({ readDocument });
@@ -50,7 +57,9 @@ export function explain(files: readonly string[], host: CliHost, format: Explain
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (checked.errors > 0) continue;
     const { module } = compile(text, { fileName: path, readDocument });
-    records.push(fileRecord(shown(path), explainModule(module, renderPart), nameOf, shown));
+    const cost = explainModule(module, renderPart);
+    const rowOf = driver && driverRows(driver, module, cost.entries, nameOf);
+    records.push(fileRecord(shown(path), cost, nameOf, shown, rowOf));
   }
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
   if (format === 'json') host.stdout(explainJson({ files: records, diagnostics }));
