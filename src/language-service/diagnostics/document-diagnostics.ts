@@ -12,6 +12,7 @@ import { byDocumentOrder } from '../service/document-order.js';
 import { linkingPrograms } from '../service/linking-programs.js';
 import type { LanguageSession } from '../session/language-session.js';
 import type { ProgramView } from '../session/program-view.js';
+import { withoutFalseArithmeticReports } from '../type-parameter-trial/without-false-reports.js';
 import type { TypeshadeDiagnostic, TypeshadePosition } from '../types.js';
 
 const before = (a: TypeshadePosition, b: TypeshadePosition): boolean =>
@@ -52,7 +53,13 @@ export function documentDiagnostics(
   const fileName = normalizeSourcePath(uri);
   entry.diagnostics ??= mergeDiagnostics(
     sourceFile,
-    getTypeScriptDiagnostics(view, uri, sourceFile),
+    withoutFalseArithmeticReports(getTypeScriptDiagnostics(view, uri, sourceFile), view.checker, {
+      sourceFile,
+      fileName,
+      analysis: entry.analysis,
+      projected: view.plan.insertionsOf(fileName),
+      analyse: (text, projected) => analyses.trialOf(fileName, text, projected),
+    }),
     getTypeshadeDiagnostics(entry.analysis, sourceFile.text, fileName, uri),
     merge ? { result: entry.analysis, tree: entry.tree, fileName } : undefined,
     view.checker,

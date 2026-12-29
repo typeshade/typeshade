@@ -14,6 +14,7 @@ import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
+  isForStatement,
   isIdentifier,
   isObjectBindingPattern,
   isVariableDeclarationList,
@@ -91,7 +92,8 @@ export function lowerDeclarationKind(
     (decl.parent.flags & (NodeFlags.Let | NodeFlags.Const)) === 0;
   const written = isConst ? 'const' : isVar ? 'var' : 'let';
   if (scope.hasInCurrent(name)) {
-    if (isVar && redeclaresVar(decl, name)) return undefined;
+    const isInForHead = isForStatement(decl.parent.parent);
+    if (isVar && !isInForHead && redeclaresVar(decl, name)) return undefined;
     pushDiag(
       diagnostics,
       sourceFile,
