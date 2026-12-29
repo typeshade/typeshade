@@ -38,6 +38,7 @@ type LateKind = 'instead of the argument' | 'for no argument';
 export interface MethodWalk {
   readonly shown: string;
   readonly captured: number;
+  readonly span: Stmt['span'];
 }
 
 interface Marks {

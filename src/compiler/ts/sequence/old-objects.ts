@@ -3,7 +3,7 @@ import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
-import { listWalkedBy, methodWalking, walking } from './moved.js';
+import { listWalkedBy, methodWalking, walking, type MethodWalk } from './moved.js';
 import { keyOf, placeOf } from './object-places.js';
 import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
@@ -106,7 +106,7 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
   const method = methodWalking(loop);
   if (fateIn(read === undefined ? loop.body : again) === 'changed and replaced') {
     if (method !== undefined) {
-      refuseReplacingMethod(method.shown, loop.span, fn);
+      refuseReplacingMethod(method, fn);
       return loop;
     }
     const replaces = (x: Expr): boolean => fateIn([{ s: 'call', expr: x }]).endsWith('replaced');
@@ -128,9 +128,9 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     : withListOf(kept, list, method.captured, loop, fn);
 }
 
-const refuseReplacingMethod = (method: string, span: Stmt['span'], fn: Fn): void =>
+const refuseReplacingMethod = ({ shown, span }: MethodWalk, fn: Fn): void =>
   refuse(
-    `The function that "${method}" runs may put another list in the place of the one that it ` +
+    `The function that "${shown}" runs may put another list in the place of the one that it ` +
       `walks, and it also writes into that list. TypeScript walks the list from before, with what ` +
       `was written into it. ${APART}after the call, if the function does not read the new list.`,
     span,

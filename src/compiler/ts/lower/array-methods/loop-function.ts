@@ -70,8 +70,8 @@ export function loopFunction(
   const loop = (from: number, body: Stmt[]): Stmt => {
     const s = counting(from, body);
     if (o.kernel === true) return s;
-    const by = { shown: o.shown, captured: caps.length };
-    return walkingByMethod(o.span === undefined ? s : { ...s, span: o.span }, arrayIn, by);
+    const { shown, span } = o;
+    return walkingByMethod(s, arrayIn, { shown, captured: caps.length, span });
   };
   const passed = [at(i), index, ...(arrayType.size !== undefined ? [arrayIn] : [])];
   let ret: ShaderType;
