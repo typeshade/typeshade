@@ -8,9 +8,9 @@ import type { HostCallers } from '../host-calls.js';
 import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 
-type Call = Extract<Expr, { op: 'call' }>;
+export type Call = Extract<Expr, { op: 'call' }>;
 
-function callsOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Call[] {
+export function callsOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Call[] {
   const out: Call[] = [];
   const visit = (s: Stmt): void =>
     eachStmtExpr(
