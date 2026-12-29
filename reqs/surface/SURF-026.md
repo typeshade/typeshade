@@ -4,6 +4,7 @@ derived: false
 level: 26
 links:
 - RULE-0201: AeNYD5TVO5mkP_ZWhH7ZeA7Js0Ryjd4Anr2SC2iMU3g=
+- RULE-0302: iiIoho_Yt6bZzQEW9yzeTnoRGNF6bAPJortCxjSBG_A=
 - RULE-0501: 4dQIQQlEoy1mQJYqzwxdAmpq67M5jxYm0rXu1eKn0uE=
 - RULE-0609: DIAMvYYfwoWO8o3YvbOtpT8QGUhoYeOMm5WyK-60qEk=
 - RULE-0610: CPuyXQw2M-8VDtcukv8JgcoSN2q4lHGdbOS0hJkIqpw=
@@ -19,7 +20,7 @@ links:
 - RULE-0814: EoO37s9SlSQp-GjvVPBPQx-VEyzYHXmn5VxbYX5v8AU=
 - RULE-0815: 0FrSw2QS2IA5gidXWeBTDqS3K7OeMxTUm2tRcR7ZSo0=
 - RULE-0816: hBnX87j-6F_E4AeBaC_O3ea2NrcYPQ7qsQhXZ8sq_5A=
-- RULE-0818: FCi4IJ_iN3BlfoWFKV0_QejVttP6re6jtyswsswV2JM=
+- RULE-0818: sFusckGcsdnulVrIeY-33JM0UArhPXdNUpsKAch8450=
 - RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 - RULE-0828: 1Ca8CiECinZIwBNfolyEwZbIXrHzzJUrgxECTfpG-JM=
@@ -27,10 +28,10 @@ links:
 - RULE-1207: hurkLbea_7RtjzUY-DzgO-2awnIntPazikiQCDDLVwY=
 normative: true
 ref: ''
-reviewed: Nsa2rlcElEvXdIKf-P0qUd8HAQjdlGX-ZPwSjAQ9WVg=
+reviewed: JizV-pPxEyhcDH3GFie5HGwaz8ujLD8QRkt9S5EZazA=
 source: docs/use-typeshade-surface.md §26
 ---
 
 # Classes with methods, a constructor and static functions
 
-docs/use-typeshade-surface.md §26, "Classes with methods, a constructor and static functions": the surface section that explains Rule 2.1, Rule 5.1, Rule 6.9, Rule 6.10, Rule 7.2, Rule 7.9, Rule 8.4, Rule 8.8, Rule 8.9, Rule 8.10, Rule 8.11, Rule 8.12, Rule 8.13, Rule 8.14, Rule 8.15, Rule 8.16, Rule 8.18, Rule 8.19, Rule 8.21, Rule 8.28, Rule 8.29, Rule 12.7.
+docs/use-typeshade-surface.md §26, "Classes with methods, a constructor and static functions": the surface section that explains Rule 2.1, Rule 3.2, Rule 5.1, Rule 6.9, Rule 6.10, Rule 7.2, Rule 7.9, Rule 8.4, Rule 8.8, Rule 8.9, Rule 8.10, Rule 8.11, Rule 8.12, Rule 8.13, Rule 8.14, Rule 8.15, Rule 8.16, Rule 8.18, Rule 8.19, Rule 8.21, Rule 8.28, Rule 8.29, Rule 12.7.

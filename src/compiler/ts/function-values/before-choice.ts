@@ -5,7 +5,13 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isReference, isTheSameLater } from '../sequence/arguments.js';
 import { mustRunOnce, argumentsRunFirst } from '../sequence/runs-once.js';
-import { argumentsFor, throughHelper, type HeldArguments, type HeldBody } from './held-once.js';
+import {
+  argumentsFor,
+  takeTheIdsOf,
+  throughHelper,
+  type HeldArguments,
+  type HeldBody,
+} from './held-once.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
 
@@ -33,8 +39,10 @@ export function runBeforeChoice(
   diagnostics: TsCompilerDiagnostic[],
 ): BeforeChoice | undefined {
   const { name } = held.type as { name: string };
-  const { ret } = functionValueSignature(held.type)!;
-  if (!scope.canHoist() || functionValueMembers(sourceFile, name).length < 2) return undefined;
+  const signature = functionValueSignature(held.type)!;
+  const members = functionValueMembers(sourceFile, name);
+  if (!scope.canHoist() || members.length < 2) return undefined;
+  if (!takeTheIdsOf(held, sourceFile)) return undefined;
   const found: TsCompilerDiagnostic[] = [];
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),
@@ -46,7 +54,7 @@ export function runBeforeChoice(
   if (
     passed === undefined ||
     !argumentsRunFirst(passed.args, scope) ||
-    (isReference(ret) && passed.args.every((arg) => scope.isAlreadyHeld(arg)))
+    (isReference(signature.ret) && passed.args.every((arg) => scope.isAlreadyHeld(arg)))
   ) {
     drop();
     return undefined;

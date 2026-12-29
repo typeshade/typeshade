@@ -88,7 +88,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'src/runtime/runtime.test.ts',
-      'one layer, size: [width, height]; also: refused (Rule 11.11) for more than one layer or a 3d texture (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); the input key GPUExtent3DDict.depthOrArrayLayers takes the same refusal (Rule 11.11)',
+      'one layer, size: [width, height]; a 3D texture gives its depth (`src/runtime/gl-volume-texture.test.ts`); also: refused (Rule 11.11) for more than one array layer (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
     ),
   },
   {
@@ -139,7 +139,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'src/runtime/runtime.test.ts',
-      '2d textures of one layer; also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d and for more than one layer (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
+      '2d textures of one layer and 3d textures (`src/runtime/gl-volume-texture.test.ts`); also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for more than one array layer (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
     ),
   },
   {

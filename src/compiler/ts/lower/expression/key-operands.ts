@@ -1,4 +1,4 @@
-import { logicalTypeKey as typeKey } from '../../optional.js';
+import { logicalTypeKey as typeKey, optionalInner } from '../../optional.js';
 import { placeOf } from '../place-of.js';
 import type { Expression, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
 import { isBinaryExpression, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
@@ -9,6 +9,8 @@ import { authorTypeText } from '../../context.js';
 import type { BinaryParts } from './binary-parts.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
+import { otherKeysSentence } from '../../function-values/refused-for-now.js';
+import { keepsIds, keyFlowOfValue } from '../../key-flow.js';
 import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
 import { skipParens } from './parentheses.js';
 import { isEqualityOperator } from './operators.js';
@@ -109,6 +111,28 @@ export function keyMismatchSentence(
   );
 }
 
+export function refuseOtherKeys(
+  value: Expr,
+  node: Expression,
+  want: ShaderType | undefined,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (want === undefined) return false;
+  const present = optionalInner(want);
+  const place = optionalInner(value.type) === undefined && present !== undefined ? present : want;
+  if (typeKey(value.type) !== typeKey(place)) return false;
+  const flow = keyFlowOfValue(value.type, place);
+  if (keepsIds(flow)) return false;
+  const [from, to] = [authorTypeText(value.type), authorTypeText(place)];
+  const [message, code] =
+    flow === 'none'
+      ? [`Type mismatch: ${from} to ${to}.`, TS_CODES.TYPE_MISMATCH]
+      : [otherKeysSentence(value.type, place), TS_CODES.UNSUPPORTED];
+  pushDiag(diagnostics, sourceFile, placeOf(node), message, code);
+  return true;
+}
+
 export function refuseKeyMismatch(
   value: Expr,
   node: Expression,
@@ -116,7 +140,9 @@ export function refuseKeyMismatch(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (!keysDisagree(contextual, value.type)) return false;
+  if (!keysDisagree(contextual, value.type)) {
+    return refuseOtherKeys(value, node, contextual, sourceFile, diagnostics);
+  }
   pushDiag(
     diagnostics,
     sourceFile,

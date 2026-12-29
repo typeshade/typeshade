@@ -39,6 +39,7 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { keepsAbsent } from '../binding-model.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -63,6 +64,7 @@ import { narrowingAt } from '../narrowing.js';
 import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
 import { takenAlone } from './optional-values/taken-alone.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
@@ -114,6 +116,9 @@ export function refuseOptionalUse(
   return true;
 }
 
+const bothFunctions = (a: ShaderType, b: ShaderType): boolean =>
+  isFunctionValue(a) && isFunctionValue(b);
+
 export function lowerOptionalRead(
   id: Identifier,
   b: Binding,
@@ -127,7 +132,8 @@ export function lowerOptionalRead(
   if (narrowedStateOf(sourceFile, id, b.type) === 'present')
     return takenAlone(valueOf(rawRead(b), inner), id);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
-  if (isOptional(contextual) && typeKey(optionalInner(contextual)!) === typeKey(inner))
+  const into = optionalInner(contextual);
+  if (into !== undefined && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner)))
     return narrowed;
   pushDiag(diagnostics, sourceFile, placeOf(id), unnarrowedReadSentence(id, b.type, sourceFile));
   return undefined;
@@ -363,6 +369,7 @@ export function convertOptional(
   _scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (refuseOtherKeys(value, node, target, sourceFile, diagnostics)) return undefined;
   const from = optionalAbsence(value.type);
   const to = optionalAbsence(target);
   if (from === undefined || to === undefined || typeKey(value.type) === typeKey(target))

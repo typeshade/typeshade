@@ -13,6 +13,7 @@ import { deadBranch } from './opt/dead-branch.js';
 import { dce } from './opt/dce.js';
 import { memberFold } from './opt/member-fold.js';
 import { fixpoint } from './opt/optimize.js';
+import { markMade } from '../ir/made.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 const CLEANUP = [constProp, deadBranch, trimUnreachable, memberFold, dce];
@@ -145,7 +146,7 @@ export function specializeCalls(input: ModuleDecl): ModuleDecl {
     const hit = cache.get(key);
     if (hit) return hit;
     if (variants >= MAX_VARIANTS || nodes + cost(source) > MAX_NODES) return undefined;
-    const built = build(fresh(source.name));
+    const built = markMade(build(fresh(source.name)));
     const draft = splitStructLocals(built, { ...m, funcs: [...m.funcs, built] }, fresh);
     // Shared analyses see the whole module, including this new declaration.
     const whole = { ...m, funcs: [...m.funcs, draft] };

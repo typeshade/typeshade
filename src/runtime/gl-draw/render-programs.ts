@@ -197,7 +197,11 @@ export class GlRenderPrograms {
         name: glslNameOf(b),
         label: name,
         ...(paired !== undefined ? { samplerBinding: paired.index } : {}),
-        texture: { sampleType: 'float', viewDimension: '2d', multisampled: false },
+        texture: {
+          sampleType: 'float',
+          viewDimension: b.resource.textureDim === '3d' ? '3d' : '2d',
+          multisampled: false,
+        },
       });
       slots.push({
         binding: b,

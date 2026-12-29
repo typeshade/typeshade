@@ -56,8 +56,12 @@ export class GlTexture implements RhiTexture {
     readonly fmt: GlFormat | undefined,
     readonly screen = false,
     readonly mipLevelCount = 1,
+    readonly slices: number | undefined = undefined,
   ) {}
   readonly layers = 1;
+  get dimension(): '2d' | '3d' {
+    return this.slices === undefined ? '2d' : '3d';
+  }
 }
 
 export class GlView implements RhiTextureView {

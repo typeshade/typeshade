@@ -4187,7 +4187,9 @@ with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
 **Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
 naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is); a parameter called `self_` is refused.
+on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
+function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
+its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -4362,7 +4364,7 @@ abstract method or accessor of its base unimplemented (write it there), a call o
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
 one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
-value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
+value that is dropped, and one that returns nothing used as a value.
 A field holding an arrow function was on this list; it is the method it is written as now
 (below). A write to
 `this` in a base's body called through `super` was refused too, since that body read its object
@@ -5232,7 +5234,10 @@ function is lowered once.
 
 A namespace is a named group of functions and constants, and the module holds both, so the
 members flatten to `Ns_member`, the joining a method and a static field already take (roadmap
-0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)):
+0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
+flattens to the name of an exported one, the exported member keeps the name and the private one
+takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
+name before both:
 
 ```ts
 namespace Palette {
@@ -6149,8 +6154,8 @@ textureStore(dst, at, vec4<f32>(uv.x, uv.y, 0.5, 1.0));
 `textureLoad` take a `vec3i` or `vec3u` coordinate, and `textureDimensions` gives a `vec3u`, so a
 volume has no layers and no level. The formats and the access modes are those of the 2D form, and
 the host binds a `Texture` or view with `dimension: '3d'` (§69). `texture_storage_1d` is not
-supported yet. The WebGL2 program runtime does not take a 3D one yet (change 0226, stage 2), though
-its pass program and executor do. A kernel function takes no 3D storage texture yet (§65).
+supported yet. The WebGL2 program runtime binds a 3D `Texture` to it too (§69). A kernel function
+takes no 3D storage texture yet (§65).
 
 ```ts
 declare const density: texture_storage_3d<"rgba16float", "write">;
@@ -8869,6 +8874,8 @@ nothing reads is a `switch` statement, and its sentence is the one of an `if` or
   derivative or a sample, calls a host function that has no `@pure`, or holds another choice by a
   tag, runs once, before the choice. It is not in a case. A call without such an effect, as in
   `f(plus(q.y))`, can stand in the text of a case. One case runs, so such a call runs once at most.
+  Where the functions take other sets of string literals in one parameter, each case holds its own
+  arguments.
   The arguments run in the order in which they are written (Rule 7.9). In an arm of a `?:`, they
   run in that arm, and §31 gives the one exception.
 - An object, an array or a place that the function writes stays the author's own object. Where such
@@ -9229,7 +9236,7 @@ On GLSL, an entry input or output whose name equals a module-scope name, and a m
 take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL keeps the authored name.
 A fragment output field named like a fragment input, a module value, an emitted helper function, a struct or a uniform block type of the same stage also takes a fresh spelling of its own (`v` gives `v_out`); the vertex-to-fragment link stays by name, and an entry function's name does not count.
 An entry parameter named like a struct of the module takes a fresh spelling on both targets: `P` gives `P_`. The parameter would otherwise hide the type and the constructor of the struct in its entry. `emitted` in the reflection says `P_`.
-GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`.
+GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`. A local named `_ret` at the top level of a fragment entry keeps its name in the same way, and the output takes `_ret0`.
 A GLSL vertex input is spelled `a_` and its name. It takes a fresh spelling when a vertex output, a module name or another input has that name.
 The input `x` beside an output field `a_x` is `a_x0`. The output keeps its name, since the fragment input links to it by name.
 Two vertex inputs that share an authored name take two names. A parameter `x` and a field `x` of a struct parameter are `a_x` and `a_x0`.
@@ -12577,9 +12584,10 @@ await frame.submit(); // console lines print here
   into nothing, as on WebGPU; a `Buffer` of scalars is the array it holds, and a dispatch that
   writes it writes back into it, which `read()` returns. Overrides are pinned in the pass program, one for
   each set of values. A 2D texture the entry reads is a runtime texture or a `WebGLTexture`, read
-  with the sampler its calls pass it, as a draw reads one. A 2D array, 3D or cube sampled texture is a
-  `WebGLTexture` made for `TEXTURE_2D_ARRAY`, `TEXTURE_3D` or `TEXTURE_CUBE_MAP`, since a runtime
-  texture is 2D. A depth texture is read through the comparison sampler its calls pass it, the
+  with the sampler its calls pass it, as a draw reads one. A 3D one is a runtime texture of
+  `dimension: '3d'` or a `WebGLTexture` made for `TEXTURE_3D`. A 2D array or cube sampled texture is
+  a `WebGLTexture` made for `TEXTURE_2D_ARRAY` or `TEXTURE_CUBE_MAP`, since a runtime texture is 2D
+  or 3D. A depth texture is read through the comparison sampler its calls pass it, the
   shadow sampler GLSL ES 3.00 fuses the two into (a runtime sampler made with `compare`, or a
   `WebGLSampler` whose compare mode is set). An entry with no pass program is refused with a
   `TypeError` that gives its reason (a 1D, cube array or multisampled texture has no GLSL ES
@@ -12587,8 +12595,9 @@ await frame.submit(); // console lines print here
   texture is a runtime texture of the binding's format, which `device.texture({ storage: true })`
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
-  (Rule 11.11), since the runtime has no way to learn its size, and so are a `texture_storage_2d_array` and a
-  `texture_storage_3d`, since a runtime texture is 2D there. The
+  (Rule 11.11), since the runtime has no way to learn its size, and so is a
+  `texture_storage_2d_array`, since the tier makes no array texture. A runtime texture on a binding
+  of the other dimension, 2D or 3D, is a `TypeError` that names both (change 0226). The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
   `configure({ runtime })` takes no WebGL2 context.
@@ -12596,8 +12605,11 @@ await frame.submit(); // console lines print here
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
-  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
-  any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
+  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer, or
+  a 3D texture of one mip level (`dimension: '3d'`), in any format WebGL2 has. A 3D one takes no
+  depth format, and a draw and a compute entry sample it on a `texture_3d` binding, also linearly
+  between two slices (change 0226). A draw also takes a `WebGLTexture` made for `TEXTURE_3D` there.
+  A float target needs `EXT_color_buffer_float`, which the runtime turns on
   where the context has it), `write()` writes a region of it as `texSubImage2D`, and `read()` and
   `readFloats()` read it back as on WebGPU, depth32float included. A colour target is a runtime texture, or the runtime's context for its canvas: the
   pass draws into a texture of the drawing buffer's size and turns it over onto the screen, and
@@ -12610,7 +12622,7 @@ await frame.submit(); // console lines print here
   selected stages that sample one texture binding with different samplers. A load-only stage
   adds no sampler requirement and keeps the other stage's sampler. For different sampler
   states, declare two texture bindings and bind the same host texture to both.
-  It refuses a multisampled, layered or 3D texture.
+  It refuses a multisampled or array texture, and a 3D texture as a colour target.
   It refuses targets that blend or mask apart: that is not supported yet on the WebGL2 tier (Rule 11.11). It refuses a
   depth range other than 0 to 1 under a fragment that writes `frag_depth`. It refuses a depth bias
   on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8`. It refuses a
@@ -12968,7 +12980,7 @@ await frame.submit(); // console lines print here
   layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
   gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
   that `device.texture()` makes has `mipLevelCount` levels, so a `mipLevel` past the last rejects; a
-  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes no array texture,
   so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
@@ -13022,7 +13034,7 @@ await frame.submit(); // console lines print here
   these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
   rejects with them, as the next paragraph says.
 
-  The WebGL2 tier makes a texture of one layer, so a `layer` past 0 is refused there with the layer
+  The WebGL2 tier makes no array texture, so a `layer` past 0 of a 2D texture is refused there with the layer
   text, and a `mipLevel` past the `mipLevelCount` of the texture is refused on every tier with the
   level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
@@ -13497,9 +13509,9 @@ await frame.submit();
 await device.dispose();
 ```
 
-- A texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
+- A 2D texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
   tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
-  texture back.
+  texture back. A 3D texture serves frames: a kernel function refuses it for a 2D parameter (Rule 8.23).
 - `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
   that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
   format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth

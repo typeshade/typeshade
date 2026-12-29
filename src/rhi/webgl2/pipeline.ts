@@ -8,6 +8,7 @@ export interface Slot {
   readonly unit: number;
   readonly minimum?: number;
   readonly sampler?: number;
+  readonly volume?: boolean;
 }
 
 export class GlPipeline implements RhiRenderPipeline {

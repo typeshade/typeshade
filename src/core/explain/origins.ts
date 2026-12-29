@@ -1,3 +1,4 @@
+import { hasBreakOrContinueOfThisLoop } from '../passes/opt/unroll/body.js';
 import type { Expr, FuncDecl, ModuleDecl, SourceSpan, Stmt } from '../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { fnWrites } from '../passes/effects.js';
@@ -15,6 +16,7 @@ export interface SourceLoop {
   readonly key: string;
   readonly at: Place | undefined;
   readonly byCompiler: boolean;
+  readonly skipsTurns: boolean;
   readonly turns: Turns;
 }
 
@@ -174,6 +176,7 @@ class Marker {
           key: loopKey(written === undefined ? `in ${fn.name}` : keyOf(written)),
           at: here === undefined ? undefined : placeOf(here),
           byCompiler: written === undefined,
+          skipsTurns: hasBreakOrContinueOfThisLoop(s.body),
           turns: this.turns(s),
         };
       this.loops.set(span, loop);
@@ -211,6 +214,7 @@ function cyclesIn(funcs: readonly FuncDecl[]): ReadonlyMap<FuncDecl, Cycle> {
         key: `runs ${key}`,
         at: places[0],
         byCompiler: true,
+        skipsTurns: false,
         turns: { reason: RECURSION },
       };
       return [[machine, { members, places, loop }] as const];

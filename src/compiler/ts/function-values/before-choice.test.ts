@@ -321,3 +321,20 @@ function maybe(x: f32): f32 | undefined { return x > 2. ? undefined : x; }
     expect(late).toBeLessThan(early * 1.5);
   });
 });
+
+describe('a held call whose functions take other sets of strings (Rule 7.9)', () => {
+  const held = `let n = 0.; const g = (d: f32): f32 => { n += d; return n; };
+const p = (k: K3, y: f32): f32 => y + (k === 'b' ? 0. : 30.); const q = (k: K2, y: f32): f32 => y + 2.;
+const s: (k: K2, y: f32) => f32 = x > 0. ? p : q;`;
+  const types = `type K3 = 'a' | 'b' | 'c'; type K2 = 'b' | 'c';\n`;
+
+  it.each([
+    ['in a statement', "return s('b', g(3.)) + n * 1000.;"],
+    [
+      'in the test of a while',
+      "let i = 0.; while (s('b', g(1.)) < 4.) { i += 1.; } return i * 10. + n;",
+    ],
+  ] as const)('takes a string literal %s', (_name, use) => {
+    agrees(`${held} ${use}`, types);
+  });
+});

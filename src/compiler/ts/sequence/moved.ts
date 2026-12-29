@@ -13,6 +13,7 @@ const CHOICE = '__onReceiver';
 const LOGICAL = '__shortCircuit';
 const AHEAD = '__beforeChoice';
 const WALKS = '__walks';
+const LATE = '__runsLate';
 
 const MARKS = [
   INTO,
@@ -26,8 +27,11 @@ const MARKS = [
   LOGICAL,
   AHEAD,
   WALKS,
+  LATE,
   COPIED,
 ] as const;
+
+type LateKind = 'instead of the argument' | 'for no argument';
 
 interface Marks {
   [INTO]?: string;
@@ -40,6 +44,7 @@ interface Marks {
   [LOGICAL]?: true;
   [AHEAD]?: true;
   [WALKS]?: Expr;
+  [LATE]?: LateKind;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -61,6 +66,8 @@ export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true
 export const isShortCircuit = (s: Stmt): boolean => marks(s)[LOGICAL] === true;
 export const isBeforeChoice = (s: Stmt): boolean => marks(s)[AHEAD] === true;
 export const listWalkedBy = (loop: Stmt): Expr | undefined => marks(loop)[WALKS];
+export const isLateDefault = (e: Expr): boolean => marks(e)[LATE] !== undefined;
+export const standsForNoArgument = (e: Expr): boolean => marks(e)[LATE] === 'for no argument';
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -98,6 +105,17 @@ export function shortCircuit(s: Stmt): Stmt {
 export function beforeItsChoice(s: Stmt): Stmt {
   marks(s)[AHEAD] = true;
   return s;
+}
+
+export function afterTheArguments(e: Expr): Expr {
+  marks(e)[LATE] = 'instead of the argument';
+  return e;
+}
+
+export function forNoArgument(e: Expr): Expr {
+  const own = { ...e };
+  marks(own)[LATE] = 'for no argument';
+  return own;
 }
 
 export function walking<S extends Stmt>(loop: S, list: Expr): S {

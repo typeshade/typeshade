@@ -2,33 +2,50 @@ import type { Expr, FuncDecl, StructDecl, Stmt } from '../../ir/index.js';
 import { boolT, u32T, voidT, type ShaderType } from '../../ir/types.js';
 import { CHECK_FN, checkFacts, isCheckCall } from '../../check-message.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
-import { ERROR_CODE_SHIFT, ERROR_NAMES } from './names.js';
+import { ERROR_CODE_SHIFT, type ErrorNames } from './names.js';
 import { isOrderedTemp } from '../../ir/ordered-temp.js';
 import { zeroValue } from '../zero-value.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
 const atomicWordT: ShaderType = { kind: 'atomic', elem: 'u32' };
-const stop: Expr = { op: 'varref', type: boolT, name: ERROR_NAMES.stop };
-const word: Expr = {
-  op: 'member',
-  type: atomicWordT,
-  field: 'word',
-  base: {
-    op: 'varref',
-    type: { kind: 'struct', name: ERROR_NAMES.struct },
-    name: ERROR_NAMES.binding,
-  },
-};
+const stopOf = (names: ErrorNames): Expr => ({ op: 'varref', type: boolT, name: names.stop });
 
 export type Raise = (packed: Expr) => Stmt;
 
-export const raiseAtomic: Raise = (packed) => ({
-  s: 'call',
-  expr: { op: 'call', type: voidT, fn: 'atomicMax', args: [word, packed] },
-});
+export interface Recording {
+  readonly stop: Expr;
+  readonly raise: Raise;
+}
 
-export function recordStatement(call: Call, raise: Raise = raiseAtomic): Stmt {
+export function atomicRecording(names: ErrorNames): Recording {
+  const word: Expr = {
+    op: 'member',
+    type: atomicWordT,
+    field: 'word',
+    base: { op: 'varref', type: { kind: 'struct', name: names.struct }, name: names.binding },
+  };
+  return {
+    stop: stopOf(names),
+    raise: (packed) => ({
+      s: 'call',
+      expr: { op: 'call', type: voidT, fn: 'atomicMax', args: [word, packed] },
+    }),
+  };
+}
+
+export function wordRecording(names: ErrorNames, word: Expr): Recording {
+  return {
+    stop: stopOf(names),
+    raise: (packed) => ({
+      s: 'assign',
+      target: word,
+      expr: { op: 'call', type: u32T, fn: 'max', args: [word, packed] },
+    }),
+  };
+}
+
+function recordStatement(call: Call, { stop, raise }: Recording): Stmt {
   const facts = checkFacts(call);
   const packed: Expr = { op: 'lit', type: u32T, value: facts.code * ERROR_CODE_SHIFT + facts.site };
   return {
@@ -93,12 +110,12 @@ function callsAny(
   return found;
 }
 
-export function rewriteChecks(body: readonly Stmt[], raise: Raise = raiseAtomic): Stmt[] {
+export function rewriteChecks(body: readonly Stmt[], into: Recording): Stmt[] {
   const each = (b: readonly Stmt[]): Stmt[] => b.flatMap(one);
   const one = (s: Stmt): Stmt[] => {
     switch (s.s) {
       case 'call':
-        return isCheckCall(s.expr) ? [recordStatement(s.expr as Call, raise)] : [s];
+        return isCheckCall(s.expr) ? [recordStatement(s.expr as Call, into)] : [s];
       case 'if':
         return [
           {
@@ -148,6 +165,7 @@ export function stopAfterFailures(
   f: FuncDecl,
   failing: ReadonlySet<string>,
   structs: ReadonlyMap<string, StructDecl>,
+  { stop }: Recording,
   holdsCollective: boolean,
 ): Stmt[] {
   const names = new Set([...failing, CHECK_FN]);

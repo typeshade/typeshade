@@ -164,7 +164,11 @@ export function emitGlslEntry(
 
   const inputs = entryInputNames(f, structs, stage, globals);
   const inNames = new Set<string>();
-  const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [...globals, ...inputs.values()]);
+  const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [
+    ...globals,
+    ...inputs.values(),
+    ...topLevelLocals(f.body),
+  ]);
   for (const p of f.params) {
     const fields =
       p.type.kind === 'struct'

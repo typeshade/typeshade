@@ -18,9 +18,8 @@ import { lowerWith } from './emit/lower.js';
 import { FP64_PASSES } from './passes/fp64-passes.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { hostNameOf, isPlaceholder } from './host-spelling.js';
-import { renameTargetOf } from './passes/rename-predeclared.js';
-import { spellModule } from './passes/spell-names.js';
-import { inheritSpellings, spellingsOf } from './spelling-plan.js';
+import { spelledFor } from './emit/spelled-module.js';
+import { inheritSpellings } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
 import { applyTextPlugins, declaredModule, runIRPlugins } from './emit/plugins.js';
@@ -507,15 +506,6 @@ export function withPointerParams<T>(be: Backend, f: FuncDecl, emit: () => T): T
   } finally {
     pointerParams = previous;
   }
-}
-
-/** `lowered` with the names the plan renames spelled as the target writes them (Proposal 0070,
- *  section 4). Identity for a backend with no target, and for a module the plan renames nothing in.
- *  The plan is the one of the module the lowering started from, inherited by `lowered`. */
-function spelledFor(lowered: ModuleDecl, be: Backend): ModuleDecl {
-  const target = renameTargetOf(be.id);
-  if (target === undefined) return lowered;
-  return inheritSpellings(spellModule(lowered, spellingsOf(lowered)[target], target), lowered);
 }
 
 function assembleLowered(lowered: ModuleDecl, be: Backend, parens: ParenMode = 'full'): string {

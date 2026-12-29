@@ -93,14 +93,11 @@ describe('the formats of the WebGL2 backend', () => {
     expect(() => created(device, 'rgba32sint')).not.toThrow();
   });
 
-  it('refuses a 3D, layered or multisampled texture', () => {
+  it('refuses a layered or multisampled texture', () => {
     const { device } = make();
     const base = { format: 'rgba8unorm', usage: ['render'] } as const;
-    expect(() => device.createTexture({ ...base, size: [2, 2, 1], dimension: '3d' })).toThrow(
-      'A 3D or layered texture is not supported yet on the WebGL2 tier.',
-    );
     expect(() => device.createTexture({ ...base, size: [2, 2, 2] })).toThrow(
-      'A 3D or layered texture is not supported yet on the WebGL2 tier.',
+      'A layered texture is not supported yet on the WebGL2 tier.',
     );
     expect(() => device.createTexture({ ...base, size: [2, 2, 1], sampleCount: 4 })).toThrow(
       'A multisampled texture is not supported yet on the WebGL2 tier',

@@ -140,3 +140,18 @@ describe('the run-time error record of a checked entry call in a fuse scope (cha
     ).rejects.toBeInstanceOf(TypeError);
   });
 });
+
+describe('the record of an entry in a module that has a constant named _err (#3383)', () => {
+  it('keeps the errors table of the entry', async () => {
+    const source = CAST.replace('declare const out', 'const _err = 1.;\ndeclare const out').replace(
+      'out[g.x] = 1.;',
+      'out[g.x] = _err;',
+    );
+    const gpu = fakeGpu({ onDispatch: raise((2 << 24) | 0) });
+    configure({ runtime: { device: gpu.device }, prefer: ['webgpu'] });
+    const m = (await loadEntries(hostFace, false, source)) as unknown as Entries;
+    await expect(m.pick({ out: Float32Array.of(0, 0, 0, 0) }, 1)).rejects.toThrow(
+      'The run-time check "as Square" failed',
+    );
+  });
+});

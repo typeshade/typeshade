@@ -41,10 +41,11 @@ function holdsAValue(
   const x = bare(arg);
   if (isArrowFunction(x) || isFunctionExpression(x)) return false;
   if (isIdentifier(x) && namedCallee(x, scope) !== undefined) return false;
-  const value = scope.withoutTrace(() =>
-    scope.lower.expression(x, sourceFile, scope, [], contextual),
-  );
-  return isFunctionValue(value?.type);
+  const read = (wanted: ShaderType | undefined): boolean =>
+    isFunctionValue(
+      scope.withoutTrace(() => scope.lower.expression(x, sourceFile, scope, [], wanted))?.type,
+    );
+  return read(contextual) || (contextual !== undefined && read(undefined));
 }
 
 export function withoutValueArguments(

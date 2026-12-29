@@ -226,7 +226,10 @@ export const TYPE_GENERATORS_ROWS: readonly Row[] = [
     evidence:
       'docs/language-design.md:1533; docs/use-typeshade-surface.md:7948-7949; docs/language-design.md:1250',
     webgpu: typed('src/compiler/ts/storage-textures.test.ts'),
-    webgl2: refused('Rule 11.11', 'none: a runtime texture on the WebGL2 tier is 2D'),
+    webgl2: refused(
+      'Rule 11.11',
+      'none: a runtime texture on the WebGL2 tier is 2D or 3D, never an array',
+    ),
   },
   {
     table: 'B',
@@ -236,14 +239,9 @@ export const TYPE_GENERATORS_ROWS: readonly Row[] = [
     evidence:
       'docs/language-design.md:2030; docs/use-typeshade-surface.md:6133-6139; src/core/passes/gl-compute.test.ts',
     webgpu: typed('src/compiler/ts/storage-texture-3d.test.ts'),
-    webgl2: andGap(
-      typed(
-        'src/core/passes/gl-compute.test.ts',
-        'the pass program of a compute entry holds it as memory (change 0226); the program runtime does not bind a Texture for it yet',
-      ),
-      12,
-      'the WebGL2 program runtime refuses a texture_storage_3d binding as not supported yet (change 0226, stage 2)',
-      3341,
+    webgl2: typed(
+      'src/runtime/gl-compute-textures.test.ts',
+      'the pass program of a compute entry holds it as memory, and the program runtime binds a 3D Texture to it (change 0226)',
     ),
   },
   {

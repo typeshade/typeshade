@@ -1,6 +1,7 @@
 // Verifies: Rule 6.3, Rule 8.18, Rule 12.7
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 
 const METHOD = 'm<T extends f32>(a: T): f32 { return a * 5.; }';
 const DECLARED = `function ${METHOD}\n`;
@@ -200,5 +201,44 @@ describe('the nearest static member decides which generic function a name calls 
     gives(file(merged, 'return D.k(x);'), 10);
     gives(file(merged, 'const g = D.k; return g(x);'), 10);
     gives(file(`${merged}const g: (a: f32) => f32 = D.k;\n`, 'return g(x);'), 10);
+  });
+});
+
+describe('a generic function that a namespace names, read as a value', () => {
+  const HEAD =
+    'type F = (a: f32) => f32;\nfunction k<T>(a: T): f32 { return 7.; }\n' +
+    'function g1(a: f32): f32 { return a + 1.; }\nfunction ap(h: F): f32 { return h(2.); }\n';
+  const PLACES = [
+    ['a namespace', 'namespace N { export const g = k; }\n', 'N.g'],
+    ['a nested one', 'namespace N { export namespace M { export const g = k; } }\n', 'N.M.g'],
+    ['a second name', 'namespace N { export const h = k; export const g = h; }\n', 'N.g'],
+    ['one beside "N_g"', 'const N_g = g1;\nnamespace N { export const g = k; }\n', 'N.g'],
+  ] as const;
+  const READS = [
+    ['an argument', '', 'ap(R)', 7],
+    ['a constant', 'const v: F = R;', 'v(1.)', 7],
+    ['an arm of a choice', 'const v: F = x > 0. ? R : g1;', 'v(1.)', 7],
+    ['an assigned value', 'let v: F = g1; if (x > 0.) { v = R; }', 'v(3.)', 7],
+    ['an element', 'const v: array<F, 2> = [g1, R];', 'v[1](3.)', 7],
+    ['a side of "==="', 'const v: F = R;', '(v === R ? 1. : 2.)', 1],
+  ] as const;
+  describe.each(PLACES)('%s', (_, place, name) => {
+    it.each(READS)('is %s', (_as, before, value, want) => {
+      const source =
+        `"use typeshade";\n${HEAD}${place}` +
+        `export function f(x: f32): f32 { ${before.replaceAll('R', name)} return ${value.replaceAll('R', name)}; }\n`;
+      takesAsTypeScript(source, 'f', [2], want);
+    });
+  });
+
+  it.each([
+    ['a constant', 'export const g = k;'],
+    ['a generic function', 'export function g<T>(a: T): f32 { return 7.; }'],
+  ])('is the getter that the merged class inherits, not %s of its name', (_, member) => {
+    const source =
+      `"use typeshade";\n${HEAD}` +
+      'class A { static get g(): F { return g1; } static set g(v: F) {} }\nclass C extends A {}\n' +
+      `namespace C { ${member} }\nexport function f(x: f32): f32 { return ap(C.g); }\n`;
+    takesAsTypeScript(source, 'f', [2], 3);
   });
 });

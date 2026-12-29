@@ -1,5 +1,6 @@
 import {
   genericStatic,
+  heldMemberAt,
   heldStatic,
   reachesGeneric,
   reachesHeld,
@@ -199,7 +200,8 @@ export function lowerClassCall(
       return undefined;
     }
     const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
-    const held = heldStatic(name, member, sourceFile, scope);
+    const held =
+      heldMemberAt(callee, sourceFile, scope) ?? heldStatic(name, member, sourceFile, scope);
     if (held !== undefined) {
       return reachesHeld(callee, held, sourceFile, scope, diagnostics)
         ? lowerUserCall(node, held, sourceFile, scope, diagnostics, { shown })

@@ -2,11 +2,16 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { logicalTypeKey } from '../optional.js';
 import { typeKeyText } from '../generated-type-name.js';
+import { identityKey } from './logical-key.js';
 
 // Why: a helper keeps an effectful argument in its expression position. Hoisting the argument
 // before the enclosing statement would reorder the earlier arguments or operands.
 const OPTIONAL_HELPERS = new Map<string, FuncDecl>();
 const HELPERS = new WeakSet<FuncDecl>();
+
+export function forgetOptionalHelpers(): void {
+  OPTIONAL_HELPERS.clear();
+}
 
 export function markHelper(decl: FuncDecl): void {
   HELPERS.add(decl);
@@ -17,20 +22,18 @@ export function optionalHelper(
   inputs: readonly Expr[],
   build: (params: Expr[]) => Expr,
 ): Expr {
-  const name =
-    `__opt_${operation}_${inputs.map((v) => typeKeyText(logicalTypeKey(v.type))).join('_')}`.replace(
-      /[^A-Za-z0-9_]/g,
-      '_',
-    );
-  let decl = OPTIONAL_HELPERS.get(name);
+  const key = JSON.stringify([operation, ...inputs.map((v) => identityKey(v.type))]);
+  let decl = OPTIONAL_HELPERS.get(key);
   if (decl === undefined) {
+    const types = inputs.map((v) => typeKeyText(logicalTypeKey(v.type))).join('_');
+    const name = `__opt_${operation}_${types}`.replace(/[^A-Za-z0-9_]/g, '_');
     const params = inputs.map((v, i) => ({ name: `v${i}`, type: v.type }));
     const result = build(params.map((p) => ({ op: 'param', ...p })));
     decl = { name, params, ret: result.type, body: [{ s: 'return', expr: result }] };
-    OPTIONAL_HELPERS.set(name, decl);
+    OPTIONAL_HELPERS.set(key, decl);
     markHelper(decl);
   }
-  return { op: 'call', type: decl.ret, fn: name, args: [...inputs], declRef: decl };
+  return { op: 'call', type: decl.ret, fn: decl.name, args: [...inputs], declRef: decl };
 }
 
 type Named = { readonly name: string } | { readonly decl: { readonly name: string } };

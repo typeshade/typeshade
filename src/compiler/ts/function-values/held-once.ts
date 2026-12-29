@@ -15,7 +15,8 @@ import { runningFirst } from '../sequence/moved.js';
 import { argumentsRunFirst } from '../sequence/runs-once.js';
 import { asPassedPlace } from './copied-places.js';
 import { functionValueSignature } from './registry.js';
-import { functionValueMembers, nameHelper, slotLayoutOf } from './state.js';
+import { functionValueMembers, nameHelper, ownTypesOf, slotLayoutOf } from './state.js';
+import { takesTheIds } from './values-ahead.js';
 
 const HELD = 'held';
 
@@ -46,6 +47,14 @@ export function takenOnce(
   return scope.canHoist() && runsAgain(held, sourceFile, scope)
     ? scope.hoistTemp('_callee', held, node)
     : held;
+}
+
+export function takeTheIdsOf(held: Expr, sourceFile: SourceFile): boolean {
+  const signature = functionValueSignature(held.type)!;
+  const { name } = held.type as { name: string };
+  return functionValueMembers(sourceFile, name).every((member) =>
+    takesTheIds(signature, ownTypesOf(sourceFile, member)),
+  );
 }
 
 export function afterCallee(call: Expr, held: Expr, scope: LoweringScope): Expr {
@@ -108,7 +117,7 @@ export function calledThroughHelper(
   const members = functionValueMembers(sourceFile, name);
   if (members.length === 0) return undefined;
   const again = runsAgain(held, sourceFile, scope);
-  if (!again && members.length === 1) return undefined;
+  if (!again && (members.length === 1 || !takeTheIdsOf(held, sourceFile))) return undefined;
   const found: TsCompilerDiagnostic[] = [];
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),

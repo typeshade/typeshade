@@ -4,7 +4,7 @@ derived: false
 level: 68
 links:
 - RULE-0301: UpslzdR1rOl_N-_bCjqB4XYGGwlrbM02PYvqmIpnmh4=
-- RULE-0302: fQz9Ok2i2Ty8ti0JfPoO9FbLRsVFLoK3A9EoEiIrE4o=
+- RULE-0302: iiIoho_Yt6bZzQEW9yzeTnoRGNF6bAPJortCxjSBG_A=
 - RULE-0308: o6sBGc-l8PORqio33lGn9QDt7lYKsW-Vgt8DUbLv7es=
 - RULE-0309: Mi_kIWc781Uk29mUbwe28dU4BWb4uO1TeI4OFTHxp94=
 - RULE-0601: eIoIhKEVeZcUZ5OGDO0u6PsvYfd0XylshI97zM6nBU0=
@@ -13,7 +13,7 @@ links:
 - RULE-0806: qW_RUaBjL-O-OIZTeHrwOCT5o9siV0waqA7BNLo7WfU=
 - RULE-0809: VZVr3ogkI5qKVYxmmLpaYL9AA4jYYAjXo4oSLXt4e9Q=
 - RULE-0813: Yks5YQBP4m_KIwjBgtDD5myZZ_QJezFLlTWC4xWpPXc=
-- RULE-1204: Ys-uHcven_ep611-Sn0fWqObOqF0X34MMLbNFPTjzAE=
+- RULE-1204: lvaG4an6ai4MDyZijqJIFQ4I44LSMkl5rjwGPIn8pSw=
 normative: true
 ref: ''
 reviewed: Jn4gv3wj8_vacfZB_lJP0ykw6eKjnCa7GuM-LOwewcA=

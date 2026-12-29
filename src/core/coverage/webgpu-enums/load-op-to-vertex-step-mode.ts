@@ -216,7 +216,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     covers: ['GPUTextureDimension'],
     evidence:
       'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
-    note: '3 members. 2d, 3d on WebGPU; 2d on WebGL2; 1d is a sub-gap on WebGPU and refused on WebGL2',
+    note: '3 members. 2d and 3d on both tiers; 1d is a sub-gap on WebGPU and refused on WebGL2',
     webgpu: andGap(
       typed('scripts/compile-gate.ts'),
       6,
@@ -225,7 +225,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'scripts/compile-gate.ts',
-      'also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
+      'also: refused (Rule 10.5) for 1d; 3d is read by `src/runtime/gl-volume-texture.test.ts`',
     ),
   },
   {
@@ -273,7 +273,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     webgpu: typed('src/compiler/ts/texture-dims.test.ts'),
     webgl2: typed(
       'src/compiler/ts/texture-dims.test.ts',
-      'also: refused (Rule 10.5) for cube-array and 1d; refused (Rule 11.11) for 2d-array and 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`). WebGL2 has no bind group layout; the view dimension is the declared texture dimension (`GlComputePipelineImpl` of `src/runtime/gl.ts`)',
+      'also: refused (Rule 10.5) for cube-array and 1d; refused (Rule 11.11) for a runtime texture of 2d-array (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); a runtime texture of 3d binds (`src/runtime/gl-volume-texture.test.ts`). WebGL2 has no bind group layout; the view dimension is the declared texture dimension (`GlComputePipelineImpl` of `src/runtime/gl.ts`)',
     ),
   },
   {

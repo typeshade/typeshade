@@ -17,6 +17,30 @@ export function textureOf(rhi: RhiDevice, v: unknown, where: string): RhiTexture
   );
 }
 
+export const HOST_ONLY_TARGET: Readonly<Record<string, string>> = {
+  '2d-array': 'TEXTURE_2D_ARRAY',
+  cube: 'TEXTURE_CUBE_MAP',
+};
+
+export function checkTextureDimension(
+  v: unknown,
+  resolved: RhiTexture,
+  wanted: string,
+  where: string,
+): void {
+  const texture = v instanceof TextureViewImpl ? v.texture : v;
+  const own = resolved.format === '' ? undefined : resolved.dimension;
+  const made = texture instanceof GlTextureImpl ? texture.viewDimension : own;
+  if (made === undefined) return;
+  const target = made === '3d' ? HOST_ONLY_TARGET[wanted] : undefined;
+  if (target !== undefined)
+    throw new TypeError(
+      `${where} takes a WebGLTexture made for ${target}: a Texture of the WebGL2 runtime is 2D or 3D.`,
+    );
+  if (made !== wanted && (made === '3d' || wanted === '3d'))
+    throw new TypeError(`${where} takes a ${wanted} texture; this one is ${made}.`);
+}
+
 export function viewOf(rhi: RhiDevice, v: unknown, where: string): RhiTextureView {
   const texture = textureOf(rhi, v, where);
   return v instanceof TextureViewImpl

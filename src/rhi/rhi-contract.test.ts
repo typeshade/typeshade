@@ -234,7 +234,7 @@ describe('descriptor defaults', () => {
     expect(() =>
       device.createTexture({ ...TEXTURE, dimension: '2d', sampleCount: 1 }),
     ).not.toThrow();
-    expect(() => device.createTexture({ ...TEXTURE, dimension: '3d' })).toThrow('3D or layered');
+    expect(() => device.createTexture({ ...TEXTURE, size: [2, 2, 2] })).toThrow('layered');
     expect(() => device.createTexture({ ...TEXTURE, sampleCount: 4 })).toThrow('multisampled');
   });
 

@@ -4,7 +4,7 @@ import { originOf, type Origin } from './identity/origin.js';
 import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { voidT, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
@@ -27,9 +27,13 @@ import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
-import { isOptional, mayBeOptional, optionalT } from '../optional.js';
+import { isOptional, mayBeOptional, optionalInner, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
+import { keepsIds, signatureFlow } from '../key-flow.js';
+import { sameButForKeys, staysOneFunction } from './adapts.js';
+import { refusalOfMethod } from './refused-for-now.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { wantedFunctionType } from './wanted.js';
 import { isFieldFunction, ownParameters } from '../structs/field-function.js';
 import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
@@ -45,24 +49,30 @@ import {
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = wantedFunctionType(expected);
   const signature = functionValueSignature(contextual);
   if (signature === undefined) return undefined;
   const shape = { ...signature, text: authorTypeText(contextual!) };
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
   const site = isMadeFunction(node) ? node.site : node;
+  const mine = {
+    params: lifted.params.slice(scope.capturesOf(lifted.name).length).map((p) => p.type),
+    ret: lifted.ret ?? voidT,
+  };
+  const direct = sameButForKeys(mine, signature);
   return lowerFunctionValue(
     lifted,
     site,
     sourceFile,
     scope,
     diagnostics,
-    isElastic(signature) ? contextual : undefined,
+    isElastic(signature) || direct ? contextual : undefined,
   );
 }
 
@@ -218,7 +228,8 @@ export function lowerMethod(
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
   const written = writtenOf(method);
-  const signature = functionValueSignature(contextual);
+  const wanted = wantedFunctionType(contextual);
+  const signature = functionValueSignature(wanted);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
@@ -228,6 +239,21 @@ export function lowerMethod(
   const passes = written.some((p) => p?.dotDotDotToken !== undefined)
     ? count
     : Math.min(count, types.length);
+  if (signature !== undefined) {
+    const mine = { params: types, ret: method.decl.ret };
+    if (!keepsIds(signatureFlow(mine, signature))) {
+      if (staysOneFunction(mine, signature)) {
+        return lowerMethod(node, undefined, sourceFile, scope, diagnostics);
+      }
+      const given = functionValueT(mine);
+      const hasDefault = (i: number): boolean => written[i]?.initializer !== undefined;
+      const apart = refusalOfMethod(given, wanted!, hasDefault);
+      const mismatch = `Type mismatch: ${authorTypeText(given)} to ${authorTypeText(wanted!)}.`;
+      const code = apart === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED;
+      diagnostics.push(makeDiagnostic(sourceFile, node, apart ?? mismatch, code));
+      return undefined;
+    }
+  }
   const own = signature === undefined ? omittedParameters(written, types) : undefined;
   if (own === null) {
     diagnostics.push(
@@ -241,8 +267,16 @@ export function lowerMethod(
     );
     return undefined;
   }
-  const type =
-    signature !== undefined ? contextual : functionValueT({ ...own!, ret: method.decl.ret });
+  const lifted =
+    signature !== undefined &&
+    !isElastic(signature) &&
+    optionalInner(signature.ret) !== undefined &&
+    optionalInner(method.decl.ret) === undefined;
+  const type = lifted
+    ? functionValueT({ params: signature.params, ret: method.decl.ret })
+    : signature !== undefined
+      ? wanted
+      : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {

@@ -1,3 +1,4 @@
+import { LEFT } from '../backends/glsl/count-down.js';
 import type { FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { fnWrites, type FnWrites } from '../passes/effects.js';
@@ -23,6 +24,8 @@ export const STEPS_OF_RECURSION =
   'its turns are steps of the loop that runs the function, which calls itself';
 export const OTHER_FORM = 'the compiler does not write out a loop with this header';
 export const TOO_LONG = 'its body is too long to write out once for each turn';
+export const LARGE_COPIES =
+  'its body and the functions it calls are too large to write out once for each turn';
 
 function whyItStays(loop: ForStmt, source: SourceLoop, writes: FnWrites, consts: IntConsts) {
   const emitted = turnsOf(loop, writes, consts);
@@ -33,8 +36,10 @@ function whyItStays(loop: ForStmt, source: SourceLoop, writes: FnWrites, consts:
     return LEAVES_EARLY;
   if (loop.counted !== undefined && loop.counted.op !== 'add') return MULTIPLIED;
   const counted = analyzeLoop(loop, MAX_TRIP, consts);
-  const nodes = (counted?.seq.length ?? 0) * exprNodeCount(loop.body);
-  return nodes > MAX_UNROLLED_NODES ? TOO_LONG : OTHER_FORM;
+  if (counted === undefined) return OTHER_FORM;
+  const nodes = counted.seq.length * exprNodeCount(loop.body);
+  if (nodes > MAX_UNROLLED_NODES && !loop.init.name.startsWith(LEFT)) return TOO_LONG;
+  return source.skipsTurns ? LEAVES_EARLY : LARGE_COPIES;
 }
 
 export function loopsInTarget(

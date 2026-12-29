@@ -12,6 +12,21 @@ export interface CaptureSlot {
 type Shapes = Map<string, readonly CaptureSlot[]>;
 type Table = WeakMap<SourceFile, Map<string, Shapes>>;
 
+export interface OwnTypes {
+  readonly params: readonly ShaderType[];
+  readonly ret: ShaderType;
+}
+
+const ownTypes = fileRunTable<Map<string, OwnTypes>>();
+
+export function noteOwnTypes(sourceFile: SourceFile, name: string, types: OwnTypes): void {
+  const byName = ownTypes.get(sourceFile) ?? new Map<string, OwnTypes>();
+  ownTypes.set(sourceFile, byName.set(name, types));
+}
+
+export const ownTypesOf = (sourceFile: SourceFile, name: string): OwnTypes | undefined =>
+  ownTypes.get(sourceFile)?.get(name);
+
 const known: Table = fileRunTable();
 const wanted: Table = fileRunTable();
 
