@@ -60,7 +60,7 @@ const keySuffix = (t: ShaderType): string | undefined => {
   const members = keysOf(t);
   if (members === undefined) return undefined;
   const spelled = (member: string): string =>
-    member.replace(/[^A-Za-z0-9]/g, (c) => `z${c.charCodeAt(0).toString(16)}z`);
+    member.replace(/[^A-Za-y0-9]/g, (c) => `z${c.charCodeAt(0).toString(16)}z`);
   return ['key', ...[...members].sort().map((m) => `${m.length}${spelled(m)}`)].join('_');
 };
 

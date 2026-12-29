@@ -274,6 +274,17 @@ class Held<T> { v: T; constructor(v: T) { this.v = v; } }
     ])
       runsAsTypeScript(`${types}export function f(x: f32): f32 { ${body} return ${read}; }\n`);
   });
+  it('two keys whose literals hold the escape of the instance name stay two', () => {
+    runsAsTypeScript(`"use typeshade";
+type J = 'z2dz-' | 'zz';
+type L = '-z2dz' | 'zz';
+function id<T>(v: T): T { return v; }
+export function f(x: f32): f32 {
+  const j: J = x > 1. ? 'zz' : 'z2dz-'; const l: L = x > 1. ? 'zz' : '-z2dz';
+  return (id<J>(j) === 'zz' ? 1. : 2.) + (id<L>(l) === 'zz' ? 10. : 20.);
+}
+`);
+  });
   it('two key types are one key of all their literals', () => {
     runsAsTypeScript(`${TYPES}function show(r: K | Z): f32 { return r === 'b' ? 1. : r === 'd' ? 2. : 3.; }
 export function f(x: f32): f32 { const r: K | Z = pick(x); return show(r) + show('d') * 10.; }
