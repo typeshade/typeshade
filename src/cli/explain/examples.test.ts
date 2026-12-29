@@ -7,10 +7,18 @@ import { renderPart } from '../../compiler/ts/render-part.js';
 import { emitGlslEntries } from '../../core/backends/glsl.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { explainModule } from '../../core/explain/explain.js';
+import { operationOf, type OperationKind } from '../../core/explain/operations.js';
+import { wgslPrograms } from '../../core/explain/targets.js';
+import { turnsOf } from '../../core/explain/turns.js';
+import { isBuiltinCall } from '../../core/builtin-ids.js';
+import type { Expr, FuncDecl, Stmt } from '../../core/ir/index.js';
+import { eachStmtExpr, mapChildren } from '../../core/ir/visit.js';
+import { fnWrites } from '../../core/passes/effects.js';
+import { intConsts } from '../../core/passes/opt/unroll.js';
 import { recordingInlinedCalls } from '../../core/explain/inlined.js';
 import { markOrigins } from '../../core/explain/origins.js';
 import { ownersIn } from '../../core/explain/owners.js';
-import type { ModuleDecl } from '../../core/ir/index.js';
+import { stageOf, type ModuleDecl } from '../../core/ir/index.js';
 import { functionsOf, wgslFunctionsOf } from '../../testing/emitted-functions.js';
 import { readsObserved } from '../../testing/observed-reads.js';
 import { emittedLoops, type EmittedLoop } from '../../testing/emitted-loops.js';
@@ -53,6 +61,50 @@ const readSource = (path: string): string | undefined => {
 };
 
 const nameOf = namesFrom(read);
+
+type Totals = Record<OperationKind, number>;
+
+function turnByTurn(
+  module: ModuleDecl,
+  entry: FuncDecl,
+  turnsInSource: (s: Stmt) => number,
+): Totals {
+  const writes = fnWrites(module);
+  const consts = intConsts(module);
+  const functions = new Map(module.funcs.map((f) => [f.name, f]));
+  const totals: Totals = { mathCalls: 0, arithmetic: 0 };
+  const node = (n: Expr | Stmt): void => {
+    const kind = operationOf(n);
+    if (kind !== undefined) totals[kind]++;
+  };
+  const expr = (e: Expr): void => {
+    node(e);
+    mapChildren(e, (c) => {
+      expr(c);
+      return c;
+    });
+    if (e.op !== 'call' || isBuiltinCall(e) || e.host === true) return;
+    functions.get(e.fn)?.body.forEach(stmt);
+  };
+  const stmt = (s: Stmt): void => {
+    node(s);
+    if (s.s !== 'for') {
+      eachStmtExpr(s, expr, stmt);
+      return;
+    }
+    const counted = turnsOf(s, writes, consts);
+    const turns = typeof counted === 'number' ? counted : turnsInSource(s);
+    stmt(s.init);
+    for (let turn = 0; turn < Math.max(turns, 0) || (turns < 0 && turn === 0); turn++) {
+      expr(s.cond);
+      s.body.forEach(stmt);
+      stmt(s.update);
+    }
+    if (turns >= 0) expr(s.cond);
+  };
+  entry.body.forEach(stmt);
+  return totals;
+}
 
 const explainedFiles = shaderFiles(EXAMPLES).map((path) => {
   const file = relative(EXAMPLES, path);
@@ -123,6 +175,47 @@ function without(all: readonly number[], taken: readonly number[]): number[] {
 }
 
 describe('the report of each example', () => {
+  it('gives rows that add up to the operations of each target', () => {
+    for (const { where, table } of checked)
+      for (const kind of ['mathCalls', 'arithmetic'] as const) {
+        const inRows = table.functions.reduce(
+          (n, f) => n + f.operations[kind].value!,
+          table.noSourceLineOperations[kind].value!,
+        );
+        expect({ where, kind, inRows }).toEqual({
+          where,
+          kind,
+          inRows: table.operations[kind].value!,
+        });
+      }
+  });
+
+  it('counts the operations of each WGSL entry as a walk that runs each turn counts them', () => {
+    let counted = 0;
+    for (const { file, module, record } of explainedFiles) {
+      const program = markOrigins(module);
+      const programs = wgslPrograms(program, ownersIn(program));
+      const entries = program.module.funcs.filter((f) => stageOf(f) !== undefined);
+      for (const [i, entry] of entries.entries()) {
+        const target = programs(entry);
+        const table = record.entries[i]!.wgsl;
+        if (!('module' in target) || !('loops' in table)) continue;
+        const inSource = (s: Stmt): number => {
+          const turns = program.loopOf(s)?.turns;
+          return typeof turns === 'number' ? turns : -1;
+        };
+        const { mathCalls, arithmetic } = table.operations;
+        expect({ file, ...turnByTurn(target.module, target.entry, inSource) }).toEqual({
+          file,
+          mathCalls: mathCalls.value!,
+          arithmetic: arithmetic.value!,
+        });
+        counted++;
+      }
+    }
+    expect(counted).toBeGreaterThan(130);
+  });
+
   it('reads each example, and its marks and its record of inlined calls change no emitted byte', () => {
     expect(explainedFiles.length).toBeGreaterThan(120);
     for (const { file, wgsl, glsl, recorded } of explainedFiles) {
