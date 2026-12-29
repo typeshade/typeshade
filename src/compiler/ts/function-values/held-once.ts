@@ -1,6 +1,5 @@
 // Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
-import { isCallExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
@@ -9,11 +8,10 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIntoPlace } from '../lower/counter-reading.js';
-import { absentLiteral, isOptional, logicalTypeKey, optionalInner } from '../optional.js';
+import { isOptional, knownPresence, logicalTypeKey, optionalInner } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
-import { stripParens } from '../select-arms.js';
 import { runningFirst } from '../sequence/moved.js';
 import { argumentsRunFirst } from '../sequence/runs-once.js';
 import { asPassedPlace } from './copied-places.js';
@@ -74,6 +72,8 @@ export interface HeldArguments {
   readonly params: FuncDecl['params'];
 }
 
+type Construct = Extract<Expr, { op: 'construct' }>;
+
 export interface RefusedArgument {
   readonly refused: Expression;
 }
@@ -85,9 +85,12 @@ export const isRefusedForAll = (passed: HeldArguments | RefusedArgument): boolea
   isRefused(passed) && holdsRefusedCall(passed.refused);
 
 function withoutKnownPresence(value: Expr): Expr {
-  if (value.op !== 'construct' || !isOptional(value.type)) return value;
-  const [inner, present] = value.args;
-  return present?.op === 'lit' && present.value === true ? inner! : value;
+  if (value.op === 'select' && isOptional(value.type)) {
+    const [ifTrue, ifFalse] = [value.ifTrue, value.ifFalse].map(withoutKnownPresence);
+    const areBoth = !isOptional(ifTrue!.type) && !isOptional(ifFalse!.type);
+    return areBoth ? { ...value, type: ifTrue!.type, ifTrue: ifTrue!, ifFalse: ifFalse! } : value;
+  }
+  return knownPresence(value) === true ? (value as Construct).args[0]! : value;
 }
 
 function lowerForOptional(
@@ -97,28 +100,27 @@ function lowerForOptional(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const inner =
-    absentLiteral(written) === undefined && !isCallExpression(stripParens(written))
-      ? optionalInner(type)
-      : undefined;
+  const inner = optionalInner(type);
+  const said: TsCompilerDiagnostic[] = [];
   if (inner !== undefined) {
-    const found: TsCompilerDiagnostic[] = [];
-    const keeps = (value: Expr | undefined): boolean =>
-      found.length === 0 &&
-      value !== undefined &&
-      (isOptional(value.type) || logicalTypeKey(value.type) === logicalTypeKey(inner));
-    const value = scope.keepingIf(
-      () => lowerIntoPlace(written, inner, sourceFile, scope, found),
-      keeps,
-    );
-    if (keeps(value)) return value;
-    if (holdsRefusedCall(written)) {
-      diagnostics.push(...found);
-      return value;
-    }
+    const fits = ({ type: own }: Expr): boolean =>
+      isOptional(own) || logicalTypeKey(own) === logicalTypeKey(inner);
+    const attempt = (want: ShaderType, into: TsCompilerDiagnostic[]): Expr | undefined => {
+      const keeps = (value: Expr | undefined): boolean =>
+        into.length === 0 && value !== undefined && fits(value);
+      const value = scope.keepingIf(
+        () => lowerIntoPlace(written, want, sourceFile, scope, into),
+        keeps,
+      );
+      return keeps(value) ? withoutKnownPresence(value!) : undefined;
+    };
+    const value =
+      attempt(type!, said) ?? (holdsRefusedCall(written) ? undefined : attempt(inner, []));
+    if (value !== undefined) return value;
   }
-  const value = lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
-  return value && withoutKnownPresence(value);
+  if (said.length === 0) return lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
+  diagnostics.push(...said);
+  return undefined;
 }
 
 export function argumentsFor(

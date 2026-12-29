@@ -14,10 +14,10 @@ export function noteHeldCall(call: Expression, structName: string): void {
   HELD_TYPES.set(call, types.add(structName));
 }
 
-const REFUSED = nodeRunTable<Node, true>();
+const REFUSED = nodeRunTable<Node, boolean>();
 
 export function notedIfRefused<T>(call: Expression, value: T | undefined): T | undefined {
-  if (value === undefined) REFUSED.set(call, true);
+  REFUSED.set(call, value === undefined);
   return value;
 }
 

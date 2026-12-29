@@ -141,8 +141,8 @@ export function lowerUserCall(
     sourceFile,
     diagnostics,
   });
-  const filledAt = (arg: Expression, at: number): Expr | null | undefined =>
-    mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
+  const filledAt = (arg: Expression, at: number, value?: Expr): Expr | null | undefined =>
+    mayOmit(at) ? writtenDefault({ ...filling(arg, at), value }, owner, node) : undefined;
   const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
     (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
       ? valueOrDefault(value, filling(arg, at))
@@ -165,7 +165,7 @@ export function lowerUserCall(
       const at = leading.length + i;
       const want = decl.params[at]?.type;
       if (refuseOtherKeys(value, written[i]!, want, sourceFile, diagnostics)) return undefined;
-      const filled = filledAt(written[i]!, at);
+      const filled = filledAt(written[i]!, at, value);
       const fitted =
         filled !== undefined
           ? filled

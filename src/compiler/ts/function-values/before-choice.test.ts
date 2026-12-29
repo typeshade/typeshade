@@ -388,6 +388,48 @@ const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B; return ${call} + n;`,
     );
   });
 
+  const plain = `${state}type U = f32 | boolean;
+function C(x: f32, y: f32 = 4.): f32 { return x + y; }
+function D(x: f32, y?: f32): f32 { return y === undefined ? x : x * y; }
+function A1(x: f32): f32 { return x + 1.; }
+function B1(x: f32): f32 { return x * 3.; }
+function UA(x: f32, p: U = true): f32 { return typeof p === 'number' ? x + p : x; }
+function UB(x: f32, p: U = false): f32 { return typeof p === 'number' ? x - p : x; }
+`;
+  const chosen = `n = 0.; const u: f32 | undefined = x > 0. ? 20. : undefined;
+const g = x > 1. ? A1 : B1; const h: (x: f32, y?: f32) => f32 = x > 0. ? C : D;`;
+
+  it.each([
+    ['a value', 'h(mark(1.), undefined) > 0. && h(mark(1.), u) > 10.'],
+    ['a ?:', 'h(mark(1.), undefined) > 0. && h(mark(1.), x > 0. ? 20. : undefined) > 10.'],
+    ['a value in a nest', 'h(h(mark(1.), undefined), u) > 10.'],
+  ] as const)('does not hand the default of undefined to a later call with %s', (_name, test) => {
+    agrees(`${chosen} let i = 0; while (i < 1 && ${test}) { i++; } return f32(i) + n;`, plain);
+  });
+
+  it.each([
+    ['a call or undefined', 'x > 1. ? g(xs[i]) : undefined'],
+    ['an optional result or undefined', 'x > 1. ? maybe(g(xs[i])) : undefined'],
+    ['an optional result or a number', 'x > 1. ? maybe(g(xs[i])) : 2.'],
+  ] as const)('takes %s that reads a counter with no type', (_name, arg) => {
+    const sum = `let t = 0.; let i = 0; while (i < 3) { t += h(1., ${arg}); i++; } return t;`;
+    agrees(`${chosen} const xs: array<f32, 3> = [x, 2., 3.]; ${sum}`, plain);
+  });
+
+  it.each(['A1(x)', 'g(x)', 'mark(2.)', '(mark(x))', '3.', 'x > 1.'])(
+    'takes %s for an optional union',
+    (arg) => {
+      const held = 'const k: (x: f32, p?: U) => f32 = x > 0. ? UA : UB;';
+      agrees(`${chosen} ${held} return k(mark(2.), ${arg}) + n;`, plain);
+    },
+  );
+
+  it('says once that a name in one arm of a nest is unknown', () => {
+    const nested = `${'h(1., x > 1. ? '.repeat(8)}g(missing)${' : undefined)'.repeat(8)}`;
+    const source = `"use typeshade"\n${plain}export function f(x: f32): f32 { ${chosen} return ${nested}; }`;
+    bothRefuse(source, 'TS8022', 'Unknown identifier "missing".');
+  });
+
   it('names the arguments in a refusal, not the call', () => {
     bothRefuse(
       `"use typeshade"\n${state}function A(y: f32 = n, z: f32 = 1.): f32 { return y - z; }
