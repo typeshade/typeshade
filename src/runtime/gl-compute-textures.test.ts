@@ -124,15 +124,6 @@ describe('a texture of the dispatch that is not sampled', () => {
     });
   });
 
-  it('refuses a texture_storage_3d binding, which the tier does not bind yet', async () => {
-    const { rt, pipeline } = await setup(STORED_3D);
-    const img = rt.texture({ size: [2, 2], format: 'r32float', storage: true });
-    const f = rt.frame();
-    expect(() => f.dispatch(pipeline, { img } as never, 1)).toThrow(
-      'binding "img" (texture_storage_3d<r32float, write>) is 3D, and a Texture of the WebGL2 runtime is 2D: a texture_storage_3d is not supported yet on the WebGL2 tier (Rule 11.11).',
-    );
-  });
-
   it('takes the host own texture of a dimension other than 2D as it is', async () => {
     class HostTexture {}
     vi.stubGlobal('WebGLTexture', HostTexture);
@@ -159,24 +150,24 @@ describe('a texture of the dispatch that is not sampled', () => {
 });
 
 describe('a texture of the runtime that does not fit the binding of a dispatch is refused', () => {
-  it.each([
-    ['texture_3d<f32>', 'vec3i(0)', 'TEXTURE_3D'],
-    ['texture_2d_array<f32>', 'vec2i(0), 0', 'TEXTURE_2D_ARRAY'],
-  ])('names the target a %s is made for', async (type, at, target) => {
-    const { rt, pipeline } = await setup(
-      compiled(`"use typeshade";
+  it.each([['texture_2d_array<f32>', 'vec2i(0), 0', 'TEXTURE_2D_ARRAY']])(
+    'names the target a %s is made for',
+    async (type, at, target) => {
+      const { rt, pipeline } = await setup(
+        compiled(`"use typeshade";
 declare const photo: ${type};
 declare const out: storage<array<f32>, "read_write">;
 @compute([1]) export function main(gid: builtin<"global_invocation_id">) {
   out[gid.x] = textureLoad(photo, ${at}, 0).x;
 }
 `),
-    );
-    const photo = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
-    expect(() => rt.frame().dispatch(pipeline, { photo, out: new Float32Array(1) }, 1)).toThrow(
-      `binding "photo" (${type}) takes a WebGLTexture made for ${target}: a Texture of the WebGL2 runtime is 2D.`,
-    );
-  });
+      );
+      const photo = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+      expect(() => rt.frame().dispatch(pipeline, { photo, out: new Float32Array(1) }, 1)).toThrow(
+        `binding "photo" (${type}) takes a WebGLTexture made for ${target}: a Texture of the WebGL2 runtime is 2D or 3D.`,
+      );
+    },
+  );
 
   it('refuses a storage texture array, which no Texture of the runtime is', async () => {
     const { rt, pipeline } = await setup(
@@ -189,7 +180,7 @@ declare const img: texture_storage_2d_array<"r32float", "write">;
     );
     const img = rt.texture({ size: [2, 2], format: 'r32float', storage: true });
     expect(() => rt.frame().dispatch(pipeline, { img } as never, 1)).toThrow(
-      'is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.',
+      'is an array, and a Texture of the WebGL2 runtime is 2D or 3D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.',
     );
   });
 });
@@ -263,5 +254,94 @@ declare const out: storage<array<f32>, "read_write">;
     await expect(submit(s, { img: img.view({ mipLevelCount: 2 }) })).rejects.toThrow(
       'binding "img" (texture_storage_2d<r32float, write>) takes a view of one mip level; this TextureView has 2 mip levels. Make it with view({ baseMipLevel, mipLevelCount: 1 }) (Rule 11.11).',
     );
+  });
+});
+
+describe('a 3D texture of the runtime in a dispatch (change 0226)', () => {
+  const VOLUME_SIZE = { size: [5, 3, 4], dimension: '3d', format: 'r32float' } as const;
+  const FLAT = { size: [5, 3], format: 'r32float', storage: true } as const;
+
+  it('is a storage texture with its width, height and depth', async () => {
+    const { rt, pipeline } = await setup(STORED_3D);
+    const img = rt.texture({ ...VOLUME_SIZE, storage: true });
+    const f = rt.frame();
+    f.dispatch(pipeline, { img }, 1);
+    await f.submit();
+    expect(storedArgs()['img']).toMatchObject({
+      texture: (img as unknown as { texture: object }).texture,
+      width: 5,
+      height: 3,
+      layers: 4,
+    });
+  });
+
+  it('is a sampled texture as it is, and through a view', async () => {
+    const { rt, pipeline } = await setup(VOLUME);
+    const photo = rt.texture(VOLUME_SIZE);
+    for (const given of [photo, photo.view()]) {
+      const f = rt.frame();
+      f.dispatch(pipeline, { photo: given, out: new Float32Array(1) } as never, 1);
+      await f.submit();
+      expect(sampledArgs()['photo']!.texture).toBe(
+        (photo as unknown as { texture: object }).texture,
+      );
+    }
+  });
+
+  it('is refused as its own .texture too, on the other dimension', async () => {
+    const out = new Float32Array(1);
+    const sampled3 = await setup(VOLUME);
+    const picture = sampled3.rt.texture({ size: [5, 3], format: 'r32float' });
+    expect(() =>
+      sampled3.rt.frame().dispatch(sampled3.pipeline, { photo: picture.texture, out } as never, 1),
+    ).toThrow('binding "photo" (texture_3d<f32>) takes a 3d texture; this one is 2d.');
+    const sampled = await setup(LOADED);
+    const solid = sampled.rt.texture(VOLUME_SIZE);
+    expect(() =>
+      sampled.rt.frame().dispatch(sampled.pipeline, { photo: solid.texture, out } as never, 1),
+    ).toThrow('binding "photo" (texture_2d<f32>) takes a 2d texture; this one is 3d.');
+  });
+
+  it('is refused on a 2D binding, and a 2D one is refused on a 3D binding', async () => {
+    const stored3 = await setup(STORED_3D);
+    const flat = stored3.rt.texture(FLAT);
+    for (const img of [flat, flat.view()])
+      expect(() => stored3.rt.frame().dispatch(stored3.pipeline, { img } as never, 1)).toThrow(
+        'binding "img" (texture_storage_3d<r32float, write>) takes a 3d texture; this one is 2d.',
+      );
+    const stored = await setup(STORED);
+    const volume = stored.rt.texture({ ...VOLUME_SIZE, storage: true });
+    for (const img of [volume, volume.view()])
+      expect(() => stored.rt.frame().dispatch(stored.pipeline, { img } as never, 1)).toThrow(
+        'binding "img" (texture_storage_2d<r32float, write>) takes a 2d texture; this one is 3d.',
+      );
+    const sampled3 = await setup(VOLUME);
+    const picture = sampled3.rt.texture({ size: [5, 3], format: 'r32float' });
+    expect(() =>
+      sampled3.rt
+        .frame()
+        .dispatch(sampled3.pipeline, { photo: picture, out: new Float32Array(1) } as never, 1),
+    ).toThrow('binding "photo" (texture_3d<f32>) takes a 3d texture; this one is 2d.');
+    expect(() =>
+      sampled3.rt
+        .frame()
+        .dispatch(
+          sampled3.pipeline,
+          { photo: picture.view(), out: new Float32Array(1) } as never,
+          1,
+        ),
+    ).toThrow('takes a 3d texture; this one is 2d.');
+    const sampled = await setup(LOADED);
+    const solid = sampled.rt.texture(VOLUME_SIZE);
+    expect(() =>
+      sampled.rt
+        .frame()
+        .dispatch(sampled.pipeline, { photo: solid, out: new Float32Array(1) } as never, 1),
+    ).toThrow('binding "photo" (texture_2d<f32>) takes a 2d texture; this one is 3d.');
+    expect(() =>
+      sampled.rt
+        .frame()
+        .dispatch(sampled.pipeline, { photo: solid.view(), out: new Float32Array(1) } as never, 1),
+    ).toThrow('takes a 2d texture; this one is 3d.');
   });
 });

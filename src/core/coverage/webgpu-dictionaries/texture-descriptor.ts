@@ -54,7 +54,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'scripts/compile-gate.ts',
-      'also: array layers and a 3D depth are refused (Rule 11.11, `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); typed for size [width, height]',
+      'also: array layers are refused (Rule 11.11, `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); typed for size [width, height] and the depth of a 3D texture (`src/runtime/gl-volume-texture.test.ts`)',
     ),
   },
   {
@@ -103,10 +103,9 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no device.texture call on WebGPU gives a dimension (src/runtime/resources.ts:229); 2d and 3d; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 tier refuses a dimension other than 2d with layers (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`), and no test reads the member; also: 1d is refused (Rule 10.5); 3d is refused (Rule 11.11, `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); typed for 2d',
-      645,
+    webgl2: typed(
+      'src/runtime/gl-volume-texture.test.ts',
+      'device.texture({ dimension: "3d" }) makes a 3D texture; 2d with one layer otherwise; also: 1d is refused (Rule 10.5)',
     ),
   },
   {

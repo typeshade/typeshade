@@ -19,6 +19,15 @@ const stateOf = (gl: WebGL2RenderingContext, sampled: object[]): RunState =>
     chunks: [],
   }) as unknown as RunState;
 
+describe('a texture that a pass program samples (change 0226)', () => {
+  it('is bound over an empty target, so a wrong one leaves no earlier texture there', () => {
+    const { gl, calls } = fakeGl();
+    drawPass(stateOf(gl, [{ target: 32879, texture: { __name: 'host' } }]), 0);
+    const bound = calls.findIndex((c) => c.startsWith('bindTexture(32879,host'));
+    expect(calls[bound - 1]).toBe('bindTexture(32879,null)');
+  });
+});
+
 describe('the level range of a texture that a pass program samples (change 0177, M3)', () => {
   const sampled = (range?: object) => ({
     target: 3553,

@@ -54,7 +54,9 @@
 // tiers alike. `handles` reads a 2D array, a 3D and a cube texture and compares two depth textures,
 // at texel centres, so the texels read are the same on each tier. `storage` reads and writes three
 // storage textures across a barrier, and the page reads each texture back as bytes; its stores
-// are values no rounding mode puts on either side of a step (no `k + 0.5` of 255).
+// are values no rounding mode puts on either side of a step (no `k + 0.5` of 255). `volume` reads
+// and writes two 3D storage textures, four slices deep (change 0226): what it loads of every
+// slice goes into `out`, and the page reads the first slice of each texture back.
 //
 // It uses no Node API.
 
@@ -388,5 +390,30 @@ let row: workgroup<array<f32, 8>>;
       ids: { kind: 'storage', dim: '2d', format: 'r32uint', size: [8, 8, 1] },
     },
     samplers: {},
+  },
+  volume: {
+    source: `"use typeshade";
+
+declare const acc: texture_storage_3d<"r32float", "read_write">;
+declare const img: texture_storage_3d<"rgba8unorm", "write">;
+declare const out: storage<array<f32>, "read_write">;
+
+@compute([5, 3, 4]) export function solid(gid: builtin<"global_invocation_id">): void {
+  const i = gid.x + gid.y * 5 + gid.z * 15;
+  const seen = textureLoad(acc, vec3i(gid)).x;
+  out[i] = seen;
+  textureStore(acc, vec3i(gid), vec4f(seen * 2. + 1., 0., 0., 0.));
+  const dims = textureDimensions(img);
+  textureStore(img, gid, vec4f(f32(gid.x) / 7., f32(gid.z) / 7., f32(dims.z) / 7., 1.));
+}
+`,
+    entry: 'solid',
+    workgroups: 1,
+    textures: {
+      acc: { kind: 'storage', dim: '3d', format: 'r32float', size: [5, 3, 4] },
+      img: { kind: 'storage', dim: '3d', format: 'rgba8unorm', size: [5, 3, 4] },
+    },
+    samplers: {},
+    out: { name: 'out', length: 60 },
   },
 };

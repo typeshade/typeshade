@@ -42,6 +42,7 @@ export function pipelineSlots(
       ...(kind === 'texture' && entry.samplerBinding !== undefined
         ? { sampler: entry.samplerBinding }
         : {}),
+      ...('texture' in entry && entry.texture.viewDimension === '3d' ? { volume: true } : {}),
     });
   });
   gl.useProgram(null);

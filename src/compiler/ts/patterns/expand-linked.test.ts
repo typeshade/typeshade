@@ -169,3 +169,21 @@ describe('the host view of a file that exports a pattern (issue #3337)', () => {
     for (const name of names) expect(read.code).toContain(` as ${name}`);
   });
 });
+
+describe('a function that a pattern names, where another set of strings is wanted (issue #3337)', () => {
+  const HEAD =
+    '"use typeshade";\n' +
+    "type Two = (k: 'a' | 'c') => f32;\n" +
+    "function w(k: 'a' | 'b' | 'c'): f32 { return k === 'a' ? 1. : k === 'b' ? 2. : 3.; }\n" +
+    "function use(g: Two): f32 { return g('c'); }\n";
+
+  it.each(['const h = w;', 'const { h } = { h: w };', 'const [h] = [w];'])(
+    'keeps the member that the call gives: %s',
+    (pattern) => {
+      for (const body of ['return use(h);', "const g: Two = h; return g('c');"]) {
+        const source = `${HEAD}${pattern}\nexport function f(x: f32): f32 { ${body} }\n`;
+        expect(bothTake(source).result.eval('f', [2])).toBe(3);
+      }
+    },
+  );
+});

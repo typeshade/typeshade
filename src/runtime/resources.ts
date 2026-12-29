@@ -83,7 +83,7 @@ export interface Texture {
    * compressed format (change 0186): `origin` and `size` are multiples of the block, or the region
    * reaches the edge of the level, and `data` holds the whole blocks of the region, row by row.
    * A 3D texture, a multisampled texture, `depth32float` and a format with no byte layout here
-   * reject. The WebGL2 tier makes a texture of one layer, so a `layer` past 0 rejects there, and
+   * reject. The WebGL2 tier makes no array texture, so a `layer` past 0 rejects there, and
    * a `mipLevel` past the texture's `mipLevelCount` rejects; a texture that wraps the host's own
    * `GPUTexture` has the levels of that object.
    *
@@ -108,7 +108,7 @@ export interface Texture {
    * depth and stencil formats reject with a `TypeError`. `layer` is the layer of an array texture
    * and `mipLevel` the level; both are 0 when omitted. A 3D texture gives its first slice, and a
    * `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture that
-   * `device.texture()` makes has `mipLevelCount` levels and, on the WebGL2 tier, one layer, so a
+   * `device.texture()` makes has `mipLevelCount` levels and, on the WebGL2 tier, no array layers, so a
    * `mipLevel` past the last level rejects, and so does a `layer` past 0 there.
    *
    * A read reads what was submitted before the call. Its copy is recorded and submitted before

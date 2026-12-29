@@ -2,6 +2,8 @@ import type { SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
+import { isFunctionValue } from '../function-values/registry.js';
+import { wantedFunctionType } from '../function-values/wanted.js';
 import { isOptional } from '../optional/registry.js';
 import { literalClassByName } from './registry.js';
 
@@ -12,6 +14,8 @@ export const retypesAsResult = (expr: Expr, ret: ShaderType, sourceFile: SourceF
   expr.op === 'construct' &&
   ret.kind === 'struct' &&
   expr.type.kind === 'struct' &&
+  !isFunctionValue(expr.type) &&
+  !isFunctionValue(wantedFunctionType(ret)) &&
   !isLiteralClass(expr.type, sourceFile);
 
 export function returnedLiteralRefusal(
