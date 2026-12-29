@@ -8616,6 +8616,56 @@
     "cause": "A local object that is only read field by field is one local per field, and a constant it held is folded into the read, so the WGSL differs"
   },
   {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "Each lane of a vector has one name in the IR, so the WGSL writes `.xyz` where the program has `.rgb` (#3412)"
+  },
+  {
     "feature": "completions",
     "labels": ["pure"],
     "answers": { "pure": "8e39d4c73a9e" },

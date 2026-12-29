@@ -860,9 +860,10 @@ component the operation reads is read before any is written, so `d.xy *= d.yx` w
 gives `vec2(4., 1.5)`. A non-constant index of the target (`ps[next()].xy += r`) is read once,
 before the right-hand side. The emitted code is a `let` of the result and one write per
 component, on WGSL and on GLSL ES 3.00 alike, so no `swizzle_assignment` extension is needed.
-A swizzle that names a component twice (`v.xx = …`) is rejected with `TS8018`, which names the
-repeated component. `++` and `--` still take one
-component. A lane and a swizzle of an emulated-double vector are places in the same way (§39).
+A swizzle that names a component twice (`v.xx = …`, and `v.xx.y = …`) is rejected with `TS8018`,
+which names the repeated component. `++` and `--` still take one component. A component of a
+swizzle is the component of the vector that it names: `v.yx.y = 1.` and `v.xy[0] = 1.` write `v.x`,
+and `v.wx[i] = 1.` writes `v.w` or `v.x`. An `i` past the end of the swizzle is an index out of range (§38). A lane and a swizzle of an emulated-double vector are places in the same way (§39).
 `v.r` `v.g` `v.b` `v.a` are components like `v.x` … `v.w`.
 
 `++` and `--` step a **numeric scalar**: `f32`, `i32`, `u32` and `f64`. On a member or element
@@ -14621,11 +14622,13 @@ brightest(0.1, 0.9, 0.2); // "g"
 is 1 and `"r"` is 2 above. Two spellings of one union, `"r" | "g" | "b"` and `"b" | "r" | "g"`,
 are one type and give the same ids. One string literal type, `"r"`, is a key type of one member.
 
-**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same
-key type, and `switch` over its members. Every other operator is refused, since an id is no
-number an author computes with. A value of another key type, and a number, are no values of it,
-in either direction: `const c: Channel = x` with `x: u32` is refused, and so is
-`const n: u32 = c`.
+**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same key
+type, and `switch` over its members. Every other operator is refused, since an id is no number an
+author computes with. A number is no value of it, in either direction: `const c: Channel = x` with
+`x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller key type goes into a place
+of a larger one where its ids are the same in both: a value of type `"b"` or `"b" | "g"` goes into
+`"b" | "g" | "r"`, and one of type `"r"` does not yet. The index of a `Record` and the two sides of
+`===` still take one key type. A union of named key types is one key type of all their literals.
 
 **A string literal where a key type is expected.** It is a member of the key type, and the
 compiler writes its id: an initializer, an assignment, an argument, a `return`, an operand of
@@ -14708,18 +14711,32 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 ## 76. Optional values: `T | undefined`, `T | null` and three states
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
-positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
-read by a narrowing test. A union of an optional member takes one more tag value for the absent
-state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet. A function whose result type does not
-include `undefined` and that has a path to the end of its body without a `return` is refused with
-`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
-path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
-no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
-reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
-no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
-"Infinite loop detected", as it did before for such a loop with a `return` after it.
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
+by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
+and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
+is a member of its own beside a number, in `K | u32` too, and several named key types are one member
+of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
+kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
+equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
+needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
+named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
+there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
+take an operator or a number builtin yet, also after a test. Two values of a union that holds a
+vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
+without a written element type, and no two sides of `??` where the left is one of the two or an
+absent state. A union of an optional member takes one more tag value for the absent state. A union
+in a binding, a module variable, an override or an entry's or a kernel function's parameter or
+result is refused as not supported yet. A function whose result type does not include `undefined`
+and that has a path to the end of its body without a `return` is refused with `TS8021` in the
+compiler and in the editor. A statement after a statement that returns on every path is unreachable,
+so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
+(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
+`return` after it. The lowering ends such a function with a `return` of the zero value of the
+result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
+through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
+taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
+for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

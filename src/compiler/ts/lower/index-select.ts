@@ -1,5 +1,6 @@
 import { onlyFunctionArm } from './constant-arm.js';
 import { asCommonType } from '../function-values/common-type.js';
+import { isKeyBesideNumber } from '../key-flow.js';
 import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
@@ -22,6 +23,7 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import { isNumericLiteral, isStringLiteral } from 'typescript/ast/is';
+import { isSwizzle, swizzle } from '../../../core/ir/lanes.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f64T, i32T } from '../../../core/ir/types.js';
@@ -164,6 +166,8 @@ function lowerIndexOf(
     return undefined;
   }
   const list = inferredOfExpr(base);
+  if (isSwizzle(base) && idx.op === 'lit')
+    return swizzle(base, [Number(idx.value)], `[${String(idx.value)}]`);
   const read: Expr = { op: 'index', type: elem, base, idx };
   if (list?.list === undefined) return read;
   return markInferredRead(markCarriedRead(read, node, carriedOf(undefined, list)), node, list);
@@ -244,7 +248,10 @@ export function lowerSelect(
     return undefined;
   }
   [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, node, 'whenTrue');
-  if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
+  if (
+    typeKey(ifTrue.type) !== typeKey(ifFalse.type) ||
+    isKeyBesideNumber(ifTrue.type, ifFalse.type)
+  ) {
     if (
       refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
     )

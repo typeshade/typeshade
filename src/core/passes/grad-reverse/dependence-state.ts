@@ -1,3 +1,4 @@
+import { laneIndex } from '../../ir/lanes.js';
 import type { Expr } from '../../ir/nodes.js';
 
 export type Names = ReadonlySet<string>;
@@ -14,8 +15,8 @@ function pathOf(e: Expr): string | undefined {
   const base = pathOf(e.base);
   if (base === undefined) return undefined;
   if (e.base.type.kind === 'struct') return `${base}${e.field}/`;
-  const component = Math.max('xyzw'.indexOf(e.field), 'rgba'.indexOf(e.field));
-  return e.field.length === 1 && component >= 0 ? `${base}${component}/` : undefined;
+  const lane = laneIndex(e.field);
+  return lane < 0 ? undefined : `${base}${lane}/`;
 }
 
 function addTo(map: Map<string, Set<string>>, key: string, names: Names): void {

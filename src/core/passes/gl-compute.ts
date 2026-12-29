@@ -1,3 +1,5 @@
+import { canonicalLanes } from './canonical-lanes.js';
+import { laneAt } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { f32T, i32T, u32T, vec2iT, vec3uT, vec4fT, vec4uT, type ShaderType } from '../ir/types.js';
 import { CAS_RESULT_STRUCTS, workgroupShapeOf } from '../ir/index.js';
@@ -25,18 +27,7 @@ import {
   type GlRequest,
   type GlComputeProgram,
 } from './gl-compute/constants.js';
-import {
-  lit,
-  ref,
-  bin,
-  call,
-  member,
-  index,
-  assign,
-  cmp,
-  texU32,
-  fetchIn,
-} from './gl-compute/expr.js';
+import { lit, ref, bin, call, index, assign, cmp, texU32, fetchIn } from './gl-compute/expr.js';
 import { Lanes } from './gl-compute/lanes.js';
 import { liftConstants } from './const-expr.js';
 import { assertSamplersDeclared, sampledTextures } from './gl-compute/textures.js';
@@ -68,7 +59,7 @@ export function buildGlCompute(
   entry: string,
   layout: GlComputeLayout = { width: GL_COMPUTE_WIDTH, layerRows: GL_COMPUTE_LAYER_ROWS },
 ): GlComputeProgram {
-  const { module: m, authoredBindings } = clearEmulationNames(authored);
+  const { module: m, authoredBindings } = clearEmulationNames(canonicalLanes(authored));
   validate(m);
   const fetch = fetchIn(layout);
   const W = layout.width;
@@ -208,7 +199,7 @@ export function buildGlCompute(
       lit(0, i32T),
     ]),
   }));
-  const recWord = (k: number): Expr => member(recTexel(Math.floor(k / 4)), 'xyzw'[k % 4]!, u32T);
+  const recWord = (k: number): Expr => laneAt(recTexel(Math.floor(k / 4)), k % 4);
   const invRow = bin('/', idx, lit(W));
   const fetchInv: Stmt[] = [
     {
@@ -244,7 +235,7 @@ export function buildGlCompute(
       ],
     },
   ];
-  const iv = (c: number): Expr => member(ref('_phx_iv', vec4uT), 'xyzw'[c]!, u32T);
+  const iv = (c: number): Expr => laneAt(ref('_phx_iv', vec4uT), c);
   const restore: Stmt[] = privates.map((v) => {
     const ws = Array.from({ length: lanes.count(v.type) }, (_, k) => recWord(at.get(v.name)! + k));
     return assign(ref(v.name, v.type), lanes.value(v.type, ws));

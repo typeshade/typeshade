@@ -1,6 +1,7 @@
 // Why: this oracle is an f64 ALGEBRA oracle, not an f32-precision oracle. Its f32 mode rounds per
 // operation but is not an f32 hardware oracle; the GPU gates hold the f32 half of the contract.
 
+import { isVectorType } from './ir/lanes.js';
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
@@ -29,7 +30,6 @@ import {
   cloneValue,
   copiedParams,
   inoutReturn,
-  isVectorType,
   convertComponent,
   convertComponents,
   elemKindOf,

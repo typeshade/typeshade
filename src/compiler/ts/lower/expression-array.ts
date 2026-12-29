@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../../core/ir/lanes.js';
 import type {
   ArrayLiteralExpression,
   CallExpression,
@@ -25,6 +26,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { arrayTypeOfArguments } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
 import { nameListSpread } from '../semantic.js';
+import { isKeyBesideNumber } from '../key-flow.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
 import { madeDeclarationAt } from './made-array/lower.js';
 import { lowerGrown } from './made-array/grown.js';
@@ -128,7 +130,9 @@ function inferredArray(
     for (const [i, arg] of args.entries()) args[i] = retargetLit(arg, elements[i]!, f64T);
   }
   const elem = args[0]!.type;
-  const odd = args.findIndex((a) => typeKey(a.type) !== typeKey(elem));
+  const odd = args.findIndex(
+    (a) => typeKey(a.type) !== typeKey(elem) || isKeyBesideNumber(a.type, elem),
+  );
   if (odd > 0) {
     pushDiag(
       diagnostics,
@@ -290,7 +294,7 @@ function spreadElements(
       ? written
       : `(${written})`;
   if (type?.kind === 'vec' || type?.kind === 'vec64') {
-    return ['x', 'y', 'z', 'w']
+    return [...LANE_LETTERS]
       .slice(0, type.n)
       .map((c) => `${shown}.${c}`)
       .join(', ');

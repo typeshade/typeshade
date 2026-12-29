@@ -22,7 +22,7 @@ import { lowerStaticFieldTarget } from '../class-access.js';
 import { getterInChain, refuseWriteThroughGetter } from '../class-access/getter-use.js';
 import { heldRefusal } from '../pending-shares.js';
 import { recordLoweredExpression } from '../../symbols.js';
-import { isVec, isVec64 } from '../../../../core/ir/types.js';
+import { isSwizzle, isVectorType } from '../../../../core/ir/lanes.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
@@ -38,17 +38,9 @@ import {
 import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unwrapParens } from './roots.js';
+import { chosenLane, refuseRepeatedLane } from './swizzle-place.js';
 import { truncate } from './truncate.js';
 import { withSpan } from '../../span.js';
-
-function repeatedComponent(field: string): string | undefined {
-  const seen = new Set<string>();
-  for (const c of field) {
-    if (seen.has(c)) return c;
-    seen.add(c);
-  }
-  return undefined;
-}
 
 export function lowerLValue(
   expression: Expression,
@@ -76,7 +68,7 @@ export function lowerLValue(
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
     const idx = scope.lower.expression(node, sourceFile, scope, diagnostics);
     if (!idx) return undefined;
-    if (idx.op !== 'index') {
+    if (idx.op !== 'index' && !isSwizzle(idx)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -91,8 +83,10 @@ export function lowerLValue(
       refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);
       return undefined;
     }
+    if (isVectorType(idx.base.type) && refuseRepeatedLane(node, sourceFile, scope, diagnostics))
+      return undefined;
     if (!checkRootMutable(node, sourceFile, scope, diagnostics)) return undefined;
-    return withSpan(idx, sourceFile, node);
+    return withSpan(idx.op === 'index' ? chosenLane(idx) : idx, sourceFile, node);
   }
   if (!isIdentifier(node)) {
     pushDiag(
@@ -190,25 +184,14 @@ function lowerMemberLValue(
     return undefined;
   }
   const base = target.base.type;
-  const lanes = isVec(base) || isVec64(base);
-  const repeated = lanes ? repeatedComponent(target.field) : undefined;
-  if (repeated !== undefined) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `Cannot assign to the swizzle ".${target.field}" — it names ".${repeated}" twice, so two ` +
-        `writes would land on one component. Name each component once.`,
-      TS_CODES.ASSIGN_TARGET,
-    );
-    return undefined;
-  }
+  const lanes = isVectorType(base);
+  if (lanes && refuseRepeatedLane(node, sourceFile, scope, diagnostics)) return undefined;
   if (lanes && target.field.length > 1 && !multiSwizzle) {
     pushDiag(
       diagnostics,
       sourceFile,
       node,
-      `Cannot write through the swizzle ".${target.field}" here — only "=" and "op=" write ` +
+      `Cannot write through the swizzle ".${node.name.text}" here — only "=" and "op=" write ` +
         `several components. Write each component (e.g. v.x), or the whole ${authorTypeText(base)}.`,
       TS_CODES.ASSIGN_TARGET,
     );

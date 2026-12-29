@@ -11,11 +11,15 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { isIntegerWritten } from '../integer-written.js';
-import { absentTagOf, isUnion, unionMembers, unionTagOf } from './registry.js';
+import { numberKind } from './mix.js';
+import { identityKey } from '../optional/logical-key.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
+import { keepsIds, keyFlow } from '../key-flow.js';
+import { absentTagOf, isUnion, unionMembers } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
 const memberKeyed = (members: readonly ShaderType[], key: string): ShaderType | undefined =>
-  members.find((m) => typeKey(m) === key);
+  members.find((m) => numberKind(m) === key);
 
 export function literalMemberOf(
   union: ShaderType | undefined,
@@ -31,10 +35,19 @@ export function literalMemberOf(
   return memberKeyed(members, 'i32') ?? memberKeyed(members, 'u32') ?? float;
 }
 
+function tagOfValue(members: readonly ShaderType[], value: ShaderType): number {
+  const same = members.findIndex((m) => identityKey(m) === identityKey(value));
+  return same >= 0
+    ? same
+    : members.findIndex(
+        (m) => logicalTypeKey(m) === logicalTypeKey(value) && keepsIds(keyFlow(value, m)),
+      );
+}
+
 export function unionOf(union: ShaderType, value: Expr, structs: StructLookup): Expr | undefined {
   const members = unionMembers(union);
   if (members === undefined) return undefined;
-  const tag = unionTagOf(union, value.type);
+  const tag = tagOfValue(members, value.type);
   if (tag < 0) return undefined;
   return {
     op: 'construct',

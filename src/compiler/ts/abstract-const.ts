@@ -85,8 +85,8 @@ import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-div
 import { projectedSpansOf } from './abstract-const/projected.js';
 import { fileRunTable, nodeRunSet, nodeRunTable } from './source-file/run-state.js';
 import type { Expr } from '../../core/ir/nodes.js';
-import type { ShaderType } from '../../core/ir/types.js';
-import { f64T, i32T, u32T } from '../../core/ir/types.js';
+import { SWIZZLE_NAME } from '../../core/ir/lanes.js';
+import { f64T, i32T, u32T, type ShaderType } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
@@ -1407,7 +1407,7 @@ function peerScalar(e: Expression, cx: FlowContext, depth = 0): Scalar | undefin
     return scalarOfTypeText(e.expression.text);
   }
   if (isPropertyAccessExpression(e)) {
-    if (/^[xyzwrgba]{1,4}$/.test(e.name.text)) return peerScalar(e.expression, cx, depth + 1);
+    if (SWIZZLE_NAME.test(e.name.text)) return peerScalar(e.expression, cx, depth + 1);
     return propertyScalar(cx.sourceFile, e.name.text);
   }
   if (isElementAccessExpression(e)) return peerScalar(e.expression, cx, depth + 1);
@@ -1851,7 +1851,7 @@ function readsOnly(node: Node, sourceFile: SourceFile): boolean {
     const names = fileNames(sourceFile);
     bad =
       names.accessors.has(name) ||
-      !(names.members.has(name) || name === 'length' || /^[xyzwrgba]{1,4}$/.test(name));
+      !(names.members.has(name) || name === 'length' || SWIZZLE_NAME.test(name));
   }
   const result =
     !bad && node.forEachChild((c) => (readsOnly(c, sourceFile) ? undefined : true)) !== true;

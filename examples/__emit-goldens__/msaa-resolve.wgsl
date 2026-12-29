@@ -21,5 +21,5 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let depth = min(textureLoad(depthMs, c, 0u), textureLoad(depthMs, c, 1u));
   let size = textureDimensions(msaa);
   let vignette = (1.0 - (0.5 * length(((p.xy / vec2<f32>(f32(size.x), f32(size.y))) - 0.5))));
-  return vec4<f32>(((colour.rgb * vignette) * (1.0 - (depth * 0.25))), 1.0);
+  return vec4<f32>(((colour.xyz * vignette) * (1.0 - (depth * 0.25))), 1.0);
 }

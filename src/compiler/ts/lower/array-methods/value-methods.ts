@@ -14,6 +14,7 @@ import { spanOf } from '../../span.js';
 import { SELF } from '../../receiver-name.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
+import { isNewObject } from '../../new-object.js';
 import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
@@ -140,7 +141,11 @@ export function lowerValueMethod(
             (rootBinding === undefined ? '' : writableRemedy(rootBinding, sourceFile)),
           TS_CODES.UNSUPPORTED,
         );
-    } else if (local?.kind === 'local' && (local.mutable || local.toVar !== undefined)) {
+    } else if (
+      local?.kind === 'local' &&
+      (local.mutable || local.toVar !== undefined) &&
+      !(scope.isInOwnTemp(recv) && !isNewObject(callee.expression, sourceFile, recv.type))
+    ) {
       local.toVar?.();
       through = recv.op === 'varref' ? recv.name : undefined;
     } else {
