@@ -1,0 +1,86 @@
+// Verifies: Rule 7.9
+import { describe, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
+import { mayNotRun, readsAfterWrite, SEEN_BY_THE_HOST } from '../../../testing/may-not-run.js';
+import { agreesWithJavaScript, textureKernel } from '../../../testing/texture-programs.js';
+
+const ARRAY = 'an array of "main"';
+const HELPERS = `let g: f32 = 0.;
+function next(): f32 { g += 1.; return g; }
+function logged(x: f32): f32 { console.log(x); return x; }`;
+const SUM = 'xs.reduce((s, x) => { g += x; return s + g; }, 0.)';
+const FOUND = '((x) => { g += x; return g > 2.; })';
+const STORES = 'xs.reduce((s, x) => s + wr(a, 0, x), 0.)';
+
+const afterEffect = { isAfterEffect: true };
+
+describe('the form that the refusal of a method in a part that may not run advises', () => {
+  it.each([
+    [
+      'a reduce that writes what the part before it writes',
+      `out[0] = next() + (n > 2 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `const p = next(); let r = 0.; if (n > 2) { r = ${SUM}; } out[0] = p + r;`,
+    ],
+    [
+      'a reduce whose condition reads what the part before it writes',
+      `out[0] = next() + (g > 0. ? ${STORES} : 0.);`,
+      mayNotRun(ARRAY, 'writes "a"', afterEffect),
+      `const p = next(); let r = 0.; if (g > 0.) { r = ${STORES}; } out[0] = p + r;`,
+    ],
+    [
+      'a reduce that writes what the part before it reads',
+      'out[0] = g + (n > 2 ? xs.reduce((s, x) => s + next(), 0.) : 0.);',
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      'const p = g; let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + next(), 0.); } out[0] = p + r;',
+    ],
+    [
+      'a reduce that reads what the part before it writes',
+      'out[0] = next() + (n > 2 ? xs.reduce((s, x) => s + x * g, 0.) : 0.);',
+      readsAfterWrite(ARRAY),
+      'const p = next(); let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + x * g, 0.); } out[0] = p + r;',
+    ],
+    [
+      'a reduce after another reduce, where both write',
+      `out[0] = ${SUM} + (n > 2 ? xs.reduce((s, x) => s + next(), 0.) : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `const p = ${SUM}; let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + next(), 0.); } out[0] = p + r;`,
+    ],
+    [
+      'a call of the host before a reduce that calls it',
+      'out[0] = logged(9.) + (n > 2 ? xs.reduce((s, x) => s + logged(x), 0.) : 0.);',
+      mayNotRun(ARRAY, SEEN_BY_THE_HOST, afterEffect),
+      'const p = logged(9.); let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + logged(x), 0.); } out[0] = p + r;',
+    ],
+    [
+      'a some after a part that writes',
+      `out[0] = next() > 9. || (n > 2 && xs.some${FOUND}) ? 5. : g;`,
+      mayNotRun(ARRAY, 'writes "g"', { ...afterEffect, method: 'some', start: 'false' }),
+      `const p = next(); let r = false; if (n > 2) { r = xs.some${FOUND}; } out[0] = p > 9. || r ? 5. : g;`,
+    ],
+    [
+      'an every alone',
+      `out[0] = n > 2 && xs.every${FOUND} ? 5. : 6.;`,
+      mayNotRun(ARRAY, 'writes "g"', { method: 'every', start: 'false' }),
+      `let r = false; if (n > 2) { r = xs.every${FOUND}; } out[0] = r ? 5. : 6.;`,
+    ],
+    [
+      'a findIndex after a part that writes',
+      `out[0] = next() + f32(n > 2 ? xs.findIndex${FOUND} : 0);`,
+      mayNotRun(ARRAY, 'writes "g"', { ...afterEffect, method: 'findIndex', start: '0' }),
+      `const p = next(); let r = 0; if (n > 2) { r = xs.findIndex${FOUND}; } out[0] = p + f32(r);`,
+    ],
+  ])('compiles and gives the value of TypeScript for %s', (_form, refused, sentence, advised) => {
+    bothRefuse(textureKernel(refused, HELPERS), 'TS8099', sentence);
+    agreesWithJavaScript(textureKernel(`${advised} out[1] = g;`, HELPERS));
+  });
+
+  it('names no literal for a value that is no scalar', () => {
+    const sum = 'xs.reduce((s, x) => s + vec2f(wr(a, 0, x)), vec2f(1., 2.))';
+    bothRefuse(
+      textureKernel(`out[0] = (n > 2 ? ${sum} : vec2f(1.)).x;`),
+      'TS8099',
+      mayNotRun(ARRAY, 'writes "a"', { start: 'start' }),
+    );
+  });
+});

@@ -4,7 +4,7 @@ import { CpuTexture } from '../../../core/cpu-texture.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
-import { mayNotRun, SEEN_BY_THE_HOST } from '../../../testing/may-not-run.js';
+import { mayNotRun, readsAfterWrite, SEEN_BY_THE_HOST } from '../../../testing/may-not-run.js';
 import {
   agreesWithJavaScript,
   textureEntry,
@@ -57,6 +57,43 @@ describe('a function that has an effect and gives a texture back', () => {
     ],
   ])('keeps the order of the read and %s', (_name, body) => {
     agreesWithJavaScript(textureKernel(body, PUT));
+  });
+});
+
+describe('a function that has an effect and whose result is read at once', () => {
+  const MAKE = 'function mk(z: RW, v: f32): S { wr(z, 0, v); return { t: z, k: v }; }';
+  const READS = 'xs.reduce((s, x) => s + rd(a, 0) * x, 0.)';
+  const MAKES = 'xs.reduce((s, x) => s + rd(mk(a, x).t, 0), 0.)';
+
+  it.each([
+    ['before a method', `out[0] = rd(mk(a, 5.).t, 1) + ${READS};`],
+    ['before a method, for its number', `out[0] = mk(a, 5.).k + ${READS};`],
+    ['in the callback of a reduce', `out[0] = rd(a, 0) + ${MAKES};`],
+    [
+      'in the callback of a some',
+      'out[0] = xs.some((x) => rd(mk(a, x).t, 0) > 1.) ? rd(a, 0) : 0.;',
+    ],
+  ])('runs in its place %s', (_name, body) => {
+    agreesWithJavaScript(textureKernel(body, MAKE));
+  });
+
+  it('keeps the method out of a part that may not run', () => {
+    bothRefuse(
+      textureKernel(`out[0] = n > 1 ? ${MAKES} : 2.;`, MAKE),
+      'TS8099',
+      mayNotRun('an array of "main"', 'writes "a"'),
+    );
+  });
+});
+
+describe('a method that reads the length of a list', () => {
+  it('may be in a part that may not run, after a write of an element', () => {
+    agreesWithJavaScript(
+      textureKernel(
+        `const first = (): f32 => { out[1] = 5.; return 1.; };
+out[0] = first() + (n > 2 ? xs.reduce((s, x) => s + x, f32(out.length)) : 0.);`,
+      ),
+    );
   });
 });
 
@@ -155,38 +192,29 @@ out[1] = xs.some((x) => { ${CHOOSES} return rd(q, 0) > 6.; }) ? 1. : 0.;`,
   });
 
   it.each([
-    ['stores into a texture', 'wr(a, 0, x)', 'writes "a"'],
-    ['logs', 'logged(x)', SEEN_BY_THE_HOST],
+    ['stores into a texture', 'wr(a, 0, x)', 'writes "a"', false],
+    ['logs', 'logged(x)', SEEN_BY_THE_HOST, false],
     [
       'stores into a texture that it chooses',
       'chosen(a, b, x)',
       'writes memory that only the run knows',
+      true,
     ],
-  ])('is refused with its effect where its function %s', (_name, call, effect) => {
+  ])('is refused with its effect where its function %s', (_name, call, effect, isAfterEffect) => {
     const helpers = `function logged(x: f32): f32 { console.log(x); return x; }
 function chosen(a: RW, b: RW, x: f32): f32 { ${CHOOSES} return wr(q, 0, x); }`;
-    for (const body of [
-      `out[0] = n > 2 ? xs.reduce((s, x) => s + ${call}, 0.) : 0.;`,
-      `out[0] = n > 2 && xs.some((x) => ${call} > 0.) ? 1. : 0.;`,
-    ])
-      bothRefuse(textureKernel(body, helpers), 'TS8099', mayNotRun('an array of "main"', effect));
-  });
-
-  it('is refused after a part that writes what its function reads, and the advised form is right', () => {
-    const next = 'let c = 1.; const next = (): f32 => { c += 1.; return c; };';
-    bothRefuse(
-      textureKernel(`${next} out[0] = next() + (n > 2 ? xs.reduce((s, x) => s + x * c, 0.) : 0.);`),
-      'TS8099',
-      'A method on an array of "main" is in a part of an expression that may not run, after a part ' +
-        'that writes what its function reads, which is not supported yet. Take the parts before it ' +
-        'in a const each, and call the method inside an "if", as in ' +
-        '"const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".',
-    );
-    agreesWithJavaScript(
-      textureKernel(
-        `${next} const first = next(); let r = 0.; if (n > 2) { r = xs.reduce((s, x) => s + x * c, 0.); } out[0] = first + r;`,
-      ),
-    );
+    const refused = (body: string, advice = {}): void => {
+      bothRefuse(
+        textureKernel(body, helpers),
+        'TS8099',
+        mayNotRun('an array of "main"', effect, { isAfterEffect, ...advice }),
+      );
+    };
+    refused(`out[0] = n > 2 ? xs.reduce((s, x) => s + ${call}, 0.) : 0.;`);
+    refused(`out[0] = n > 2 && xs.some((x) => ${call} > 0.) ? 1. : 0.;`, {
+      method: 'some',
+      start: 'false',
+    });
   });
 
   it('runs only where the condition holds, in the form that the refusal advises', () => {
@@ -196,5 +224,28 @@ function chosen(a: RW, b: RW, x: f32): f32 { ${CHOOSES} return wr(q, 0, x); }`;
           `let r = 0.; if (n > ${String(least)}) { r = xs.reduce((s, x) => s + wr(a, 0, x), 0.); } out[0] = r;`,
         ),
       );
+  });
+});
+
+describe('a method in one arm of a choice, where the other arm writes what it reads', () => {
+  const READS = 'xs.reduce((s, x) => s + x * rd(a, 0), 0.)';
+  it.each([
+    ['runs where the arm with the method is chosen', `n > 9 ? wr(a, 0, 5.) : ${READS}`],
+    ['does not run where the other arm is chosen', `n > 2 ? wr(a, 0, 5.) : ${READS}`],
+    ['stands in the first arm', `n > 2 ? ${READS} : wr(a, 0, 5.)`],
+    [
+      'stands before a method that reads the texel after the choice',
+      `(n > 2 ? wr(a, 0, 5.) : 1.) + ${READS}`,
+    ],
+  ])('%s', (_, value) => {
+    agreesWithJavaScript(textureKernel(`out[0] = ${value};`));
+  });
+
+  it('is refused where the condition writes it, in both halves', () => {
+    bothRefuse(
+      textureKernel(`out[0] = wr(a, 0, 5.) > 9. ? 1. : ${READS};`),
+      'TS8099',
+      readsAfterWrite('an array of "main"'),
+    );
   });
 });

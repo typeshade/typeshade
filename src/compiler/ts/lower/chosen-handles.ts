@@ -105,7 +105,8 @@ function heldIn(f: FuncDecl, m: ModuleDecl, split: ModuleDecl): Refusal[] {
 
 function hiddenBy(entry: FuncDecl, reached: readonly FuncDecl[], m: ModuleDecl): Refusal[] {
   const handles = new Map(m.bindings.filter((b) => isHandle(b.type)).map((b) => [b.name, b.type]));
-  const givers = reached.filter((f) => isHandle(f.ret));
+  const holders = structsWithHandles(m.structs);
+  const givers = reached.filter((f) => holdsHandle(f.ret, holders));
   return entry.params.flatMap((p) => {
     const type = handles.get(p.name);
     const giver = type && givers.find((f) => namesIn(f).has(p.name));

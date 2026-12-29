@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { startDebugSession } from '../../../debug/session.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { agreesWithJavaScript, textureKernel } from '../../../testing/texture-programs.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const ENTRY = `
@@ -467,5 +468,18 @@ function other(c: f32): Fn { return (x: f32): f32 => x * c; }
 function swap(): f32 { cur = other(100.); return 1.; }
 `,
     );
+  });
+});
+
+describe('a texture that a later argument replaces (Rule 7.9)', () => {
+  it('is the one from before that argument, for each function that may be called', () => {
+    for (const least of [1, 9])
+      agreesWithJavaScript(
+        textureKernel(
+          `let q = a; const next = (): f32 => { q = b; return 2.; };
+const one = (t: RW, x: f32): f32 => rd(t, 0) + x; const other = (t: RW, x: f32): f32 => rd(t, 0) * 10. + x;
+out[0] = (n > ${String(least)} ? one : other)(q, next());`,
+        ),
+      );
   });
 });

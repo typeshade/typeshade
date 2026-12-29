@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
+import { isHandleVariable } from '../../../../core/passes/handle-variables.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { HandleFlow, joined, MANY, type HandleName, type Root, type Source } from './flow.js';
 import { type HandleTypes, isUnder, stepOf, type Steps } from './parts.js';
@@ -41,6 +42,7 @@ export class HandleRoots {
   private readonly parts = new Map<string, readonly Steps[]>();
   private readonly divided = new Set<string>();
   private readonly hidden: ReadonlySet<string>;
+  private readonly variables: ReadonlySet<string>;
   private readonly returned: readonly Steps[];
 
   constructor(
@@ -49,6 +51,7 @@ export class HandleRoots {
     private readonly callees: Callees,
   ) {
     this.hidden = new Set(f.params.map((p) => p.name));
+    this.variables = new Set(f.params.filter(isHandleVariable).map((p) => p.name));
     this.returned = types.partsOf(f.ret);
     for (const p of f.params) this.receive(p);
     f.body.forEach((s) => this.declare(s));
@@ -154,7 +157,8 @@ export class HandleRoots {
   private sourcesOf(e: Expr, steps: Steps): readonly Source[] {
     if (isPart(e)) return this.sourcesOf(e.base, [stepOf(e), ...steps]);
     if (e.op === 'varref' || e.op === 'param' || e.op === 'constref') {
-      if (this.isGivenWhole(e) || !this.isLocal(e.name)) return [steps.length === 0 ? e : MANY];
+      if (this.isGivenWhole(e) || !this.isLocal(e.name))
+        return [steps.length === 0 && !this.variables.has(e.name) ? e : MANY];
       const nodes = this.nodesUnder(e.name, steps);
       return nodes.length === 0 ? [MANY] : nodes.map((at) => ({ at }));
     }

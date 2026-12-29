@@ -26,7 +26,10 @@ const kernel = (body: string, before = ''): string =>
 const NEXT = 'let c = 1.; const next = (d: f32): f32 => { c += d; return c; };';
 const END = 'out[i] = r + c * 100.;';
 
-const MAY_NOT_RUN = mayNotRun('an array of "f"', 'writes "c"');
+const MAY_NOT_RUN = mayNotRun('an array of "f"', 'writes "c"', {
+  method: 'some',
+  start: 'false',
+});
 
 describe('a predicate that writes, on an array of a kernel function (issue #3404)', () => {
   it.each([
@@ -181,7 +184,7 @@ function up(n: i32): f32 { return down(n - 1); }
         cycle,
       ),
       'TS8099',
-      mayNotRun('an array of "f"', 'writes "g"'),
+      mayNotRun('an array of "f"', 'writes "g"', { isAfterEffect: true }),
     );
   });
 

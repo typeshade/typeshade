@@ -130,6 +130,29 @@ function pk(): texture_2d<f32> { return tex; }
     );
   });
 
+  it.each([
+    ['an object', 'mk(2.).t', 'mk'],
+    ['a const of an object', 'm.t', 'mk'],
+  ])('and so is one that hides the texture in %s that a function returns', (_name, read, giver) => {
+    bothRefuse(
+      `"use typeshade";
+declare const tex: texture_2d<f32>;
+interface S { t: texture_2d<f32>; k: f32; }
+function mk(v: f32): S { return { t: tex, k: v }; }
+@fragment export function fs(tex: location<0, vec2f>): vec4f { ${read === 'm.t' ? 'const m = mk(2.); ' : ''}return textureLoad(${read}, vec2i(tex), 0); }`,
+      'TS8099',
+      `"tex" is an input of "fs", and it hides the texture "tex" that "${giver}" returns. Give the input another name.`,
+    );
+  });
+
+  it('and an input of an entry gives way to the texture in an object', () => {
+    const source = textureEntry('', 'function mk(v: f32): S { return { t: tex, k: v }; }').replace(
+      'main(): void {  }',
+      'main(tex: builtin<"global_invocation_id">): void { const m = mk(2.); out[0] = rd(m.t, tex.x) * m.k; }',
+    );
+    expect(emitModuleAt(bothTake(source).result.module, 'O0')).toContain('rd(tex, tex_1.x)');
+  });
+
   it('and a kernel function and an input of a stage keep the names that the host gives', () => {
     const { module } = bothTake(`"use typeshade";
 declare const tex: texture_2d<f32>;

@@ -1921,10 +1921,12 @@ runs:
   one texture of each use, as with an index that only the run knows:
   `"s" holds a texture: a texture is a resource handle, which is not a value, and no object or list can hold one. Pass each texture as a parameter of its own.`
 
-`const l = [tex, tex2];` with `l[0]`, and `const s = { t: tex, k: 1. };` with `s.t`, are accepted. So
-is such an object given to a function, `ld({ t: tex, k: 6. }) + ld({ t: tex2, k: 1. })`, and an
-instance of a class that holds a texture. The emitted function takes each texture as a parameter of
-its own. A kernel function on the CPU tier may do all of this.
+`const l = [tex, tex2];` with `l[0]` is accepted. With `interface S { t: texture_2d<f32>; k: f32; }`,
+so is `const s: S = { t: tex, k: 1. };` with `s.t`. So is such an object given to a function,
+`ld({ t: tex, k: 6. }) + ld({ t: tex2, k: 1. })`, and an instance of a class that holds a texture.
+The emitted function takes each texture as a parameter of its own. A function that has an effect may
+return such an object or list, `load(mk(2.).t)`: it runs once and in its place. A kernel function on
+the CPU tier may do all of this.
 
 Two parameters may be one texture, as in `g(tex, tex)`. A read through one and a store through the
 other keep the order of TypeScript.
@@ -11330,7 +11332,12 @@ variable, a field, an element, a texel or an atomic), a call of `console`, a cal
 function, or a checked `as` cast that can fail, in the function itself or in a function it calls.
 Such a loop runs on the CPU with `TS8070`. Inside a loop that runs on the GPU, it runs whole in each
 invocation. A method whose function has an effect is refused with `TS8099` where the expression may
-not run it, `c ? xs.reduce(…) : 0.`.
+not run it, `c ? xs.reduce(…) : 0.`. The text names the effect and a form that is accepted and gives
+the value of TypeScript:
+`A method on an array of "f" is in a part of an expression that may not run, which is not supported yet where its function has an effect: it writes "n". Declare a variable for its value first, and call the method inside an "if", as in "let r = 0.; if (c) { r = xs.reduce(...); }".`
+Where a part before the method has an effect, or reads what the method writes, as in
+`next() + (c ? xs.reduce(…) : 0.)`, the text asks for that part first:
+`… Take the parts before it in a const each, and call the method inside an "if", as in "const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".`
 
 **A push.** A loop appends to an array parameter with `out.push(v)` (change 0078), as a
 statement, any number of times in an iteration and in any branch, with `v` of the array's

@@ -20,7 +20,7 @@ import {
 } from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
-import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -34,7 +34,7 @@ const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
 
 export const isTheSameLater = (e: Expr): boolean =>
-  e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
+  e.op === 'constref' || e.op === 'overrideref' || isConstant(e);
 
 interface Objects {
   readonly places: readonly Expr[];

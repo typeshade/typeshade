@@ -3,6 +3,7 @@ import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { holdsHandle } from '../../../core/passes/caller-memory.js';
 import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import {
   callWrites,
@@ -25,7 +26,9 @@ export interface Fn {
   readonly unknown: ReadonlySet<string>;
   readonly seen: ReadonlySet<string>;
   readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly holders: ReadonlySet<string>;
   readonly locals: ReadonlySet<string>;
+  readonly handleVariables: ReadonlySet<string>;
   readonly taken: Set<string>;
   next: number;
   readonly sourceFile: SourceFile;
@@ -51,6 +54,7 @@ export function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
       ...callWrites(x, fn.writes),
       ...(fn.byName.has(x.fn) ? sharedBySync(x, fn.writes) : []),
       ...(unknown ? [ANYTHING] : []),
+      ...(fn.seen.has(x.fn) && holdsHandle(x.type, fn.holders) ? [HOST_STATE] : []),
     ]);
     fn.callCache.set(x, w);
   }
@@ -145,7 +149,8 @@ const ordersBeyondLocals = (x: Call, fn: Fn): boolean =>
   fn.byName.has(x.fn) || sharedBySync(x, fn.writes).length > 0;
 
 export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
-  if (written.size === 0 || isHandle(e.type)) return false;
+  if (written.size === 0 || e.type.kind === 'void') return false;
+  if (isHandle(e.type) && 'name' in e) return fn.handleVariables.has(e.name) && written.has(e.name);
   const anything = written.has(ANYTHING);
   const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
   let hit = false;

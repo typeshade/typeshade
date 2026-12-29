@@ -22,11 +22,12 @@ export class SplitPlan {
   private readonly roots = new Map<FuncDecl, HandleRoots | undefined>();
   private readonly given = new Map<Param, readonly HandleParam[]>();
   private readonly names = new Map<FuncDecl, Set<string>>();
+  private readonly asked = new Set<string>();
 
   constructor(
     m: ModuleDecl,
     readonly types: ValueTypes,
-    private readonly whole: Set<string>,
+    private readonly whole: ReadonlySet<string>,
     private readonly reserved: ReadonlySet<string>,
   ) {
     this.byName = new Map(m.funcs.map((f) => [f.name, f]));
@@ -37,7 +38,11 @@ export class SplitPlan {
   }
 
   keepWhole(f: FuncDecl, what: string): void {
-    this.whole.add(`${f.name} ${what}`);
+    this.asked.add(`${f.name} ${what}`);
+  }
+
+  wholeNext(): ReadonlySet<string> {
+    return new Set([...this.whole, ...this.asked]);
   }
 
   private isWhole(f: FuncDecl, what: string): boolean {
@@ -89,7 +94,6 @@ export class SplitPlan {
   isResultSplit(f: FuncDecl): boolean {
     return (
       this.types.isHolder(f.ret) &&
-      this.types.valueOf(f.ret) !== undefined &&
       this.types.countsEveryPart(f.ret) &&
       !this.isWhole(f, 'returned') &&
       this.types.partsOf(f.ret).every((part) => this.resultOf(f, part) !== MANY)

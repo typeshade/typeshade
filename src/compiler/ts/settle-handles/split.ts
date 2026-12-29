@@ -1,3 +1,4 @@
+import { voidT } from '../../../core/ir/types.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { mapBlock } from '../../../core/passes/kernel-lower-ir/walk.js';
@@ -8,6 +9,13 @@ import { SplitPlan } from './split-plan.js';
 import { type Names, ValueTypes } from './value-types.js';
 
 const DROPPED: Stmt = { s: 'let', name: '', expr: { op: 'lit', type: { kind: 'void' }, value: 0 } };
+
+function withoutMarks(s: Stmt): Stmt[] | undefined {
+  if (s === DROPPED) return [];
+  if (s.s !== 'return' || s.expr?.type.kind !== 'void') return undefined;
+  const { expr, ...left } = s;
+  return [{ s: 'call', expr }, left];
+}
 
 class SplitBody {
   private readonly expressions: SplitExpressions;
@@ -24,7 +32,7 @@ class SplitBody {
     const { f, plan } = this;
     const body = mapBlock(
       f.body.map((s) => this.stmt(s)),
-      (s) => (s === DROPPED ? [] : undefined),
+      withoutMarks,
     );
     const params = f.params.flatMap((p) => {
       const handles = plan.handleParamsOf(f, p);
@@ -34,7 +42,7 @@ class SplitBody {
       const kept = handles.map(({ name, type: handle }) => ({ name, type: handle }));
       return type === undefined ? kept : [...kept, { ...p, type }];
     });
-    const ret = plan.isResultSplit(f) ? plan.types.valueOf(f.ret)! : f.ret;
+    const ret = plan.isResultSplit(f) ? (plan.types.valueOf(f.ret) ?? voidT) : f.ret;
     return { ...f, params, ret, body };
   }
 
@@ -66,6 +74,8 @@ class SplitBody {
       }
       case 'return':
         return this.returned(s);
+      case 'call':
+        return this.discarded(s);
     }
     return mapStmtExpr(
       s,
@@ -110,20 +120,32 @@ class SplitBody {
     if (!this.plan.types.parts.holds(value.type) || !this.plan.isSplit(this.f, root))
       return made(this.read(value), false);
     const isQuietTarget = s.s !== 'assign' || this.expressions.canDivide(s.target);
-    if (!isQuietTarget || !this.expressions.canDivide(value)) {
+    if (!isQuietTarget || !this.expressions.canSettle(value)) {
       this.expressions.keepWhole(root);
       return s;
     }
-    if (this.plan.types.valueOf(value.type) === undefined) return DROPPED;
-    return made(this.expressions.value(value), true);
+    const left = this.expressions.leftOf(value);
+    if (left === undefined) return DROPPED;
+    return left.type.kind === 'void' ? { s: 'call', expr: left } : made(left, true);
+  }
+
+  private discarded(s: Stmt & { s: 'call' }): Stmt {
+    if (!this.plan.types.parts.holds(s.expr.type) || !this.expressions.canSettle(s.expr))
+      return { ...s, expr: this.read(s.expr) };
+    const left = this.expressions.leftOf(s.expr);
+    return left === undefined ? DROPPED : { ...s, expr: left };
   }
 
   private returned(s: Stmt & { s: 'return' }): Stmt {
     if (s.expr === undefined) return s;
     if (!this.plan.isResultSplit(this.f)) return { ...s, expr: this.read(s.expr) };
-    if (!this.expressions.canDivide(s.expr)) this.plan.keepResultWhole(this.f);
-    else return { ...s, expr: this.expressions.value(s.expr) };
-    return s;
+    if (!this.expressions.canSettle(s.expr)) {
+      this.plan.keepResultWhole(this.f);
+      return s;
+    }
+    const { expr, ...alone } = s;
+    const left = this.expressions.leftOf(expr!);
+    return left === undefined ? alone : { ...alone, expr: left };
   }
 }
 
@@ -155,17 +177,19 @@ function holdsAnything({ funcs }: ModuleDecl, types: ValueTypes): boolean {
 }
 
 export function splitHolders(m: ModuleDecl, names: Names): ModuleDecl {
-  const whole = new Set<string>();
   if (!holdsAnything(m, new ValueTypes(m.structs, names))) return m;
   const access = new KernelAccess();
   const isQuiet = (expr: Expr): boolean =>
     access.ofStatement({ s: 'return', expr }).writes.length === 0;
-  for (;;) {
-    const known = whole.size;
+  for (let whole: ReadonlySet<string> = new Set(); ;) {
     const types = new ValueTypes(m.structs, names);
     const plan = new SplitPlan(m, types, whole, names.reserved);
     const funcs = m.funcs.map((f) => new SplitBody(f, plan, isQuiet).rewritten());
-    if (whole.size > known) continue;
+    const next = plan.wholeNext();
+    if (next.size > whole.size) {
+      whole = next;
+      continue;
+    }
     for (const [holder, decl] of types.made) {
       names.valueStructs.set(holder, decl);
       names.reserved.add(decl.name);

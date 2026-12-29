@@ -107,7 +107,8 @@ export function canonicalHandles(
   { structs, names }: { structs: readonly StructDecl[]; names?: ModuleNames },
   onNames: NamesKept,
 ): void {
-  if (names !== undefined) for (const f of funcs) uncoverModuleNames(f, names);
-  const canonical = new CanonicalHandles(funcs, new HandleTypes(structs));
+  const types = new HandleTypes(structs);
+  if (names !== undefined) for (const f of funcs) uncoverModuleNames(f, names, types);
+  const canonical = new CanonicalHandles(funcs, types);
   for (const f of funcs) canonical.rewrite(f, onNames);
 }

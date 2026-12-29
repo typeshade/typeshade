@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import { voidT } from '../../../core/ir/types.js';
 import { mapChildren } from '../../../core/ir/visit.js';
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import type { Steps } from '../lower/canonical-handles/parts.js';
@@ -38,21 +39,43 @@ export class SplitExpressions {
   canDivide(e: Expr): boolean {
     if (this.types.valueOf(e.type) === undefined) return this.isQuiet(e);
     if (!this.types.isHolder(e.type) || isName(e)) return true;
-    if (isPart(e)) return this.canDivide(e.base);
+    if (isPart(e)) return this.canDivide(e.base) && (this.isSplitPlace(e) || this.isQuiet(e));
     if (e.op === 'construct') return e.args.every((a) => this.canDivide(a));
     return e.op === 'call' && this.isResultSplit(e);
+  }
+
+  canSettle(e: Expr): boolean {
+    return this.canDivide(e) || this.runsForItsEffect(e);
+  }
+
+  leftOf(e: Expr): Expr | undefined {
+    if (this.types.valueOf(e.type) !== undefined) return this.value(e);
+    return this.runsForItsEffect(e) ? this.call(e) : undefined;
+  }
+
+  private runsForItsEffect(e: Expr): e is Call {
+    return (
+      e.op === 'call' &&
+      this.types.valueOf(e.type) === undefined &&
+      !this.isQuiet(e) &&
+      this.isResultSplit(e)
+    );
   }
 
   value(e: Expr): Expr {
     if (!this.types.isHolder(e.type)) return this.read(e);
     const type = this.types.valueOf(e.type)!;
-    const { root } = placeOf(e);
-    if (isName(root) && !this.plan.isSplit(this.f, root)) return this.valueWithin(this.whole(e));
+    if (!this.isSplitPlace(e)) return this.valueWithin(this.whole(e));
     if (isPart(e)) return this.partOf(e, this.value(e.base), type);
     if (e.op === 'call') return this.call(e);
     if (e.op !== 'construct') return { ...e, type };
     const kept = e.args.filter((a) => this.types.valueOf(a.type) !== undefined);
     return { ...e, type, args: kept.map((a) => this.value(a)) };
+  }
+
+  private isSplitPlace(e: Expr): boolean {
+    const { root } = placeOf(e);
+    return !isName(root) || this.plan.isSplit(this.f, root);
   }
 
   private handle(e: Expr): Expr {
@@ -83,8 +106,9 @@ export class SplitExpressions {
     if (isName(e)) return this.plan.isSplit(this.f, e) ? this.wholeName(e) : e;
     if (isPart(e)) return this.partOf(e, this.whole(e.base), e.type);
     if (e.op !== 'call') return mapChildren(e, (c) => this.read(c));
-    if (this.isResultSplit(e)) this.plan.keepResultWhole(this.plan.calleeOf(e)!);
-    return this.call(e);
+    if (!this.isResultSplit(e)) return this.call(e);
+    this.plan.keepResultWhole(this.plan.calleeOf(e)!);
+    return e;
   }
 
   private wholeName(e: Expr): Expr {
@@ -126,7 +150,7 @@ export class SplitExpressions {
     const callee = this.plan.calleeOf(x);
     if (callee === undefined) return mapChildren(x, (a) => this.read(a));
     const args = callee.params.flatMap((p, i) => this.argument(callee, p, x.args[i]!));
-    const type = this.isResultSplit(x) ? this.types.valueOf(x.type)! : x.type;
+    const type = this.isResultSplit(x) ? (this.types.valueOf(x.type) ?? voidT) : x.type;
     return { ...x, type, args };
   }
 

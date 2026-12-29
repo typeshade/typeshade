@@ -37,8 +37,8 @@ describe('two names of one kind of memory', () => {
   });
 
   it('is told by the type without the access, and never for a sampler', () => {
-    expect(memoryOf(texture('r32float', 'write'))).toBe(memory);
-    expect(memoryOf(texture('rgba8unorm', 'write'))).not.toBe(memory);
+    expect(memoryOf(texture('r32float', 'write'))).toEqual(memory);
+    expect(memoryOf(texture('rgba8unorm', 'write'))).not.toEqual(memory);
     expect(memoryOf({ kind: 'sampler' })).toBeUndefined();
   });
 });
