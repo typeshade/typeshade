@@ -34,3 +34,19 @@ export function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
       return e;
   }
 }
+
+export function bindForCompound(
+  target: Expr,
+  scope: LoweringScope,
+  out: Stmt[],
+): { readonly target: Expr; readonly read: Expr } {
+  if (target.op !== 'index' || target.base.type.kind !== 'mat' || !scope.runsCode(target.idx)) {
+    const bound = bindIndexes(target, scope, out);
+    return { target: bound, read: bound };
+  }
+  const base = bindIndexes(target.base, scope, out);
+  const name = scope.defineTemp('_swm', base.type);
+  out.push({ s: 'let', name, expr: base });
+  const bound = bindIndexes({ ...target, base }, scope, out) as typeof target;
+  return { target: bound, read: { ...bound, base: { op: 'varref', type: base.type, name } } };
+}

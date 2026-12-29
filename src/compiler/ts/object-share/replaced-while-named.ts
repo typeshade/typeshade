@@ -18,6 +18,7 @@ import {
 import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { losesItsObject, mayBeInside, namedPlaces, type NamedPlace } from './named-places.js';
+import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
 import {
   ASSIGNS,
@@ -96,9 +97,10 @@ export function canBeHeldApart(
   const reader = new Reader(sourceFile);
   const isObject = (e: Expression): boolean => reader.isObject(e);
   const replacing = replacedWhileNamed(decl, from, body, reader, isObject);
-  if (replacing.length === 0 || !replacing.every((r) => r.leavesACopy)) return false;
+  const isLeft = isReplacedByItsIndex(from, sourceFile);
+  if ((replacing.length === 0 && !isLeft) || !replacing.every((r) => r.leavesACopy)) return false;
   const places = namedPlaces(from, reader, isObject);
-  if (!places.every(isOfTheModule)) return false;
+  if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;
   const written = objectsWrittenAround(decl, sourceFile);
   return written.every((w) => {
     const into = namedPlaces(w, reader, isObject);
@@ -106,5 +108,8 @@ export function canBeHeldApart(
   });
 }
 
-const isOfTheModule = ({ declared }: NamedPlace): boolean =>
-  declared !== undefined && isVariableDeclaration(declared) && ownerOf(declared) === undefined;
+const isOfAVariable = ({ declared }: NamedPlace): boolean =>
+  declared !== undefined && isVariableDeclaration(declared);
+
+const isOfTheModule = (place: NamedPlace): boolean =>
+  isOfAVariable(place) && ownerOf(place.declared!) === undefined;

@@ -1,12 +1,9 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
-import { functionValueSignature } from '../function-values/registry.js';
 import { optionalInner } from '../optional.js';
-import { isUnion } from '../union/registry.js';
 import {
   hiddenPlacesGivenBy,
   objectsGivenBy,
@@ -14,6 +11,13 @@ import {
   type OnePlace,
 } from './given-back.js';
 import { isReadAtCall } from './moved.js';
+import {
+  isOfAReplacedObject,
+  isReference,
+  readsAnOldObject,
+  runsAny,
+  writtenAfterIt,
+} from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
@@ -24,14 +28,6 @@ export interface Child {
   readonly live?: boolean;
   readonly keptObject?: boolean;
   readonly givenBack?: OnePlace;
-}
-
-export function isReference(t: ShaderType): boolean {
-  if (t.kind === 'array') return true;
-  if (t.kind !== 'struct') return false;
-  const inner = optionalInner(t);
-  if (inner !== undefined) return isReference(inner);
-  return !isUnion(t) && functionValueSignature(t) === undefined;
 }
 
 const isConstant = (e: Expr): boolean =>
@@ -65,37 +61,37 @@ function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
 }
 
 const readsBefore =
-  `may write into it and also put another one in its place. The function then reads the object ` +
+  `a later argument may write into it and also put another one in its place. The function then reads the object ` +
   `from before, with what was written into it, which is not supported yet. To read the new ` +
   `object, take the later argument in a const on a line of its own first. To read the object ` +
   `as it was, pass a copy of it.`;
 
 const readsUnsure =
-  `may write into it. Which object it is depends on the run, so the function reads a copy from ` +
+  `a later argument may write into it. Which object it is depends on the run, so the function reads a copy from ` +
   `before that write, which is not supported yet. To read what the later argument wrote, take ` +
   `that argument in a const on a line of its own first. To read the object as it was, pass a ` +
   `copy of it.`;
 
 const writesBefore =
-  `may put another one in its place. The function writes into the object from before, which is ` +
+  `a later argument may put another one in its place. The function writes into the object from before, which is ` +
   `not supported yet here. To write into the new object, take the later argument in a const on a line of its own ` +
   `first. To write into an object that nothing else reads, pass a copy that a let holds.`;
+
+const writesUnsure =
+  `an index that finds it may put another one in its place. The function writes into the object ` +
+  `from before, which is not supported yet here. To write into the new object, take the index in ` +
+  `a const on a line of its own first.`;
 
 function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
-  const message =
-    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument ` +
-    reason;
+  const message = `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` + reason;
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(
     diagnosticAtSpan(fn.sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
   );
 }
-
-export const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
-  later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
 
 const rootOf = (e: Expr): string | undefined =>
   e.op === 'member' || e.op === 'index'
@@ -143,6 +139,11 @@ const writesHidden = (expr: Expr, later: readonly Expr[], fn: Fn): boolean =>
 function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
   const expr = call.args[i]!;
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
+  if (!byName && readsAnOldObject(expr, fn)) {
+    const isLeft = !mayGiveBack(call, i, fn) && isOfAReplacedObject(expr, fn);
+    if (!isLeft) refuseLostObject(call, fn, writesUnsure);
+    return { expr, keptObject: true };
+  }
   if (byName || !runsAny(later, fn)) return { expr, place: true };
   const fate = fn.objects.fateOf(expr, later, fn.self, waitingStatements(fn));
   const isApart = !mayGiveBack(call, i, fn) && !isOfTheCaller(expr, fn);
@@ -159,6 +160,10 @@ export function objectBefore(
 ): Child {
   if (!isReference(expr.type)) return { expr };
   const runs = runsAny(later, fn);
+  if (isPlace(expr) && readsAnOldObject(expr, fn)) {
+    if (runs && writtenAfterIt(expr, later, fn) !== undefined) refuse(readsBefore);
+    return { expr };
+  }
   const { places, settled, fromCall } = objectsIn(expr, fn, runs);
   const waiting = runs ? waitingStatements(fn) : new Map();
   const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];

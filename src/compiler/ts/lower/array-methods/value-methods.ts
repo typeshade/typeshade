@@ -6,6 +6,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, isF64, u32T, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, writableRemedy, type LoweringScope } from '../../context.js';
+import { isReplacedByItsIndex } from '../../object-share/replaced-by-index.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerScalarCast } from '../../numeric.js';
 import { retargetDeclaredIntLit } from '../../lit-coerce.js';
@@ -165,7 +166,10 @@ export function lowerValueMethod(
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  const mayBeReplaced = fixed && rootBinding?.kind === 'modvar' && scope.runsCode(value);
+  const mayBeReplaced =
+    fixed &&
+    rootBinding?.kind === 'modvar' &&
+    (scope.runsCode(value) || isReplacedByItsIndex(callee.expression, sourceFile));
   if (global && !mayBeReplaced) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
