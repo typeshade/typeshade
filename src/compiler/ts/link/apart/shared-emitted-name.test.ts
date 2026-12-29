@@ -157,21 +157,18 @@ describe('two statics of two classes beside a namespace', () => {
 });
 
 describe('a function that a destructuring names', () => {
-  const UNSUPPORTED =
-    '"h" is declared by a destructuring outside a function, which is not supported yet. ' +
-    'Give it a declaration of its own, "const h = ...".';
   it('is read inside a function', () => {
     takesAsTypeScript(fragmentProgram('const [h] = [g1]; return h(1.);', G), 'f', [], 2);
   });
-  it('is not said of a number that a function destructures, or of a constant', () => {
+  it('is not a number that a function destructures, or a constant', () => {
     for (const [before, body] of [
       ['', 'const [h] = [1.]; return h(1.);'],
       ['const h = 1.;\n', 'return h(1.);'],
     ] as const) {
       const { compiler, editor } = bothHalves(fragmentProgram(body, G + before));
-      expect(compiler).toHaveLength(1);
-      expect(compiler[0]).not.toContain(UNSUPPORTED);
-      expect(editor).toContain(compiler[0]!);
+      const sentence = 'typeshade TS8004: "h" is not a function that can be called here.';
+      expect(compiler).toEqual([sentence]);
+      expect(editor).toContain(sentence);
     }
   });
   it('is said to come later where it does', () => {
@@ -181,7 +178,6 @@ describe('a function that a destructuring names', () => {
     expect(compiler[0]).toBe(
       'typeshade TS8022: "h" is read before its declaration. Declare it above this line.',
     );
-    expect(compiler.join()).not.toContain(UNSUPPORTED);
     expect(editor).toContain(compiler[0]!);
   });
 });

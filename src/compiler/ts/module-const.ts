@@ -123,7 +123,7 @@ export function collectModuleConsts(
         continue;
       }
       if (moduleVarSpace(decl.type) !== undefined) continue;
-      if (isFunctionConstant(decl)) continue;
+      if (isIdentifier(decl.name) && isFunctionConstant(decl)) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
       if (isMixinApplication(decl)) continue;
       if (readsRefusedList(decl, refusedLists)) {

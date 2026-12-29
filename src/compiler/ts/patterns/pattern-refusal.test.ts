@@ -179,3 +179,19 @@ describe('a refused pattern of a function with a second mistake in its source (i
     saysBoth('const { z } = { a: [1., vec2(1.)] };', 'has no field "z"');
   });
 });
+
+describe('a refused module pattern that names a function (issue #3337)', () => {
+  it.each([
+    ['const { h = k } = { h: k };', ['h(x)', 'ap(h, x)'], 'TS8099', DEFAULT],
+    ['const { ...h } = { a: k };', ['h(x)'], 'TS8099', REST],
+    ['const { h } = { a: k };', ['h(x)', 'ap(h, x)'], 'TS8022', '"{ a: k }" has no field "h".'],
+  ])('says why, and nothing at the call: %s', (pattern, uses, code, why) => {
+    const top = `function k(a: f32): f32 { return a * 7.; }\n${pattern}`;
+    for (const use of uses) {
+      const source =
+        `"use typeshade";\n${top}\nfunction ap(g: (a: f32) => f32, a: f32): f32 { return g(a); }\n` +
+        `export function f(x: f32): f32 { return ${use}; }\n`;
+      bothRefuse(source, code, why);
+    }
+  });
+});

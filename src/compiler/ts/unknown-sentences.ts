@@ -1,7 +1,7 @@
 import type { Identifier, Node } from 'typescript/ast';
 import { isBindingElement, isVariableDeclaration } from 'typescript/ast/is';
 import { libraryNameSentence } from './type-map.js';
-import { declarationOf, functionAround } from './lower/closures.js';
+import { declarationOf } from './lower/closures.js';
 import { holdsAValue } from './lower/expression-call/not-a-function.js';
 import { callsAliasEarly } from './lower/local-functions/generic-alias.js';
 import { notAValueSentence } from './lower/new-target.js';
@@ -18,27 +18,12 @@ export const valueScopes = (node: Node): NameScopes => [
   builtinValueNames(),
 ];
 
-function destructuredSentence(node: Identifier): string | undefined {
-  const declared = declarationOf(node);
-  if (declared === undefined || !isBindingElement(declared)) return undefined;
-  if (functionAround(declared) !== undefined || declared.getStart() > node.getStart()) {
-    return undefined;
-  }
-  const name = writtenName(node);
-  return (
-    `"${name}" is declared by a destructuring outside a function, which is not supported yet. ` +
-    `Give it a declaration of its own, "const ${name} = ...".`
-  );
-}
-
 export function unknownValueSentence(node: Identifier): string | undefined {
   const library =
     declarationOf(node) === undefined ? libraryNameSentence(node.text, 'value') : undefined;
   if (library !== undefined) return library;
   const what = notAValueSentence(node, node.getSourceFile());
   if (what === null) return undefined;
-  const destructured = destructuredSentence(node);
-  if (destructured !== undefined) return destructured;
   return what ?? unknownIdentifierSentence(node, `Unknown identifier "${node.text}".`);
 }
 
@@ -67,7 +52,7 @@ function uncallableSentence(callee: Identifier): string {
     namesInScope(callee, 'callee').some((names) => names.includes(callee.text));
   return hidesAFunction
     ? `${mistake} Give the declaration another name to call the "${name}" that it hides.`
-    : (destructuredSentence(callee) ?? mistake);
+    : mistake;
 }
 
 export function unknownFunctionSentence(callee: Identifier): string {
