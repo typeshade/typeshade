@@ -17,6 +17,7 @@ import {
 import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
+import { writtenFnName } from '../written-functions.js';
 
 export interface ElasticShape {
   readonly params?: readonly ShaderType[];
@@ -98,7 +99,7 @@ export function refuseShortRestCall(
     diagnostics,
     sourceFile,
     node,
-    `This call passes ${String(passed)} argument(s), and the value it calls may hold "${decl.name}", which ` +
+    `This call passes ${String(passed)} argument(s), and the value it calls may hold "${writtenFnName(sourceFile, decl)}", which ` +
       `needs ${String(required)}. A rest parameter fixes no count, and a shader has no undefined ` +
       `to fill the rest: pass every argument that a function held under the type needs.`,
     TS_CODES.ARITY_MISMATCH,

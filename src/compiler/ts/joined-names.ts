@@ -47,7 +47,7 @@ interface Joined {
   readonly functions: Set<string>;
   readonly inNamespaces: Set<string>;
   readonly taken: Set<string>;
-  readonly renamed: Set<string>;
+  readonly renamed: Map<string, string>;
   readonly given: Map<string, string>;
 }
 
@@ -60,8 +60,13 @@ export const noteSourceFile = (
   sourceFile: SourceFile,
 ): void => void FILES.set(callees, sourceFile);
 
-export const sourceFileOf = (callees: ReadonlyMap<string, unknown>): SourceFile | undefined =>
-  FILES.get(callees);
+export function sourceFileOf(callees: ReadonlyMap<string, unknown>): SourceFile | undefined {
+  const noted = FILES.get(callees);
+  if (noted === undefined && callees.size > 0) {
+    throw new Error('A table of functions has no source file: noteSourceFile was not called.');
+  }
+  return noted;
+}
 
 function memberClaim(struct: string, member: ClassElement): Claim | undefined {
   if (isConstructorDeclaration(member)) return ctorClaim(struct);
@@ -177,7 +182,7 @@ function claim(into: Joined, { owner, role, member, base }: Claim): string {
   const isWritten = (name: string): boolean =>
     into.written.has(name) || into.inNamespaces.has(name);
   const name = isHeld(base) ? freeName(base, (next) => isHeld(next) || isWritten(next)) : base;
-  if (name !== base) into.renamed.add(name);
+  if (name !== base) into.renamed.set(name, base);
   into.given.set(key, name);
   into.taken.add(name);
   return name;
@@ -191,7 +196,7 @@ function tableOf(sourceFile: SourceFile): Joined {
     functions: new Set(),
     inNamespaces: new Set(),
     taken: new Set(),
-    renamed: new Set(),
+    renamed: new Map(),
     given: new Map(),
   };
   NAMES.set(sourceFile, made);
@@ -204,9 +209,19 @@ function tableOf(sourceFile: SourceFile): Joined {
 const joined = (sourceFile: SourceFile, of: Claim): string => claim(tableOf(sourceFile), of);
 
 export const isRenamed = (sourceFile: SourceFile, emitted: string): boolean =>
-  [...(NAMES.get(sourceFile)?.renamed ?? [])].some(
-    (name) => emitted === name || emitted.startsWith(`${name}_`),
-  );
+  NAMES.get(sourceFile)?.renamed.has(emitted) === true;
+
+export function unnumberedName(sourceFile: SourceFile, emitted: string): string | undefined {
+  const table = NAMES.get(sourceFile);
+  if (table === undefined || table.written.has(emitted) || table.inNamespaces.has(emitted)) {
+    return undefined;
+  }
+  let out = emitted;
+  for (const [numbered, base] of [...table.renamed].sort(([a], [b]) => b.length - a.length)) {
+    out = out.replace(new RegExp(`(?<=^|_)${numbered}(?=_|$)`, 'g'), base);
+  }
+  return out === emitted ? undefined : out;
+}
 
 export const methodFnName = (sourceFile: SourceFile, struct: string, member: string): string =>
   joined(sourceFile, {

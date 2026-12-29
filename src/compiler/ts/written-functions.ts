@@ -7,7 +7,7 @@ import { capturedName } from './lower/local-functions/captures.js';
 import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
-import { isRenamed } from './joined-names.js';
+import { isRenamed, unnumberedName } from './joined-names.js';
 import { fileRunTable } from './source-file/run-state.js';
 import { SELF } from './receiver-name.js';
 
@@ -47,6 +47,15 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
   });
 }
 
+const ownNameOf = (f: FuncDecl): string | undefined =>
+  classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ?? writtenFunctionOf(f);
+
+export function writtenFnName(sourceFile: SourceFile, f: FuncDecl): string {
+  const plain = unnumberedName(sourceFile, f.name);
+  if (plain === undefined) return f.name;
+  return isRenamed(sourceFile, f.name) ? (ownNameOf(f) ?? plain) : plain;
+}
+
 export function recordWrittenFunctions(
   sourceFile: SourceFile,
   funcs: FuncDecl[],
@@ -54,14 +63,10 @@ export function recordWrittenFunctions(
 ): FuncDecl[] {
   const written = new Map<string, WrittenFunction>();
   for (const f of funcs) {
+    const shown = writtenFnName(sourceFile, f);
+    if (shown !== f.name) (f as { shownName?: string }).shownName = shown;
     if (f.span === undefined && f.nameSpan === undefined) continue;
-    const name =
-      classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ??
-      writtenFunctionOf(f) ??
-      (f.nameSpan === undefined ? undefined : f.name);
-    if (name !== undefined && isRenamed(sourceFile, f.name)) {
-      (f as { shownName?: string }).shownName = name;
-    }
+    const name = ownNameOf(f) ?? (f.nameSpan === undefined ? undefined : shown);
     written.set(f.name, { name, params: parametersOf(f, captures.get(f.name) ?? []) });
   }
   byFile.set(sourceFile, written);

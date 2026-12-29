@@ -38,6 +38,7 @@ import { memberNameOf } from '../../structs/field-function.js';
 import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
 import { methodFnName } from '../../joined-names.js';
+import { emittedMemberAt } from '../../file-function.js';
 
 const refusedMember = (
   sourceFile: SourceFile,
@@ -205,7 +206,11 @@ export function lowerClassCall(
       pushDiag(diagnostics, sourceFile, callee, unread);
       return undefined;
     }
-    const decl = emittedCallee(scope, methodFnName(sourceFile, name, emittedMemberName(member)));
+    const ofClass = scope.structByName(name) !== undefined;
+    const target =
+      emittedMemberAt(callee) ??
+      (ofClass ? methodFnName(sourceFile, name, emittedMemberName(member)) : undefined);
+    const decl = target === undefined ? undefined : emittedCallee(scope, target);
     const held =
       heldMemberAt(callee, sourceFile, scope) ?? heldStatic(name, member, sourceFile, scope);
     if (held !== undefined) {
@@ -224,11 +229,10 @@ export function lowerClassCall(
       if (scope.isNamespace(name)) {
         if (decl !== undefined)
           return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown });
-        const qualified = methodFnName(sourceFile, name, emittedMemberName(member));
-        if (scope.isGenericDeclaration(qualified)) {
-          return lowerGenericCall(node, qualified, shown, sourceFile, scope, diagnostics);
+        if (target !== undefined && scope.isGenericDeclaration(target)) {
+          return lowerGenericCall(node, target, shown, sourceFile, scope, diagnostics);
         }
-        if (scope.declarationRefused(qualified)) return undefined;
+        if (target !== undefined && scope.declarationRefused(target)) return undefined;
         pushDiag(
           diagnostics,
           sourceFile,

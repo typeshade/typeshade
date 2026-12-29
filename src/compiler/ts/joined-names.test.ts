@@ -13,6 +13,7 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
+import { sourceFileOf } from './joined-names.js';
 
 const file = (body: string): string => `"use typeshade";\n${body}`;
 
@@ -125,6 +126,41 @@ function A_m(x: f32): f32 { function k(y: f32): f32 { return y; } return k(x); }
 export function h(x: f32): f32 { return A_m(x) * 10. + new A().m() * 100.; }`,
     150,
   ],
+  [
+    'a namespace function beside a static method and a constructor that joins to its name',
+    `class A_b { static k(): f32 { return 1.; } }
+namespace A { export function b_new(): f32 { return 8.; } }
+export function h(x: f32): f32 { return A_b.k() + A.b_new() * 10.; }`,
+    81,
+  ],
+  [
+    'a namespace function beside an abstract method that joins to its name',
+    `abstract class A_b { abstract k(): f32; }
+namespace A { export function b_k(): f32 { return 8.; } }
+export function h(x: f32): f32 { return A.b_k() * 10.; }`,
+    80,
+  ],
+  [
+    'a namespace function that takes a number, and one that a const holds',
+    `class A_b { static k(): f32 { return 1.; } }
+class C_d { static k(): f32 { return 2.; } }
+namespace A { export function b_new(x: number) { return x * 2; } }
+namespace C { export const d_new = (x: f32): f32 => x * 3.; }
+export function h(x: f32): f32 { return A.b_new(x) * 100. + C.d_new(x) * 10. + A_b.k() + C_d.k(); }`,
+    1153,
+  ],
+  [
+    'a namespace function that takes a function, and a generic one inside its namespace',
+    `class A_b { static k(): f32 { return 1.; } }
+class C_d { static k(): f32 { return 2.; } }
+namespace A { export function b_new(f: (y: f32) => f32, x: f32): f32 { return f(x); } }
+namespace C {
+  export function d_new<T>(x: T): T { return x; }
+  export function g(x: f32): f32 { return d_new(x); }
+}
+export function h(x: f32): f32 { return A.b_new((y) => y + 1., x) * 10. + C.g(x); }`,
+    65,
+  ],
 ];
 
 const fnsOf = (body: string): string[] => compile(file(body)).module.funcs.map((f) => f.name);
@@ -202,6 +238,42 @@ export function h(x: f32): f32 { return new A().k(1., 2.); }`;
     const hover = service.getHover('/a.shade.ts', { line, character })!.contents;
     expect(hover).toContain('A.k');
     expect(hover).not.toContain('A_k_1');
+  });
+
+  it('shows the written name in a stage sentence', () => {
+    const body = `class A { static j(x: f32): f32 { return fwidth(x); } }
+function A_j(): f32 { return 1.; }
+@compute([1]) export function c(): void { let q = A.j(1.) + A_j(); }`;
+    bothRefuse(
+      file(body),
+      'TS8099',
+      '"fwidth" is only valid in a fragment shader; "A.j" is reachable from the compute entry "c".',
+    );
+  });
+
+  it('gives no number to the frames of functions made inside a renamed method', () => {
+    const body = `class A { k(x: f32): f32 {
+  const f = (y: f32): f32 => y + 1.;
+  function ap(g: (v: f32) => f32, y: f32): f32 { return g(y); }
+  return f(x) + ap((v) => v * 3., x);
+} }
+function A_k(x: f32): f32 { return x; }
+export function h(x: f32): f32 { return new A().k(x) + A_k(x); }`;
+    const run = startDebugSession(compile(file(body)).module, 'h', [5]);
+    const frames = new Set<string>();
+    for (let guard = 0; run.pause !== undefined && guard < 100; guard++) {
+      frames.add(run.pause.frames[0]!.fnName);
+      run.stepIn();
+    }
+    expect(run.result).toBe(26);
+    expect([...frames].filter((name) => /_\d/.test(name))).toEqual([]);
+    expect([...frames]).toContain('A.k');
+    expect([...frames]).toContain('A_k_f');
+  });
+
+  it('throws where a table of functions has no source file', () => {
+    expect(sourceFileOf(new Map())).toBeUndefined();
+    expect(() => sourceFileOf(new Map([['f', 1]]))).toThrow('noteSourceFile was not called');
   });
 
   it('reads two files that join to one name', () => {
