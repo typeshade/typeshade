@@ -118,7 +118,8 @@ export function typedCopyFor(
   const suffix = [...order.map((n) => typeSuffix(args.get(n)!)), widths?.suffix ?? '']
     .filter((part) => part !== '')
     .join('_');
-  const copy = { bound: widths?.bound ?? new Map(), tag: widths?.tag, suffix };
+  const types = [...order.map((n) => args.get(n)!), ...(widths?.types ?? [])];
+  const copy = { bound: widths?.bound ?? new Map(), tag: widths?.tag, suffix, types };
   return withTypeArguments(bound, () => {
     const fnAt = functionParams(node);
     const typed = parseParams(

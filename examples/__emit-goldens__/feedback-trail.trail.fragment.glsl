@@ -23,7 +23,7 @@ in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  vec3 before = texelFetch(trail, _f2i(gl_FragCoord.xy), int(0u)).rgb;
+  vec3 before = texelFetch(trail, _f2i(gl_FragCoord.xy), int(0u)).xyz;
   float keep = mix(0.96, 0.0, (u.frame == 0u));
   float aspect = (u.resolution.x / max(u.resolution.y, 1.0));
   vec2 at = (vec2(0.5, 0.5) + (vec2(cos((u.time * 1.3)), sin((u.time * 2.1))) * 0.3));

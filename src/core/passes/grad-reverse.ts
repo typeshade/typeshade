@@ -1,3 +1,4 @@
+import { laneAt, fieldLanes, swizzle } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { type ShaderType, typeKey } from '../ir/types.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -36,6 +37,7 @@ import { dropDone, rootsWrittenIn, type Node } from './grad-reverse/nodes.js';
 import { words } from './grad-reverse/tape-words.js';
 import { isUserCall } from './grad-reverse/user-call.js';
 import { collectWrittenParams } from './grad-reverse/written-params.js';
+import { AdjointDependence } from './grad-reverse/adjoint-dependence.js';
 import { ReadBack, refusedWrite, type AdjointWrites } from './grad-reverse/read-back.js';
 
 export interface ReverseResult {
@@ -45,17 +47,6 @@ export interface ReverseResult {
   readonly tapeBytes: number;
 }
 
-const COMPONENTS: Readonly<Record<string, number>> = {
-  x: 0,
-  y: 1,
-  z: 2,
-  w: 3,
-  r: 0,
-  g: 1,
-  b: 2,
-  a: 3,
-};
-const XYZW = 'xyzw';
 const isMat = (t: ShaderType): boolean => t.kind === 'mat';
 export function gradReverse(
   m: ModuleDecl,
@@ -95,6 +86,7 @@ class ReverseContext {
   readonly adjointWrites = new Map<string, AdjointWrites>();
   readonly structDecls: Map<string, StructDecl>;
   readonly stored: StoredPlaces;
+  readonly dependence: AdjointDependence;
 
   constructor(
     readonly m: ModuleDecl,
@@ -104,6 +96,7 @@ class ReverseContext {
   ) {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
     this.stored = new StoredPlaces(m);
+    this.dependence = new AdjointDependence(m, this.funcs, this.generated);
     for (const [g, adj] of Object.entries(custom)) {
       if (!this.funcs.has(g))
         throw refuse(`opts.custom names "${g}", which is not a function of the module`);
@@ -227,7 +220,7 @@ class Reverse {
     this.names = new Set(f.params.map((p) => p.name));
     collectNames(f.body, this.names);
     for (const name of moduleNames(ctx.m)) this.names.add(name);
-    this.readBack = new ReadBack(ctx.m, f.name, ctx.custom, this.own);
+    this.readBack = new ReadBack(ctx.m, f.name, this.own, ctx.dependence);
   }
 
   private fresh(base: string): string {
@@ -292,7 +285,7 @@ class Reverse {
     if (retAdj !== undefined) backward.push(assign(vref(retAdj, f.ret), vref(dyName, f.ret)));
     const forward: Stmt[] = [];
     this.sweep(nodes, forward, backward);
-    this.readBack.refuseAdjointWrites();
+    this.readBack.refuseChangedReads(nodes, this.adj);
 
     for (const [name, type] of this.ofModule) {
       const last = this.fresh(`last_${name}`);
@@ -757,6 +750,7 @@ class Reverse {
     for (const n of nodes) {
       const b: Stmt[] = [];
       this.node(n, fwd, b);
+      this.readBack.record(n, b);
       back.push(b);
     }
     for (let i = back.length - 1; i >= 0; i--) bwd.push(...back[i]!);
@@ -787,8 +781,6 @@ class Reverse {
         }
         const restore = this.keep(n.stores, fwd);
         const d = this.adj.get(root);
-        if (valueActive) this.readBack.add(n.expr);
-        if (d !== undefined) this.readBack.add(n.target);
         fwd.push(assign(n.target, n.expr));
         let a: string | undefined;
         if (d !== undefined) {
@@ -886,7 +878,6 @@ class Reverse {
 
   private keep(stores: Stores | undefined, fwd: Stmt[]): readonly Stmt[] {
     if (stores === undefined) return [];
-    this.readBack.refuseWrite(stores);
     const { keep, restore } = setBack(stores, ({ ref }) => {
       const slot = this.fresh(`tape_${ref.name}`);
       this.locals.set(slot, ref.type);
@@ -996,7 +987,6 @@ class Reverse {
   }
 
   private loopSweep(n: Extract<Node, { k: 'loop' }>, fwd: Stmt[], bwd: Stmt[]): void {
-    this.readBack.addIteration(n.body, this.adj);
     const C = this.slots;
     const v = this.varsOf(n);
     const N = vref(v.n, I32);
@@ -1143,7 +1133,7 @@ class Reverse {
           throw refuse(
             `"${this.f.name}" reads a field of a ${shown(B)} that depends on the parameter; grad carries a derivative through f32, float-vector and float-matrix values only`,
           );
-        const comps = [...e.field].map((c) => COMPONENTS[c]!);
+        const comps = fieldLanes(e.field);
         const path = lvalue(e.base);
         if (path !== undefined && comps.length === 1) {
           const d = retarget(e, this.adjPath(path));
@@ -1153,9 +1143,8 @@ class Reverse {
         const t = this.fresh('a');
         out.push({ s: 'var', name: t, type: B, init: zero(B) });
         comps.forEach((c, j) => {
-          const slot: Expr = { op: 'member', type: F32, base: vref(t, B), field: XYZW[c]! };
-          const part: Expr =
-            comps.length === 1 ? a : { op: 'member', type: F32, base: a, field: XYZW[j]! };
+          const slot = laneAt(vref(t, B), c);
+          const part = comps.length === 1 ? a : laneAt(a, j);
           out.push(assign(slot, bin('+', slot, part, F32)));
         });
         this.acc(e.base, vref(t, B), out);
@@ -1310,12 +1299,8 @@ class Reverse {
       let off = 0;
       for (const x of e.args) {
         const n = x.type.kind === 'vec' ? x.type.n : 1;
-        const field = XYZW.slice(off, off + n);
-        this.acc(
-          x,
-          { op: 'member', type: x.type.kind === 'vec' ? x.type : F32, base: a, field },
-          out,
-        );
+        const lanes = Array.from({ length: n }, (_, k) => off + k);
+        this.acc(x, swizzle(a, lanes), out);
         off += n;
       }
       return;

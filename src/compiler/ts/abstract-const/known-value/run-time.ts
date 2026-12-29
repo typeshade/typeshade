@@ -1,3 +1,4 @@
+import { SWIZZLE_NAME } from '../../../../core/ir/lanes.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,
@@ -31,7 +32,6 @@ import { compared, I32_MINIMUM, isScalar, truth, type Value } from './value.js';
 type Source = 'run time' | 'fixed' | 'bound';
 
 const PASSED_BY_VALUE = /^(?:i32|u32|f32|f16|bool|boolean|number|vec[234](?:[iufh]|<\w+>)?)$/;
-const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
 const ofKnown = (v: Value): Source =>
   isScalar(v) && !v.converted && v.bits !== I32_MINIMUM ? 'fixed' : 'bound';
@@ -82,7 +82,7 @@ class Sources {
         ? 'bound'
         : this.of(n.operand, call);
     }
-    if (isPropertyAccessExpression(n) && COMPONENTS.test(n.name.text)) {
+    if (isPropertyAccessExpression(n) && SWIZZLE_NAME.test(n.name.text)) {
       return this.of(n.expression, call);
     }
     if (isBinaryExpression(n)) return this.binary(n, call);

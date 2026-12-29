@@ -16,6 +16,7 @@ export interface WidthCopy {
   readonly bound: ReadonlyMap<string, ShaderType>;
   readonly tag: string | undefined;
   readonly suffix: string;
+  readonly types: readonly ShaderType[];
 }
 
 export function widthCopyFor(
@@ -25,12 +26,12 @@ export function widthCopyFor(
 ): WidthCopy {
   const bound = new Map<string, ShaderType>();
   widthsOfImplicitParameters(node, args, argTypes, bound);
+  const types = implicitParameterNames(node).map((name) => bound.get(name)!);
   return {
     bound,
     tag: copyTagOf(bound),
-    suffix: implicitParameterNames(node)
-      .map((name) => typeSuffix(bound.get(name)!))
-      .join('_'),
+    suffix: types.map(typeSuffix).join('_'),
+    types,
   };
 }
 

@@ -1,5 +1,6 @@
 // Implements: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
+import { LANE_LETTERS } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { boolT, f32T, u32T, vec3uT, type ShaderType } from '../ir/types.js';
 import type { SourceSpan } from '../ir/span.js';
@@ -7,15 +8,7 @@ import { stageOf } from '../ir/index.js';
 import { reachFrom } from './stage-bindings.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
-import {
-  lit,
-  call,
-  member,
-  index,
-  COMPONENTS,
-  wordsOfValue,
-  structTable,
-} from './console-buffer/words.js';
+import { lit, call, member, index, wordsOfValue, structTable } from './console-buffer/words.js';
 export { consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
 
 export const CONSOLE_NAMES = {
@@ -86,7 +79,7 @@ function reserveFn(): FuncDecl {
         },
       ],
     },
-    ...COMPONENTS.slice(0, 3).map((c, k): Stmt => ({
+    ...[...LANE_LETTERS].slice(0, 3).map((c, k): Stmt => ({
       s: 'assign',
       target: word(add(at, lit(k + 1))),
       expr: member(inv, c, u32T),

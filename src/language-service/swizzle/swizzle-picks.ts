@@ -1,3 +1,4 @@
+import { fieldLanes } from '../../core/ir/lanes.js';
 import type { Node } from 'typescript/ast';
 import { isObjectType, isUnionType, TypeFlags, type Symbol, type Type } from 'typescript/sync';
 import { isReadView } from '../hover/read-view.js';
@@ -13,7 +14,7 @@ export interface PickPart {
 
 function declaresPick(vector: string, letters: string): boolean {
   const width = Number(vector['vec'.length]);
-  return [...letters].every((c) => Math.max('xyzw'.indexOf(c), 'rgba'.indexOf(c)) < width);
+  return fieldLanes(letters).every((lane) => lane < width);
 }
 
 function memberTypesOf(view: ProgramView, type: Type): readonly Type[] {

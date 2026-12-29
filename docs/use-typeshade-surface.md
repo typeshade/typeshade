@@ -860,9 +860,10 @@ component the operation reads is read before any is written, so `d.xy *= d.yx` w
 gives `vec2(4., 1.5)`. A non-constant index of the target (`ps[next()].xy += r`) is read once,
 before the right-hand side. The emitted code is a `let` of the result and one write per
 component, on WGSL and on GLSL ES 3.00 alike, so no `swizzle_assignment` extension is needed.
-A swizzle that names a component twice (`v.xx = …`) is rejected with `TS8018`, which names the
-repeated component. `++` and `--` still take one
-component. A lane and a swizzle of an emulated-double vector are places in the same way (§39).
+A swizzle that names a component twice (`v.xx = …`, and `v.xx.y = …`) is rejected with `TS8018`,
+which names the repeated component. `++` and `--` still take one component. A component of a
+swizzle is the component of the vector that it names: `v.yx.y = 1.` and `v.xy[0] = 1.` write `v.x`,
+and `v.wx[i] = 1.` writes `v.w` or `v.x`. An `i` past the end of the swizzle is an index out of range (§38). A lane and a swizzle of an emulated-double vector are places in the same way (§39).
 `v.r` `v.g` `v.b` `v.a` are components like `v.x` … `v.w`.
 
 `++` and `--` step a **numeric scalar**: `f32`, `i32`, `u32` and `f64`. On a member or element
@@ -3217,8 +3218,9 @@ call in the body to an author's `function _w` reached the counter, which Tint re
 
 Three shapes are refused. A vector is not an array (`TS8003`): index it, or write it into an
 `array<T, N>`. The array has to be a name, or a member or index path to one (`TS8006`), because
-it is read on every trip: `const xs = make(); for (const x of xs)`. And `for…in` stays `TS8013`,
-since a shader value has no keys to enumerate. In the editor the ambient `array` and list types
+it is read on every trip: `const xs = make(); for (const x of xs)`. A call of a held function that
+gives a new object (§70, rule 3) is the exception: the compiler holds its result for the loop. And
+`for…in` stays `TS8013`, since a shader value has no keys to enumerate. In the editor the ambient `array` and list types
 are iterable, so the loop type-checks there too.
 
 **Before #203**, three things about the counted loop changed, and they still hold.
@@ -3446,9 +3448,12 @@ initializer writes becomes the call statement it amounts to: `const unused = nex
 `next`. An algebraic rewrite keeps an operand that holds such a call, so `clip(x) * 0` still
 calls `clip` where `noise(x) * 0` is `0`. Common-subexpression elimination, value numbering and
 loop-invariant motion leave a function that makes a writing call alone, and never share or move
-a call that can `discard`; and a read of a binding some callee writes is never shared across the
-call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second read; nor is a
-copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
+a call that can `discard`. A call of a function that loads an atomic, itself or through the
+functions it calls, is treated like the `atomicLoad` in its body: the next call can give another
+value, so `while (ready() == 0) {}` calls `ready` on each test, and `inline()` writes the call as
+often, and in the order, as the source does. A read of a binding some callee writes is never
+shared across the call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second
+read; nor is a copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
 assembled field by field is not folded into a constructor when a field's value writes, since the
 constructor would evaluate the fields in declaration order rather than the order they were
 assigned. The linear inliner does not lift a helper whose prelude holds a call statement, since
@@ -6085,7 +6090,15 @@ the hardware runs both arms for the whole group, and the `if` saves nothing. An 
 a derivative, an implicit-LOD sample, a barrier, or a call of a function that reaches one keeps
 `select`: the uniformity analysis of Rule 8.5 ran in the front end on the `select`, and an
 `if` on a non-uniform condition would put the collective operation outside uniform control
-flow. A componentwise `select`, with a vector condition, keeps the operator. A conditional
+flow. An arm that needs a statement of its own is the exception. A call of a held function and an
+operation on a union are each a `switch` (§54), so a `?:` around one is an `if`, and the analysis
+reads it as one. The arguments of such a call run inside that `if`, so in
+`n < 20. ? f(fac(n)) : 1.` a recursive `fac` runs only where `n < 20.`. An argument that holds a
+derivative, an implicit-LOD sample, a subgroup call or `workgroupUniformLoad` runs before the `if`
+where the `?:` writes nothing, cannot `discard`, holds no barrier and calls no host function: in
+`q.y > 0.3 ? f(fbm(q.x)) : 1.` with a held `f`, `fbm` runs for both answers on a GPU, as in the
+`select` of `q.y > 0.3 ? fbm(q.x) : 1.`. A componentwise
+`select`, with a vector condition, keeps the operator. A conditional
 inside a loop body hoists inside that body, never out of it. The CPU backends read the IR,
 where the conditional is still a conditional, and need none of it.
 `examples/gallery/pick-composite/pick-composite.shade.ts` is the gate's evidence for the composite on both targets;
@@ -8821,8 +8834,18 @@ and so is a `textureSample` right of a fragment input. A left side the walk cann
 narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that WGSL writes as
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
-the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing, unless an arm calls a `@pure` host function (§79): it is then an `if` too. Where a helper that writes or can `discard` stands on the right of `&&` or
+the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms and
+narrows nothing. It is an `if` too in three cases:
+
+- an arm calls a `@pure` host function (§79),
+- an arm calls `workgroupUniformLoad`,
+- an arm holds a choice by a tag (below), which WGSL writes as a `switch` statement.
+
+The walk does not read the `if` of an arm that is only costly (§31), because the optimizer can put
+the function in place and keep `select`. A subgroup call in a function that such an arm calls has
+no diagnostic, and Tint refuses it where the condition is not uniform.
+
+Where a helper that writes or can `discard` stands on the right of `&&` or
 `||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
@@ -8895,6 +8918,9 @@ The reasons:
 | depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
+| reads a value that the function chosen by a held call captured, where the choice is not uniform (below) | its operand reads a value that the chosen function captured, and a neighbouring invocation that chose another function can hold another value in its place |
+| reads a captured variable that the program writes | its operand reads a captured variable, which the compiler keeps in a module variable that the program writes |
+| is in a program with more than 256 such calls | the program has more such calls than the 256 that the compiler moves |
 | changes from one iteration of a loop on the path to the next | its operand changes on each iteration of a loop that not every invocation runs |
 | depends on anything else the compiler cannot repeat (a `raw` statement, a write through an `inout` parameter, a call with an effect) | its operand depends on a value the compiler cannot recompute there |
 
@@ -8904,6 +8930,8 @@ Each move compiles on Tint:
 | The call is reached | The sentence says it is reached | The move |
 | --- | --- | --- |
 | under an `if` or a `switch` on the value | under … | out of the branch, or the call hoisted above it |
+| in a case that a union tag or a held function chooses (below) | in code that a union tag or a held function chooses, and the choice reads … | before the choice |
+| in such a case, where the choice is uniform and the function value or the union value is not | in code that a union tag or a held function chooses, and the choice reads a function value (or a union value) that holds … | before the choice, or the value given to the function as an argument |
 | right of an `&&` or `\|\|` whose left side reads it | on the right of an && or \|\| whose left side reads … | before the `&&` or `\|\|` |
 | in an arm of a `?:` WGSL writes as an `if`, whose condition reads it | in an arm of a ?: whose condition reads … | before the `?:` |
 | after a `return` taken under it | after a return taken under … | above the return |
@@ -8913,6 +8941,49 @@ Each move compiles on Tint:
 | after a `break` taken under it out of a `switch` case | after a break out of the switch taken under … | above the break |
 | in or after a loop a `return` taken under it leaves | after a return taken inside a loop under … | above the loop |
 | after a loop whose condition reads it, which a `return` on a shared value left | after a return inside a loop whose condition reads … | above the loop |
+
+**A union value and a held function choose by a tag.** An operation on a union, and a call of a
+function value that can hold one of several functions, are each a `switch` over a tag in WGSL. A
+case runs only for its tag, so a call in a case is under a branch on the value that chose the tag.
+The table names this form where the choice is an expression. A call of a held function whose result
+nothing reads is a `switch` statement, and its sentence is the one of an `if` or a `switch`.
+
+- An argument of the call, or an operand of the operation, that writes a variable, takes a
+  derivative or a sample, calls a host function that has no `@pure`, or holds another choice by a
+  tag, runs once, before the choice. It is not in a case. A call without such an effect, as in
+  `f(plus(q.y))`, can stand in the text of a case. One case runs, so such a call runs once at most.
+  Where the functions take other sets of string literals in one parameter, each case holds its own
+  arguments.
+  The arguments run in the order in which they are written (Rule 7.9). In an arm of a `?:`, they
+  run in that arm, and §31 gives the one exception.
+- An object, an array or a place that the function writes stays the author's own object. Where such
+  an argument stands before one that runs, or runs itself, the compiler writes the choice into a
+  function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes
+  `a`, reads the `a` that `w` left, as TypeScript does.
+- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) stays in the cases.
+- The compiler computes a derivative, or the gradients of a sample, of each case ahead of the
+  `switch`, as it does for an `if` (change 0132), and the tag selects the result. An invocation of
+  the quad that has another tag supplies the value of that member or argument as it holds it: zero
+  for the slot of a union member that it is not.
+- An invocation that holds another function can hold another value in the place of a captured
+  value. So a derivative or an implicit-LOD sample whose operand reads a captured value is `TS8052`
+  where the choice is not uniform. Compute the derivative before the choice, and capture its
+  result.
+- The choice of a function value that a field of an object holds is `unknown`. So is the choice of
+  one that a call returns, where a function value of that signature holds a captured value. Without
+  a captured value, the compiler reads the choice inside the call: `pick(q.x)(q.y)`, where `pick`
+  tests its argument, is a choice on `q`. A derivative under an `unknown` choice stays where it is
+  written when the compiler cannot move it, and Tint owns the rule, as for every `unknown` below.
+- Two calls of a helper can give it different functions. The choice inside the helper is not
+  uniform where one of the calls gives a function that a non-uniform value chose, as in
+  `ap(q.x > 0. ? L : A, q.y) + ap(A, q.y)`. Otherwise it is `unknown` where a captured value is not
+  uniform.
+- A barrier and a subgroup call in a case are `TS8052` where the choice is not uniform. This holds
+  also where the function makes the same call twice and the optimizer would move it ahead of the
+  `switch`: the invocations that did not choose it would then take part.
+- Function values of one signature share one list of functions, and the `switch` of each call
+  lists all of them. So a call of `f` can be refused for a function that only `g`, of the same
+  signature, holds.
 
 The sentence names the statement whose own condition made the flow non-uniform first. A loop
 inside an `if` on the value is reached under that `if`, whatever its bound, and a `break` on a
@@ -9461,6 +9532,10 @@ the loop reaches it is read with the write:
 - an array whose elements a function handed over by its name writes, `q.forEach(set)`, is the
   array itself, and the function writes its elements (§70). The name may be a parameter of function
   type, and the function that has it may be of any kind but a setter.
+
+A callback that puts another array in place, `xs = […]` or a call of a function that does so, does
+not change the walk: the method goes on over the array from before. Where the callback also writes
+an element of the array, the call is `TS8099`, not supported yet.
 
 An index on the way to the array, `cells[k].xs.some(…)`, is read once before the loop, as
 TypeScript reads the receiver once.
@@ -10115,6 +10190,7 @@ is a type error at the host's own line.
 | an `enum`                                    | its members as values, and a type of their numbers           |
 | a `class` (§26)                              | `export declare class C { constructor(…); … }`, a value      |
 | an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`      |
+| a `type` that names a struct with a host value, an instance of a generic class included | `export type T = S` where the view declares `S`, else `export type T = { … }` (Rule 4.2) |
 | a compute entry                              | `export declare function e(bindings, workgroups): Promise<void>` (§67) |
 | a full-screen fragment entry                 | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67) |
 | a kernel function (§65)                      | `export declare function k(…): Promise<R>`                   |
@@ -13677,7 +13753,9 @@ calls assigns the array, the loop goes on over the array from before. It is refu
 also writes an element and does not leave the loop, or, in a loop over objects, where any path
 of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
-writes an element. A loop name over objects that
+writes an element. An array method whose callback replaces the array goes on over the array from
+before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
+`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -13758,8 +13836,10 @@ export function f(): f32 {
 3. **A new object is one the source shows to be new.** The forms are `new`, an object literal,
    an array literal, `structuredClone(v)` of a struct that is no class, `xs.slice()` and
    `xs.map(f)` of values, and a call of a function of the file whose every `return` gives an
-   object that the function built and stored nowhere else. A store of a new object is no
-   refusal. A call of a function that may give back an object that has a name is no new object.
+   object that the function built and stored nowhere else. A call of a held function (§14) is a
+   new object where each function of its `switch` is such a function, and so is a field of the
+   result. A store of a new object is no refusal. A call of a function that may give back an
+   object that has a name is no new object.
 
 ```ts
 // accepted: rule 3. `mk(3.)` builds its result and stores it nowhere else.
@@ -14558,11 +14638,13 @@ brightest(0.1, 0.9, 0.2); // "g"
 is 1 and `"r"` is 2 above. Two spellings of one union, `"r" | "g" | "b"` and `"b" | "r" | "g"`,
 are one type and give the same ids. One string literal type, `"r"`, is a key type of one member.
 
-**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same
-key type, and `switch` over its members. Every other operator is refused, since an id is no
-number an author computes with. A value of another key type, and a number, are no values of it,
-in either direction: `const c: Channel = x` with `x: u32` is refused, and so is
-`const n: u32 = c`.
+**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same key
+type, and `switch` over its members. Every other operator is refused, since an id is no number an
+author computes with. A number is no value of it, in either direction: `const c: Channel = x` with
+`x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller key type goes into a place
+of a larger one where its ids are the same in both: a value of type `"b"` or `"b" | "g"` goes into
+`"b" | "g" | "r"`, and one of type `"r"` does not yet. The index of a `Record` and the two sides of
+`===` still take one key type. A union of named key types is one key type of all their literals.
 
 **A string literal where a key type is expected.** It is a member of the key type, and the
 compiler writes its id: an initializer, an assignment, an argument, a `return`, an operand of
@@ -14645,18 +14727,32 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 ## 76. Optional values: `T | undefined`, `T | null` and three states
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
-positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
-read by a narrowing test. A union of an optional member takes one more tag value for the absent
-state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet. A function whose result type does not
-include `undefined` and that has a path to the end of its body without a `return` is refused with
-`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
-path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
-no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
-reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
-no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
-"Infinite loop detected", as it did before for such a loop with a `return` after it.
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
+by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
+and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
+is a member of its own beside a number, in `K | u32` too, and several named key types are one member
+of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
+kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
+equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
+needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
+named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
+there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
+take an operator or a number builtin yet, also after a test. Two values of a union that holds a
+vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
+without a written element type, and no two sides of `??` where the left is one of the two or an
+absent state. A union of an optional member takes one more tag value for the absent state. A union
+in a binding, a module variable, an override or an entry's or a kernel function's parameter or
+result is refused as not supported yet. A function whose result type does not include `undefined`
+and that has a path to the end of its body without a `return` is refused with `TS8021` in the
+compiler and in the editor. A statement after a statement that returns on every path is unreachable,
+so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
+(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
+`return` after it. The lowering ends such a function with a `return` of the zero value of the
+result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
+through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
+taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
+for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

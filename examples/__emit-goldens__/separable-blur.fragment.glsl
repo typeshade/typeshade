@@ -21,7 +21,7 @@ void main() {
   for (int i = -4; (i <= 4); i = (i + 1)) {
     float w = exp(((-float((i * i))) * 0.125));
     vec2 at = ((_licm0 + vec2(0.0, (float(i) * 1.5))) / size);
-    sum = (sum + (textureLod(blurX, at, 0.0).rgb * w));
+    sum = (sum + (textureLod(blurX, at, 0.0).xyz * w));
     total = (total + w);
   }
   _ret = vec4((sum / total), 1.0);

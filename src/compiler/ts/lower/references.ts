@@ -1,4 +1,5 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
+import { writingFunctions } from '../function-values/writing-members.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
@@ -284,7 +285,9 @@ export function checkReferenceAliases(
           diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),
         );
       };
-      const shown = shownOf(callee.name);
+      const shownWriters = writingFunctions(callee, byName, sourceFile).map(shownOf);
+      const reportWriters = (message: (shown: string) => string): void =>
+        shownWriters.map(message).forEach(report);
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;
@@ -299,8 +302,9 @@ export function checkReferenceAliases(
             refs[j]!.places.every((b) => partAtOnce(a, b)),
           );
           if (!(refs[i]!.taken && refs[j]!.taken) && apart) continue;
-          report(
-            `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
+          reportWriters(
+            (shown) =>
+              `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +
               `supported yet (change 0142, stage 2). Pass two variables, or give "${shown}" one ` +
               `parameter for it.`,
@@ -310,8 +314,9 @@ export function checkReferenceAliases(
       for (const r of refs) {
         if (!moduleNames.has(r.root) || !touched.has(r.root)) continue;
         if (!r.writes && !written.has(r.root)) continue;
-        report(
-          `This call hands "${r.root}" to "${shown}", which writes its parameter, and ` +
+        reportWriters(
+          (shown) =>
+            `This call hands "${r.root}" to "${shown}", which writes its parameter, and ` +
             `"${shown}" also reads or writes "${r.root}" by its name: one object under two ` +
             `names inside "${shown}", which is not supported yet (change 0142, stage 2). Use ` +
             `the parameter alone inside "${shown}", or the name alone.`,

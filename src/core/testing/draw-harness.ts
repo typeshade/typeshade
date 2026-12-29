@@ -3,6 +3,7 @@
 // to an integer that does not hold it (§5.4.1). Rule 11.5 has the oracle follow WGSL. On ANGLE over
 // SwiftShader the bare operators answered otherwise (#382).
 
+import { laneAt } from '../ir/lanes.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { boolT, f32T, i32T, u32T, vec4fT, vec4uT } from '../ir/index.js';
@@ -35,12 +36,6 @@ const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
   fn,
   args: [...args],
 });
-const lane = (v: Expr, i: number, type: ShaderType): Expr => ({
-  op: 'member',
-  type,
-  base: v,
-  field: 'xyzw'[i]!,
-});
 
 /** The components of `t` that the table and the target carry, one 32-bit lane each. */
 function lanesOf(t: ShaderType): number {
@@ -56,10 +51,10 @@ function unpackArg(t: ShaderType, w: Expr): Expr {
     return {
       op: 'construct',
       type: t,
-      args: Array.from({ length: n }, (_, i) => call('bitcastF32', f32T, [lane(w, i, u32T)])),
+      args: Array.from({ length: n }, (_, i) => call('bitcastF32', f32T, [laneAt(w, i)])),
     };
   }
-  const x = lane(w, 0, u32T);
+  const x = laneAt(w, 0);
   if (t.kind === 'scalar' && t.scalar === 'u32') return x;
   if (t.kind === 'scalar' && t.scalar === 'i32') return call('i32', i32T, [x]);
   return call('bitcastF32', f32T, [x]);
@@ -74,7 +69,7 @@ function packResult(t: ShaderType, r: Expr): Expr {
       : s.kind === 'scalar' && s.scalar === 'i32'
         ? call('u32', u32T, [x])
         : call('bitcastU32', u32T, [x]);
-  const lanes = t.kind === 'vec' ? Array.from({ length: n }, (_, i) => lane(r, i, f32T)) : [r];
+  const lanes = t.kind === 'vec' ? Array.from({ length: n }, (_, i) => laneAt(r, i)) : [r];
   return {
     op: 'construct',
     type: vec4uT,
@@ -120,12 +115,12 @@ export function drawnFunction(
       op: 'binop',
       type: u32T,
       bop: '+',
-      a: call('u32', u32T, [lane(pos, 0, f32T)]),
+      a: call('u32', u32T, [laneAt(pos, 0)]),
       b: {
         op: 'binop',
         type: u32T,
         bop: '*',
-        a: call('u32', u32T, [lane(pos, 1, f32T)]),
+        a: call('u32', u32T, [laneAt(pos, 1)]),
         b: lit(width, u32T),
       },
     },

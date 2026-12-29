@@ -116,6 +116,7 @@ import {
 } from './function-args.js';
 import { fillMadeBody, stubOfMade } from './function/made-body.js';
 import { LiftedArguments } from './function/lifted-arguments.js';
+import { CopiesByType, copyKey } from './function/copy-key.js';
 import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
 import { fillMadeConstructor } from './function/made-constructor.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
@@ -906,7 +907,7 @@ export function lowerSourceFunctions(
       file,
     );
   };
-  const instances = new Map<string, FuncDecl>();
+  const instances = new CopiesByType<FuncDecl>();
   const instanceSaid = new InstanceSaid();
   const copies = new CopiesInProgress(diagnostics);
   fns.instantiate = (name, node, argTypes, sf, diags, scope): FuncDecl | undefined => {
@@ -941,19 +942,17 @@ export function lowerSourceFunctions(
           if (fn === undefined) return undefined;
           targets.push({ param, fn });
         }
-        const typed = instanceName(
-          name,
-          order.map((n) => bound.get(n)!),
-        );
+        const types = order.map((n) => bound.get(n)!);
         const seen = (fn: string): readonly CaptureKey[] => scope.capturesOf(fn);
         const keys = withHandedCaptures([], targets, seen);
         const pattern = handedPattern(targets, keys, seen);
-        const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name), pattern].join('|');
-        const had = instances.get(key);
+        const handedNames = targets.map((t) => t.fn.name);
+        const key = copyKey(name, [...fnAt], handedNames, pattern);
+        const had = instances.get(key, types);
         if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
         const copy = { name, written: generic.node, shown: name };
         if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
-        const parts = [typed, ...targets.map((t) => t.fn.name)];
+        const parts = [instanceName(name, types), ...handedNames];
         const emitted = copyName(name, parts, [callees, refused], isTaken);
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
@@ -965,7 +964,7 @@ export function lowerSourceFunctions(
         recordTemplateInstance(stub, generic.node);
         const captures = takeHiddenCaptures(keys, stub, scope);
         noteCopy(scope, file, stub, keys, { targets, keysOf: seen });
-        instances.set(key, stub);
+        instances.set(key, types, stub);
         callees.set(emitted, stub);
         defaulted.push(stub);
         lowerAll(diagnostics, true);
@@ -1059,7 +1058,7 @@ export function lowerSourceFunctions(
       }),
     );
   };
-  const localCopies = new Map<string, FuncDecl>();
+  const localCopies = new CopiesByType<FuncDecl>();
   const copyLocal = (
     name: string,
     t: LocalTemplate,
@@ -1101,9 +1100,9 @@ export function lowerSourceFunctions(
     const keys = withHandedCaptures(mine, targets, beside);
     const pattern = handedPattern(targets, keys, beside);
     const handedNames = targets.map((x) => x.fn.name);
-    const own = [name, widths?.suffix, [...fnAt].join(), ...handedNames, pattern].join('|');
-    const key = targets.length === 0 ? own : `${owner.name}|${own}`;
-    const had = localCopies.get(key);
+    const inOwner = targets.length === 0 ? undefined : owner.name;
+    const key = copyKey(inOwner, name, [...fnAt], handedNames, pattern);
+    const had = localCopies.get(key, widths?.types ?? []);
     if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
     const copy = { name, written: fn.node, shown: fn.localName, local: true } as const;
     if (copies.refuses(copy, targets.length > 0, node, sf, diags)) return undefined;
@@ -1139,7 +1138,7 @@ export function lowerSourceFunctions(
     const inside = (k: CaptureKey): CaptureKey => (k === ownThis ? THIS_CAPTURE : k);
     const keysOf = (x: string): CaptureKey[] => beside(x).map(inside);
     noteCopy(scope, file, stub, keys, { targets, keysOf, outer: fn.ownerName });
-    localCopies.set(key, stub);
+    localCopies.set(key, widths?.types ?? [], stub);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
@@ -1205,7 +1204,7 @@ export function lowerSourceFunctions(
     instanceSaid.keep(stub, diags.slice(bodyFrom));
     return stub;
   };
-  const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
+  const memberCopies = new CopiesByType<{ decl: FuncDecl; writes: boolean }>();
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const handed = () =>
       handedSignatures(cf.takesFunctions!, node, file.captures, scope, sf, diags);
@@ -1262,16 +1261,16 @@ export function lowerSourceFunctions(
     const shared = share !== undefined && keys.includes(share);
     const writes = method && (cf.mutates || (shared && holderOf(share)?.mutable === true));
     const own = keys.filter((k) => !(shared && k === share));
-    const key = [
+    const key = copyKey(
       cf.stub.name,
-      `${widths?.suffix ?? ''}/${[...fnAt].join()}`,
-      ...targets.map((t) => t.fn.name),
+      [...fnAt],
+      targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
       declared.suffix(),
       handedPattern(targets, own, (fn) => scope.capturesOf(fn)),
-    ].join('|');
-    const had = memberCopies.get(key);
+    );
+    const had = memberCopies.get(key, widths?.types ?? []);
     if (had !== undefined) {
       seenBy(scope, file, had.decl, own);
       return had;
@@ -1305,7 +1304,7 @@ export function lowerSourceFunctions(
     const keysOf = (fn: string): CaptureKey[] => scope.capturesOf(fn).map(keyIn);
     noteCopy(scope, file, stub, own, { targets, keysOf });
     const made = { decl: stub, writes };
-    memberCopies.set(key, made);
+    memberCopies.set(key, widths?.types ?? [], made);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,

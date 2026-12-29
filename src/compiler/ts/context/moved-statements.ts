@@ -1,17 +1,26 @@
+import type { Node } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
+import { orderedTemp } from '../../../core/ir/ordered-temp.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
+import { rootName } from '../place-chain.js';
+import { spanOf } from '../span.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
+import { isCollectiveCall } from '../sequence/collective.js';
 import {
   asOneUnit,
+  beforeItsChoice,
   choiceOnReceiver,
   heldForOrder,
+  isBeforeChoice,
   movedInto,
   movedTempOf,
 } from '../sequence/moved.js';
+
+const unmarked = (branch: Stmt): Stmt => branch;
 
 export interface Tentative<R> {
   readonly value: R;
@@ -20,6 +29,7 @@ export interface Tentative<R> {
 
 export abstract class MovedStatements extends RevertibleNames {
   private hoistable = false;
+  private ownFrom = 0;
   private readonly hoisted: Stmt[] = [];
   private readonly moves = new StandingMoves();
 
@@ -50,12 +60,14 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   withHoisting<R>(allowed: boolean, f: () => R): R {
-    const saved = this.hoistable;
+    const [hoistable, ownFrom] = [this.hoistable, this.ownFrom];
     this.hoistable = allowed;
+    if (allowed) this.ownFrom = this.hoisted.length;
     try {
       return f();
     } finally {
-      this.hoistable = saved;
+      this.hoistable = hoistable;
+      this.ownFrom = ownFrom;
     }
   }
 
@@ -72,6 +84,19 @@ export abstract class MovedStatements extends RevertibleNames {
       false,
       (name) => [{ s: 'let', name, expr: init }],
       [init],
+    );
+  }
+
+  hoistBeforeChoice(prefix: string, value: Expr, from: Node): Expr {
+    const span = spanOf(from.getSourceFile(), from);
+    return this.movedOnce(
+      from,
+      prefix,
+      [value],
+      value.type,
+      false,
+      (name) => [beforeItsChoice(orderedTemp({ s: 'let', name, expr: value, span }))],
+      [value],
     );
   }
 
@@ -120,6 +145,24 @@ export abstract class MovedStatements extends RevertibleNames {
     return this.hoisted.some((s) => movedTempOf(s) === name);
   }
 
+  isInOwnTemp(place: Expr): boolean {
+    const root = rootName(place);
+    return (
+      root !== undefined && this.hoisted.slice(this.ownFrom).some((s) => movedTempOf(s) === root)
+    );
+  }
+
+  isAlreadyHeld(e: Expr): boolean {
+    const lets = new Set(this.hoisted.flatMap((s) => (s.s === 'let' ? [movedTempOf(s)] : [])));
+    let isHeld = true;
+    eachExpr(e, (x) => {
+      if (x.op === 'call' && (x.declRef !== undefined || isCollectiveCall(x.fn))) isHeld = false;
+      if (x.op === 'call' && EFFECTFUL_INTRINSICS.has(x.fn)) isHeld = false;
+      if (x.op === 'varref' && this.isMoved(x.name) && !lets.has(x.name)) isHeld = false;
+    });
+    return isHeld;
+  }
+
   hoistVar(prefix: string, init: Expr, from: MovedFrom): Expr {
     return this.movedOnce(
       from,
@@ -139,12 +182,14 @@ export abstract class MovedStatements extends RevertibleNames {
     ifFalse: Expr,
     yes: readonly Stmt[] = [],
     no: readonly Stmt[] = [],
-    marked: (branch: Stmt) => Stmt = (branch) => branch,
+    marked?: (branch: Stmt) => Stmt,
   ): Expr {
     if (yes.length === 0 && no.length === 0)
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
     const { type } = ifTrue;
     const parts = [cond, ...yes, ...no, ifTrue, ifFalse];
+    const runsBefore = [...yes, ...no].every(isBeforeChoice);
+    const wrap = marked ?? (runsBefore ? beforeItsChoice : unmarked);
     return this.movedOnce(
       from,
       '_opt_branch',
@@ -154,8 +199,8 @@ export abstract class MovedStatements extends RevertibleNames {
       (name) => {
         const target: Expr = { op: 'varref', type, name };
         return [
-          { s: 'var', name, type },
-          marked({
+          wrap({ s: 'var', name, type }),
+          wrap({
             s: 'if',
             arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
             elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),

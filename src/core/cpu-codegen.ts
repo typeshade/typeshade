@@ -75,6 +75,7 @@ import type {
 import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
+import { isVectorType, laneIndex, fieldLanes } from './ir/lanes.js';
 import { compoundValue } from './ir/compound-value.js';
 import { validateForCpu } from './passes/host-lowering.js';
 import { noHostValue } from './host-value-error.js';
@@ -90,13 +91,11 @@ import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
   type NumKind,
-  FIELD_IDX,
   BUILTINS,
   GPU_STUBS,
   numKindOf,
   copiedParams,
   isAggregateType,
-  isVectorType,
   elemKindOf,
   zeroOf,
   comparesAsF32,
@@ -855,13 +854,8 @@ function constructLanes(
 function swizzleLanes(e: Extract<Expr, { op: 'member' }>, n: number, S: FnCtx): Lanes | undefined {
   const w = widthOf(e.base.type);
   if (w === undefined || e.field.length < 2 || e.field.length !== n) return undefined;
-  const idx: number[] = [];
-  for (const c of e.field) {
-    if (!Object.hasOwn(FIELD_IDX, c)) return undefined;
-    const i = FIELD_IDX[c]!;
-    if (i >= w) return undefined;
-    idx.push(i);
-  }
+  const idx = fieldLanes(e.field);
+  if (idx.some((i) => i < 0 || i >= w)) return undefined;
   const { pre, parts } = operands([e.base], S);
   const src = parts[0]!;
   const picked = (i: number): number => idx.filter((k) => k === i).length;
@@ -1024,15 +1018,15 @@ function emit(e: Expr, S: FnCtx): Js {
     case 'member': {
       if (isArrayValued(e.base.type)) {
         if (e.field.length > 1) {
-          const idx = [...e.field].map((c) => FIELD_IDX[c]);
-          if (idx.some((i) => i === undefined)) throw new CodegenUnsupported(`swizzle .${e.field}`);
+          const idx = fieldLanes(e.field);
+          if (idx.some((i) => i < 0)) throw new CodegenUnsupported(`swizzle .${e.field}`);
           return {
             js: `${helper(S, 'swiz')}(${emitExpr(e.base, S)}, [${idx.join(', ')}])`,
             fresh: true,
           };
         }
-        const i = FIELD_IDX[e.field];
-        if (i === undefined) throw new CodegenUnsupported(`field .${e.field}`);
+        const i = laneIndex(e.field);
+        if (i < 0) throw new CodegenUnsupported(`field .${e.field}`);
         return component(e.base, i, S);
       }
       const base = emit(e.base, S);
@@ -1345,8 +1339,8 @@ function emitAssignExpr(target: Expr, valueStr: string, pure: boolean, S: FnCtx)
   if (isColumnElement(target)) {
     const column = target.base;
     const rows = column.base.type.rows;
-    const field = target.op === 'member' ? FIELD_IDX[target.field] : undefined;
-    if (target.op === 'member' && field === undefined)
+    const field = target.op === 'member' ? laneIndex(target.field) : undefined;
+    if (field === -1 && target.op === 'member')
       throw new CodegenUnsupported(`assign .${target.field}`);
     const row = target.op === 'member' ? String(field) : emitExpr(target.idx, S);
     return `${helper(S, 'setMatElement')}(${matrixOf(column.base, w)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
@@ -1355,8 +1349,8 @@ function emitAssignExpr(target: Expr, valueStr: string, pure: boolean, S: FnCtx)
     if (mayBeOutside(target.base, w)) return assignMember(target, valueStr, w);
     const base = emitExpr(target.base, S);
     if (isArrayValued(target.base.type)) {
-      const i = FIELD_IDX[target.field];
-      if (i === undefined) throw new CodegenUnsupported(`assign .${target.field}`);
+      const i = laneIndex(target.field);
+      if (i < 0) throw new CodegenUnsupported(`assign .${target.field}`);
       return `(${base})[${i}] = ${valueStr}`;
     }
     return `(${base})[${q(target.field)}] = ${valueStr}`;

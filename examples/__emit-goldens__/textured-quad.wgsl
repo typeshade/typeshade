@@ -13,8 +13,8 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let dims = textureDimensions(tex);
   let width = f32(dims.x);
   let edge = clamp(((_cse0 * width) / (width + 1.0)), 0.0, 1.0);
-  let grey = dot(texel.rgb, vec3<f32>(0.299, 0.587, 0.114));
-  let mixed = mix(texel.rgb, vec3<f32>(grey, grey, grey), vec3<f32>(desaturate, desaturate, desaturate));
+  let grey = dot(texel.xyz, vec3<f32>(0.299, 0.587, 0.114));
+  let mixed = mix(texel.xyz, vec3<f32>(grey, grey, grey), vec3<f32>(desaturate, desaturate, desaturate));
   let shaded = (mixed * (tint * edge));
-  return vec4<f32>(shaded, texel.a);
+  return vec4<f32>(shaded, texel.w);
 }

@@ -55,7 +55,7 @@ describe('component assignment', () => {
     expect(s.expr.op).toBe('param');
   });
 
-  it('accepts an rgba component and keeps the spelling the author wrote', () => {
+  it('accepts an rgba component as the lane that it names', () => {
     const body = lowerBody(`
       export function f(a: f32): vec4 {
         let c = vec4(0.);
@@ -67,8 +67,8 @@ describe('component assignment', () => {
     const first = body[1]!;
     const second = body[2]!;
     if (first.s !== 'assign' || second.s !== 'assign') throw new Error('expected two assigns');
-    expectMember(first.target, 'r', 'f32', varref('c', 'vec4<f32>'));
-    expectMember(second.target, 'a', 'f32', varref('c', 'vec4<f32>'));
+    expectMember(first.target, 'x', 'f32', varref('c', 'vec4<f32>'));
+    expectMember(second.target, 'w', 'f32', varref('c', 'vec4<f32>'));
   });
 
   it('lowers v.x += 1. to an assignOp on the member', () => {
@@ -229,19 +229,19 @@ describe('emitted text', () => {
     }
   `;
 
-  it('emits the member assignment verbatim in WGSL', () => {
+  it('emits the member assignment as one lane in WGSL', () => {
     const c = compile(RENDER);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(c.wgsl).toContain('o.pos.x = (o.pos.x * 2.0);');
-    expect(c.wgsl).toContain('c.r = v.uv.x;');
-    expect(c.wgsl).toContain('c.a = 1.0;');
+    expect(c.wgsl).toContain('c.x = v.uv.x;');
+    expect(c.wgsl).toContain('c.w = 1.0;');
   });
 
-  it('emits the member assignment verbatim in GLSL ES 3.00', () => {
+  it('emits the member assignment as one lane in GLSL ES 3.00', () => {
     const c = compile(RENDER);
     expect(c.glsl?.vertex).toContain('o.pos.x = (o.pos.x * 2.0);');
-    expect(c.glsl?.fragment).toContain('c.r = uv.x;');
-    expect(c.glsl?.fragment).toContain('c.a = 1.0;');
+    expect(c.glsl?.fragment).toContain('c.x = uv.x;');
+    expect(c.glsl?.fragment).toContain('c.w = 1.0;');
   });
 
   it('emits a compound component assignment as WGSL `+=`', () => {

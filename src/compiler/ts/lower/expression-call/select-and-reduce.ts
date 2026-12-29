@@ -12,6 +12,7 @@ import { retargetArmsTogether } from '../beside-peer.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
+import { isKeyBesideNumber } from '../../key-flow.js';
 import { selectArmRefusal } from './select-arm-refusal.js';
 
 export function lowerStructuredClone(
@@ -116,7 +117,10 @@ export function lowerSelectCall(
   }
   const nodes = { whenTrue: node.arguments[1]!, whenFalse: node.arguments[0]! };
   [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, nodes, 'whenFalse');
-  if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
+  if (
+    typeKey(ifTrue.type) !== typeKey(ifFalse.type) ||
+    isKeyBesideNumber(ifTrue.type, ifFalse.type)
+  ) {
     pushDiag(
       diagnostics,
       sourceFile,

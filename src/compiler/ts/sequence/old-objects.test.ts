@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
@@ -235,6 +235,70 @@ describe('the object behind ?.', () => {
     agrees(
       'const q = op(x); let s = q?.r.inc ?? 9.; s += (q?.r.inc ?? 1.) * 10. + (q?.r.v ?? 2.) * 100.; return s;',
       554,
+    );
+  });
+});
+
+describe('an array method whose callback replaces the list', () => {
+  const rep = 'const rep = (v: f32): f32 => { ga = [31., 41.]; return v; };';
+  const local = 'let la: array<f32, 2> = [1., 2.]; let r = 0.;';
+  it.each([
+    ['forEach', 'let r = 0.; ga.forEach((v) => { rep(1); r += v; }); return r + ga[0];', 34],
+    [
+      'forEach, in its last turn',
+      'let r = 0.; ga.forEach((v) => { r += v; rep(1); }); return r;',
+      3,
+    ],
+    [
+      'forEach, on a local',
+      `${local} la.forEach((v) => { la = [31., 41.]; r += v; }); return r + la[0];`,
+      34,
+    ],
+    [
+      'forEach, and writes the new list',
+      `${local} la.forEach((v) => { la = [31., 41.]; la[1] = 7.; r += v; }); return r + la[1];`,
+      10,
+    ],
+    [
+      'forEach, in a nested walk',
+      'let r = 0.; ga.forEach((v) => { ga.forEach((w) => { rep(1); r += w; }); r += v; }); return r;',
+      78,
+    ],
+    ['reduce', `${rep} return ga.reduce((s, v) => s + rep(v), 0.);`, 3],
+    ['reduce with no start', `${rep} return ga.reduce((s, v) => s + rep(v));`, 3],
+    [
+      'map',
+      `${rep} const m = ga.map((v) => rep(v)); return m[0] + m[1] * 10. + ga[0] * 100.;`,
+      3121,
+    ],
+    ['map with a name', `${rep} return ga.map(rep)[1];`, 2],
+    ['some', `${rep} return ga.some((v) => rep(v) > 20.) ? 1. : 2.;`, 2],
+    ['every', `${rep} return ga.every((v) => rep(v) < 20.) ? 1. : 2.;`, 1],
+    ['findIndex', `${rep} return f32(ga.findIndex((v) => rep(v) === 2.));`, 1],
+    ['findLastIndex', `${rep} return f32(ga.findLastIndex((v) => rep(v) === 1.));`, 0],
+    ['a second name', `${rep} const q = ga; return q.map((v) => rep(v))[1];`, 2],
+  ] as const)('%s walks the list from before', (_, body, want) => {
+    agrees(body, want);
+  });
+
+  it('sees what the callback writes into the list', () => {
+    agrees('let r = 0.; ga.forEach((v) => { write(1); r += v; }); return r;', 51);
+  });
+
+  it('copies nothing where the callback replaces nothing', () => {
+    const body = 'let r = 0.; ga.forEach((v) => { write(1); r += v; }); return r;';
+    expect(bothHalves(program(body)).result.wgsl).not.toContain('_seq');
+  });
+
+  it('is refused where the callback does both', () => {
+    bothRefuse(
+      program('let r = 0.; ga.forEach((v) => { both(1); r += v; }); return r;'),
+      'TS8099',
+      'The function that "ga.forEach" runs may put another list in the place of the one that it ' +
+        'walks, and it also writes into that list. TypeScript walks the list from before, with ' +
+        'what was written into it. That is not supported yet. Let the call only write into the ' +
+        'list, and put the new list in place after the call, if the function does not read the ' +
+        'new list.',
     );
   });
 });

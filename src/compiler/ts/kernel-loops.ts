@@ -1,5 +1,6 @@
 // Implements: Rule 8.22, its TS8070 wording (docs/language-design.md; traced in reqs/).
 
+import { writtenLanes } from '../../core/ir/lanes.js';
 import { writtenLine } from './written-context.js';
 import type { SourceFile } from 'typescript/ast';
 import { shownName } from '../../core/ir/marked-names.js';
@@ -246,7 +247,7 @@ class Wording {
         return `${this.print(e.base, 9)}[${this.print(at, 0)}]`;
       }
       case 'member':
-        return `${this.print(e.base, 9)}.${e.field}`;
+        return `${this.print(e.base, 9)}${writtenLanes(e)}`;
       case 'unop':
         return `-${this.print(e.a, 8)}`;
       case 'binop': {

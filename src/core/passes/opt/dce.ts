@@ -26,6 +26,7 @@
 //   • module bindings / varyings are NOT touched — they are IO/layout contracts
 //     (deferred to the resource model, P4).
 
+import { fieldLanes } from '../../ir/lanes.js';
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import {
   changesSomething,
@@ -255,12 +256,6 @@ function dropDead(
   return out;
 }
 
-/** The vector lane a component letter names, or -1. Both spellings the targets accept. */
-function laneOf(letter: string): number {
-  const i = 'xyzw'.indexOf(letter);
-  return i >= 0 ? i : 'rgba'.indexOf(letter);
-}
-
 /** The zero of a vector's element type, as an IR literal. */
 function zeroOf(t: Extract<Expr['type'], { kind: 'vec' }>): Expr {
   const scalar = t.elem;
@@ -300,7 +295,7 @@ function dropDeadLanes(
   const whole = new Set<string>();
   const visit = (e: Expr): void => {
     if (e.op === 'member' && e.base.op === 'varref' && candidates.has(e.base.name)) {
-      const lanes = [...e.field].map(laneOf);
+      const lanes = fieldLanes(e.field);
       if (lanes.some((l) => l < 0)) whole.add(e.base.name);
       else {
         const at = read.get(e.base.name) ?? new Set<number>();

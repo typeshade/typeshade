@@ -7,6 +7,7 @@ import { collectLocals } from './opt/expr-utils/statements.js';
 import { externFnsOf } from '../ir/host-functions.js';
 import { inheritReads } from './effects/reads.js';
 import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
+import { recordCallsReadAnew, readsAnew } from './effects/read-anew.js';
 
 export { HOST_STATE } from './host-calls.js';
 export { callReadsAny, fnReads, type FnReads } from './effects/reads.js';
@@ -212,6 +213,7 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   memo.set(m, writes);
   const handles = handleNames(m);
   if (handles !== undefined) handlesOf.set(writes, handles);
+  recordCallsReadAnew(writes, facts, EFFECTFUL_INTRINSICS);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
     ...m.bindings.filter(isReadWrite).map((b) => b.name),
@@ -263,10 +265,10 @@ export function fnStores(name: string, writes: FnWrites): boolean {
 }
 
 export const callHasEffect = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || changesSomething(x.fn, writes);
+  EFFECTFUL_INTRINSICS.has(x.fn) || changesSomething(x.fn, writes) || readsAnew(x.fn, writes);
 
 const callStores = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes);
+  EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes) || readsAnew(x.fn, writes);
 
 type CallTest = (x: Expr & { op: 'call' }, writes: FnWrites) => boolean;
 

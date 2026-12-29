@@ -3,19 +3,44 @@ import { mapChildren } from '../../../core/ir/visit.js';
 import type { LoweringScope } from '../context.js';
 import type { MovedFrom } from '../context/standing-moves.js';
 import { runningFirst } from '../sequence/moved.js';
+import { isFixed, mustRunOnce } from '../sequence/runs-once.js';
 
-const isFixed = (e: Expr): boolean =>
-  e.op === 'lit' || e.op === 'constref' || e.op === 'overrideref';
+interface Operand {
+  readonly node: MovedFrom;
+  readonly value: Expr;
+}
 
 export function afterOperands(
   result: Expr,
-  operands: readonly { readonly node: MovedFrom; readonly value: Expr }[],
+  operands: readonly Operand[],
   scope: LoweringScope,
 ): Expr {
   if (!operands.some((o) => scope.runsCode(o.value))) return result;
+  return afterChosen(
+    result,
+    operands.filter((o) => !isFixed(o.value)),
+    scope,
+  );
+}
+
+export function beforeChoice(
+  choice: Expr,
+  operands: readonly Operand[],
+  scope: LoweringScope,
+): Expr {
+  const all = operands.some((o) => scope.runsCode(o.value));
+  return afterChosen(
+    choice,
+    operands.filter((o) => (all && !isFixed(o.value)) || mustRunOnce(o.value, scope)),
+    scope,
+  );
+}
+
+function afterChosen(result: Expr, operands: readonly Operand[], scope: LoweringScope): Expr {
+  if (operands.length === 0) return result;
   const temps = new Map<Expr, Expr>();
   for (const { value: operand, node: from } of operands)
-    if (!isFixed(operand)) temps.set(operand, scope.hoistOperand('_opt', operand, from));
+    temps.set(operand, scope.hoistOperand('_opt', operand, from));
   const replace = (e: Expr): Expr => temps.get(e) ?? mapChildren(e, replace);
   return runningFirst(replace(result), [...temps.values()]);
 }

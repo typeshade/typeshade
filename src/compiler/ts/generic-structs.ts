@@ -30,11 +30,12 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { TS_CODES } from './codes.js';
-import { instanceName, typeParameterNames } from './generics.js';
+import { typeParameterNames } from './generics.js';
 import { declaresContractMember } from './structs/contract-declared.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { authorTypeText, writtenText } from './written-context.js';
 import { genericKeyAt, nameNodeOf, type GenericUse } from './generic-structs/scope.js';
+import { structInstanceName } from './generic-structs/instance-names.js';
 import { fileRunTable } from './source-file/run-state.js';
 
 export interface StructInstance {
@@ -145,7 +146,8 @@ export function writtenInstances(
       if (!mapped) return;
       bound.set(params[i]!.name, mapped);
     }
-    const name = instanceName(
+    const name = structInstanceName(
+      sourceFile,
       key,
       params.map((p) => bound.get(p.name)!),
     );
@@ -232,7 +234,7 @@ export function genericStructName(
     if (!mapped) return undefined;
     bound.push(mapped);
   }
-  return instanceName(key, bound);
+  return structInstanceName(sourceFile, key, bound);
 }
 
 export function namesGenericClass(use: GenericUse, sourceFile: SourceFile): boolean {
@@ -273,7 +275,7 @@ export function newInstanceName(
     if (!mapped) return undefined;
     bound.push(mapped);
   }
-  return instanceName(key, bound);
+  return structInstanceName(sourceFile, key, bound);
 }
 
 export function writtenInstanceName(

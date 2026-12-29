@@ -1,6 +1,7 @@
 // Why: this oracle is an f64 ALGEBRA oracle, not an f32-precision oracle. Its f32 mode rounds per
 // operation but is not an f32 hardware oracle; the GPU gates hold the f32 half of the contract.
 
+import { isVectorType } from './ir/lanes.js';
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
@@ -29,7 +30,6 @@ import {
   cloneValue,
   copiedParams,
   inoutReturn,
-  isVectorType,
   convertComponent,
   convertComponents,
   elemKindOf,
@@ -62,6 +62,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { namePlace, readName, writeName } from './oracle/name-place.js';
 import { saturatingCastOf } from './ir/cast-of.js';
 import { bindValue } from './oracle/bind-value.js';
 import type { CpuModule } from './oracle/cpu-module.js';
@@ -119,12 +120,8 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     case 'externref':
       return readHost(ctx.host, 'cpu', e.name);
     case 'param':
-    case 'varref': {
-      if (env.has(e.name)) return env.get(e.name) as CpuValue;
-      if (e.name in ctx.bindings) return ctx.bindings[e.name] as CpuValue;
-      if (e.name in ctx.vars) return ctx.vars[e.name] as CpuValue;
-      throw new Error(`typeshade/cpu: unbound ${e.name}`);
-    }
+    case 'varref':
+      return readName(e.name, env, ctx.vars, ctx.bindings, unbound, ctx);
     case 'binop': {
       const av = evalExpr(e.a, env, ctx),
         bv = evalExpr(e.b, env, ctx);
@@ -306,20 +303,18 @@ const zeroIn = (ctx: Ctx) => (t: ShaderType) => zeroOf(t, ctx.structs, ctx.overr
 const reach = (e: Expr, env: Map<string, CpuValue>, ctx: Ctx): Located =>
   locate(e, (x) => evalExpr(x, env, ctx), zeroIn(ctx));
 
+const unbound = (name: string) => new Error(`typeshade/cpu: unbound ${name}`);
+
+const placeOf = (name: string, env: Map<string, CpuValue>, ctx: Ctx): Place =>
+  namePlace(name, env, ctx.vars, ctx.bindings, unbound);
+
 /** A read-and-write handle on an assignment target, resolved ONCE: an atomic builtin reads
  *  the location and writes it back as one step, and resolving `xs[i]` twice would evaluate an
  *  index expression that may itself carry an atomic call twice. A bare binding name writes
  *  the host's binding table, so a counter in `storage<atomic<u32>>` is read back by the host
  *  the way an array element is. */
 function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
-  if (target.op === 'varref' || target.op === 'param') {
-    const name = target.name;
-    if (env.has(name))
-      return { get: () => env.get(name) as CpuValue, set: (v) => env.set(name, v) };
-    if (name in ctx.vars) return slotPlace(ctx.vars, name);
-    if (name in ctx.bindings) return slotPlace(ctx.bindings, name);
-    throw new Error(`typeshade/cpu: unbound ${name}`);
-  }
+  if (target.op === 'varref' || target.op === 'param') return placeOf(target.name, env, ctx);
   if (isColumnElement(target)) {
     const m = reach(target.base.base, env, ctx);
     const column = evalExpr(target.base.idx, env, ctx) as number;
@@ -347,7 +342,7 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
     }
     return elementPlace(base, target, i, zeroIn(ctx));
   }
-  throw new Error(`typeshade/cpu: bad atomic location ${target.op}`);
+  throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
 }
 
 /** `atomicAdd(xs[i], v)` and its family: one {@link atomicStep} on the resolved location. The
@@ -367,6 +362,11 @@ function evalAtomic(
   const step = atomicStep(e.fn, ref.get() as number, arg, numKindOf(loc.type), store);
   if (e.fn !== 'atomicLoad') ref.set(step.next);
   return step.result;
+}
+
+function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
+  if (target.op !== 'varref' && target.op !== 'param') refOf(target, env, ctx).set(value);
+  else writeName(target.name, value, env, ctx.vars, ctx.bindings);
 }
 
 /** A call's value, having stored what each of the callee's `inout` parameters holds as it
@@ -392,31 +392,6 @@ function storeBack(
   return value;
 }
 
-function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
-  if (target.op === 'varref' || target.op === 'param') {
-    // A module-level name that is not shadowed by a local (a module variable, a scalar
-    // binding) is written in the module's own table, so the host and the next invocation see
-    // the value; a local is the frame's. `let`/`var` always put a local in the env first.
-    if (!env.has(target.name)) {
-      if (target.name in ctx.vars) {
-        ctx.vars[target.name] = value;
-        return;
-      }
-      if (target.name in ctx.bindings) {
-        ctx.bindings[target.name] = value;
-        return;
-      }
-    }
-    env.set(target.name, value);
-    return;
-  }
-  if (target.op === 'member' || target.op === 'index') {
-    refOf(target, env, ctx).set(value);
-    return;
-  }
-  throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
-}
-
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
 // the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
 /** A kernel function's reduction loop (Rule 7.2): each iteration combines into the variable
@@ -430,7 +405,8 @@ function execTreeFor(
   ctx: Ctx,
 ): Signal | undefined {
   const { reductions } = loop;
-  const saved = reductions.map((r) => env.get(r.name) as CpuValue);
+  const reduced = reductions.map((r) => placeOf(r.name, env, ctx));
+  const saved = reduced.map((p) => p.get());
   const bags = reductions.map((): CpuValue[] => []);
   const identity = (r: LoopReduction) => (): CpuValue => reductionIdentity(r.op, r.type);
   const combine = (r: LoopReduction) => {
@@ -447,39 +423,39 @@ function execTreeFor(
   };
   // The scatter targets: each is read and written through the run's view, so an iteration sees
   // its own sum of contributions and the loop folds the sums per element (change 0056, option C).
-  const scatter = loop.scatters.length > 0 ? loop.scatters : undefined;
-  const run =
-    scatter === undefined
-      ? undefined
-      : new ScatterRun(
-          scatter.map((n) => env.get(n) as number[]),
-          ctx.f32 ?? false,
-        );
-  const arrays = scatter?.map((n) => env.get(n));
-  scatter?.forEach((n, j) => env.set(n, run!.view(j)));
+  const targets = loop.scatters.map((n) => placeOf(n, env, ctx));
+  const arrays = targets.map((p) => p.get() as number[]);
+  const run = targets.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
+  targets.forEach((p, j) => p.set(run!.view(j)));
+  const release = (): void => targets.forEach((p, j) => p.set(run!.real(j)));
   const leave = (): void => {
-    if (run === undefined) return;
-    run.finish();
-    scatter!.forEach((n, j) => env.set(n, arrays![j]!));
+    run?.finish();
+    release();
   };
-  execBody([s.init], env, ctx);
-  while (evalExpr(s.cond, env, ctx)) {
-    reductions.forEach((r) => env.set(r.name, identity(r)()));
-    const res = execBody(s.body, env, ctx);
-    reductions.forEach((r, k) => bags[k]!.push(env.get(r.name) as CpuValue));
-    run?.end();
-    if (res.kind === 'return' || res.kind === 'discard') {
-      leave();
-      return res;
+  try {
+    execBody([s.init], env, ctx);
+    while (evalExpr(s.cond, env, ctx)) {
+      reductions.forEach((r, k) => reduced[k]!.set(identity(r)()));
+      const res = execBody(s.body, env, ctx);
+      reduced.forEach((p, k) => bags[k]!.push(p.get()));
+      run?.end();
+      if (res.kind === 'return' || res.kind === 'discard') {
+        leave();
+        return res;
+      }
+      execBody([s.update], env, ctx);
     }
-    execBody([s.update], env, ctx);
+  } catch (error) {
+    release();
+    reduced.forEach((p, k) => p.set(saved[k]!));
+    throw error;
   }
+  leave();
   reductions.forEach((r, k) => {
     const c = combine(r);
     const folded = kernelTree(bags[k]!, c, identity(r));
-    env.set(r.name, folded === undefined ? saved[k]! : c(saved[k]!, folded));
+    reduced[k]!.set(folded === undefined ? saved[k]! : c(saved[k]!, folded));
   });
-  leave();
   return undefined;
 }
 

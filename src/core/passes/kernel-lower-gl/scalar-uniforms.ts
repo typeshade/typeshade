@@ -1,3 +1,4 @@
+import { laneAt } from '../../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { f32T, f64T, isF64, isVec64, type ShaderType } from '../../ir/types.js';
 import {
@@ -81,16 +82,10 @@ export function scalarUniforms(
     const words = [e.field, low].map((field): Expr => ({ ...e, field, type: wordT(type) }));
     const joined = (args: Expr[]): Expr => ({ op: 'call', type: f64T, fn: 'f64FromParts', args });
     if (type.kind === 'f64') return joined(words);
-    const lane = (base: Expr, k: number): Expr => ({
-      op: 'member',
-      type: f32T,
-      base,
-      field: 'xyzw'[k]!,
-    });
     return {
       op: 'construct',
       type,
-      args: Array.from({ length: type.n }, (_, k) => joined(words.map((w) => lane(w, k)))),
+      args: Array.from({ length: type.n }, (_, k) => joined(words.map((w) => laneAt(w, k)))),
     };
   };
   return { uniforms, fields, read };

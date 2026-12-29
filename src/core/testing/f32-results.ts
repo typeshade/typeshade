@@ -1,3 +1,4 @@
+import { laneAt } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, ReadonlyNode, ShaderType } from '../ir/index.js';
 import { construct, f32T, fn, Node } from '../ir/index.js';
 import { mapModuleExprs } from '../passes/opt/ir-transform.js';
@@ -13,8 +14,7 @@ function lanewise(name: string, type: ShaderType, lane: (x: Word) => Word): Func
   return fn(name, { x: type }, ({ x }): ReadonlyNode => {
     const lanes = lanesOf(type);
     if (lanes === 1) return lane(x as Word);
-    const laneOf = (i: number): Word =>
-      new Node({ op: 'member', type: f32T, base: x.expr, field: 'xyzw'[i]! });
+    const laneOf = (i: number): Word => new Node(laneAt(x.expr, i));
     return construct(
       type,
       Array.from({ length: lanes }, (_, i) => lane(laneOf(i))),

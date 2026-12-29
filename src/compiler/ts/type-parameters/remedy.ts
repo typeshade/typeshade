@@ -1,3 +1,4 @@
+import { SWIZZLE_NAME } from '../../../core/ir/lanes.js';
 import { ModifierFlags } from 'typescript/ast';
 import type {
   CallExpression,
@@ -81,8 +82,6 @@ function structWith(
     : undefined;
 }
 
-const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
-
 const isObjectOf = (user: Node, e: Node): boolean =>
   (isPropertyAccessExpression(user) || isElementAccessExpression(user) || isCallExpression(user)) &&
   user.expression === e;
@@ -106,7 +105,7 @@ function exampleField(member: Identifier): string | undefined {
   }
   if (isPropertyAccessExpression(parent) && resultUsed(parent)) return undefined;
   if (isBindingElement(parent) && parent.name && !isIdentifier(parent.name)) return undefined;
-  const width = COMPONENTS.test(member.text) ? member.text.length : 1;
+  const width = SWIZZLE_NAME.test(member.text) ? member.text.length : 1;
   return `${member.text}: ${width === 1 ? 'f32' : `vec${String(width)}`}`;
 }
 

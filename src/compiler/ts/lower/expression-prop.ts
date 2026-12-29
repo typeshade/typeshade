@@ -9,6 +9,7 @@ import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import { irNameOf, writtenText, type LoweringScope } from '../context.js';
+import { swizzle } from '../../../core/ir/lanes.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
   MATH_MEMBER_NAMES,
@@ -329,7 +330,7 @@ function lowerPropertyAccessOf(
     pushDiag(diagnostics, sourceFile, node, sw.message, TS_CODES.UNKNOWN_NAME);
     return undefined;
   }
-  return { op: 'member', type: sw.type, base, field: sw.field };
+  return swizzle(base, sw.lanes, `.${prop}`);
 }
 
 export function publicFieldNames(struct: string, scope: LoweringScope): string[] {

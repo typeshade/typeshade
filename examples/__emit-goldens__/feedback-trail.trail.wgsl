@@ -21,7 +21,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 
 @fragment
 fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let before = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).rgb;
+  let before = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).xyz;
   let keep = select(0.96, 0.0, (u.frame == 0u));
   let aspect = (u.resolution.x / max(u.resolution.y, 1.0));
   let at = (vec2<f32>(0.5, 0.5) + (vec2<f32>(cos((u.time * 1.3)), sin((u.time * 2.1))) * 0.3));

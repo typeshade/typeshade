@@ -1,3 +1,4 @@
+import { isSwizzle, fieldLanes } from '../../../core/ir/lanes.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { CHECK_FN } from '../../../core/check-message.js';
@@ -13,7 +14,6 @@ export type Place = readonly string[];
 const ANY = '*';
 const OF_MODULE = 'module ';
 const HOST: Place = [OF_MODULE + HOST_STATE];
-const COMPONENTS = ['xyzw', 'rgba'];
 
 export interface Accesses {
   readonly reads: Place[];
@@ -25,9 +25,11 @@ export const noAccesses = (): Accesses => ({ reads: [], writes: [] });
 function stepOf(e: Expr & { op: 'member' | 'index' }): string {
   if (e.op === 'index')
     return e.idx.op === 'lit' && typeof e.idx.value === 'number' ? `[${String(e.idx.value)}]` : ANY;
-  if (e.base.type.kind !== 'vec') return `.${e.field}`;
-  const at = COMPONENTS.map((names) => names.indexOf(e.field)).find((k) => k >= 0);
-  return e.field.length === 1 && at !== undefined ? `[${String(at)}]` : ANY;
+  if (isSwizzle(e)) {
+    const [lane, ...others] = fieldLanes(e.field);
+    return others.length === 0 ? `[${String(lane)}]` : ANY;
+  }
+  return `.${e.field}`;
 }
 
 export function placeOf(e: Expr): Place | undefined {

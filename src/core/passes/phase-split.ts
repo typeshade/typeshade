@@ -1,3 +1,4 @@
+import { laneAt } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { boolT, f64T, i32T, u32T, type ShaderType } from '../ir/types.js';
 import { columnTypeOf } from '../ir/types/column-type.js';
@@ -603,13 +604,8 @@ class Builder {
     if (type.kind === 'vec64') {
       // Why: the memory pass maps the two words of each scalar write to the hi and lo planes of a vector,
       // and it must do so before fp64 lowering sees these places.
-      for (const field of 'xyzw'.slice(0, type.n)) {
-        this.writePieces(
-          { op: 'member', type: f64T, base: target, field },
-          { op: 'member', type: f64T, base: src, field },
-          f64T,
-        );
-      }
+      for (let lane = 0; lane < type.n; lane++)
+        this.writePieces(laneAt(target, lane), laneAt(src, lane), f64T);
       return;
     }
     if (type.kind === 'struct') {

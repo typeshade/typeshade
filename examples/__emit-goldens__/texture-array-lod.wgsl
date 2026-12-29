@@ -19,5 +19,5 @@ fn vs_full(@builtin(vertex_index) idx: u32) -> VsOut {
 
 @fragment
 fn fs_atlas(vo: VsOut) -> @location(0) vec4<f32> {
-  return vec4<f32>((mix(textureSample(atlas, atlas_sampler, vo.uv, 0).rgb, textureSampleLevel(atlas, atlas_sampler, vo.uv, 1, 2.0).rgb, vo.uv.x) * textureLoad(atlas, vec2<i32>(0, 0), 0, 0u).w), 1.0);
+  return vec4<f32>((mix(textureSample(atlas, atlas_sampler, vo.uv, 0).xyz, textureSampleLevel(atlas, atlas_sampler, vo.uv, 1, 2.0).xyz, vo.uv.x) * textureLoad(atlas, vec2<i32>(0, 0), 0, 0u).w), 1.0);
 }
