@@ -11,7 +11,7 @@ links:
 - RULE-1127: uxIYnBuU3dwHw3XxJGOskLRB-gBnalbIAh1_1LHknUU=
 normative: true
 ref: ''
-reviewed: JSr5b6FRGF48onJJeNDfVcxpGVovjyXak3i3ZuOHeNc=
+reviewed: -FZcGLavx6gUoj1Zqfmx0d1NSc-mXfWMDGu27Lnk4KY=
 source: docs/use-typeshade-surface.md §12
 ---
 

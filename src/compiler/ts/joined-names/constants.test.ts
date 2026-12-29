@@ -228,6 +228,18 @@ export function h(x: f32): f32 { return A.S * x + A_S; }`;
     expect(hover).not.toContain('A_S_1');
   });
 
+  it('names a member whose name has a dollar sign', () => {
+    const { compiler, editor } = bothHalves(
+      file(`class A { static $s: f32 = vec2(1.); }
+const A_$s = 1.;
+export function h(): f32 { return A_$s; }`),
+    );
+    expect(compiler).toEqual([
+      'typeshade TS8003: Module const "A.$s" is declared f32 but its value is vec2.',
+    ]);
+    expect(editor).toContain(compiler[0]!);
+  });
+
   it('still refuses a member that a namespace of its class or enum name declares too', () => {
     for (const declared of ['class N { static q = 1.; }', 'enum N { q }']) {
       const { compiler, editor } = bothHalves(

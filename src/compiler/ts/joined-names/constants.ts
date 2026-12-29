@@ -24,6 +24,7 @@ import { freeName } from '../lower/function/taken-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
 import { boundNames } from '../patterns/bound-names.js';
 import { fileRunTable } from '../source-file/run-state.js';
+import { literally } from '../syntax/literal-pattern.js';
 import { staticConstName } from '../static-const-name.js';
 import { givesFunction, holdsFunctionValue } from './function-value.js';
 
@@ -97,7 +98,7 @@ function declaredValues(statement: Statement, prefix: string): string[] {
 }
 
 const isInText = (sourceFile: SourceFile, name: string): boolean =>
-  new RegExp(`(?<![A-Za-z0-9_$])${name}(?![A-Za-z0-9_$])`).test(sourceFile.text);
+  new RegExp(`(?<![A-Za-z0-9_$])${literally(name)}(?![A-Za-z0-9_$])`).test(sourceFile.text);
 
 function tableOf(sourceFile: SourceFile): Constants {
   const had = CONSTANTS.get(sourceFile);
@@ -153,9 +154,9 @@ export function showWrittenConstants<T>(
   result: T,
 ): T {
   for (const [numbered, written] of tableOf(sourceFile).shown) {
-    const whole = new RegExp(`(?<![A-Za-z0-9_$])${numbered}(?![A-Za-z0-9_$])`, 'g');
+    const whole = new RegExp(`(?<![A-Za-z0-9_$])${literally(numbered)}(?![A-Za-z0-9_$])`, 'g');
     diagnostics.forEach((said, i) => {
-      diagnostics[i] = { ...said, message: said.message.replace(whole, written) };
+      diagnostics[i] = { ...said, message: said.message.replace(whole, () => written) };
     });
   }
   return result;
