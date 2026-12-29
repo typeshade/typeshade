@@ -3,6 +3,8 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import { keysOf } from '../key-types.js';
+import { optionalInner } from '../optional/registry.js';
+import { notOf, presentFlagOf, valueOf } from '../optional/values.js';
 import { fullMask, tagsOf } from './classes.js';
 import { unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import type { Held } from './held.js';
@@ -23,6 +25,16 @@ const compare = (cop: '==' | '!=', a: Expr, value: number): Expr => ({
 });
 
 const tagOf = (value: Expr): Expr => ({ op: 'member', type: u32T, base: value, field: 'tag' });
+
+const both = (a: Expr, b: Expr): Expr => ({ op: 'logical', type: boolT, lop: '&&', a, b });
+
+function holdsKey(field: Expr, value: string, unequal: boolean): Expr {
+  const inner = optionalInner(field.type);
+  if (inner === undefined)
+    return compare(unequal ? '!=' : '==', field, keysOf(field.type)!.indexOf(value));
+  const held = both(presentFlagOf(field), holdsKey(valueOf(field, inner), value, false));
+  return unequal ? notOf(held) : held;
+}
 
 export const either = (tests: readonly Expr[]): Expr =>
   tests.length === 0
@@ -53,13 +65,7 @@ export function heldTest(
     const type = fields!.find((f) => f.name === key.name)!.type;
     const slot: Expr = { op: 'member', type: member, base: value, field: unionSlotName(tag) };
     const field: Expr = { op: 'member', type, base: slot, field: key.name };
-    return {
-      op: 'logical',
-      type: boolT,
-      lop: '&&',
-      a: compare('==', tagOf(value), tag),
-      b: compare(unequal ? '!=' : '==', field, keysOf(type)!.indexOf(key.value)),
-    };
+    return both(compare('==', tagOf(value), tag), holdsKey(field, key.value, unequal));
   });
   return either([...(certain === 0 ? [] : [tagIn(value, certain, count)]), ...byKey]);
 }

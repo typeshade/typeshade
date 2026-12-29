@@ -13,7 +13,7 @@ import {
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
-import { heldByKeys, type Held, type Reading } from './held.js';
+import { heldByKeys, isTestable, type Held, type Reading } from './held.js';
 import { optionalTestOperand } from '../optional/syntax.js';
 
 export interface Facts {
@@ -95,7 +95,9 @@ export function tagTest(e: BinaryExpression, reading: Reading): TagTest | undefi
   if (!isEquality(e.operatorToken.kind)) return undefined;
   const field = discriminantTest(e);
   if (field !== undefined)
-    return { operand: field.base, held: heldByKeys(field.name, [field.value], reading) };
+    return isTestable(field.name, [field.value], reading)
+      ? { operand: field.base, held: heldByKeys(field.name, [field.value], reading) }
+      : undefined;
   const absent = absentTest(e);
   if (absent !== undefined) {
     const tags =

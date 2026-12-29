@@ -25,6 +25,7 @@ import { unnarrowedUnionSentence } from './sentence.js';
 import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
 import { heldKeysOf } from '../structs/narrowed-keys.js';
+import { fieldKeysOf } from './field-keys.js';
 
 export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
   members: unionMembers(union)!,
@@ -32,8 +33,7 @@ export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => (
   undefinedTag: absentTagOf(union, 'undefined'),
   nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
-  keysOfField: (struct: string, field: string) =>
-    heldKeysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)),
+  keysOfField: (struct: string, field: string) => fieldKeysOf(struct, field, scope),
 });
 
 export const spellingOf = (scope: LoweringScope): Spelling => ({

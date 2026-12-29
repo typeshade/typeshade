@@ -14,9 +14,9 @@ import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
 import { labelsHeld, skip, switchScrutinee } from './condition.js';
 import { either, heldTest } from './key-test.js';
-import { readingOf } from './read.js';
+import { readingOf, refuseUnionUse } from './read.js';
 import { unionMembers } from './registry.js';
-import type { Held } from './held.js';
+import { isTestable, type Held } from './held.js';
 
 interface Label {
   readonly held: Held;
@@ -41,9 +41,9 @@ export function lowerUnionSwitch(
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
+  const reading = readingOf(value.type, scope);
   const settled = once(value, scrutinee.operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
-  const reading = readingOf(value.type, scope);
   const taken = new Set<number>();
   let byKey = false;
   let labels: Label[] = [];
@@ -97,8 +97,13 @@ export function lowerUnionSwitch(
     labels = [];
   }
   if (labels.length > 0) groups.push({ tags: pending, labels, body: [] });
-  if (refused) return undefined;
   const name = scrutinee.kind === 'field' ? scrutinee.name : '';
+  const written = groups.flatMap((g) => g.labels.map((l) => l.text));
+  if (!isTestable(name, written, reading)) {
+    refuseUnionUse(value, scrutinee.operand, sourceFile, scope, diagnostics);
+    return undefined;
+  }
+  if (refused) return undefined;
   const indexLit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
   const scrut: Expr = byKey
     ? groups.reduceRight<Expr>(

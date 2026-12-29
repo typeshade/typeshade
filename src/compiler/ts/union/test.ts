@@ -12,7 +12,7 @@ import { fullMask } from './classes.js';
 import { heldTest, tagIn } from './key-test.js';
 import { peek } from '../lower/peek.js';
 import { discriminantTest, tagTest, isEquality, typeofWord } from './condition.js';
-import { readingOf } from './read.js';
+import { readingOf, refuseUnionUse } from './read.js';
 import { unionMembers, unionTagCount } from './registry.js';
 
 export function lowerUnionTest(
@@ -42,10 +42,14 @@ export function lowerUnionTest(
   }
   const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
-  const { held } = tagTest(node, readingOf(value.type, scope))!;
+  const test = tagTest(node, readingOf(value.type, scope));
+  if (test === undefined) {
+    refuseUnionUse(value, operand, sourceFile, scope, diagnostics);
+    return undefined;
+  }
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
-  return heldTest(settled, held, field, isUnequal(node), scope);
+  return heldTest(settled, test.held, field, isUnequal(node), scope);
 }
 
 export function unionAbsentTest(
