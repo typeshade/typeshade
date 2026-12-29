@@ -14641,20 +14641,23 @@ kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`
 equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
 needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
 named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
-there, `const c = r`. Two values of a union that holds a vector, and a union and an optional value
-of one type, are not compared yet. A key and a `u32` are no two arms of one `select`, `?:` without a
-declared type, or `??`. A union of an optional member takes one more tag value for the absent state.
-A union in a binding, a module variable, an override or an entry's or a kernel function's parameter
-or result is refused as not supported yet. A function whose result type does not include `undefined`
-and that has a path to the end of its body without a `return` is refused with `TS8021` in the
-compiler and in the editor. A statement after a statement that returns on every path is unreachable,
-so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
-(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
-`return` after it. The lowering ends such a function with a `return` of the zero value of the
-result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
-through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
-taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
+take an operator or a number builtin yet, also after a test. Two values of a union that holds a
+vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+no two arms of one `select` or of a `?:` without a declared type, no two elements of one `array(…)`,
+and no two sides of `??` where the left is `u32 | undefined` or `K | undefined`. A union of an
+optional member takes one more tag value for the absent state. A union in a binding, a module
+variable, an override or an entry's or a kernel function's parameter or result is refused as not
+supported yet. A function whose result type does not include `undefined` and that has a path to the
+end of its body without a `return` is refused with `TS8021` in the compiler and in the editor. A
+statement after a statement that returns on every path is unreachable, so it does not make such a
+path. A body that holds a loop that never exits (`for (;;)` or `while (true)` with no `break` that
+leaves it) ends every path, so `while (true) { return x; }` needs no `return` after it. The lowering
+ends such a function with a `return` of the zero value of the result, because Tint reads `for (…;
+true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves
+with no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2
+refuses its GLSL with "Infinite loop detected", as it did before for such a loop with a `return`
+after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

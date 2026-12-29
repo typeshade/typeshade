@@ -260,6 +260,20 @@ function number(x: f32): u32 | undefined { return x > 1. ? u32(7) : undefined; }
 export function f(x: f32): f32 { const n = number(x) ?? u32(5); return f32(n) + ((key(x) ?? pick(2.)) === 'b' ? 10. : 20.); }
 `);
   });
+  it('a generic has one instance for each key type and one for a number', () => {
+    const read = `(a === 'b' ? 1. : 2.) + (b === 'd' ? 10. : 20.) + f32(n) * 100.`;
+    const types = `${DECLARED}type Q = 'c' | 'd';
+function other(x: f32): Q { return x > 1. ? 'd' : 'c'; }
+function or<T>(v: T | undefined, d: T): T { return v ?? d; }
+class Held<T> { v: T; constructor(v: T) { this.v = v; } }
+`;
+    for (const body of [
+      `const a = or<K>(pick(x), pick(2.)); const b = or<Q>(other(x), other(0.)); const n = or<u32>(u32(x), u32(3));`,
+      `const n = or(u32(x), u32(3)); const b = or(other(x), other(0.)); const a = or(pick(x), pick(2.));`,
+      `const a = new Held<K>(pick(x)).v; const b = new Held<Q>(other(x)).v; const n = new Held<u32>(u32(x)).v;`,
+    ])
+      runsAsTypeScript(`${types}export function f(x: f32): f32 { ${body} return ${read}; }\n`);
+  });
   it('two key types are one key of all their literals', () => {
     runsAsTypeScript(`${TYPES}function show(r: K | Z): f32 { return r === 'b' ? 1. : r === 'd' ? 2. : 3.; }
 export function f(x: f32): f32 { const r: K | Z = pick(x); return show(r) + show('d') * 10.; }
