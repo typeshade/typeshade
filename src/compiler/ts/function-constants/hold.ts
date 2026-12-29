@@ -21,7 +21,7 @@ import { nameTheGeneric } from '../context/generic-names.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { unknownIdentifierSentence } from '../unknown-sentences.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { functionScope } from '../lower/function/function-scope.js';
 import type { ScopedConst } from '../lower/function-signature/workgroup.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
@@ -81,7 +81,7 @@ function sitesOf(sourceFile: SourceFile): Site[] {
         out.push({
           decl: member,
           at: stmt,
-          aliasName: methodFnName(emittedClassName(stmt)!, emittedMemberName(name)),
+          aliasName: methodFnName(sourceFile, emittedClassName(stmt)!, emittedMemberName(name)),
           constName: staticConstName(stmt.name.text, emittedMemberName(name)),
           cls: stmt,
         });

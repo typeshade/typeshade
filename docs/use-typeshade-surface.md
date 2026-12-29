@@ -4254,11 +4254,15 @@ it, so `let p = new P(2.)` builds `p` itself: `P_new_into(&p, 2.0)` writes `(*_d
 The call keeps its copy when an argument reads the destination or writes a name it is spelled
 with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
-**Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
-naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
-function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
-its name (Rule 3.2).
+**Names.** The emitted name is `Struct_member`: `Ray_at`, `Ray_get_x` for a getter, `Ray_new`
+for the constructor, `Ray_super_Base_at` for the copy that `super.at()` calls. Where a function
+that the file declares at its top, or an earlier member of a class, has that name, the member
+takes a numbered name, `Ray_at_1`, and the other declaration keeps its own (Rule 3.2). A host
+still reads `Ray.at`, and a diagnostic and a stepped frame read `Ray.at` for a member that has
+a numbered name. A member that keeps the joined name steps as `Ray_at`. `self_` is the name the
+object takes in the emitted function (`self` itself is on WGSL's reserved-word list, as `this`
+is). Where the program has a `self_` of its own that the function sees, the object takes a
+fresh name, such as `self__1`, and the program's `self_` keeps its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
