@@ -17,9 +17,10 @@ import {
 } from 'typescript/ast/is';
 import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
-import { losesItsObject, mayBeInside, namedPlaces, type NamedPlace } from './named-places.js';
+import { losesItsObject, mayBeInside, namedPlaces, THIS, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
+import { inEachClass, isAClass, staticFieldOf } from './static-places.js';
 import {
   ASSIGNS,
   eachRunBy,
@@ -102,10 +103,14 @@ export function canBeHeldApart(
   const places = namedPlaces(from, reader, isObject);
   const written = objectsWrittenAround(decl, sourceFile);
   if (isLeft && written.length === 0) return true;
-  if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;
+  const isKept = isLeft ? isOfAVariable : isOfTheModule;
+  if (!places.every((p) => isKept(p) || isOfAStaticField(p, sourceFile))) return false;
   return written.every((w) => {
     const into = namedPlaces(w, reader, isObject);
-    return into.length > 0 && !into.some((p) => places.some((named) => mayBeInside(named, p)));
+    return (
+      into.length > 0 &&
+      !into.some((p) => !isAClass(p, sourceFile) && places.some((named) => mayBeInside(named, p)))
+    );
   });
 }
 
@@ -114,3 +119,6 @@ const isOfAVariable = ({ declared }: NamedPlace): boolean =>
 
 const isOfTheModule = (place: NamedPlace): boolean =>
   isOfAVariable(place) && ownerOf(place.declared!) === undefined;
+
+const isOfAStaticField = (place: NamedPlace, sourceFile: SourceFile): boolean =>
+  inEachClass(place, THIS).every((p) => staticFieldOf(p, sourceFile) !== undefined);
