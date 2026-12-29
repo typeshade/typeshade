@@ -20,10 +20,13 @@ function fromTheEnd({ body, cond, init }: For): readonly Stmt[] {
   return body.map(stmt);
 }
 
-const leaving = (s: Stmt): Stmt =>
-  s.s === 'if'
-    ? { ...s, arms: s.arms.map((a) => ({ ...a, body: [...a.body, { s: 'break' }] })) }
-    : s;
+function leaving(body: readonly Stmt[], fn: FuncDecl): Stmt[] {
+  const [test, ...others] = body;
+  if (test?.s !== 'if' || test.arms.length !== 1 || others.length > 0)
+    throw new Error(`The loop of "${fn.name}" holds more than the test that decides.`);
+  const [arm] = test.arms;
+  return [{ ...test, arms: [{ ...arm!, body: [...arm!.body, { s: 'break' }] }] }];
+}
 
 const changesSomething = (fn: FuncDecl): boolean =>
   new KernelAccess().writtenBy(fn).size > 0 ||
@@ -35,6 +38,6 @@ export function untilItDecides(fn: FuncDecl): readonly Stmt[] {
   return fn.body.map((s) => {
     if (s.s !== 'for') return s;
     const body = method === 'findLastIndex' ? fromTheEnd(s) : s.body;
-    return { ...s, body: body.map(leaving) };
+    return { ...s, body: leaving(body, fn) };
   });
 }

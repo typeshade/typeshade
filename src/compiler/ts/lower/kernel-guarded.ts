@@ -67,7 +67,7 @@ export function guardUnitsLater(body: readonly Stmt[]): readonly Stmt[] {
 export function guardWaitingUnits(funcs: readonly FuncDecl[]): void {
   for (const f of funcs) {
     if (f.kernel !== true) continue;
-    const guard = kernelGuard(f);
+    const guard = kernelGuard(f, funcs);
     const guarded: Bodies = (body) => {
       const out = body.flatMap((s): Stmt[] => {
         if ((s as Awaiting)[AWAITS] !== true) return [withBodies(s, guarded)];

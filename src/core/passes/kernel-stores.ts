@@ -25,6 +25,7 @@ import type { ShaderType } from '../ir/types.js';
 import { u32T } from '../ir/types.js';
 import { eachStmtExpr } from '../ir/visit.js';
 import { eachOperand } from './access.js';
+import { mapPlace } from './hoist-in-place/operands.js';
 import { mustRunOnce } from './runs-once.js';
 import { castOf } from '../ir/cast-of.js';
 
@@ -100,10 +101,11 @@ function guardOne(
   params: readonly { readonly name: string; readonly type: ShaderType }[],
   arrays: ReadonlySet<string>,
   name: () => string,
+  funcs: readonly FuncDecl[] = [],
 ): Stmt[] | undefined {
   if (st.s !== 'assign' && st.s !== 'assignOp') return undefined;
-  const element = elementOf(st.target, arrays);
-  if (element === undefined) return undefined;
+  const written = elementOf(st.target, arrays);
+  if (written === undefined) return undefined;
   const span = st.span !== undefined ? { span: st.span } : {};
   const lead: Stmt[] = [];
   const once = (expr: Expr): Expr => {
@@ -111,12 +113,11 @@ function guardOne(
     lead.push({ s: 'let', name: n, expr, ...span });
     return { op: 'varref', type: expr.type, name: n };
   };
-  const valueFirst = mustRunOnce(st.expr);
-  const idx =
-    mustRunOnce(element.idx) || (valueFirst && element.idx.op !== 'lit')
-      ? once(element.idx)
-      : element.idx;
-  const target = element.at(idx);
+  const valueFirst = mustRunOnce(st.expr, funcs);
+  const target = valueFirst
+    ? mapPlace(st.target, (idx) => (idx.op === 'lit' ? idx : once(idx)))
+    : written.at(mustRunOnce(written.idx, funcs) ? once(written.idx) : written.idx);
+  const { array: root, idx } = elementOf(target, arrays)!;
   let store: Stmt = { ...st, target };
   if (valueFirst && st.s === 'assign') store = { ...st, target, expr: once(st.expr) };
   else if (valueFirst && st.s === 'assignOp') {
@@ -124,7 +125,7 @@ function guardOne(
     const expr: Expr = { op: 'binop', type: target.type, bop: st.bop, a, b: once(st.expr) };
     store = { s: 'assign', target, expr, ...span };
   }
-  const array = params.find((p) => p.name === element.array)!;
+  const array = params.find((p) => p.name === root)!;
   const length: Expr = {
     op: 'call',
     type: u32T,
@@ -154,6 +155,7 @@ function guardCall(
   st: Stmt,
   params: readonly { readonly name: string; readonly type: ShaderType }[],
   arrays: ReadonlySet<string>,
+  funcs: readonly FuncDecl[] = [],
 ): Stmt[] | undefined {
   if (st.s !== 'call' || st.expr.op !== 'call' || st.expr.declRef === undefined) return undefined;
   const call = st.expr;
@@ -162,7 +164,7 @@ function guardCall(
     const a = call.args[i];
     if ((p.mode !== 'inout' && p.mode !== 'out') || a === undefined) return;
     const element = elementOf(a, arrays);
-    if (element === undefined || mustRunOnce(element.idx)) return;
+    if (element === undefined || mustRunOnce(element.idx, funcs)) return;
     const array = params.find((x) => x.name === element.array)!;
     conds.push({
       op: 'compare',
@@ -327,10 +329,14 @@ export function guardKernelBody(f: Pick<FuncDecl, 'params' | 'body'>): Stmt[] {
   });
 }
 
-export function kernelGuard(f: Pick<FuncDecl, 'params' | 'body'>): (st: Stmt) => Stmt[] {
+export function kernelGuard(
+  f: Pick<FuncDecl, 'params' | 'body'>,
+  funcs: readonly FuncDecl[],
+): (st: Stmt) => Stmt[] {
   const arrays = arrayParams(f);
   const name = freshNames(f);
-  return (st) => guardOne(st, f.params, arrays, name) ?? guardCall(st, f.params, arrays) ?? [st];
+  return (st) =>
+    guardOne(st, f.params, arrays, name, funcs) ?? guardCall(st, f.params, arrays, funcs) ?? [st];
 }
 
 const namesDeclaration = (e: object): boolean => (e as { declRef?: unknown }).declRef !== undefined;
