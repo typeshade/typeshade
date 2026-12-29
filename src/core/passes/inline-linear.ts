@@ -8,6 +8,7 @@ import { inlineFn } from './inline.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices } from './fresh-names.js';
 import { hostBound } from './host-bound.js';
+import { readOrderKeeper } from './inline-read-order.js';
 import { hiddenAtACall } from './inline-capture.js';
 import { onlyReadsReferences, placeWithSteadyIndices } from './inline-linear-places.js';
 
@@ -377,14 +378,17 @@ export function inlineLinearAll(
   admits: (name: string) => boolean = () => true,
 ): ModuleDecl {
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return m;
+  const keepsReadOrder = readOrderKeeper(m);
   let cur = m;
+  const takes = (f: FuncDecl, multi: boolean): boolean =>
+    admits(f.name) && isInlinable(cur, f, multi) && keepsReadOrder(cur, f);
   for (let i = 0; i <= m.funcs.length; i++) {
-    const single = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, false));
+    const single = cur.funcs.find((f) => takes(f, false));
     if (single) {
       cur = inlineFn(cur, single.name);
       continue;
     }
-    const linear = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, true));
+    const linear = cur.funcs.find((f) => takes(f, true));
     if (linear) {
       cur = inlineLinearFn(cur, linear.name, counter);
       continue;
