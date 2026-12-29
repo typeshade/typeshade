@@ -1,6 +1,6 @@
 ---
 id: '0224'
-title: An author sees what a real driver compiler makes of a shader, with `typeshade explain --driver`
+title: An author sees what FXC makes of a shader, with `typeshade explain --driver fxc`
 status: draft
 rules: []
 surface: []
@@ -24,7 +24,7 @@ downstream:
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity and status           | Change 0224, `draft`.                                                                                                                                                         |
 | Date and attribution          | 2026-12-28, KST (authorship). Written by an agent session after the owner asked for optimization and static analysis with FXC and similar tools. This row is not an approval. |
-| Applicability / Effectivity   | `src/cli/explain/`, and a repository gate under `scripts/`. WGSL and GLSL ES 3.00. No release version is assigned.                                                            |
+| Applicability / Effectivity   | `src/cli/explain/`, for the GLSL ES 3.00 of an entry, on Windows. No release version is assigned.                                                                             |
 | Review baseline               | `main` at `1e2a4a1d`. The prototype ran on that tree at commit `b66848d1` of the pull request, with `typeshade/radiance` at `94dfc37`.                                        |
 | Review and revision authority | [PR #3324](https://github.com/typeshade/typeshade/pull/3324). Git records the revisions. The review and merge records of the pull request will establish the decisions.       |
 
@@ -35,42 +35,34 @@ Change 0211 counts what TypeShade emits. It cannot say what a driver does with t
 |        | An author who asks "why does this shader take 23 seconds to link on Windows?"                                       |
 | ------ | ------------------------------------------------------------------------------------------------------------------- |
 | Before | `typeshade explain` gives characters, loops and texture reads. The driver's cost is found by removing code by hand. |
-| After  | `typeshade explain --driver fxc src/scene.shade.ts` adds the driver's numbers, and the functions to look at first.  |
+| After  | `typeshade explain --driver fxc src/scene.shade.ts` adds FXC's instruction count and the link time.                 |
 
 ### The report
 
-The layout is a **proposal**. The numbers are **prototype output** for `examples/gallery/capsule-corp-namek-class/`.
+The layout is a **proposal**. The numbers are **measured** for `examples/gallery/capsule-corp-namek-class/` on the PC of the impact estimate.
 
 ```text
 main, @fragment, line 4255
 
-  driver compiler: FXC (Windows SDK 10.0.26100.0), ps_5_0, /O2
-
-  measured
+  driver compiler: FXC (d3dcompiler_47.dll 10.0.26100.10248), ps_5_0
     instructions                  14900
-    temporary registers              29
-    compile time on this machine   22 s
-
-  experiment: instructions with the body of one function empty
-    NamekScene.colorAt                2
-    NamekScene.render                28
-    Terrain.march                   688
-    Noise.hash12                   6017
-    Noise.value                    6588
-    Noise.fbm                      7502
+    link time on this machine      45 s
 ```
 
 ### Rules of the report
 
 1. The report without `--driver` does not change.
 2. Each number names its compiler and the version of it. Numbers of two compilers are never added or compared.
-3. A compile time appears only with `--driver`, and says "on this machine". This amends rule 3 of change 0211, which allows no milliseconds. The other half of that rule stays: the report gives no advice.
+3. A link time appears only with `--driver`, and says "on this machine". This amends rule 3 of change 0211, which allows no milliseconds. The other half of that rule stays: the report gives no advice.
 4. An instruction count is not a time on a GPU. The help text says so.
-5. A driver compiler that is not installed is named, with the way to get it. The command then exits with 2. It downloads nothing.
+5. What the command needs and does not find is named: Windows, Microsoft Edge, or the DLL. The command then exits with 2. It downloads nothing. When only the instruction count cannot be read, the report says so and still gives the link time.
 6. A function is named as the author wrote it. No generated name or text appears.
-7. "Without the body of" is an experiment: the tool empties one function and compiles again. The emptied function returns zero, so the driver can also remove code that used its result. The first rows are therefore the functions near the entry. A row is a candidate and not a proven cause, and the rows do not add up to the total.
+7. An entry with no WebGL2 form has no row of FXC, and the report says so. FXC does not serve that entry in a browser.
+8. The command starts Edge with a new profile folder of its own and removes the folder at the end. It never uses the profile of the author. It opens no page of the network, and it draws nothing.
 
 ### The compilers
+
+The scope of this proposal is `fxc`. The other two were measured in the prototype. Each joins through an amendment of this file, because `radv` has no answer for Mesa 26 yet and `dxc` gives no instruction count yet.
 
 | Name   | What it stands for                                                              | Where it runs | Prototype                      |
 | ------ | ------------------------------------------------------------------------------- | ------------- | ------------------------------ |
@@ -82,7 +74,7 @@ AMD's RGA and Arm's `malioc` are not in this proposal (Alternatives).
 
 ### The gate of this repository
 
-`bun run gate:driver` compiles every example with `radv`, once as the base compiler emits it and once as this checkout does, and compares the instruction counts of the same run. There is no recorded baseline, so a new Mesa version cannot fail it. It fails when an entry grows by more than 5% and at least 16 instructions, or is no longer compiled. It does not use the estimated latency. [PR #3329](https://github.com/typeshade/typeshade/pull/3329) holds it. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because the command and the gate share one module.
+`bun run gate:driver` compiles every example with `radv`, once as the base compiler emits it and once as this checkout does, and compares the instruction counts of the same run. There is no recorded baseline, so a new Mesa version cannot fail it. It fails when an entry grows by more than 5% and at least 16 instructions, or is no longer compiled. It does not use the estimated latency. [PR #3329](https://github.com/typeshade/typeshade/pull/3329) holds it. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because it came from the same prototype.
 
 ## Why
 
@@ -143,7 +135,7 @@ These are **inferences** from facts 1 to 4:
 - OD-3: the author writes nothing new in a shader. What the numbers show is work for the compiler first.
 - OD-6: nothing is released, so the option and the JSON can still change.
 - OD-13 concerns language forms. The report follows its last part by analogy: a missing compiler, a refused target and an unknown number are each named.
-- OD-14: `--driver` and its three values are names that an author types, so the owner sees them first (Question 1).
+- OD-14: `--driver` and `fxc` are names that an author types, so the owner saw them first (Question 1).
 - OD-21: the work is done by a command and in CI, never in the browser of a user.
 
 This proposal reverses no entry. It amends rule 3 of change 0211 (Question 2).
@@ -161,9 +153,9 @@ Not applicable: the proposal adds no author-facing name of the language, no rule
 ### Milestones, one pull request each
 
 1. **M1** ([PR #3329](https://github.com/typeshade/typeshade/pull/3329), merged on 2026-12-28 as `ed20acac`). The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
-2. **M2.** `--driver fxc`, with the counts and the compile time, on Windows. On another system it names what is missing and exits with 2. `--driver radv` waits for an answer to the point on RADV below.
-3. **M3.** A cost for each function of the author, as an option of its own. A prototype of 2026-12-28 compiled each function alone, behind a compute entry that reads its arguments from a buffer. For `capsule-corp-namek-class` it took 3.9 s with `radv`, and each row had the author's name and line. It gave a number for 46 of the 73 functions that the fragment entry reaches: a function that takes a pointer was skipped. A number includes the functions it calls and the cost of the buffer, and counts a loop body once. It is an alternative to the experiment that empties functions, which took about 10 minutes. The two answer different questions, and M3 chooses between them. The example above still shows the experiment.
-4. **M4.** `--driver dxc`.
+2. **M2.** `--driver fxc`, with the instruction count and the link time, on Windows. On another system the command names what is missing and exits with 2.
+
+**Later, not in the approved scope.** `radv` and `dxc` as further values, and a cost for each function of the author. Two prototypes of 2026-12-28 exist for the last one. One empties a function and compiles again; it took about 10 minutes for `capsule-corp-namek-class`. The other compiles each function alone with `radv`; it took 3.9 s and gave a number for 46 of the 73 functions that the fragment entry reaches. Each of these needs an amendment and the owner's answer on its report.
 
 Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-class` link faster (below), and a look at the 11 entries that `O2` makes worse.
 
@@ -171,52 +163,54 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 
 ### Tests
 
-1. A program with a known loop and texture read gives the expected change of the counts when each is removed.
-2. The gate fails on a compiler that was made worse by hand, and on an entry that it stops emitting.
-3. A missing compiler gives its sentence and exit status 2.
-4. No line of the report holds a name that the source does not have, over all examples.
+1. On the Windows runner, a program with a loop of 64 turns around a texture read gives more instructions than the same program without the loop.
+2. A missing Edge, a missing DLL and a system that is not Windows give their sentences and exit status 2. These run on every system, with the search paths replaced.
+3. The profile folder is gone after a run, and after a run that fails or passes its time limit.
+4. No line of the report holds a name that the source does not have, over all examples. This uses recorded answers of the driver, so it runs on every system.
 5. The report without `--driver` is byte-identical to the one before.
 
 ### Draft impact estimate
 
 - **Dependencies.** None to install for `fxc`. Windows has Microsoft Edge and `d3dcompiler_47.dll`. A check of 2026-12-29 (KST) on one PC (RTX 2080, Edge 159.0.4402.78, DLL 10.0.26100.10248) ran `msedge --headless --dump-dom` on a page that links the program. In about 2 s it gave the link time on Direct3D 11 and the HLSL that ANGLE hands to FXC. The DLL, called from Windows PowerShell, then gave the instruction count. A PC with no GPU or with a policy that blocks Edge was not tried, so the command names what is missing (rule 5). For `dxc`, a WebGPU pipeline needs the debugging port of Edge, and the `WebSocket` of Node speaks to it. That run gave a creation time and no instruction count.
-- **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and Mesa 26 removed it: the driver of 26.2.4 says "Please use AMDGPU drm-shim now", and it gave no device on a GitHub runner. The gate therefore stays on Ubuntu 24.04 with Mesa 25.2. An author with Mesa 26 and no AMD GPU cannot use `--driver radv` in the form that was measured. The drm-shim was not tried, so M2 needs that answer first.
-- **The experiment of M3.** About 10 minutes for the example above. It needs a choice of functions or a limit.
+- **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and Mesa 26 removed it: the driver of 26.2.4 says "Please use AMDGPU drm-shim now", and it gave no device on a GitHub runner. The gate therefore stays on Ubuntu 24.04 with Mesa 25.2. An author with Mesa 26 and no AMD GPU cannot use `--driver radv` in the form that was measured. The drm-shim was not tried. `radv` waits for that answer, and it is not in the approved scope.
+- **Time of a run.** About 2 s for a small program, plus the link itself. The command needs a time limit, with a sentence that names it. A slow link is the case that the author asks about, so the limit is minutes and not seconds.
 - **Bundle size.** None expected: only `src/cli/` and `scripts/` change.
-- **Time in CI.** 60 entries took 2.4 s with RADV's script. The emit and the start of Chromium come on top and were not measured apart.
+- **Time in CI.** One more test file on the Windows runner. Not measured.
 - **Duration of the work.** Not estimated.
 
 ### Questions for the owner
 
-1. **Is `--driver radv|fxc|dxc` the name?** Recommendation: yes. The other choice is a subcommand of its own, and an author then learns a second word for one report.
-2. **May the report show a compile time when the author asks for a driver?** Recommendation: yes, with "on this machine". Without it, the 22 s of the example above cannot be shown. There is a tension with principle 2 of `docs/dx.md`: "The generated code is never the explanation." A driver's count measures generated code. Change 0211 settled the same tension for characters: the report uses the count as a measure, and shows no generated text or name.
-3. **Is M1 the start, before any author-facing work?** Done: M1 merged on 2026-12-28. The question on dependencies has an answer for `fxc`, so questions 1 and 2 are open now.
+1. **Is `--driver fxc` the name?** Answered: yes, 2026-12-29.
+2. **May the report show a link time when the author asks for a driver?** Answered: yes, 2026-12-29, and only with this option. There is a tension with principle 2 of `docs/dx.md`: "The generated code is never the explanation." A driver's count measures generated code. Change 0211 settled the same tension for characters: the report uses the count as a measure, and shows no generated text or name.
+3. **Is M1 the start, before any author-facing work?** Done: M1 merged on 2026-12-28.
 
 ### Independent review record
 
 Reviewer: an agent that did not write the proposal. Date: 2026-12-28, KST. Revision: the first draft of this file in PR #3324. Verdict: not ready until findings 1 to 5 are fixed.
 The author recomputed the numbers of findings 2 and 4 to 8 from the raw data, and each one holds. The reviewer has not read this revision.
 
-| #   | Finding                                                                            | Answer                                                    |
-| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| 1   | Blocking. The sample hid three rows above `hash12`, and the method shows no cause. | Fixed: the rows are shown, and a row is a candidate.      |
-| 2   | Blocking. The 56 experiments cost about 10 minutes, and the text did not say so.   | Fixed: stated, and M3 is an option of its own.            |
-| 3   | Blocking. No path from the HLSL's functions to the author's names was shown.       | Fixed for 46 of 73 functions: the prototype in M3.        |
-| 4   | Blocking. The loss of `etcenc` may come from the model.                            | Fixed: unresolved, and the gate does not use the latency. |
-| 5   | Blocking. M1 would not see the slow link of fact 1.                                | Fixed: fragment entries, and a scheduled FXC job.         |
-| 6   | "9 better, 11 worse" counts noise.                                                 | Fixed: the counts above 1% are given.                     |
-| 7   | Fact 5 compared two different sets.                                                | Fixed: the 63 shared pipelines.                           |
-| 8   | 58 entries should be 60, and 2.4 s is the whole script.                            | Fixed.                                                    |
-| 9   | The source of the SPIR-V and the dropped modules were not named.                   | Fixed.                                                    |
-| 10  | The tension with principle 2 of `docs/dx.md` was not raised.                       | Fixed: in Question 2, and the sample labels its numbers.  |
+| #   | Finding                                                                            | Answer                                                                                    |
+| --- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1   | Blocking. The sample hid three rows above `hash12`, and the method shows no cause. | Fixed: the rows are shown, and a row is a candidate.                                      |
+| 2   | Blocking. The 56 experiments cost about 10 minutes, and the text did not say so.   | Fixed: stated. It is outside the approved scope now.                                      |
+| 3   | Blocking. No path from the HLSL's functions to the author's names was shown.       | Fixed for 46 of 73 functions: the second prototype. It is outside the approved scope now. |
+| 4   | Blocking. The loss of `etcenc` may come from the model.                            | Fixed: unresolved, and the gate does not use the latency.                                 |
+| 5   | Blocking. M1 would not see the slow link of fact 1.                                | Fixed: fragment entries, and a scheduled FXC job.                                         |
+| 6   | "9 better, 11 worse" counts noise.                                                 | Fixed: the counts above 1% are given.                                                     |
+| 7   | Fact 5 compared two different sets.                                                | Fixed: the 63 shared pipelines.                                                           |
+| 8   | 58 entries should be 60, and 2.4 s is the whole script.                            | Fixed.                                                                                    |
+| 9   | The source of the SPIR-V and the dropped modules were not named.                   | Fixed.                                                                                    |
+| 10  | The tension with principle 2 of `docs/dx.md` was not raised.                       | Fixed: in Question 2, and the sample labels its numbers.                                  |
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the independent review, the owner's answers to the questions, and the approved revision and scope.
+The owner approved this proposal in the project conversation on 2026-12-29 (KST). The agent had shown the report before and after, with the numbers of the sample above. It named two decisions: the option name `--driver fxc`, and the time that appears only with this option. It said that the first step works on Windows only. It asked whether to settle the proposal with these two and to start the implementation. The owner answered: "네" (yes).
+
+The approved scope is M2. The merge of [PR #3324](https://github.com/typeshade/typeshade/pull/3324) records the acceptance.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull requests, the versions of each driver compiler, and the results of Tests 1 to 5.
+This record does not yet apply. Delivery will require the implementing pull request, the versions of Edge and of the DLL, and the results of Tests 1 to 5.
 
 ## What it owes downstream
 
