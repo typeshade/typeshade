@@ -10,7 +10,7 @@ import {
 import type { ShaderType } from '../../../core/ir/types.js';
 import { emittedNameOf } from '../declared-name.js';
 import { instanceName } from '../generics.js';
-import { logicalTypeKey } from '../optional.js';
+import { identityKey } from '../optional/logical-key.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
 interface InstanceNames {
@@ -45,7 +45,7 @@ export function structInstanceName(
     names = { taken: new Set(declaredStructs(sourceFile.statements)), given: new Map() };
     NAMES.set(sourceFile, names);
   }
-  const key = JSON.stringify([generic, ...args.map(logicalTypeKey)]);
+  const key = JSON.stringify([generic, ...args.map(identityKey)]);
   const had = names.given.get(key);
   if (had !== undefined) return had;
   const base = instanceName(generic, args);

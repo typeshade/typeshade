@@ -9528,6 +9528,10 @@ the loop reaches it is read with the write:
   array itself, and the function writes its elements (§70). The name may be a parameter of function
   type, and the function that has it may be of any kind but a setter.
 
+A callback that puts another array in place, `xs = […]` or a call of a function that does so, does
+not change the walk: the method goes on over the array from before. Where the callback also writes
+an element of the array, the call is `TS8099`, not supported yet.
+
 An index on the way to the array, `cells[k].xs.some(…)`, is read once before the loop, as
 TypeScript reads the receiver once.
 
@@ -10181,6 +10185,7 @@ is a type error at the host's own line.
 | an `enum`                                    | its members as values, and a type of their numbers           |
 | a `class` (§26)                              | `export declare class C { constructor(…); … }`, a value      |
 | an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`      |
+| a `type` that names a struct with a host value, an instance of a generic class included | `export type T = S` where the view declares `S`, else `export type T = { … }` (Rule 4.2) |
 | a compute entry                              | `export declare function e(bindings, workgroups): Promise<void>` (§67) |
 | a full-screen fragment entry                 | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67) |
 | a kernel function (§65)                      | `export declare function k(…): Promise<R>`                   |
@@ -13736,7 +13741,9 @@ calls assigns the array, the loop goes on over the array from before. It is refu
 also writes an element and does not leave the loop, or, in a loop over objects, where any path
 of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
-writes an element. A loop name over objects that
+writes an element. An array method whose callback replaces the array goes on over the array from
+before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
+`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14619,11 +14626,13 @@ brightest(0.1, 0.9, 0.2); // "g"
 is 1 and `"r"` is 2 above. Two spellings of one union, `"r" | "g" | "b"` and `"b" | "r" | "g"`,
 are one type and give the same ids. One string literal type, `"r"`, is a key type of one member.
 
-**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same
-key type, and `switch` over its members. Every other operator is refused, since an id is no
-number an author computes with. A value of another key type, and a number, are no values of it,
-in either direction: `const c: Channel = x` with `x: u32` is refused, and so is
-`const n: u32 = c`.
+**The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same key
+type, and `switch` over its members. Every other operator is refused, since an id is no number an
+author computes with. A number is no value of it, in either direction: `const c: Channel = x` with
+`x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller key type goes into a place
+of a larger one where its ids are the same in both: a value of type `"b"` or `"b" | "g"` goes into
+`"b" | "g" | "r"`, and one of type `"r"` does not yet. The index of a `Record` and the two sides of
+`===` still take one key type. A union of named key types is one key type of all their literals.
 
 **A string literal where a key type is expected.** It is a member of the key type, and the
 compiler writes its id: an initializer, an assignment, an argument, a `return`, an operand of
@@ -14706,18 +14715,32 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 ## 76. Optional values: `T | undefined`, `T | null` and three states
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
-positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
-read by a narrowing test. A union of an optional member takes one more tag value for the absent
-state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet. A function whose result type does not
-include `undefined` and that has a path to the end of its body without a `return` is refused with
-`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
-path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
-no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
-reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
-no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
-"Infinite loop detected", as it did before for such a loop with a `return` after it.
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
+by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
+and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
+is a member of its own beside a number, in `K | u32` too, and several named key types are one member
+of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
+kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
+equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
+needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
+named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
+there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
+take an operator or a number builtin yet, also after a test. Two values of a union that holds a
+vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
+without a written element type, and no two sides of `??` where the left is one of the two or an
+absent state. A union of an optional member takes one more tag value for the absent state. A union
+in a binding, a module variable, an override or an entry's or a kernel function's parameter or
+result is refused as not supported yet. A function whose result type does not include `undefined`
+and that has a path to the end of its body without a `return` is refused with `TS8021` in the
+compiler and in the editor. A statement after a statement that returns on every path is unreachable,
+so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
+(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
+`return` after it. The lowering ends such a function with a `return` of the zero value of the
+result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
+through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
+taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
+for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

@@ -3,6 +3,7 @@
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { typeofClassOf } from './classes.js';
+import { isFunctionValue } from '../function-values/registry.js';
 
 export interface Spelling {
   readonly isClass: (structName: string) => boolean;
@@ -20,12 +21,13 @@ export function memberTest(
 ): string | undefined {
   if (member.kind === 'struct' && spelling.isClass(member.name))
     return `${name} instanceof ${member.name}`;
-  if (member.kind === 'struct') {
+  if (member.kind === 'struct' && !isFunctionValue(member)) {
     const field = spelling.discriminant(member.name);
     return field === undefined ? undefined : `${name}.${field.name} === "${field.key}"`;
   }
   const same = members.filter((m) => typeofClassOf(m) === typeofClassOf(member));
-  if (same.length !== 1 || same.some((m) => m.kind === 'struct')) return undefined;
+  if (same.length !== 1 || same.some((m) => m.kind === 'struct' && !isFunctionValue(m)))
+    return undefined;
   if (nullable && typeofClassOf(member) === 'object') return undefined;
   return `typeof ${name} === "${typeofClassOf(member)}"`;
 }

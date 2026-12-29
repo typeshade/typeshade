@@ -3,14 +3,15 @@ import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
-import { listWalkedBy, walking } from './moved.js';
+import { listWalkedBy, methodWalking, walking, type MethodWalk } from './moved.js';
+import { keyOf, placeOf } from './object-places.js';
 import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
 import { callSpanIn, callSpanInBody, listReadAt, listWalkedAt, textAt } from './shown-list.js';
 import type { ObjectFate } from './object-writes.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { runMoved } from './run-moved.js';
-import { isPlace, type Fn } from './writes.js';
+import { isPlace, readsAny, writesOfUnseen, type Fn } from './writes.js';
 
 type Index = Extract<Expr, { op: 'index' }>;
 type For = Extract<Stmt, { s: 'for' }>;
@@ -37,11 +38,49 @@ function refuseReplacedRead(read: Index, fn: Fn): void {
   );
 }
 
+const wholeValueOf = (e: Expr): Expr =>
+  e.op === 'member' && e.base.type.kind === 'vec' ? wholeValueOf(e.base) : e;
+
+const fateAtIndex = ({ base, idx }: Index, later: readonly Expr[], fn: Fn): ObjectFate =>
+  fn.objects.fateOf(wholeValueOf(base), [idx, ...later], fn.self, waitingStatements(fn));
+
+function isTakenBefore(read: Index, fn: Fn): boolean {
+  if (!runsAny([read.idx], fn)) return false;
+  const fate = fateAtIndex(read, [], fn);
+  if (isReference(read.base.type)) return fate.endsWith('replaced');
+  return fate !== 'kept' || readsAny(read.base, writesOfUnseen(read.idx, fn), fn);
+}
+
+function writtenAfterIt(e: Expr, later: readonly Expr[], fn: Fn): Index | undefined {
+  if (e.op === 'member') return writtenAfterIt(e.base, later, fn);
+  if (e.op !== 'index') return undefined;
+  const isLost = runsAny([e.idx], fn) && fateAtIndex(e, later, fn) === 'changed and replaced';
+  return isLost ? e : writtenAfterIt(e.base, [e.idx, ...later], fn);
+}
+
+function refuseLost(read: Index, fn: Fn): void {
+  const span = callSpanIn(read.idx, (call) => fn.byName.has(call.fn));
+  const [call, held] = [textAt(span, fn), listReadAt(read.idx, span, fn.sourceFile)];
+  refuse(
+    `"${call}" may put another value in the place of "${held}", and a later index of the same ` +
+      `read writes into "${held}", so what it writes into depends on the run. That is not ` +
+      `supported yet. To read the new value, take "${call}" in a const on a line of its own first.`,
+    span ?? fn.self.span,
+    fn,
+  );
+}
+
 export function indexParts(read: Index, fn: Fn): Child[] {
   const { base, idx } = read;
+  if (isPlace(base) && readsAnOldObject(base, fn)) {
+    const isRead = isReference(base.type) && runsAny([idx], fn);
+    const lost = isRead ? writtenAfterIt(base, [idx], fn) : undefined;
+    if (lost !== undefined) refuseLost(lost, fn);
+    return [{ expr: base }, { expr: idx }];
+  }
   const object =
     isPlace(base) && !isReference(base.type)
-      ? { expr: base, place: true }
+      ? { expr: base, place: !isTakenBefore(read, fn) }
       : objectBefore(base, [idx], fn, () => refuseReplacedRead(read, fn));
   return [object, { expr: idx }];
 }
@@ -49,11 +88,7 @@ export function indexParts(read: Index, fn: Fn): Child[] {
 export function readsAnOldObject(e: Expr, fn: Fn): boolean {
   if (e.op === 'member') return readsAnOldObject(e.base, fn);
   if (e.op !== 'index') return false;
-  if (isReference(e.base.type) && runsAny([e.idx], fn)) {
-    const fate = fn.objects.fateOf(e.base, [e.idx], fn.self, waitingStatements(fn));
-    if (fate.endsWith('replaced')) return true;
-  }
-  return readsAnOldObject(e.base, fn);
+  return isTakenBefore(e, fn) || readsAnOldObject(e.base, fn);
 }
 
 export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
@@ -68,7 +103,12 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     read === undefined && readsLate(leaving, loop, (body) => fateIn(body).endsWith('replaced'));
   const again = partsBeforeATurn(loop, isLate);
   if (!fateIn(again).endsWith('replaced')) return loop;
+  const method = methodWalking(loop);
   if (fateIn(read === undefined ? loop.body : again) === 'changed and replaced') {
+    if (method !== undefined) {
+      refuseReplacingMethod(method, fn);
+      return loop;
+    }
     const replaces = (x: Expr): boolean => fateIn([{ s: 'call', expr: x }]).endsWith('replaced');
     const call = textAt(callSpanInBody(loop.body, replaces), fn);
     const shown = listWalkedAt(loop.span, fn.sourceFile);
@@ -82,7 +122,34 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     return loop;
   }
   runMoved(pendingIn(list, fn), out, fn);
-  return withReadsOf(bind(list, out, fn), loop);
+  const kept = bind(list, out, fn);
+  return method === undefined
+    ? withReadsOf(kept, loop)
+    : withListOf(kept, list, method.captured, loop, fn);
+}
+
+const refuseReplacingMethod = ({ shown, span }: MethodWalk, fn: Fn): void =>
+  refuse(
+    `The function that "${shown}" runs may put another list in the place of the one that it ` +
+      `walks, and it also writes into that list. TypeScript walks the list from before, with what ` +
+      `was written into it. ${APART}after the call, if the function does not read the new list.`,
+    span,
+    fn,
+  );
+
+function withListOf(kept: Expr, list: Expr, captured: number, loop: For, fn: Fn): For {
+  const keyIn = (e: Expr): string | undefined => {
+    const place = placeOf(e, fn.locals);
+    return place && keyOf(place);
+  };
+  const wanted = keyIn(list);
+  const read = (e: Expr): Expr => {
+    if (keyIn(e) === wanted) return kept;
+    if (e.op !== 'call') return mapChildren(e, read);
+    return { ...e, args: e.args.map((a, i) => (i < captured ? a : read(a))) };
+  };
+  const statement = (s: Stmt): Stmt => mapStmtExpr(s, read, statement);
+  return { ...loop, body: loop.body.map(statement) };
 }
 
 function withReadsOf(kept: Expr, loop: For): For {

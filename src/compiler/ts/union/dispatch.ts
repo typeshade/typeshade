@@ -3,10 +3,11 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
+import { u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
+import { identityKey } from '../optional/logical-key.js';
 import { anOf } from '../lower/optional-values/sentences.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -31,7 +32,11 @@ export interface CaseLowering {
     cases: readonly CaseOperand[],
     diagnostics: TsCompilerDiagnostic[],
   ) => readonly CaseOperand[] | undefined;
-  readonly lower: (diagnostics: TsCompilerDiagnostic[]) => Expr | undefined;
+  readonly lower: (
+    diagnostics: TsCompilerDiagnostic[],
+    cases: readonly CaseOperand[],
+  ) => Expr | undefined;
+  readonly join?: (compared: Expr, valueOf: (node: Expression) => Expr | undefined) => Expr;
 }
 
 interface Settled {
@@ -55,15 +60,18 @@ function resultTypeOf(
   settled: readonly Settled[],
 ): { readonly type: ShaderType; readonly union: boolean } {
   const distinct = new Map<string, ShaderType>();
-  for (const r of results) distinct.set(typeKey(r.type), r.type);
+  for (const r of results) distinct.set(identityKey(r.type), r.type);
   if (distinct.size === 1) return { type: results[0]!.type, union: false };
   const declared = settled.flatMap((s) => s.members ?? []);
   const ordered = [
     ...declared.filter(
       (m, i) =>
-        distinct.has(typeKey(m)) && declared.findIndex((d) => typeKey(d) === typeKey(m)) === i,
+        distinct.has(identityKey(m)) &&
+        declared.findIndex((d) => identityKey(d) === identityKey(m)) === i,
     ),
-    ...[...distinct.values()].filter((t) => !declared.some((m) => typeKey(m) === typeKey(t))),
+    ...[...distinct.values()].filter(
+      (t) => !declared.some((m) => identityKey(m) === identityKey(t)),
+    ),
   ];
   return { type: unionT(ordered), union: true };
 }
@@ -147,8 +155,11 @@ export function dispatchOnTags(
       default: inner[count - 1]!,
     };
   };
+  const built = build(0, []);
+  const valueOf = (node: Expression): Expr | undefined =>
+    settled.find((s) => s.operand.node === node)?.value;
   return beforeChoice(
-    build(0, []),
+    how.join?.(built, valueOf) ?? built,
     settled.map((s) => ({ node: s.operand.node, value: s.value })),
     scope,
   );
@@ -169,7 +180,7 @@ function lowerCaseWithin(
   for (const c of prepared) scope.setChainAlias(c.node, () => c.value);
   try {
     const mark = diagnostics.length;
-    const lowered = how.lower(diagnostics);
+    const lowered = how.lower(diagnostics, prepared);
     const where = cases
       .filter((c) => c.member !== undefined)
       .map((c) => `"${c.node.getText()}" is ${anOf(authorTypeText(c.member!))}`)

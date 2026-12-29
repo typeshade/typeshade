@@ -26,6 +26,9 @@ function flowOfSets(from: KeySet | undefined, to: KeySet | undefined): KeyFlow {
 const flowOfKnownSets = (from: KeySet | undefined, to: KeySet | undefined): KeyFlow =>
   from === undefined || to === undefined ? 'same' : flowOfSets(from, to);
 
+export const isKeyBesideNumber = (a: ShaderType, b: ShaderType): boolean =>
+  (keysOf(a) === undefined) !== (keysOf(b) === undefined);
+
 export const keyFlowOfValue = (from: ShaderType, to: ShaderType): KeyFlow =>
   functionValueSignature(optionalInner(from) ?? from) === undefined
     ? keyFlow(from, to, flowOfKnownSets)

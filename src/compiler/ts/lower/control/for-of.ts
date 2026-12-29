@@ -89,7 +89,9 @@ export function lowerForOf(
     return undefined;
   }
   const isNewList = isChosen(array) && copiesItsArray(node.expression, array, sourceFile, scope);
-  if (!isNamedPlace(array) && !(isNewList && scope.canHoist())) {
+  const isCopyOfNamed =
+    scope.isInOwnTemp(array) && !isNewObject(node.expression, sourceFile, array.type);
+  if (isCopyOfNamed || (!isNamedPlace(array) && !(isNewList && scope.canHoist()))) {
     pushDiag(
       diagnostics,
       sourceFile,

@@ -5,7 +5,7 @@ import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { settleUnion } from './union/map.js';
+import { isOneType, settleUnion, withOneKeyMember } from './union/map.js';
 import { mapFunctionTypeNode } from './function-values/written-type.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -628,18 +628,16 @@ function mapUnion(
   let absence =
     (typeNode.types.some(isNull) ? 2 : 0) |
     (typeNode.types.some((m) => m.kind === SyntaxKind.UndefinedKeyword) ? 1 : 0);
-  const mapped = members.map((m) => {
+  const written = members.map((m) => {
     const t = literalBase(m) ?? mapType(m, sourceFile, undefined, resolving, sizeOverrides);
     if (t === undefined) return undefined;
     absence |= optionalAbsence(t) ?? 0;
     return optionalInner(t) ?? t;
   });
+  const mapped = withOneKeyMember(written);
   const optional = absence !== 0;
   const first = mapped[0];
-  if (
-    first !== undefined &&
-    mapped.every((t) => t !== undefined && typeKey(t) === typeKey(first))
-  ) {
+  if (first !== undefined && mapped.every((t) => t !== undefined && isOneType(t, first))) {
     const one =
       typeKey(first) === 'i32' && !optional
         ? numericDomainT(first, () => numericRecordValues(typeNode, sourceFile))
