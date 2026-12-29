@@ -84,7 +84,7 @@ export function settled<E extends Expr>(e: E, w: PlaceSpeller, holdNames: boolea
     if (x.op === 'member') return { ...x, base: walk(x.base) };
     if (x.op !== 'index') return x;
     const base = walk(x.base);
-    const proven = !isMatrix(x.base) && w.proves(x);
+    const proven = !isMatrix(x.base) && w.proves(x) && w.pure(x.idx);
     if (x.idx.op === 'lit' || proven || (isHeldName(x.idx) && !holdNames)) return { ...x, base };
     const t = w.temp();
     pre.push(`${t} = ${w.expr(x.idx)}`);

@@ -12,9 +12,9 @@
 // statement. So a store past the end writes nothing anywhere, and `a.length` after it is the
 // array's length on the CPU tier too, where an array is a JavaScript array that a store past its
 // end would grow. The guard reads the index a second time, which changes nothing for an index with
-// no effect. An index whose reading has an effect (a call that writes through an object
-// argument, an atomic) is read once, into a `let` before the guard, so the guard and the store see
-// one value, read before the stored value as ECMAScript reads `a[k] = e`.
+// no effect. An index whose reading has an effect (`mustRunOnce`) is read once, into a `let` before
+// the guard, so the guard and the store see one value, read before the stored value as ECMAScript
+// reads `a[k] = e`.
 //
 // The proof (`parallel-loop.ts`) accepts the guarded form after the last loop and no other store
 // outside a loop, and the lowering (`kernel-lower.ts`) finds the stores by the same form. The
@@ -23,9 +23,9 @@
 import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { u32T } from '../ir/types.js';
-import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { eachStmtExpr } from '../ir/visit.js';
 import { eachOperand } from './access.js';
-import { EFFECTFUL_INTRINSICS } from './effects.js';
+import { mustRunOnce } from './runs-once.js';
 import { castOf } from '../ir/cast-of.js';
 
 const boolT: ShaderType = { kind: 'scalar', scalar: 'bool' };
@@ -70,19 +70,6 @@ function asU32(k: Expr): Expr {
   return { op: 'call', type: u32T, fn: 'u32', args: [k] };
 }
 
-/** Whether reading `k` a second time could change what it reads or what anything else holds: a
- *  call that writes through an object argument (change 0142), or a builtin with an effect. */
-function hasEffect(k: Expr): boolean {
-  let found = false;
-  eachExpr(k, (x) => {
-    if (x.op !== 'call') return;
-    if (x.declRef?.params.some((p) => p.mode === 'inout') === true) found = true;
-    else if (x.declRef === undefined && EFFECTFUL_INTRINSICS.has(x.fn) && x.fn !== 'pushCount')
-      found = true;
-  });
-  return found;
-}
-
 /** Every name `body` declares, at any depth, and the names of `params`. */
 function namesOf(params: readonly { readonly name: string }[], body: readonly Stmt[]): Set<string> {
   const out = new Set(params.map((p) => p.name));
@@ -106,8 +93,8 @@ function namesOf(params: readonly { readonly name: string }[], body: readonly St
 }
 
 /** `st`, a store into an element of an array parameter of `arrays`, guarded by the array's
- *  length: `if (u32(k) < arrayLength(a)) { a[k] = e; }`, after a `let` that reads an index with
- *  an effect once. Undefined when `st` is no such store. `name` gives each fresh local. */
+ *  length: `if (u32(k) < arrayLength(a)) { a[k] = e; }`, after a `let` for the index and one for
+ *  the value where they have an effect. Undefined when `st` is no such store. `name` gives each fresh local. */
 function guardOne(
   st: Stmt,
   params: readonly { readonly name: string; readonly type: ShaderType }[],
@@ -118,12 +105,24 @@ function guardOne(
   const element = elementOf(st.target, arrays);
   if (element === undefined) return undefined;
   const span = st.span !== undefined ? { span: st.span } : {};
-  let idx = element.idx;
   const lead: Stmt[] = [];
-  if (hasEffect(idx)) {
+  const once = (expr: Expr): Expr => {
     const n = name();
-    lead.push({ s: 'let', name: n, expr: idx, ...span });
-    idx = { op: 'varref', type: idx.type, name: n };
+    lead.push({ s: 'let', name: n, expr, ...span });
+    return { op: 'varref', type: expr.type, name: n };
+  };
+  const valueFirst = mustRunOnce(st.expr);
+  const idx =
+    mustRunOnce(element.idx) || (valueFirst && element.idx.op !== 'lit')
+      ? once(element.idx)
+      : element.idx;
+  const target = element.at(idx);
+  let store: Stmt = { ...st, target };
+  if (valueFirst && st.s === 'assign') store = { ...st, target, expr: once(st.expr) };
+  else if (valueFirst && st.s === 'assignOp') {
+    const a = once(target);
+    const expr: Expr = { op: 'binop', type: target.type, bop: st.bop, a, b: once(st.expr) };
+    store = { s: 'assign', target, expr, ...span };
   }
   const array = params.find((p) => p.name === element.array)!;
   const length: Expr = {
@@ -132,7 +131,6 @@ function guardOne(
     fn: 'arrayLength',
     args: [{ op: 'param', type: array.type, name: array.name }],
   };
-  const store = { ...st, target: element.at(idx) } as Stmt;
   return [
     ...lead,
     {
@@ -164,7 +162,7 @@ function guardCall(
     const a = call.args[i];
     if ((p.mode !== 'inout' && p.mode !== 'out') || a === undefined) return;
     const element = elementOf(a, arrays);
-    if (element === undefined || hasEffect(element.idx)) return;
+    if (element === undefined || mustRunOnce(element.idx)) return;
     const array = params.find((x) => x.name === element.array)!;
     conds.push({
       op: 'compare',

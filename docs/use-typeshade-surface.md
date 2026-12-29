@@ -11205,8 +11205,9 @@ Both loops run on the GPU: the first writes `out` at `i`, and the second reduces
 tree order of a reduction (Rule 7.2). `some`, `every` and `includes` are an `|` and an `&` over
 every element, and `findIndex`, `indexOf` and their `Last` forms a `min` or a `max` of the index,
 which give the answer of the first element that decides. `fill(v)` writes each element at its
-own index. A predicate that writes what it captures is refused there, since it runs for every
-element where ECMAScript stops at the first that decides. A `reduce` whose function is
+own index. A predicate that writes a variable, itself or through a function that it calls, runs
+in order and only up to the element that decides, as in ECMAScript: with `xs = [4, 2, 3, 1]` and
+`let c = 1.;`, `xs.some((x) => { c += x; return c > 4.; })` leaves `c` at 5. A `reduce` whose function is
 no reduction, `(a, x) => x - a`, runs on the CPU with `TS8070`. A function handed over ends in
 its one `return`: one that returns from inside its body is refused, since it is written into
 the loop.

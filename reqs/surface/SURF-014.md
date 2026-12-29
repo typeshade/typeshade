@@ -12,7 +12,7 @@ links:
 - RULE-0808: CRY6RjtTmtH8y6ujFmI17qF-ezEFTrtzDIt8HCb4H4U=
 - RULE-0809: VZVr3ogkI5qKVYxmmLpaYL9AA4jYYAjXo4oSLXt4e9Q=
 - RULE-0817: rsbdjbBgt6_VloqsRFLwbYaEaWe3kmSuTUk7Mn0HKRA=
-- RULE-0818: sFusckGcsdnulVrIeY-33JM0UArhPXdNUpsKAch8450=
+- RULE-0818: 41uXWcdAnG_Xe3zs1L6pSCSikhwQELlV9j1H3Ibw1Hs=
 - RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 normative: true

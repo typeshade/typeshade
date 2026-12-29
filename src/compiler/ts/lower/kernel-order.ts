@@ -1,6 +1,5 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
-import { STOPS_EARLY } from './array-methods/loop-limits.js';
 import { movedTempOf } from '../sequence/moved.js';
 import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
@@ -30,8 +29,7 @@ export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined)
     const { reads, writes } = access.of(e);
     const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
     const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
-    const stops = passes && writes.length > 0 && STOPS_EARLY.has(loops(e)!);
-    if (stops || (conditional && (passes || writes.length > 0))) refused.push(e);
+    if (conditional && (passes || writes.length > 0)) refused.push(e);
     else if (passes || replaces) waits = true;
   };
   const name = (e: Expr): void => {

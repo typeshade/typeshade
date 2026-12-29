@@ -1,0 +1,34 @@
+// Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
+import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import { mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { KernelAccess } from '../kernel-access.js';
+import { STOPS_EARLY } from './loop-limits.js';
+
+type For = Extract<Stmt, { s: 'for' }>;
+
+function fromTheEnd({ body, cond, init }: For): readonly Stmt[] {
+  if (cond.op !== 'compare' || init.s !== 'var')
+    throw new Error('A loop of findLastIndex has no counter below a bound.');
+  const { type } = init;
+  const minus = (a: Expr, b: Expr): Expr => ({ op: 'binop', type, bop: '-', a, b });
+  const last = minus(cond.b, { op: 'lit', type, value: 1 });
+  const expr = (e: Expr): Expr =>
+    e.op === 'varref' && e.name === init.name ? minus(last, e) : mapChildren(e, expr);
+  const stmt = (s: Stmt): Stmt => mapStmtExpr(s, expr, stmt);
+  return body.map(stmt);
+}
+
+const leaving = (s: Stmt): Stmt =>
+  s.s === 'if'
+    ? { ...s, arms: s.arms.map((a) => ({ ...a, body: [...a.body, { s: 'break' }] })) }
+    : s;
+
+export function untilItDecides(fn: FuncDecl): readonly Stmt[] {
+  const method = STOPS_EARLY.get(fn);
+  if (method === undefined || new KernelAccess().writtenBy(fn).size === 0) return fn.body;
+  return fn.body.map((s) => {
+    if (s.s !== 'for') return s;
+    const body = method === 'findLastIndex' ? fromTheEnd(s) : s.body;
+    return { ...s, body: body.map(leaving) };
+  });
+}

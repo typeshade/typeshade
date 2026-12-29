@@ -6,9 +6,9 @@ links:
 - RULE-0202: UwEi0lXWyAbRNI2qvYcH2vil7P29xOqLM8JtLYzeiOg=
 - RULE-0702: wlmpRhtlud3YE9W4fihhtnK2P-1wjbRTHmdDN2Jvvdw=
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
-- RULE-0709: JNhECfuMzKTuSXnioG8HgRqsTyYPbr2Q6I6ns373Z-Q=
+- RULE-0709: _7LrGaw87Eknu-XLY0viNW8D77N-RCHxhVDfnA8iyK8=
 - RULE-0710: r7KTAziPDPNTBmOuyPYfYp4NVuMsmAXlfhfLYHELot8=
-- RULE-0818: sFusckGcsdnulVrIeY-33JM0UArhPXdNUpsKAch8450=
+- RULE-0818: 41uXWcdAnG_Xe3zs1L6pSCSikhwQELlV9j1H3Ibw1Hs=
 - RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 normative: true
