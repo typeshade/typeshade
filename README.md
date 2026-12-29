@@ -263,8 +263,8 @@ An example of the lines that the option adds:
 main, @fragment, line 4255
 
   driver compiler: FXC, linked with the vertex entry "vs"
-    link time on this machine      41.8 s   (Edge 159.0.4402.78, NVIDIA GeForce RTX 2080, Direct3D 11)
-    instruction slots              14900   (d3dcompiler_47.dll 10.0.28000.2270, ps_5_0)
+    link time on this machine      24.3 s   (Edge 159.0.4402.78, NVIDIA GeForce RTX 2080, Direct3D 11)
+    instruction slots              11561   (d3dcompiler_47.dll 10.0.28000.2270, ps_5_0)
 ```
 
 It needs Windows and Microsoft Edge, and installs nothing. On another system, or without Edge, it says what is missing and exits with 2. The command starts Edge with a new temporary profile, links the program there through Direct3D 11 and draws nothing. The shader does not leave the machine. It then counts the instruction slots of the HLSL that Edge made, with the `d3dcompiler_47.dll` of Edge, or of Windows when Edge has none.
