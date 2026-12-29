@@ -196,7 +196,13 @@ export function m(v: vec2): vec2 {
   it('keeps the exact value of a base that an integer vector gives', () => {
     for (const exponent of ['vec2(1.0)', 'vec2(vec2i(1, 1))']) {
       const { wgsl, glsl } = emitted(program(exponent, 'vec2(vec2i(-31, -16777183))'));
-      for (const text of [wgsl, glsl]) expect(text).not.toContain('pow(');
+      for (const text of [wgsl, glsl]) {
+        expect(text).not.toContain('pow(');
+        expect(text).toContain('_pow_one_vec2f32(');
+      }
+      expect(wgsl).toContain(
+        'fn _pow_one_vec2f32(x: vec2<f32>, n: vec2<f32>) -> vec2<f32> {\n  return x;',
+      );
     }
   });
 

@@ -8,7 +8,7 @@ import { mapExpr } from '../passes/opt/ir-transform.js';
 import { isAtom, isNonNegative, type SignFacts } from './non-negative.js';
 import { markMade } from '../ir/made.js';
 
-type Kind = 'zero' | 'even' | 'odd' | 'reciprocal';
+type Kind = 'zero' | 'one' | 'even' | 'odd' | 'reciprocal';
 
 const CALLED = ['abs', 'sign', 'step'];
 
@@ -43,6 +43,7 @@ function filled(t: ShaderType, value: number): Expr {
 function defined(kind: Kind, x: Expr, n: Expr): Expr {
   const t = x.type;
   if (kind === 'zero') return filled(t, 1);
+  if (kind === 'one') return x;
   const size = call('pow', t, [call('abs', t, [x]), n]);
   if (kind === 'even') return size;
   // Why: sign(0.) is 0., and 0. times the infinite pow(0., n) of a negative n is NaN, not ECMAScript's Infinity.
@@ -69,7 +70,7 @@ function helperDecl(name: string, kind: Kind, t: ShaderType): FuncDecl {
   const params = ['x', 'n'].map((p) => ({ name: p, type: t }));
   const [x, n] = params.map((p): Expr => ({ op: 'param', ...p }));
   const body: FuncDecl['body'] = [{ s: 'return', expr: defined(kind, x!, n!) }];
-  return { name, params, ret: t, body, opaque: kind === 'zero' };
+  return { name, params, ret: t, body, opaque: kind === 'zero' || kind === 'one' };
 }
 
 export function integerPowers(m: ModuleDecl): ModuleDecl {
@@ -125,11 +126,19 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
       const exponent = integerExponent(n, exponents);
       if (exponent === undefined || isNonNegative(a, facts)) return e;
       changed = true;
-      if (exponent === 1 && constValue(a, facts.env) === undefined) return a;
-      const kind =
-        exponent === 0 ? 'zero' : exponent % 2 === 0 ? 'even' : exponent > 0 ? 'odd' : 'reciprocal';
-      // Why: 1.0 in place of x ** 0.0 can make a constant expression that Tint refuses, and a function call never is one.
-      const inline = kind === 'even' || (kind !== 'zero' && isAtom(a));
+      const keepsBase = exponent === 1 && constValue(a, facts.env) === undefined;
+      if (keepsBase && constValue(a, exponents) === undefined) return a;
+      const kind = keepsBase
+        ? 'one'
+        : exponent === 0
+          ? 'zero'
+          : exponent % 2 === 0
+            ? 'even'
+            : exponent > 0
+              ? 'odd'
+              : 'reciprocal';
+      // Why: 1.0 in place of x ** 0.0, or a constant x in place of x ** 1.0, can make a constant expression that Tint refuses, and a function call never is one.
+      const inline = kind === 'even' || (kind !== 'zero' && kind !== 'one' && isAtom(a));
       if (inline && !hidesBuiltin()) return defined(kind, a, n);
       const helper = helperFor(kind, a.type);
       return { op: 'call', type: e.type, fn: helper.name, args: [a, n], declRef: helper };
