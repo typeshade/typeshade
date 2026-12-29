@@ -8,6 +8,7 @@ interface C { kind: "c"; z: f32; }
 interface P { k: f32; }
 type S = A | B;
 type Wide = A | B | C;
+type Moved = C | A | B;
 type Mixed = f32 | P;
 type Values = f32 | boolean;
 interface Holder { s: S; }
@@ -27,9 +28,15 @@ function same(s: S): S { return s; }
 function sameWide(s: Wide): Wide { return s; }
 function heldBy(h: Holder): S { return h.s; }
 function pick(s: S, t: S, first: boolean): S { if (first) { return s; } return t; }
+function readMoved(s: Moved, i: f32): f32 { return s.kind === "a" ? s.v : s.kind === "b" ? s.w * 100. : -1.; }
+function readOptional(s: S | undefined, i: f32): f32 { return s === undefined ? 0. : first(s); }
+function readP(p: P | undefined, i: f32): f32 { return p === undefined ? 0. : p.k; }
+function writeP(p: P): f32 { p.k = 8.; return 1.; }
+function maybe(p: P): P | undefined { return p; }
 function widened(s: S): Wide { return s; }
 function made(x: A): S { return x; }
 function fresh(v: f32): S { return { kind: "a", v: v }; }
+function madeAgain(x: A, i: f32): S { return made(x); }
 function through(s: S): f32 { return read(s, write(s)); }
 `;
 
@@ -46,6 +53,11 @@ const WRITTEN: readonly (readonly [string, string])[] = [
   ['an element', `${LIST} return read(q[0], write(q[0])) + first(q[1]) * 10.;`],
   ['an element whose index changes', `${LIST} ${MOVES} return read(q[i], next());`],
   ['an element read as a wider union', `${LIST} ${MOVES} return readWide(q[i], next());`],
+  [
+    'an element whose tag moves in a wider union',
+    `${LIST} ${MOVES} return readMoved(q[i], next());`,
+  ],
+  ['an optional union', `${ONE} return readOptional(a, write(a));`],
   ['one arm of a conditional', `${TWO} return read(first(b) > 5. ? b : a, write(a));`],
   ['an arm read as a wider union', `${TWO} return readWide(first(b) > 5. ? b : a, write(a));`],
   ['a wider union', `${ONE} return readWide(a, write(a));`],
@@ -155,8 +167,34 @@ describe('a union that holds an object is passed by reference (#3490)', () => {
       'read(made(x), writeA(x))',
       'const x: A = { kind: "a", v: 1. }; return read(made(x), writeA(x));',
     ],
+    [
+      'an object as an optional value',
+      'readP(maybe(p), writeP(p))',
+      'const p: P = { k: 1. }; return readP(maybe(p), writeP(p));',
+    ],
+    [
+      'a union that another function builds',
+      'read(madeAgain(x, 1.), writeA(x))',
+      'const x: A = { kind: "a", v: 1. }; return read(madeAgain(x, 1.), writeA(x));',
+    ],
+    [
+      'one arm of a conditional, read as a wider union',
+      'readWide(first(b) > 5. ? b : same(a), write(a))',
+      `${TWO} return readWide(first(b) > 5. ? b : same(a), write(a));`,
+    ],
   ] as const)
     it(`refuses a call that gives back ${label}, which a later argument writes`, () => {
       bothRefuse(fragmentProgram(body, DECLARED), 'TS8099', unsure(call));
     });
+
+  it('follows a call in a call once for each part that it gives back', () => {
+    const narrowed = 'function parts(s: S): S { if (s.kind === "a") { return s; } return s; }\n';
+    const depth = 40;
+    const nested = 'parts('.repeat(depth) + 'a' + ')'.repeat(depth);
+    bothRefuse(
+      fragmentProgram(`${ONE} return read(${nested}, write(a));`, DECLARED + narrowed),
+      'TS8099',
+      unsure(`read(${nested}, write(a))`),
+    );
+  });
 });

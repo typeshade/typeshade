@@ -1,4 +1,5 @@
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { unionMembers, unionSlotName } from '../union/registry.js';
 import { optionalInner } from '../optional.js';
 import { isReference } from './old-reads.js';
@@ -41,13 +42,34 @@ export function objectsBuiltIn(holder: Construct, path: readonly Member[]): Obje
   };
 }
 
-export function valueOfTemp(e: Expr, fn: Fn): Expr | undefined {
-  if (e.op === 'member') {
-    const base = valueOfTemp(e.base, fn);
-    return base && { ...e, base };
-  }
+const letsAsWritten = (e: Expr, lets: ReadonlyMap<string, Expr>): Expr => {
+  const held = e.op === 'varref' ? lets.get(e.name) : undefined;
+  return held ?? mapChildren(e, (c) => letsAsWritten(c, lets));
+};
+
+function valuesGivenTo(name: string, statements: readonly Stmt[]): readonly Expr[] {
+  const values: Expr[] = [];
+  const lets = new Map<string, Expr>();
+  const visit = (s: Stmt): void => {
+    if (s.s === 'let' && s.name !== name) lets.set(s.name, letsAsWritten(s.expr, lets));
+    const value =
+      s.s === 'let' && s.name === name
+        ? s.expr
+        : s.s === 'var' && s.name === name
+          ? s.init
+          : s.s === 'assign' && s.target.op === 'varref' && s.target.name === name
+            ? s.expr
+            : undefined;
+    if (value !== undefined) values.push(letsAsWritten(value, lets));
+    eachStmtExpr(s, () => undefined, visit);
+  };
+  statements.forEach(visit);
+  return values;
+}
+
+export function valuesOfTemp(e: Expr, fn: Fn): readonly Expr[] | undefined {
+  if (e.op === 'member') return valuesOfTemp(e.base, fn)?.map((base) => ({ ...e, base }));
   if (e.op !== 'varref') return undefined;
-  const statements = fn.pending.get(e.name)?.statements;
-  const [only] = statements ?? [];
-  return statements?.length === 1 && only?.s === 'let' ? only.expr : undefined;
+  const waiting = fn.pending.get(e.name);
+  return waiting && valuesGivenTo(e.name, waiting.statements);
 }

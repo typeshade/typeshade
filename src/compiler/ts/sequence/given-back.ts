@@ -7,7 +7,7 @@ import {
   isConstant,
   objectsBuiltIn,
   objectSlotsOf,
-  valueOfTemp,
+  valuesOfTemp,
 } from './union-slots.js';
 import { isPlace, type Call, type Fn } from './writes.js';
 
@@ -195,17 +195,28 @@ interface Reached {
   readonly isHidden: boolean;
 }
 
-function reachedBy(e: Expr, path: readonly Member[], fn: Fn): readonly Reached[] {
-  if (isCopy(e)) return [];
+type Visited = Map<Expr, Set<string>>;
+
+function isVisited(e: Expr, path: readonly Member[], visited: Visited): boolean {
+  const key = path.map((m) => m.field).join('.');
+  const paths = visited.get(e) ?? new Set();
+  if (paths.has(key)) return true;
+  visited.set(e, paths.add(key));
+  return false;
+}
+
+function reachedBy(e: Expr, path: readonly Member[], fn: Fn, visited: Visited): readonly Reached[] {
+  if (isCopy(e) || isVisited(e, path, visited)) return [];
   if (isPlace(e)) {
-    const value = valueOfTemp(e, fn);
-    if (value !== undefined) return reachedBy(value, path, fn);
+    const values = valuesOfTemp(e, fn);
+    if (values !== undefined) return values.flatMap((v) => reachedBy(v, path, fn, visited));
     return [{ place: partIn(e, path), isHidden: false }];
   }
-  if (e.op === 'member') return reachedBy(e.base, [e, ...path], fn);
-  if (e.op === 'select') return [e.ifTrue, e.ifFalse].flatMap((arm) => reachedBy(arm, path, fn));
+  if (e.op === 'member') return reachedBy(e.base, [e, ...path], fn, visited);
+  if (e.op === 'select')
+    return [e.ifTrue, e.ifFalse].flatMap((arm) => reachedBy(arm, path, fn, visited));
   if (isBuiltAround(e))
-    return objectsBuiltIn(e, path).objects.flatMap((o) => reachedBy(o.object, o.path, fn));
+    return objectsBuiltIn(e, path).objects.flatMap((o) => reachedBy(o.object, o.path, fn, visited));
   if (e.op !== 'call') return [];
   const table = tableOf(fn);
   return [...table.of(e).values()].flatMap((g) => {
@@ -213,12 +224,14 @@ function reachedBy(e: Expr, path: readonly Member[], fn: Fn): readonly Reached[]
     const inside = pathThrough(g, path);
     if (typeof g.root === 'object' && hidesRoot(g, table, fn))
       return [{ place: partIn(g.root, inside), isHidden: true }];
-    return reachedBy(argumentOf(e, g), inside, fn);
+    return reachedBy(argumentOf(e, g), inside, fn, visited);
   });
 }
 
 const placesOf = (e: Expr, fn: Fn, hidden: boolean): readonly Expr[] =>
-  reachedBy(e, [], fn).flatMap(({ place, isHidden }) => (isHidden === hidden ? [place] : []));
+  reachedBy(e, [], fn, new Map()).flatMap(({ place, isHidden }) =>
+    isHidden === hidden ? [place] : [],
+  );
 
 export const objectsGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, fn, false);
 
@@ -247,7 +260,8 @@ function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): One
 
 export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   if (isCopy(e)) return undefined;
-  if (isPlace(e)) return { place: e, runOn: (object) => object };
+  if (isPlace(e))
+    return valuesOfTemp(e, fn) === undefined ? { place: e, runOn: (object) => object } : undefined;
   if (isBuiltUnion(e)) return onePlaceInSlots(e, fn);
   if (e.op === 'member') {
     const base = onePlaceGivenBy(e.base, fn);

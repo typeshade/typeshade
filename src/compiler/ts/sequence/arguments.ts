@@ -21,7 +21,7 @@ import {
 } from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
-import { isBuiltUnion, isConstant, slotsOf, valueOfTemp } from './union-slots.js';
+import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
 import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
@@ -52,8 +52,7 @@ const objectInSlot = (slot: Expr, fn: Fn, asksCalls: boolean): Objects =>
 function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) {
-    const value = valueOfTemp(e, fn);
-    if (value === undefined) return { places: [e], settled: true };
+    if (valuesOfTemp(e, fn) === undefined) return { places: [e], settled: true };
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   }
   if (isConstant(e)) return { places: [], settled: true };
