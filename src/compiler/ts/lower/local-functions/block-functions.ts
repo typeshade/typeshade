@@ -1,4 +1,4 @@
-import type { Statement } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 import { blockNamesAt } from './block-names.js';
 
 type LocalNames = ReadonlyMap<string, string>;
@@ -16,13 +16,8 @@ export class BlockFunctions {
     return declaring.at(-1)?.frame ?? 0;
   }
 
-  within<T>(
-    base: LocalNames | undefined,
-    statements: readonly Statement[],
-    frame: number,
-    lower: () => T,
-  ): T {
-    const names = blockNamesAt(base, statements);
+  within<T>(base: LocalNames | undefined, at: Node | undefined, frame: number, lower: () => T): T {
+    const names = blockNamesAt(base, at);
     if (names === undefined) return lower();
     this.blocks.push({ names, frame });
     try {
