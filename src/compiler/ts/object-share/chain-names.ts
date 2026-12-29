@@ -1,7 +1,9 @@
-import type { Expression, VariableDeclaration } from 'typescript/ast';
+import type { Expression, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
   isCallExpression,
+  isElementAccessExpression,
   isGetAccessorDeclaration,
+  isIdentifier,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { membersRead } from '../object-reference/members.js';
@@ -23,6 +25,19 @@ export const namesFieldThroughChain = (
   isPropertyAccessExpression(from) &&
   !membersRead(from, reader).some(isGetAccessorDeclaration) &&
   isChainOfMethods(from.expression, reader);
+
+export function rootThroughChain(e: Expression, sourceFile: SourceFile): string | undefined {
+  let at = bare(e);
+  for (;;) {
+    if (isIdentifier(at)) return at.text;
+    if (isPropertyAccessExpression(at) || isElementAccessExpression(at)) at = bare(at.expression);
+    else {
+      const object = isCallExpression(at) ? sameObjectOf(at, sourceFile) : undefined;
+      if (object === undefined) return undefined;
+      at = bare(object);
+    }
+  }
+}
 
 function isChainOfMethods(e: Expression, reader: Reader): boolean {
   let at = bare(e);

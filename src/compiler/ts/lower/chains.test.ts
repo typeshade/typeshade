@@ -19,6 +19,7 @@ let ps: array<P, 2>;
 let n: f32 = 0.;
 function mark(x: f32): f32 { n = n * 3. + x; return x; }
 function next(): i32 { n += 1.; return i32(n) % 2; }
+function rep(): void { gp = new P(); }
 function maybe(x: f32): f32 | undefined { return x > 2. ? undefined : x; }
 export function f(x: f32): f32 {
   gp = new P(); ps = [new P(), new P()]; n = 0.;
@@ -108,6 +109,44 @@ describe('a declaration from a call chain on one object (Rule 8.8)', () => {
       'TS8099',
       `"s" names "${place}", and this statement puts another object there while "s" is still ` +
         'used. That is not supported yet (change 0142, stage 2). Read what you need from "s" ' +
+        'before this statement.',
+    );
+  });
+
+  it.each([
+    'const s = gp.set(5.).k; rep(); return s[0] + gp.k[0] * 10.;',
+    'const s = gp.set(5.).k; const u = s; rep(); return u[0];',
+    'let t = 0.; for (let s = gp.k, i = 0; i < 2; i++) { t += s[0]; rep(); } return t;',
+  ])('keeps the object of a name where a called function replaces it: %s', (body) => {
+    runsOnce(body);
+  });
+
+  it.each([
+    'const s = gp.set(5.).k; s[1] = 3.; rep(); return s[1];',
+    'let t = 0.; for (let s = gp.set(5.).k, i = 0; i < 2; i++) { t += s[0]; rep(); } return t;',
+  ])('refuses a called function that replaces an object written beside the name: %s', (body) => {
+    bothRefuse(
+      program(body),
+      'TS8099',
+      '"s" names "gp.set(5.).k", and this statement puts another object there while "s" is still ' +
+        'used. That is not supported yet (change 0142, stage 2). Read what you need from "s" ' +
+        'before this statement.',
+    );
+  });
+
+  it('refuses a call that replaces an object of storage behind a chain', () => {
+    const source = `"use typeshade";
+class P { k: array<f32, 2>; set(x: f32): P { this.k[0] = x; return this; } }
+declare const items: storage<array<P>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+function put(): void { items[0].k = [5., 6.]; }
+@compute([1]) export function c() { const s = items[0].set(5.).k; put(); out[0] = s[0]; }
+`;
+    bothRefuse(
+      source,
+      'TS8099',
+      '"s" names "items[0].set(5.).k", and this statement puts another object there while "s" is ' +
+        'still used. That is not supported yet (change 0142, stage 2). Read what you need from "s" ' +
         'before this statement.',
     );
   });

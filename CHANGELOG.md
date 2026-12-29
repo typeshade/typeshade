@@ -758,6 +758,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   - `const s = ps[i].set(5.).k;` declares the held index before its first read.
   - The head of a `for` takes such a name: `for (const s = p.set(5.).k; i < 2; i++)` was `TS8099`, "for loop could not be lowered".
   - A statement that puts another object there while `s` is still used, such as `p.k = [8., 9.];`, is the `TS8099` that it already was after `const s = p.k;`. It compiled, and `s` read the new object.
+  - Where a called function puts it there, `s` keeps its object, or the program is that `TS8099`, by the conditions of rule 5 of §70, as for `const s = p.k;`.
   - The same statement in the body of a `for` whose head declares `s` is that `TS8099` too, also for `let s = p.k`. The next trip read the new object.
 - **A name for an object that a call or a `?:` gives back is `TS8099` also where the value is computed first** (issue #3434; `Change: none, Rule 8.8`). Take `own`, which gives back the module list `ga`, and `fresh`, which makes a list. `const h = x > 0. ? own : fresh; const s = h(maybe(x) ?? 2.); ga[0] = 5.; return s[0];` gave the old `ga[0]`, with no diagnostic, and so did `const s = x > 0. ? fresh(maybe(x) ?? 2.) : ga;`. A write through `s` did not reach `ga`. Each now has the diagnostic that `h(2.)` already had: `TS8005` for a write through a `const`, and otherwise `TS8099`: `"s" would name an object that "h(maybe(x) ?? 2.)" gives back, which may already have a name, and the function writes an object after that.` The refusal also holds where the write goes to an object that `s` cannot name, as for `h(2.)`, and for a `let` that the function only reads, in a program that writes an object of that type: those values were right. Declare such a name with `const`, or read what you need from the call first.
   - `const s = h(maybe(x) ?? 2.);` with a local function that reads `s` compiles now. It was `TS8099`.
@@ -1727,6 +1728,12 @@ slot is interpolated one way on both sides. Write one interpolation on both, or 
     that nothing narrowed too, and where a function returns the choice (`TS8099`). Such a program read the
     old value with no word. It is also refused when the write goes to another object in that run. A vector or a matrix that no
     call may have cleared is a value, so an index that writes elsewhere is taken beside it.
+- **A name keeps its object where a called function puts another one in the variable** (#3160, #3262; `Change: none, Rule 8.8`, OD-5).
+  With `let m = { a: 1., b: 2. }` and an `f` that does `m = { a: 80., b: 1. }`, `const q = m; f(); return q.a;` gave 80 with
+  no diagnostic. It is 1: `q` holds a copy from its declaration. Where something may write into the object
+  while `q` is read, the program is refused (`TS8099`), as it is with the assignment in place of the call, also in a run
+  that replaces nothing. A field or an element of a module variable that a call replaces was refused, and it
+  compiles now in the same way. Rule 5 of §70 has the conditions.
 - **A vector, a matrix or a list that an index or a callback replaces is read from before** (#3369, #2918; `Change: none, Rule 7.9`, OD-5).
   With `let gv = vec3(1., 2., 3.)` and an `f` that does `gv = vec3(7., 8., 9.); return 1;`, `gv[f()]` was 8 with no diagnostic. It is 2.
   A vector and a matrix are values (Rule 8.8), so it is also 2 where `f` writes one component, `gv.y = 40.`; it was 40.

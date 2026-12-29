@@ -36,6 +36,7 @@ import { buildsFreshValue, lowerMathDeclaration } from './declaration-forms.js';
 import { listValueOf } from '../expression-array/list-values.js';
 import { foldIndexConst } from '../../index-bound.js';
 import { secondNameOf } from '../second-name.js';
+import { isHeldApart } from '../../object-share/held-apart.js';
 import { mathDeclarationOf } from '../../math-binding.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
@@ -280,7 +281,7 @@ export function lowerDeclarationKind(
   }
   const bindingType = annotated ?? init.type;
   const constValue = foldConstValue(init, scope);
-  const fresh = buildsFreshValue(decl.initializer, init);
+  const fresh = isHeldApart(decl) || buildsFreshValue(decl.initializer, init);
   const aliasOf = init.op === 'varref' && !fresh ? init.name : undefined;
   const bound = defineLocal(
     name,
