@@ -9,7 +9,9 @@ import { checkDocuments, type CheckDocument } from '../language-service/check.js
 import { formatCheckReport } from './format.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './ignore.js';
+import { openDriver } from './explain/driver.js';
 import { explain } from './explain/explain.js';
+import type { SystemHost } from './explain/system.js';
 import { initializeProject } from './init.js';
 import { migrateSource } from './migrate.js';
 import { unwrittenView } from './unwritten-view.js';
@@ -39,6 +41,7 @@ export interface CliHost {
   list(path: string): readonly string[];
   stdout(text: string): void;
   stderr(text: string): void;
+  readonly system?: SystemHost | undefined;
 }
 
 /** The package version the command reports for `--version`. */
@@ -56,7 +59,7 @@ export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade sync [--check] [--allow-empty] [paths...]
        typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
        typeshade migrate [--check] [paths...]
-       typeshade explain [--format <text|json>] <paths...>
+       typeshade explain [--format <text|json>] [--driver fxc] <paths...>
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
 backends the way compile() does. A directory is searched for *.shade.ts files
@@ -92,8 +95,17 @@ in one run of the entry, with the lines that call it. It also gives the characte
 that each function adds to the emitted text, before any minifier; inlined text
 belongs to the function that holds it in the source. For the texture reads of one
 run it gives two bounds, at least and at most. A number that the compiler does not
-have is "unknown", with its line and reason. The report gives no milliseconds and no
-advice: a driver may still unroll a loop that TypeShade keeps.
+have is "unknown", with its line and reason. The report gives no milliseconds, except
+the link time that --driver asks for, and it gives no advice:
+a driver may still unroll a loop that TypeShade keeps.
+
+With --driver fxc, on Windows with Microsoft Edge, explain also links each @fragment
+entry as WebGL2 does there, through Direct3D 11. It gives the link time on this
+machine and the instruction slots of FXC, Microsoft's shader compiler. An instruction
+slot is FXC's own unit, not a time on a GPU. The count uses the flags that the link
+tries first; when the link had to try other flags, the count describes another
+compile. One entry can take minutes: the limit is 5 minutes for the link and 5 for
+the count. Nothing is drawn or downloaded, and the shader stays on this machine.
 
 init configures a Vite project explicitly, preserves unrelated settings and comments,
 and refuses conflicts before writing. Repeating it makes no changes. The first set-up
@@ -111,6 +123,7 @@ Options:
                               short: one line per diagnostic
                               json: the report as data (one-based lines and columns)
                               explain takes text or json
+  --driver fxc                explain: add what FXC makes of each fragment entry
   --deprecations              also report deprecation warnings (none today)
   -h, --help                  show this help
   -v, --version               show the version
@@ -163,6 +176,10 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     (args.help ? host.stdout : host.stderr)(USAGE);
     return args.help ? 0 : 2;
   }
+  if (args.driver !== undefined && args.command !== 'explain') {
+    host.stderr('typeshade: --driver belongs to typeshade explain.\n');
+    return 2;
+  }
   if (args.command === 'init') {
     if (
       args.paths.length > 1 ||
@@ -202,6 +219,12 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     return 2;
   }
 
+  const driver = args.driver === undefined ? undefined : openDriver(host, host.system);
+  if (typeof driver === 'string') {
+    host.stderr(`typeshade explain: ${driver}\n`);
+    return 2;
+  }
+
   const files: string[] = [];
   for (const given of args.paths.length > 0 ? args.paths : ['.']) {
     const path = resolvePath(host.cwd, given);
@@ -228,7 +251,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   }
 
   if (args.command === 'explain')
-    return explain(unique, host, args.format === 'json' ? 'json' : 'text');
+    return explain(unique, host, args.format === 'json' ? 'json' : 'text', driver);
   if (args.command === 'sync') return sync(unique, host, args.check);
   if (args.command === 'migrate') return migrate(unique, host, args.check);
 
@@ -258,7 +281,10 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
 }
 
 function printBuildErrors(host: CliHost, diagnostics: HostFace['diagnostics']): boolean {
-  const errors = diagnostics.map((d) => ({ ...d, fileName: relativeTo(host.cwd, d.fileName) }));
+  const errors = diagnostics.map((d) => ({
+    ...d,
+    fileName: relativeTo(host.cwd, d.fileName),
+  }));
   for (const note of formatBuildNotes(errors)) host.stdout(`${note}\n`);
   if (!errors.some((d) => d.category === 'error')) return false;
   host.stderr(`${formatBuildErrors(errors)}\n`);

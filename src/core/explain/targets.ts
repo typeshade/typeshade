@@ -101,8 +101,8 @@ export function wgslPrograms(
 
 const isDrawn = (f: FuncDecl): boolean => stageOf(f) !== 'compute' || isPortableComputeEntry(f);
 
-function withOnly(module: ModuleDecl, entry: FuncDecl): ModuleDecl {
-  const { fns, bindings } = reachFrom(module, [entry]);
+export function withOnly(module: ModuleDecl, ...entries: FuncDecl[]): ModuleDecl {
+  const { fns, bindings } = reachFrom(module, entries);
   return {
     ...module,
     funcs: module.funcs.filter((f) => fns.has(f.name)),
