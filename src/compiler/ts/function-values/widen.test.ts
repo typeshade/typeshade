@@ -309,6 +309,32 @@ function adds(p: P, a: f32 = 2.): f32 { p.k = p.k + a; return p.k; }
     );
   });
 
+  it('runs a dropped argument of a function with no result, and drops a function', () => {
+    const head = `${WRITES}type Quiet = (p: P, i: f32) => void;
+type WithRun = (p: P, run: () => void) => f32;
+function quiet(p: P) { p.k = p.k + 2.; }
+`;
+    givesFrom(withP(head, 'const h = quiet; const g: Quiet = h; g(p, seven(p)); return p.k;'), 9);
+    givesFrom(
+      withP(
+        head,
+        'let y = 0.; const h = nine; const g: WithRun = h; const r = g(p, () => { y += 1.; }); return r + p.k + y;',
+      ),
+      18,
+    );
+  });
+
+  it('says why a default that reads a local cannot be filled', () => {
+    const { compiler } = bothHalves(
+      withP(
+        WRITES,
+        'let z = 1.; function adds(x: f32, y: f32 = z): f32 { return x + y; } const h = adds; return h(1.);',
+      ),
+    );
+    expect(compiler.join()).toContain('TS8099');
+    expect(compiler.join()).not.toContain('expects 2 argument(s)');
+  });
+
   it('refuses an argument that it does not take by the error inside the argument', () => {
     refusesWith(
       'const h = nine; const g: Op = h; return g(p, missing);',
