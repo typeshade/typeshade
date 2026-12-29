@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import type { Expr, ModuleDecl } from '../../ir/nodes.js';
+import { f32T, structT, u32T } from '../../ir/types.js';
+import { uniformityViolations } from '../uniformity.js';
 
 const HEAD = `"use typeshade";
 type Fn = (x: f32) => f32;
@@ -228,5 +231,67 @@ describe('the place of a refusal in a call that a union chooses (Rule 12.5)', ()
       if (q.x > 0.) { f = (x: f32): f32 => { const d = dpdx(c); return typeof d === "number" ? d : d.x; }; }
       return vec4(f(q.y));`);
     refusalAt(withoutUnused(source), 'dpdx(c)');
+  });
+});
+
+describe('the cost of a nested choice (Rule 8.5)', () => {
+  const held = structT('Held');
+  const q: Expr = { op: 'param', type: f32T, name: 'q' };
+  const made = (tag: number): Expr => ({
+    op: 'construct',
+    type: held,
+    args: [{ op: 'lit', type: u32T, value: tag }],
+  });
+  const nested = (depth: number): Expr =>
+    depth === 0
+      ? made(0)
+      : {
+          op: 'select',
+          type: held,
+          cond: { op: 'compare', type: { kind: 'scalar', scalar: 'bool' }, cmp: '>', a: q, b: q },
+          ifTrue: made(depth),
+          ifFalse: nested(depth - 1),
+        };
+
+  const visitsAt = (depth: number): number => {
+    let visits = 0;
+    const by = nested(depth);
+    const m = {
+      consts: [],
+      structs: [{ name: 'Held', fields: [{ name: 'tag', type: u32T }] }],
+      bindings: [],
+      funcs: [
+        {
+          name: 'fs',
+          stage: 'fragment',
+          params: [{ name: 'q', type: f32T, location: 0 }],
+          ret: f32T,
+          body: [
+            {
+              s: 'return',
+              expr: {
+                op: 'matchExpr',
+                type: f32T,
+                scrutinee: { op: 'member', type: u32T, base: by, name: 'tag' },
+                cases: [[0, { op: 'call', type: f32T, fn: 'dpdx', args: [q] }]],
+                default: q,
+              },
+            },
+          ],
+        },
+      ],
+    } as unknown as ModuleDecl;
+    const choosesBy = (type: { readonly kind: string }): 'function' | undefined => {
+      visits++;
+      return type.kind === 'struct' ? 'function' : undefined;
+    };
+    expect(uniformityViolations(m, { choosesBy })).toHaveLength(1);
+    return visits;
+  };
+
+  it('grows with the depth of the choice, not with a power of it', () => {
+    const step = visitsAt(5) - visitsAt(4);
+    expect(step).toBeGreaterThan(0);
+    expect(visitsAt(16) - visitsAt(15)).toBe(step);
   });
 });

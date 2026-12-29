@@ -228,6 +228,33 @@ function a2(a: f32, b: vec2): f32 { return a - b.y; }
   });
 });
 
+describe('an argument that a chosen function does not take (Rule 7.9)', () => {
+  const declarations = `let ga: array<f32, 2> = [1., 2.];
+let n: f32 = 0.;
+function mark(d: f32): f32 { n = n * 10. + d; return d; }
+function wrg(a: f32): f32 { ga[1] = a; return a; }
+function rep(a: f32): f32 { ga = [a, 41.]; return 1.; }
+function plus(a: f32): f32 { return a + 1.; }
+function twice(a: f32): f32 { return a * 2.; }
+function more(a: f32, b?: f32): f32 { return a + (b ?? 3.); }
+function pair(a: f32, b: f32): f32 { return a * 3. + b; }
+`;
+  const start = 'ga = [1., 2.]; n = 0.;';
+  const one = 'const e: (a: f32, b?: f32) => f32 = x > 0. ? plus : twice;';
+  const two = 'const e: (a: f32, b?: f32) => f32 = x > 0. ? plus : more;';
+
+  it.each([
+    ['after a read of the list that it writes', 'ga[1] * 10. + e(1., wrg(4.))'],
+    ['after the argument before it', 'ga[1] * 10. + e(wrg(3.), wrg(4.)) + ga[1]'],
+    ['after a call and before a read', 'wrg(5.) * 10. + e(ga[1], rep(4.)) + ga[1]'],
+    ['after the first argument of the outer call', 'pair(ga[1], e(1., wrg(4.)))'],
+    ['between two calls', 'mark(1.) * 100. + e(mark(2.), mark(3.)) * 10. + mark(4.) + n'],
+    ['inside another held call', 'n * 5. + e(1., e(1., mark(3.))) + n * 10.'],
+  ])('runs %s', (_name, value) => {
+    for (const held of [one, two]) agrees(`${start} ${held} return ${value};`, declarations);
+  });
+});
+
 describe('a debugger pause in the arguments of a held call (Rule 3.2)', () => {
   it('stops on the line that each argument is written on', () => {
     const { module } = bothTake(`"use typeshade";
@@ -267,5 +294,30 @@ export function fs(q: location<0, vec2>): vec4 {
   return vec4(read(t, 4., mark(1.)) + n);
 }`).result;
     expect(wgsl!.match(/let _arg\w* = .*;/g)).toEqual(['let _arg = mark(1.0);']);
+  });
+});
+
+describe('the length of a nest of held calls (Rule 7.9)', () => {
+  const nest = (depth: number, wrap: (inner: string) => string): number => {
+    let value = 'x';
+    for (let i = 0; i < depth; i++) value = wrap(value);
+    return agrees(
+      `const g = x > 0. ? plus : twice; return ${value};`,
+      `function plus(x: f32): f32 { return x + 1.; }
+function twice(x: f32): f32 { return x * 0.5; }
+function maybe(x: f32): f32 | undefined { return x > 2. ? undefined : x; }
+`,
+    ).length;
+  };
+
+  it.each([
+    ['a call as the argument', (inner: string) => `g(${inner})`],
+    ['a call left of ??', (inner: string) => `g(maybe(${inner}) ?? 1.)`],
+    ['a call in an arm of a ?:', (inner: string) => `g(x > 1. ? ${inner} : 1.)`],
+  ] as const)('grows by the same text with each level: %s', (_name, wrap) => {
+    const early = nest(4, wrap) - nest(3, wrap);
+    const late = nest(8, wrap) - nest(7, wrap);
+    expect(early).toBeGreaterThan(0);
+    expect(late).toBeLessThan(early * 1.5);
   });
 });

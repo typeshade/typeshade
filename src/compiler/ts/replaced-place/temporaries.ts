@@ -1,6 +1,8 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
+import { isOrderedTemp } from '../../../core/ir/ordered-temp.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { movedTempOf, unitOf } from '../sequence/moved.js';
 
 export type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
 
@@ -21,22 +23,35 @@ const choosing = (s: Stmt): readonly Expr[] => {
   return s.s === 'switch' ? [s.scrut] : [];
 };
 
+interface Around {
+  readonly span: SourceSpan | undefined;
+  readonly conditions: readonly Expr[];
+  readonly unit: string | undefined;
+}
+
+const NOTHING_AROUND: Around = { span: undefined, conditions: [], unit: undefined };
+
 export function eachSpanned(
   body: readonly Stmt[],
-  visit: (s: Stmt, span: SourceSpan | undefined, conditions: readonly Expr[]) => void,
+  visit: (s: Stmt, span: SourceSpan | undefined, at: Around) => void,
 ): void {
-  const step = (s: Stmt, outer: SourceSpan | undefined, outerConditions: readonly Expr[]): void => {
-    const span = s.span ?? outer;
-    const conditions = sameSpan(span, outer) ? outerConditions : [];
-    visit(s, span, conditions);
-    const inner = [...conditions, ...choosing(s)];
+  const step = (s: Stmt, outer: Around): void => {
+    const span = s.span ?? outer.span;
+    const conditions = sameSpan(span, outer.span) ? outer.conditions : [];
+    const unit = outer.unit ?? unitOf(s);
+    visit(s, span, { span, conditions, unit });
+    const inner: Around = {
+      span,
+      conditions: [...conditions, ...choosing(s)],
+      unit: movedTempOf(s) === undefined ? undefined : unit,
+    };
     eachStmtExpr(
       s,
       () => undefined,
-      (child) => step(child, span, inner),
+      (child) => step(child, inner),
     );
   };
-  for (const s of body) step(s, undefined, []);
+  for (const s of body) step(s, NOTHING_AROUND);
 }
 
 const partOfList = (e: Expr): string | undefined =>
@@ -59,6 +74,7 @@ interface Pattern {
 
 interface Stored {
   readonly span: SourceSpan | undefined;
+  readonly orderedIn: string | undefined;
   readonly values: Expr[];
 }
 
@@ -66,23 +82,26 @@ export class Temporaries {
   private readonly byName = new Map<string, Stored>();
   private readonly patterns = new Map<string, Pattern>();
   private readonly dropped: Stored[];
+  private readonly ordered = new Set<string>();
 
   constructor(body: readonly Stmt[]) {
     const read = new Set<string>();
-    eachSpanned(body, (s, span, conditions) => {
+    eachSpanned(body, (s, span, { conditions, unit }) => {
       eachStmtExpr(
         s,
         (e) => namesIn(e).forEach((name) => read.add(name)),
         () => undefined,
       );
       if (s.s === 'let') {
-        this.store(s.name, span, [s.expr]);
+        this.store(s.name, span, [s.expr], isOrderedTemp(s) ? unit : undefined);
         if (PATTERN_SOURCE.test(s.name)) this.patterns.set(s.name, { span, targets: [] });
       } else if (s.s === 'var') this.store(s.name, span, s.init === undefined ? [] : [s.init]);
       else if (s.s === 'assign' && s.target.op === 'varref')
         this.store(s.target.name, span, [...conditions, s.expr]);
       if (s.s === 'assign') this.patternOf(s.expr, span)?.targets.push(s.target);
     });
+    for (const [name, { orderedIn }] of this.byName)
+      if (orderedIn !== undefined) this.ordered.add(name);
     this.dropped = [...this.byName]
       .filter(([name]) => ARGUMENT.test(name) && !read.has(name))
       .map(([, stored]) => stored);
@@ -92,13 +111,13 @@ export class Temporaries {
     const pattern = this.patternOf(s.expr, span);
     if (pattern === undefined) return [];
     const later = pattern.targets.slice(pattern.targets.indexOf(s.target) + 1);
-    return later.flatMap((target) => this.behind(target, pattern.span).slice(1));
+    return later.flatMap((target) => this.behind(target, pattern.span, this.ordered).slice(1));
   }
 
-  valuesOf(s: Write, span: SourceSpan | undefined): Expr[] {
+  valuesOf(s: Write, span: SourceSpan | undefined, unit: string | undefined): Expr[] {
     const values = this.behind(s.expr, this.statementOf(s, span), namesIn(s.target));
     return this.patternOf(s.expr, span) === undefined
-      ? [...values, ...this.droppedArguments(span)]
+      ? [...values, ...this.droppedArguments(span, unit)]
       : values;
   }
 
@@ -106,9 +125,11 @@ export class Temporaries {
     return this.behind(index, this.statementOf(s, span));
   }
 
-  private droppedArguments(span: SourceSpan | undefined): Expr[] {
+  private droppedArguments(span: SourceSpan | undefined, unit: string | undefined): Expr[] {
     return this.dropped
-      .filter((stored) => sameSpan(stored.span, span))
+      .filter((stored) =>
+        stored.orderedIn === undefined ? sameSpan(stored.span, span) : stored.orderedIn === unit,
+      )
       .flatMap((stored) => stored.values.flatMap((value) => this.behind(value, span)));
   }
 
@@ -133,14 +154,21 @@ export class Temporaries {
         if (x.op !== 'varref' || seen.has(x.name) || PATTERN_SOURCE.test(x.name)) return;
         seen.add(x.name);
         const stored = this.byName.get(x.name);
-        if (stored !== undefined && sameSpan(stored.span, span)) found.push(...stored.values);
+        if (stored === undefined) return;
+        if (stored.orderedIn !== undefined || sameSpan(stored.span, span))
+          found.push(...stored.values);
       });
     return found;
   }
 
-  private store(name: string, span: SourceSpan | undefined, values: readonly Expr[]): void {
+  private store(
+    name: string,
+    span: SourceSpan | undefined,
+    values: readonly Expr[],
+    orderedIn?: string,
+  ): void {
     const known = this.byName.get(name);
-    if (known === undefined) this.byName.set(name, { span, values: [...values] });
+    if (known === undefined) this.byName.set(name, { span, orderedIn, values: [...values] });
     else if (sameSpan(known.span, span)) known.values.push(...values);
   }
 }

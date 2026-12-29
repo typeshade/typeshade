@@ -92,6 +92,41 @@ function noise(x: f32): f32 { let r = x; for (let i = 0; i < 4; i++) { r = fract
     expect(entry.indexOf('noise(')).toBeGreaterThan(entry.indexOf('if ((q.y > 0.3))'));
   });
 
+  it.each([
+    ['a loop whose body writes its own counter', 'own(x)', 'own('],
+    ['a loop that a call of a call reaches', 'open2(x)', 'open('],
+  ] as const)('holds %s in the arm, before the choice', (_name, argument, call) => {
+    const source = `"use typeshade";
+function plus(x: f32): f32 { return x + 1.; }
+function twice(x: f32): f32 { return x * 2.; }
+function own(x: f32): f32 { let r = 0.; for (let i: i32 = 0; i < 4; i++) { if (x > 9.) { i += 1; } r += x; } return r; }
+function open(x: f32): f32 { let r = 0.; for (let i: i32 = 0; f32(i) < x; i++) { r += x; } return r; }
+function open1(x: f32): f32 { return open(x) + 1.; }
+function open2(x: f32): f32 { return open1(x) * 2.; }
+export function f(x: f32): f32 { const g = x > 0. ? plus : twice; return x > 1. ? g(${argument}) : 1.; }
+@fragment export function fs(q: location<0, vec2>): vec4 { return vec4(f(q.x)); }`;
+    const [wgsl] = [0.5, 3, 12].map(
+      (x) => takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x])).result.wgsl!,
+    );
+    const entry = wgsl!.slice(wgsl!.indexOf('@fragment'));
+    const held = entry.split('\n').findIndex((line) => line.includes('_arg = '));
+    expect(entry.split(call)).toHaveLength(2);
+    expect(entry.split('\n')[held]).toContain(call);
+    expect(entry.split('\n')[held - 1]).toContain('if (');
+  });
+
+  it('writes no choice inside another where one function does not take the argument', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+let n: f32 = 0.;
+function mark(d: f32): f32 { n = n * 10. + d; return d; }
+function plus(x: f32): f32 { return x + 1.; }
+@fragment export function fs(q: location<0, vec2>): vec4 {
+  const f: (x: f32, y?: f32) => f32 = q.x > 0. ? plus : (a: f32, b?: f32) => a + (b ?? 3.);
+  return vec4(f(1., f(n, mark(3.)))); }`).result;
+    expect(wgsl!.split('switch ')).toHaveLength(3);
+    expect(wgsl!).not.toMatch(/switch [^}]*switch /);
+  });
+
   it('steps over the arm that is not taken and shows no temporary', () => {
     const { module } = bothTake(`"use typeshade";
 function id(x: f32): f32 { return x + 1.; }

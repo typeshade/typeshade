@@ -177,7 +177,7 @@ export function refuseReplacedPlaces(
     const scope = replacements.scopeOf(f);
     const temporaries = new Temporaries(f.body);
     const refused: SourceSpan[] = [];
-    eachSpanned(f.body, (s, span) => {
+    eachSpanned(f.body, (s, span, { unit }) => {
       if (!isWrite(s) || (s.target.op !== 'member' && s.target.op !== 'index')) return;
       const replaces = (values: readonly Expr[], held: Expr): boolean => {
         const path = scope.pathOf(held);
@@ -188,7 +188,7 @@ export function refuseReplacedPlaces(
         (e.op === 'index' && replaces(temporaries.indexValuesOf(s, e.idx, span), e.base)) ||
         ((e.op === 'index' || e.op === 'member') && indexReplaces(e.base));
       const holder = s.target.base;
-      const before = [...temporaries.valuesOf(s, span), ...temporaries.movedAheadOf(s, span)];
+      const before = [...temporaries.valuesOf(s, span, unit), ...temporaries.movedAheadOf(s, span)];
       if (!replaces(before, holder) && !indexReplaces(s.target)) return;
       if (refused.some((earlier) => sameSpan(earlier, span))) return;
       if (span !== undefined) refused.push(span);

@@ -3144,8 +3144,9 @@ call in the body to an author's `function _w` reached the counter, which Tint re
 
 Three shapes are refused. A vector is not an array (`TS8003`): index it, or write it into an
 `array<T, N>`. The array has to be a name, or a member or index path to one (`TS8006`), because
-it is read on every trip: `const xs = make(); for (const x of xs)`. And `for…in` stays `TS8013`,
-since a shader value has no keys to enumerate. In the editor the ambient `array` and list types
+it is read on every trip: `const xs = make(); for (const x of xs)`. A call of a held function that
+gives a new object (§70, rule 3) is the exception: the compiler holds its result for the loop. And
+`for…in` stays `TS8013`, since a shader value has no keys to enumerate. In the editor the ambient `array` and list types
 are iterable, so the loop type-checks there too.
 
 **Before #203**, three things about the counted loop changed, and they still hold.
@@ -8864,10 +8865,12 @@ case runs only for its tag, so a call in a case is under a branch on the value t
 The table names this form where the choice is an expression. A call of a held function whose result
 nothing reads is a `switch` statement, and its sentence is the one of an `if` or a `switch`.
 
-- An argument of the call, or an operand of the operation, that holds a call, a derivative, a
-  sample or another choice runs once, before the choice. It is not in a case. The arguments run in
-  the order in which they are written (Rule 7.9). In an arm of a `?:`, they run in that arm, and §31
-  gives the one exception.
+- An argument of the call, or an operand of the operation, that writes a variable, takes a
+  derivative or a sample, calls a host function that has no `@pure`, or holds another choice by a
+  tag, runs once, before the choice. It is not in a case. A call without such an effect, as in
+  `f(plus(q.y))`, can stand in the text of a case. One case runs, so such a call runs once at most.
+  The arguments run in the order in which they are written (Rule 7.9). In an arm of a `?:`, they
+  run in that arm, and §31 gives the one exception.
 - An object, an array or a place that the function writes stays the author's own object. Where such
   an argument stands before one that runs, or runs itself, the compiler writes the choice into a
   function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes
@@ -8881,9 +8884,15 @@ nothing reads is a `switch` statement, and its sentence is the one of an `if` or
   value. So a derivative or an implicit-LOD sample whose operand reads a captured value is `TS8052`
   where the choice is not uniform. Compute the derivative before the choice, and capture its
   result.
-- The choice of a function value that a call returns, that a field of an object holds or that two
-  calls of a helper give differently is `unknown`. A derivative there stays where it is written
-  when the compiler cannot move it, and Tint owns the rule, as for every `unknown` below.
+- The choice of a function value that a field of an object holds is `unknown`. So is the choice of
+  one that a call returns, where a function value of that signature holds a captured value. Without
+  a captured value, the compiler reads the choice inside the call: `pick(q.x)(q.y)`, where `pick`
+  tests its argument, is a choice on `q`. A derivative under an `unknown` choice stays where it is
+  written when the compiler cannot move it, and Tint owns the rule, as for every `unknown` below.
+- Two calls of a helper can give it different functions. The choice inside the helper is not
+  uniform where one of the calls gives a function that a non-uniform value chose, as in
+  `ap(q.x > 0. ? L : A, q.y) + ap(A, q.y)`. Otherwise it is `unknown` where a captured value is not
+  uniform.
 - A barrier and a subgroup call in a case are `TS8052` where the choice is not uniform. This holds
   also where the function makes the same call twice and the optimizer would move it ahead of the
   `switch`: the invocations that did not choose it would then take part.
@@ -13721,8 +13730,10 @@ export function f(): f32 {
 3. **A new object is one the source shows to be new.** The forms are `new`, an object literal,
    an array literal, `structuredClone(v)` of a struct that is no class, `xs.slice()` and
    `xs.map(f)` of values, and a call of a function of the file whose every `return` gives an
-   object that the function built and stored nowhere else. A store of a new object is no
-   refusal. A call of a function that may give back an object that has a name is no new object.
+   object that the function built and stored nowhere else. A call of a held function (§14) is a
+   new object where each function of its `switch` is such a function, and so is a field of the
+   result. A store of a new object is no refusal. A call of a function that may give back an
+   object that has a name is no new object.
 
 ```ts
 // accepted: rule 3. `mk(3.)` builds its result and stores it nowhere else.

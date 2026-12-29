@@ -285,7 +285,7 @@ export function checkReferenceAliases(
           diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),
         );
       };
-      const shownWriters = writingFunctions(callee, byName, writes, sourceFile).map(shownOf);
+      const shownWriters = writingFunctions(callee, byName, sourceFile).map(shownOf);
       const reportWriters = (message: (shown: string) => string): void =>
         shownWriters.map(message).forEach(report);
       for (let i = 0; i < refs.length; i++) {

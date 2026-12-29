@@ -6,6 +6,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isReference, isTheSameLater } from '../sequence/arguments.js';
 import { mustRunOnce, argumentsRunFirst } from '../sequence/runs-once.js';
 import { argumentsFor, throughHelper, type HeldArguments, type HeldBody } from './held-once.js';
+import { functionValueSignature } from './registry.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
 
 const lastThatRuns = (args: readonly Expr[], scope: LoweringScope): number =>
@@ -32,6 +33,7 @@ export function runBeforeChoice(
   diagnostics: TsCompilerDiagnostic[],
 ): BeforeChoice | undefined {
   const { name } = held.type as { name: string };
+  const { ret } = functionValueSignature(held.type)!;
   if (!scope.canHoist() || functionValueMembers(sourceFile, name).length < 2) return undefined;
   const found: TsCompilerDiagnostic[] = [];
   const { value: passed, drop } = scope.tentatively(() =>
@@ -44,7 +46,7 @@ export function runBeforeChoice(
   if (
     passed === undefined ||
     !argumentsRunFirst(passed.args, scope) ||
-    passed.args.every((arg) => scope.isAlreadyHeld(arg))
+    (isReference(ret) && passed.args.every((arg) => scope.isAlreadyHeld(arg)))
   ) {
     drop();
     return undefined;

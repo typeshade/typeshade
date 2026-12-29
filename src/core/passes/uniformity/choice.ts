@@ -1,7 +1,7 @@
 import type { Expr } from '../../ir/nodes.js';
 import { classify } from './classify.js';
 import { joinKnown, widestChoice } from './lattice.js';
-import type { Choice, Chosen, Cx, Env, Known, Via } from './types.js';
+import type { Choice, Chosen, Cx, Env, Known, KnownOf, Via } from './types.js';
 
 const UNKNOWN_CHOICE: Chosen = {
   at: 'unknown',
@@ -25,17 +25,17 @@ export function joinArgument(a: Known, b: Known): Known {
   return { ...whole, choice: a.choice.at === b.choice.at ? joined : { ...joined, at: 'unknown' } };
 }
 
-function choiceOfTag(cx: Cx, env: Env, tag: Expr): Chosen {
+function choiceOfTag(cx: Cx, tag: Expr, of: KnownOf): Chosen {
   if (tag.op === 'lit') return { at: 'uniform', why: 'a constant', tag: Number(tag.value) };
   if (tag.op === 'member' && cx.source.choosesBy?.(tag.base.type) !== undefined)
-    return classify(cx, env, tag.base).choice ?? UNKNOWN_CHOICE;
-  const { at, why } = classify(cx, env, tag);
+    return of(tag.base).choice ?? UNKNOWN_CHOICE;
+  const { at, why } = of(tag);
   return { at, why, tag: 'varies' };
 }
 
-function pickedOf(cx: Cx, env: Env, by: Expr, arms: readonly Expr[]): Chosen {
-  const start: Chosen = classify(cx, env, by);
-  const parts = arms.map((arm) => classify(cx, env, arm).choice ?? UNKNOWN_CHOICE);
+function pickedOf(by: Expr, arms: readonly Expr[], of: KnownOf): Chosen {
+  const start: Chosen = of(by);
+  const parts = arms.map((arm) => of(arm).choice ?? UNKNOWN_CHOICE);
   const { at, why } = parts.reduce((a, b) => widestChoice(a, b, 'varies'), start);
   return { at, why, tag: 'varies' };
 }
@@ -47,16 +47,16 @@ const holdsOnlyItsTag = (cx: Cx, e: Expr): boolean =>
 const isModuleVariable = (cx: Cx, name: string): boolean =>
   (cx.m.vars ?? []).some((v) => v.name === name);
 
-export function choiceOf(cx: Cx, env: Env, e: Expr, whole: Known): Chosen {
+export function choiceOf(cx: Cx, e: Expr, whole: Known, of: KnownOf): Chosen {
   switch (e.op) {
     case 'construct':
-      return e.args[0] === undefined ? UNKNOWN_CHOICE : choiceOfTag(cx, env, e.args[0]);
+      return e.args[0] === undefined ? UNKNOWN_CHOICE : choiceOfTag(cx, e.args[0], of);
     case 'select':
-      return pickedOf(cx, env, e.cond, [e.ifTrue, e.ifFalse]);
+      return pickedOf(e.cond, [e.ifTrue, e.ifFalse], of);
     case 'matchExpr':
-      return pickedOf(cx, env, e.scrutinee, [...e.cases.map(([, arm]) => arm), e.default]);
+      return pickedOf(e.scrutinee, [...e.cases.map(([, arm]) => arm), e.default], of);
     case 'index': {
-      const { at, why } = classify(cx, env, e.idx);
+      const { at, why } = of(e.idx);
       return at === 'non-uniform' ? { at, why } : UNKNOWN_CHOICE;
     }
     case 'call':

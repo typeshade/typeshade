@@ -46,6 +46,8 @@ export interface Known {
   readonly unproven?: Unproven | undefined;
 }
 
+export type KnownOf = (e: Expr) => Known;
+
 export interface Chosen {
   readonly at: Uniformity;
   readonly why: string;

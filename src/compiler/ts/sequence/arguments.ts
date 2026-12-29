@@ -34,19 +34,11 @@ export function isReference(t: ShaderType): boolean {
   return !isUnion(t) && functionValueSignature(t) === undefined;
 }
 
-export const isConstant = (e: Expr): boolean =>
+const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
 
 export const isTheSameLater = (e: Expr): boolean =>
   e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
-
-const isFixedPlace = (e: Expr): boolean =>
-  e.op === 'varref' ||
-  e.op === 'param' ||
-  (e.op === 'member' && isFixedPlace(e.base)) ||
-  (e.op === 'index' && isFixedPlace(e.base) && isConstant(e.idx));
-
-export const isFixedObject = (e: Expr): boolean => isReference(e.type) && isFixedPlace(e);
 
 interface Objects {
   readonly places: readonly Expr[];

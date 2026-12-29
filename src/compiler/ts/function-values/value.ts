@@ -34,6 +34,7 @@ import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { runBeforeChoice } from './before-choice.js';
 import { afterCallee, calledThroughHelper, takenOnce, type HeldBody } from './held-once.js';
+import { noteHeldCall } from './held-call-members.js';
 import { callsRefusedHolder } from '../function-constants/held-writes.js';
 import {
   functionValueCaptures,
@@ -195,7 +196,9 @@ export function heldMemberCalls(
       return undefined;
     }
     const setup = decls.length > 1 ? scope.takeHoisted(mark) : [];
-    calls.push({ call: runningFirst(call, hoisted ?? []), setup });
+    const dropsOne = lowered !== undefined && takes[i]! < lowered.length;
+    const ahead = dropsOne ? lowered.filter((arg) => scope.runsCode(arg)) : [];
+    calls.push({ call: runningFirst(call, hoisted ?? ahead), setup });
   }
   return calls;
 }
@@ -208,6 +211,7 @@ export function lowerHeldCall(
   diagnostics: TsCompilerDiagnostic[],
   args?: readonly Expr[],
 ): Expr | undefined {
+  noteHeldCall(node, (callee.type as { name: string }).name);
   const body: HeldBody = (held, passed, into) => {
     const value = lowerHeldCall(node, held, sourceFile, scope, into, passed);
     return value && [{ s: 'return', expr: value }];

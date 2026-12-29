@@ -3,7 +3,7 @@ import { stageOf } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
 import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { argAccess } from '../access.js';
-import type { Known, Env, Cx, NonUniformSource } from './types.js';
+import type { Known, Env, Cx, KnownOf, NonUniformSource } from './types.js';
 import { choiceOf } from './choice.js';
 import { join, UNKNOWN, joinKnown } from './lattice.js';
 
@@ -78,13 +78,25 @@ export const CAPTURED =
   'a captured variable, which the compiler keeps in a module variable that each invocation owns';
 
 export function classify(cx: Cx, env: Env, e: Expr): Known {
-  const whole = classifyWhole(cx, env, e);
+  const known = new Map<Expr, Known>();
+  const of: KnownOf = (x) => {
+    const before = known.get(x);
+    if (before !== undefined) return before;
+    const whole = classifyWhole(cx, env, x, of);
+    const out = withChoice(cx, x, whole, of);
+    known.set(x, out);
+    return out;
+  };
+  return of(e);
+}
+
+function withChoice(cx: Cx, e: Expr, whole: Known, of: KnownOf): Known {
   if (cx.source.choosesBy?.(e.type) !== undefined)
-    return { ...whole, choice: choiceOf(cx, env, e, whole) };
+    return { ...whole, choice: choiceOf(cx, e, whole, of) };
   return whole.choice === undefined ? whole : { ...whole, choice: undefined };
 }
 
-function classifyWhole(cx: Cx, env: Env, e: Expr): Known {
+function classifyWhole(cx: Cx, env: Env, e: Expr, of: KnownOf): Known {
   switch (e.op) {
     case 'lit':
     case 'constref':
@@ -139,7 +151,7 @@ function classifyWhole(cx: Cx, env: Env, e: Expr): Known {
           if (known) return known;
         }
       }
-      return classify(cx, env, base);
+      return of(base);
     }
     case 'call': {
       const builtin = e.declRef === undefined && !isHostCall(e, hostNames(cx.m));
@@ -155,14 +167,14 @@ function classifyWhole(cx: Cx, env: Env, e: Expr): Known {
       if (builtin && isKnownIntrinsic(e.fn)) {
         return e.args.length === 0
           ? { at: 'unknown', why: `${e.fn}(…)` }
-          : joinAll(cx, env, e.args, `${e.fn}(…)`);
+          : joinOf(of, e.args, `${e.fn}(…)`);
       }
       if (cx.source.isCaptureStore?.(e.fn) === true) return { at: 'non-uniform', why: CAPTURED };
       const summary = cx.retDeps(e, cx.f);
       const reaching =
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.result.params.has(i));
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
-      const fromArgs = joinAll(cx, env, reaching, callee);
+      const fromArgs = joinOf(of, reaching, callee);
       if (summary?.result.nonUniform !== undefined)
         return {
           at: 'non-uniform',
@@ -179,29 +191,27 @@ function classifyWhole(cx: Cx, env: Env, e: Expr): Known {
     case 'binop':
     case 'compare':
     case 'logical':
-      return joinAll(cx, env, [e.a, e.b], 'the expression');
+      return joinOf(of, [e.a, e.b], 'the expression');
     case 'unop':
-      return classify(cx, env, e.a);
+      return of(e.a);
     case 'construct':
-      return e.args.length === 0 ? UNKNOWN : joinAll(cx, env, e.args, 'the expression');
+      return e.args.length === 0 ? UNKNOWN : joinOf(of, e.args, 'the expression');
     case 'index':
-      return joinAll(cx, env, [e.base, e.idx], 'the expression');
+      return joinOf(of, [e.base, e.idx], 'the expression');
     case 'select':
-      return joinAll(cx, env, [e.cond, e.ifTrue, e.ifFalse], 'the expression');
+      return joinOf(of, [e.cond, e.ifTrue, e.ifFalse], 'the expression');
     case 'matchExpr':
-      return joinAll(
-        cx,
-        env,
-        [e.scrutinee, ...e.cases.map(([, v]) => v), e.default],
-        'the expression',
-      );
+      return joinOf(of, [e.scrutinee, ...e.cases.map(([, v]) => v), e.default], 'the expression');
     default:
       return UNKNOWN;
   }
 }
 
-export function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
+function joinOf(of: KnownOf, es: readonly Expr[], fallback: string): Known {
   let out: Known = { at: 'uniform', why: fallback };
-  for (const e of es) out = joinKnown(out, classify(cx, env, e));
+  for (const e of es) out = joinKnown(out, of(e));
   return out;
 }
+
+export const joinAll = (cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known =>
+  joinOf((e) => classify(cx, env, e), es, fallback);

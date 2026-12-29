@@ -1,13 +1,11 @@
 import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import type { FnWrites } from '../../../core/passes/effects.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { shownCallee } from './state.js';
 
 export function writingFunctions(
   callee: FuncDecl,
   funcs: ReadonlyMap<string, FuncDecl>,
-  writes: FnWrites,
   sourceFile: SourceFile,
 ): readonly string[] {
   if (shownCallee(sourceFile, callee.name) === callee.name) return [callee.name];
@@ -18,9 +16,7 @@ export function writingFunctions(
       (e) =>
         eachExpr(e, (x) => {
           const member = x.op === 'call' ? funcs.get(x.fn) : undefined;
-          const written = member && writes.get(member.name);
-          if (member?.params.some((p) => p.mode === 'inout' && written?.has(p.name)))
-            found.add(member.name);
+          if (member?.params.some((p) => p.mode === 'inout')) found.add(member.name);
         }),
       scan,
     );

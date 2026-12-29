@@ -125,17 +125,25 @@ function occurrencesIn(body: readonly Stmt[], name: string): number {
   return count;
 }
 
+function holdsChoice(e: Expr): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    if (x.op === 'matchExpr') found = true;
+  });
+  return found;
+}
+
 export function putBack(
   name: string,
   value: Expr,
   unit: readonly Stmt[],
   later: readonly Stmt[],
-  { fn, reads: of, isCollective }: MoveFacts,
+  { fn, reads: of }: MoveFacts,
 ): Stmt[] | undefined {
   const { least, most } = usesInAll(later, name);
   const isOnce = least === 1 && most === 1;
   if (!isOnce && !(most > 0 && readsOnce(value))) return undefined;
-  if (isCollective(value) && occurrencesIn(later, name) > 1) return undefined;
+  if (holdsChoice(value) && occurrencesIn(later, name) > 1) return undefined;
   if (reads(value, writtenIn(unit, fn), fn, of)) return undefined;
   return later.map((s) => withValue(s, name, value));
 }
