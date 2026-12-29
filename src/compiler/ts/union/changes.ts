@@ -12,6 +12,7 @@ import {
   isReturnStatement,
   isThrowStatement,
 } from 'typescript/ast/is';
+import { breaksOut, continuesIn } from '../fallthrough.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { calledWrites } from '../object-share/called-writes.js';
 import {
@@ -89,7 +90,7 @@ const encloses = (outer: Node, inner: Node): boolean =>
 function isArmThatMissesTheRead(child: Node, n: Node, read: Node): boolean {
   const arms = armsOf(n);
   if (!arms.includes(child) || encloses(child, read)) return false;
-  return leaves(child) || arms.some((arm) => encloses(arm, read));
+  return alwaysLeavesTheFunction(child) || arms.some((arm) => encloses(arm, read));
 }
 
 function armsOf(n: Node): readonly Node[] {
@@ -98,7 +99,8 @@ function armsOf(n: Node): readonly Node[] {
   return n.elseStatement === undefined ? [n.thenStatement] : [n.thenStatement, n.elseStatement];
 }
 
-function leaves(arm: Node): boolean {
+function alwaysLeavesTheFunction(arm: Node): boolean {
   const last = isBlock(arm) ? arm.statements.at(-1) : arm;
-  return last !== undefined && (isReturnStatement(last) || isThrowStatement(last));
+  const endsInAnExit = last !== undefined && (isReturnStatement(last) || isThrowStatement(last));
+  return endsInAnExit && !breaksOut(arm, undefined) && !continuesIn(arm, undefined);
 }

@@ -312,6 +312,31 @@ function sameName(p: f32): f32 { let r = p; for (let i = 0; i < 3; i++) { r = r 
     );
   });
 
+  for (const jump of ['break', 'continue'])
+    it(`an arm that returns, and may ${jump} before that, still counts`, () => {
+      const loop = `for (let i = 0; i < 1; i++) { if (x > 1.) { d(); if (x > 0.) { ${jump}; } return 2.; } }`;
+      refusesRead(
+        'r',
+        `${R} const d = kill; if (typeof r === 'number') { ${loop} return r; } return 9.;`,
+      );
+    });
+
+  it('the same for a union of three members that a function takes', () => {
+    bothRefuse(
+      program(
+        `let r: boolean | f32 | undefined = x; const k = (): f32 => { r = undefined; return 1.; }; const d = k;
+         if (r !== undefined) {
+           for (let i = 0; i < 1; i++) { if (x > 1.) { d(); if (x > 0.) { break; } return 2.; } }
+           return rd(r);
+         } return 9.;`,
+        `function rd(v: boolean | f32): f32 { return typeof v === 'number' ? v : 30.; }`,
+      ),
+      'TS8003',
+      `Argument 1 of "rd" is bool | f32 | undefined, and "rd" takes bool | f32. A struct is its own type ` +
+        `whatever its fields, so pass a value of type bool | f32.`,
+    );
+  });
+
   it('a read that no run reaches is read by its nearest test', () => {
     takes(
       `${R} if (typeof r === 'number') { if (typeof r === 'number') { return r; }
