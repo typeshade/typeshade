@@ -60,13 +60,6 @@ export interface ClassFunction {
   readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
-export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;
-
-export const ctorFnName = (struct: string): string => `${struct}_new`;
-
-export const superFnName = (struct: string, base: string, member: string): string =>
-  `${struct}_super_${base}_${member}`;
-
 export const registry = new WeakMap<FuncDecl, ClassFunction>();
 
 export const collided = new WeakSet<FuncDecl>();

@@ -25,6 +25,7 @@ import { warnClearedReads } from './lower/optional-values/cleared-read-warning.j
 import { warnLostWrites } from './lost-writes.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { writtenNameOf } from './lower/declared-function.js';
+import { writtenFnName } from './joined-names/written-fn-name.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>
@@ -205,6 +206,7 @@ function checkFragmentOnlyOps(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  const shown = new Map(funcs.map((f) => [f.name, writtenFnName(sourceFile, f)]));
   const own = new Map<string, Set<string>>();
   const calls = new Map<string, Set<string>>();
   for (const f of funcs) {
@@ -228,7 +230,7 @@ function checkFragmentOnlyOps(
         const where =
           name === entry.name
             ? `"${entry.name}" is a ${entry.stage} entry`
-            : `"${name}" is reachable from the ${entry.stage} entry "${entry.name}"`;
+            : `"${shown.get(name) ?? name}" is reachable from the ${entry.stage} entry "${entry.name}"`;
         diagnostics.push(
           makeDiagnostic(
             sourceFile,

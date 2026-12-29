@@ -19,7 +19,8 @@ import {
 } from '../math-alias.js';
 import { isMathIdentifier } from '../math-binding.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
-import { classFunctionOf, methodFnName } from './class-methods/model.js';
+import { classFunctionOf } from './class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { lowerAccessorRead } from './class-access.js';
 import { checkFieldAccess, checkStaticFieldAccess, visibleField } from './class-access/checks.js';
 import { checkPrivateStatic } from './class-access/private-static.js';
@@ -206,7 +207,7 @@ function lowerPropertyAccessOf(
       ) {
         return undefined;
       }
-      const fn = emittedCallee(scope, methodFnName(owner, emittedMemberName(prop)));
+      const fn = emittedCallee(scope, methodFnName(sourceFile, owner, emittedMemberName(prop)));
       const asFunction = fn !== undefined && classFunctionOf(fn)?.member === prop;
       const inNamespace = isIdentifier(obj) && scope.declaredName(obj.text) !== obj.text;
       pushDiag(

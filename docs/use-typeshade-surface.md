@@ -4254,11 +4254,15 @@ it, so `let p = new P(2.)` builds `p` itself: `P_new_into(&p, 2.0)` writes `(*_d
 The call keeps its copy when an argument reads the destination or writes a name it is spelled
 with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
-**Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
-naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
-function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
-its name (Rule 3.2).
+**Names.** The emitted name is `Struct_member`: `Ray_at`, `Ray_get_x` for a getter, `Ray_new`
+for the constructor, `Ray_super_Base_at` for the copy that `super.at()` calls. Where a function
+that the file declares at its top, or an earlier member of a class, has that name, the member
+takes a numbered name, `Ray_at_1`, and the other declaration keeps its own (Rule 3.2). A host
+still reads `Ray.at`, and a diagnostic and a stepped frame read `Ray.at` for a member that has
+a numbered name. A member that keeps the joined name steps as `Ray_at`. `self_` is the name the
+object takes in the emitted function (`self` itself is on WGSL's reserved-word list, as `this`
+is). Where the program has a `self_` of its own that the function sees, the object takes a
+fresh name, such as `self__1`, and the program's `self_` keeps its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -13740,7 +13744,10 @@ of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
-`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
+`v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
+it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14749,7 +14756,8 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A subclass may declare a key field with fewer keys than
+its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

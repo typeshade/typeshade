@@ -12,6 +12,7 @@ import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pendi
 import { factsOf, passStateOf } from './sequence/pass-state.js';
 import { NONE, hasWrite, readsAny, isPlace, type Fn } from './sequence/writes.js';
 import { bind, noteNames } from './sequence/names.js';
+import { readsAnOldValue } from './sequence/old-reads.js';
 import { quietChoices } from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/ordered-loop.js';
 import { seqExpr, seqPlace } from './sequence/expressions.js';
@@ -120,9 +121,11 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
     }
     case 'assignOp': {
       const [later] = writesAfterEach([s.target, s.expr], NONE, fn);
+      const read = readsAnOldValue(s.target, fn) ? seqExpr(s.target, out, false, fn) : undefined;
+      const early = read && bind(read, out, fn);
       const target = seqTarget(s.target, out, fn, later!);
-      if (readsAny(target, later!, fn)) {
-        const old = bind(target, out, fn);
+      if (early !== undefined || readsAny(target, later!, fn)) {
+        const old = early ?? bind(target, out, fn);
         const expr = seqExpr(s.expr, out, true, fn);
         const value: Expr = { op: 'binop', type: target.type, bop: s.bop, a: old, b: expr };
         const { bop: _, ...rest } = s;

@@ -5,7 +5,7 @@ import { bodiesOf } from '../class-names/class-bodies.js';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { nearestStatic } from '../class-names/static-member.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { ancestorsOf } from '../lower/class-methods/super-refs.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { isStaticArrow } from '../structs/field-function.js';
@@ -34,8 +34,10 @@ export function shareInheritedArrows(
           continue;
         }
         const emitted = emittedMemberName(written);
-        const target = callees.get(methodFnName(owner.staticHolder ?? owner.decl.name, emitted));
-        const alias = methodFnName(own, emitted);
+        const target = callees.get(
+          methodFnName(sourceFile, owner.staticHolder ?? owner.decl.name, emitted),
+        );
+        const alias = methodFnName(sourceFile, own, emitted);
         if (target === undefined || callees.has(alias)) continue;
         callees.set(alias, target);
         noteHolder(sourceFile, alias, { owner: own });

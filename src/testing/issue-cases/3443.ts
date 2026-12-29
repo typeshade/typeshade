@@ -13,7 +13,6 @@ export function b(x: f32): f32 { gs = [{ v: 1. }, { v: 2. }]; const q = gs[rep(1
 `,
       call: { fn: 'a', args: [0] },
       want: 2,
-      now: { value: [6] },
     },
     secondName: {
       source: `"use typeshade";
@@ -26,7 +25,6 @@ export function b(x: f32): f32 { gs = [{ v: 1. }, { v: 2. }]; const q = gs[rep(1
 `,
       call: { fn: 'b', args: [0] },
       want: 2,
-      now: { value: [6] },
     },
   },
 } satisfies IssueCase;

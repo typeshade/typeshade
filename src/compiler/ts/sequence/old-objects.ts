@@ -2,18 +2,25 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
-import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
+import { objectBefore, type Child } from './arguments.js';
 import { listWalkedBy, methodWalking, walking, type MethodWalk } from './moved.js';
 import { keyOf, placeOf } from './object-places.js';
 import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
+import {
+  isReference,
+  isTakenBefore,
+  readsAnOldObject,
+  runsAny,
+  writtenAfterIt,
+  type Index,
+} from './old-reads.js';
 import { callSpanIn, callSpanInBody, listReadAt, listWalkedAt, textAt } from './shown-list.js';
 import type { ObjectFate } from './object-writes.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { runMoved } from './run-moved.js';
-import { isPlace, readsAny, writesOfUnseen, type Fn } from './writes.js';
+import { isPlace, type Fn } from './writes.js';
 
-type Index = Extract<Expr, { op: 'index' }>;
 type For = Extract<Stmt, { s: 'for' }>;
 
 function refuse(message: string, span: Stmt['span'], fn: Fn): void {
@@ -36,26 +43,6 @@ function refuseReplacedRead(read: Index, fn: Fn): void {
     span ?? fn.self.span,
     fn,
   );
-}
-
-const wholeValueOf = (e: Expr): Expr =>
-  e.op === 'member' && e.base.type.kind === 'vec' ? wholeValueOf(e.base) : e;
-
-const fateAtIndex = ({ base, idx }: Index, later: readonly Expr[], fn: Fn): ObjectFate =>
-  fn.objects.fateOf(wholeValueOf(base), [idx, ...later], fn.self, waitingStatements(fn));
-
-function isTakenBefore(read: Index, fn: Fn): boolean {
-  if (!runsAny([read.idx], fn)) return false;
-  const fate = fateAtIndex(read, [], fn);
-  if (isReference(read.base.type)) return fate.endsWith('replaced');
-  return fate !== 'kept' || readsAny(read.base, writesOfUnseen(read.idx, fn), fn);
-}
-
-function writtenAfterIt(e: Expr, later: readonly Expr[], fn: Fn): Index | undefined {
-  if (e.op === 'member') return writtenAfterIt(e.base, later, fn);
-  if (e.op !== 'index') return undefined;
-  const isLost = runsAny([e.idx], fn) && fateAtIndex(e, later, fn) === 'changed and replaced';
-  return isLost ? e : writtenAfterIt(e.base, [e.idx, ...later], fn);
 }
 
 function refuseLost(read: Index, fn: Fn): void {
@@ -83,12 +70,6 @@ export function indexParts(read: Index, fn: Fn): Child[] {
       ? { expr: base, place: !isTakenBefore(read, fn) }
       : objectBefore(base, [idx], fn, () => refuseReplacedRead(read, fn));
   return [object, { expr: idx }];
-}
-
-export function readsAnOldObject(e: Expr, fn: Fn): boolean {
-  if (e.op === 'member') return readsAnOldObject(e.base, fn);
-  if (e.op !== 'index') return false;
-  return isTakenBefore(e, fn) || readsAnOldObject(e.base, fn);
 }
 
 export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {

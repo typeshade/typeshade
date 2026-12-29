@@ -12,7 +12,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName } from '../class-names/member-names.js';
+import { accessorFnName } from '../joined-names.js';
 import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import {
   classFunctionOf,
@@ -74,7 +74,7 @@ export function lowerAccessorRead(
     f !== undefined && (f.cf.kind === 'static') === isStatic;
   const found = pick(getter) ? getter : pick(setter) ? setter : undefined;
   if (found === undefined) {
-    const taken = emittedCallee(scope, accessorFnName(struct, 'get', written));
+    const taken = emittedCallee(scope, accessorFnName(sourceFile, struct, 'get', written));
     return taken !== undefined && isCollidedFunction(taken) ? undefined : 'none';
   }
   const shown = `${writtenOwner(struct, sourceFile)}.${written}`;

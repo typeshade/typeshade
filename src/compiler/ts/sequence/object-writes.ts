@@ -122,6 +122,11 @@ function addCommon(into: Replaced, ends: readonly Replaced[]): void {
   for (const [k, p] of first) if (rest.every((e) => e.has(k))) into.set(k, p);
 }
 
+function listOfLastIndex(e: Expr): Expr | undefined {
+  if (e.op === 'index') return e.base;
+  return e.op === 'member' ? listOfLastIndex(e.base) : undefined;
+}
+
 class Walk {
   readonly writes = new Map<string, Place>();
   readonly always: Replaced = new Map();
@@ -177,6 +182,18 @@ class Walk {
     }
   }
 
+  private whereItIsRead(argument: Expr, before: Replaced, after: Replaced): Replaced {
+    const list = listOfLastIndex(argument);
+    const place = list && this.scope.placeOf(list);
+    if (place === undefined) return new Map(after);
+    return new Map(
+      [...after].filter(
+        ([key, r]) =>
+          before.get(key) === r || !(keyOf(r) === keyOf(place) || surelyWithin(place, r)),
+      ),
+    );
+  }
+
   private whenPassed(
     x: Call,
     callee: FuncDecl,
@@ -206,8 +223,9 @@ class Walk {
     }
     if (e.op === 'call') {
       const atArgument = e.args.map((a) => {
+        const before = new Map(replaced);
         this.expr(a, replaced);
-        return new Map(replaced);
+        return this.whereItIsRead(a, before, replaced);
       });
       this.call(e, replaced, atArgument);
       return;
