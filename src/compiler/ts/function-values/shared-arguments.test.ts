@@ -3,6 +3,8 @@ import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-
 
 const HEAD = `"use typeshade";
 type F = (a: f32) => f32;
+type K2 = 'b' | 'c';
+type K3 = 'a' | 'b' | 'c';
 let n: f32 = 0.;
 function g(z: f32): f32 { n = n * 7. + z; return z; }
 function e(z: f32): f32 | undefined { g(z); return z > 4. ? undefined : z; }
@@ -66,5 +68,24 @@ export function t(x: f32): f32 { n = 0; let m = 5; const k = x > 2. ? times : pl
 `;
     expect(typescriptValue(source, 't', [3])).toBe(want);
     takesAsTypeScript(source, 't', [3], want);
+  });
+
+  it.each([
+    [
+      'take other sets of strings',
+      "const p = (k: K3, y: f32): f32 => c * 100. + (k === 'b' ? 20. : 30.) + y; " +
+        'const q = (k: K2, y: f32): f32 => { c += y; return c; }; ' +
+        "const s: (k: K2, y: f32) => f32 = x > 2. ? p : q; return s('b', g(3.)) + n * 1000.;",
+      3123,
+    ],
+    [
+      'take fewer parameters',
+      'const p = (a: f32, b: f32): f32 => c * 100. + a * 10. + b; ' +
+        'const q = (a: f32): f32 => { c += a; return c; }; ' +
+        'const s: (a: f32, b: f32) => f32 = x > 2. ? p : q; return s(g(1.), g(2.)) + n * 1000.;',
+      9112,
+    ],
+  ] as const)('run once where functions that share a captured variable %s', (_, body, want) => {
+    agrees(`let c = 1.; ${body}`, want);
   });
 });

@@ -1,7 +1,7 @@
 ---
 id: '0226'
 title: A compute entry writes a 3D texture, with WGSL's texture_storage_3d
-status: accepted
+status: implemented
 rules:
   - '8.23'
   - '11.11'
@@ -33,7 +33,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                            |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0226`, `status: accepted`. The front matter is the identity and lifecycle authority. `0224` and `0225` are the numbers of open pull requests #3324 and #3335.                                    |
+| Identity and status           | Change proposal `0226`, `status: implemented`. The front matter is the identity and lifecycle authority. `0224` and `0225` are the numbers of open pull requests #3324 and #3335.                                 |
 | Date and attribution          | Written 2026-12-28 UTC by a Claude agent, at the owner's request.                                                                                                                                                 |
 | Request source                | Issue #3341, a need of `typeshade/radiance`. The owner answered "네" on 2026-12-28 to the question whether to write this draft. The owner accepted the proposal on 2026-12-28 (KST), as the approval record says. |
 | Applicability / Effectivity   | The front end, the language service, the WGSL backend, the reflection, the WebGL2 pass program and `typeshade/runtime`. The release version is unassigned.                                                        |
@@ -335,8 +335,8 @@ The answers to the five questions:
 
 The owner answered the three questions on 2026-12-28 (KST), as recorded under them, and asked for the merge
 when the required checks are green. The merge of this proposal with `status: accepted` records the
-acceptance. Stage 1 is implemented (the record below). Stage 2 is not started, so the status stays
-`accepted`.
+acceptance. Stage 1 is implemented (the record below). Stage 2 is implemented (the record below), so the status is
+`implemented`.
 
 ### Configuration and validation record
 
@@ -369,9 +369,9 @@ Deviations and open items:
   the editor's own error on a wrong 2D coordinate is `TS2769`. For a storage texture it is hidden beside
   `TS8041`, and the error of another argument stays. A sampled texture keeps it, as on `main`. Disposition:
   closed.
-- The executed runs are a leg of the compile gate. No program joins `scripts/compute-case.ts`, which "What
-  it touches" names: each program there is compared on the WebGL2 runtime, and that refuses 3D until
-  stage 2. Disposition: closed for stage 1.
+- The executed runs are a leg of the compile gate. No program joined `scripts/compute-case.ts` in stage 1, which "What
+  it touches" names: each program there is compared on the WebGL2 runtime, and that refused 3D.
+  Disposition: closed, stage 2 adds the program case `volume`.
 - A `Texture` of one layer on a `texture_storage_2d_array` binding is now a `TypeError` at the binding. A
   review measured that WebGPU's validation refused it before, so only the words change. Disposition:
   closed.
@@ -379,7 +379,45 @@ Deviations and open items:
   a format; a vertex entry's refusal writes `textureDimensions` and `textureNumLayers` as the author does;
   a kernel loop that stores into a 3D storage texture gets no 2D address advice (Rules 2.1 and 12.5).
   Disposition: closed.
-- Stage 2, the 3D `Texture` of the WebGL2 tier. Disposition: open.
+- Stage 2, the 3D `Texture` of the WebGL2 tier. Disposition: closed by stage 2.
+
+**Stage 2** (branch `claude/magical-galileo-vet7tx`, 2026-12-28): the 3D `Texture` of the WebGL2 tier by the
+table of D3. A Claude sub-agent wrote the implementation.
+
+- `device.texture({ size, dimension: '3d', format })` makes one mip level on `TEXTURE_3D`. The draw programs
+  take a `sampler3D`, which `glStageOf` of `src/core/manifest/gl-stage.ts` did not admit.
+- Formats, measured on 2026-12-28 with the headless shell 1243 of Playwright on SwiftShader, on a 5 by 3 by 4
+  texture: WebGL2 creates each colour format. It attaches a slice of each to a framebuffer except `r8snorm`,
+  `rg8snorm` and `rgba8snorm`. It refuses each depth format. A linear sample between two slices gave the mean
+  for the 8-bit normalized formats and `r16float`, `rg16float`, `rgba16float`, `r32float`, `rg32float` and
+  `rgba32float`. It was not measured for `rgb10a2unorm` and `rg11b10ufloat`.
+
+Checks of stage 2 are in the body of its pull request, with the commit that each ran on. The unit tests are
+`src/runtime/gl-volume-texture.test.ts`, `src/rhi/webgl2-volume.test.ts` and
+`src/runtime/gl-compute-textures.test.ts`. The volume leg writes, samples and draws the volume through
+`typeshade/runtime` on WebGPU and on WebGL2, and the program case `volume` of `scripts/compute-case.ts` holds
+WebGL2 to WebGPU.
+
+Deviations of stage 2:
+
+- `generateMipmaps()` on a 3D texture does nothing and is no `TypeError`, since Rule 11.11 says so for a
+  texture of one level, and WebGPU does the same. Disposition: closed.
+- A draw takes a host `WebGLTexture` made for `TEXTURE_3D` on a `texture_3d` binding, as a compute entry
+  does. Disposition: closed.
+- A 3D `Texture` as a kernel function's 2D texture is refused on every tier. Before, the CPU tier read and
+  wrote its first slice with no error (measured on 2026-12-29), and WebGPU gave a validation error. The fix
+  is a commit of its own, `Change: none, OD-13`. Disposition: closed.
+- A draw with a `texture_cube` binding has no WebGL2 program, as before this change. A draw with a
+  `texture_2d_array` binding has one, and it binds what it is given as `TEXTURE_2D`. It draws black with no
+  exception, for a runtime 2D `Texture` (no GL error) and for a host `WebGLTexture` of `TEXTURE_2D_ARRAY`
+  (`INVALID_OPERATION`). Measured on 2026-12-29 on SwiftShader. It has been so since change 0054
+  (`cc776b9c9`, 2026-10-06). Disposition: open, not in this proposal, in #3392.
+- Found by the review of this stage on a real WebGL2 context, and fixed: a native texture of the wrong
+  target in a 3D slot drew the volume of an earlier draw. `bindTexture` failed (`INVALID_OPERATION`) and the
+  earlier texture stayed on the unit. A 3D texture's `.texture` in a 2D slot did the same within a pass. Now
+  a draw and a pass program bind `null` to the target first, so a wrong target reads black. The `.texture`
+  of a runtime `Texture` of the other dimension is now the `TypeError` of the `Texture` itself, in a draw and
+  in a compute entry. Disposition: closed.
 
 ## What it owes downstream
 

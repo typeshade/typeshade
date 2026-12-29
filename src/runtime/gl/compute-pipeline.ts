@@ -18,7 +18,7 @@ import { at, CallWords, type Bindings, type ComputePipeline } from '../program.j
 import { workgroupsOf } from '../program/entry-checks.js';
 import { notPassRefusal } from '../program/host-pass-encoder.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
-import { samplerOf, textureOf } from '../gl-draw/draw-handles.js';
+import { checkTextureDimension, samplerOf, textureOf } from '../gl-draw/draw-handles.js';
 import { TextureViewImpl } from '../texture-view.js';
 import { GlSampler } from '../../rhi/webgl2/handles.js';
 import { storageOf, packWords, type Given, type GlPipelineOwner } from './binding-values.js';
@@ -82,7 +82,14 @@ export class GlComputePipelineImpl implements ComputePipeline {
       }
       const storageTextures: Record<
         string,
-        { texture: WebGLTexture; width: number; height: number; level: number; levels: number }
+        {
+          texture: WebGLTexture;
+          width: number;
+          height: number;
+          layers: number;
+          level: number;
+          levels: number;
+        }
       > = {};
       for (const t of this.gl.storageTextures ?? []) {
         const g = given.get(t.name);
@@ -146,12 +153,17 @@ export class GlComputePipelineImpl implements ComputePipeline {
       if (v === undefined) throw new TypeError(`${where} is not given.`);
       if (b.resource.resourceKind === 'texture') {
         const dim = b.resource.textureDim ?? '2d';
-        if (dim !== '2d' && (v instanceof GlTextureImpl || v instanceof TextureViewImpl))
+        if (
+          dim !== '2d' &&
+          dim !== '3d' &&
+          (v instanceof GlTextureImpl || v instanceof TextureViewImpl)
+        )
           throw new TypeError(
-            `${where} takes a WebGLTexture made for ${GL_TARGET[dim] ?? dim}: a Texture of the WebGL2 runtime is 2D.`,
+            `${where} takes a WebGLTexture made for ${GL_TARGET[dim] ?? dim}: a Texture of the WebGL2 runtime is 2D or 3D.`,
           );
         const rhi = this.program.rt.rhi;
         const tex = textureOf(rhi, v, where);
+        checkTextureDimension(v, tex, dim, where);
         const view = v instanceof TextureViewImpl ? v : undefined;
         const runtime = view !== undefined || v instanceof GlTextureImpl;
         const range =
@@ -226,6 +238,5 @@ export class GlComputePipelineImpl implements ComputePipeline {
 
 const GL_TARGET: Readonly<Record<string, string>> = {
   '2d-array': 'TEXTURE_2D_ARRAY',
-  '3d': 'TEXTURE_3D',
   cube: 'TEXTURE_CUBE_MAP',
 };

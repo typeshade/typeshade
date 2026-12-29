@@ -301,7 +301,7 @@ describe('a compressed texture on the WebGL2 RHI: it is not a target and not rea
     const { device } = make('bc1-rgba-unorm', [4, 4]);
     expect(() =>
       device.createTexture({ size: [4, 4, 2], format: 'bc1-rgba-unorm', usage: ['sampled'] }),
-    ).toThrow(new TypeError('A 3D or layered texture is not supported yet on the WebGL2 tier.'));
+    ).toThrow(new TypeError('A layered texture is not supported yet on the WebGL2 tier.'));
   });
 
   it('refuses a read-back', async () => {

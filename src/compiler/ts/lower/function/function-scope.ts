@@ -6,6 +6,7 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../../../core/ir/nodes.js';
+import { madeFunctionDefault } from '../../function-values/default-refusal.js';
 import { moduleConstant } from '../../abstract-const/module-constants.js';
 import { TS_CODES } from '../../codes.js';
 import {
@@ -154,6 +155,11 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
+    const unmade = madeFunctionDefault(stub, i, node, scope, sourceFile);
+    if (unmade !== undefined) {
+      if (final) diagnostics.push(...unmade);
+      continue;
+    }
     const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
       scope.lower.expression(node, sourceFile, scope, into, want),
     );

@@ -1,6 +1,7 @@
 import { runGlCompute } from '../src/core/gl-compute.js';
-import { array, createDevice } from '../src/runtime.js';
+import { array, createDevice, type Device, type Texture } from '../src/runtime.js';
 import {
+  DRAWN,
   FILL_WORKGROUPS,
   SIZE,
   type VolumeInput,
@@ -34,19 +35,34 @@ interface NativeDevice {
   queue: { writeTexture(d: object, data: ArrayBufferView, l: object, s: readonly number[]): void };
 }
 
-async function onWebGpu(input: VolumeInput): Promise<VolumeTier> {
-  const rt = await createDevice({ prefer: ['webgpu'] });
-  const native = rt.native as unknown as NativeDevice;
-  native.pushErrorScope('validation');
+function seed(rt: Device, texture: Texture): void {
+  const texels = seeded();
+  if (rt.tier === 'webgpu') {
+    const native = rt.native as unknown as NativeDevice;
+    native.queue.writeTexture(
+      { texture: texture.texture },
+      new Uint16Array([...texels].map(half)),
+      { bytesPerRow: W * 8, rowsPerImage: H },
+      [...SIZE],
+    );
+    return;
+  }
+  const gl = rt.native as WebGL2RenderingContext;
+  gl.bindTexture(gl.TEXTURE_3D, texture.texture as WebGLTexture);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W, H, D, gl.RGBA, gl.FLOAT, texels);
+  gl.bindTexture(gl.TEXTURE_3D, null);
+}
+
+async function onRuntime(input: VolumeInput, tier: 'webgpu' | 'webgl2'): Promise<VolumeTier> {
+  const rt = await createDevice({ prefer: [tier] });
+  if (rt.tier !== tier) throw new Error(`the runtime runs on ${rt.tier}, not ${tier}`);
+  const gl = tier === 'webgl2' ? (rt.native as WebGL2RenderingContext) : undefined;
+  const native = tier === 'webgpu' ? (rt.native as unknown as NativeDevice) : undefined;
+  native?.pushErrorScope('validation');
   const volume = () =>
     rt.texture({ size: [...SIZE], dimension: '3d', format: 'rgba16float', storage: true });
   const [c, v, l] = [volume(), volume(), volume()];
-  native.queue.writeTexture(
-    { texture: c.texture },
-    new Uint16Array([...seeded()].map(half)),
-    { bytesPerRow: W * 8, rowsPerImage: H },
-    [...SIZE],
-  );
+  seed(rt, c);
   const fill = await rt.load(input.fill).compute('fill');
   const first = rt.frame();
   first.dispatch(fill, { c, v, l }, [...FILL_WORKGROUPS]);
@@ -54,20 +70,62 @@ async function onWebGpu(input: VolumeInput): Promise<VolumeTier> {
   const out = array(new Float32Array((2 * TEXELS + 1) * 4));
   const probe = await rt.load(input.probe).compute('probe');
   const second = rt.frame();
-  second.dispatch(
-    probe,
-    { written: v, sizes: l, linear: rt.sampler({ filter: 'linear' }), out },
-    1,
-  );
+  const linear = rt.sampler({ filter: 'linear' });
+  second.dispatch(probe, { written: v, sizes: l, linear, out }, 1);
   await second.submit();
   const values = Array.from((await out.read()) as Float32Array);
-  const error = await native.popErrorScope();
+  const draw = await rt.load(input.draw).render({ targets: ['rgba16float'] });
+  const target = rt.texture({ size: [...DRAWN], format: 'rgba16float' });
+  const third = rt.frame();
+  third.pass({ color: [{ target, clear: [0, 0, 0, 0] }] }, (p) =>
+    p.draw(draw, { written: v, linear }, { count: 3 }),
+  );
+  await third.submit();
+  const drawn = Array.from(await target.readFloats());
+  const slice = Array.from(await v.readFloats());
+  const error = await native?.popErrorScope();
+  const code = gl?.getError() ?? 0;
+  const drawWith = async (written: unknown): Promise<number[]> => {
+    const frame = rt.frame();
+    frame.pass({ color: [{ target, clear: [0, 0, 0, 0] }] }, (p) =>
+      p.draw(draw, { written, linear }, { count: 3 }),
+    );
+    await frame.submit();
+    return Array.from(await target.readFloats());
+  };
+  const host = gl && (await onHostTextures(gl, values.slice(0, TEXELS * 4), drawWith));
   return {
+    ...host,
     written: values.slice(0, TEXELS * 4),
     sizes: values.slice(TEXELS * 4, TEXELS * 8),
     sampled: values.slice(TEXELS * 8),
-    errors: error === null ? [] : [error.message],
+    first: slice,
+    drawn,
+    errors: [
+      ...(error == null ? [] : [error.message]),
+      ...(code === 0 ? [] : [`gl.getError() 0x${code.toString(16)}`]),
+    ],
   };
+}
+
+async function onHostTextures(
+  gl: WebGL2RenderingContext,
+  texels: readonly number[],
+  drawWith: (written: unknown) => Promise<number[]>,
+): Promise<{ hosted: number[]; misused: number[] }> {
+  const volume = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_3D, volume);
+  gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, W, H, D);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, W, H, D, gl.RGBA, gl.FLOAT, new Float32Array(texels));
+  gl.bindTexture(gl.TEXTURE_3D, null);
+  const flat = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, flat);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, H);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const hosted = await drawWith(volume);
+  const misused = await drawWith(flat);
+  gl.getError();
+  return { hosted, misused };
 }
 
 async function onWebGl2(input: VolumeInput): Promise<VolumeTier> {
@@ -177,8 +235,9 @@ async function pairsOn(pairs: readonly VolumePair[]): Promise<VolumeReport['pair
 
 export async function runVolume(input: VolumeInput): Promise<VolumeReport> {
   return {
-    webgpu: await onWebGpu(input),
+    webgpu: await onRuntime(input, 'webgpu'),
     webgl2: await onWebGl2(input),
+    webgl2Runtime: await onRuntime(input, 'webgl2'),
     pairs: await pairsOn(input.pairs),
   };
 }

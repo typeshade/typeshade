@@ -2301,7 +2301,7 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
       () =>
         device.texture(o as never);
     expect(texture({ size: [4, 4, 2], format: 'rgba8unorm' })).toThrow(
-      'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
+      'texture(): an array or a 1D texture is not supported yet on the WebGL2 tier (Rule 11.11); it makes a 2D texture of one layer or a 3D texture.',
     );
     expect(texture({ size: [4, 4], format: 'rgba8unorm', sampleCount: 4 })).toThrow(
       'texture(): a multisampled texture is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).',

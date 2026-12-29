@@ -12,11 +12,10 @@ import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from '.
 import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
 import { sourceOrNotInitialized } from './not-initialized-results.js';
-import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
-import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
+import { beginSourceRun, endSourceRun, inUnitRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
@@ -187,7 +186,7 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
 }
 
 function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
-  return withTypeQueries(unit, () => compileParsed(unit, options));
+  return inUnitRun(unit, () => compileParsed(unit, options));
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
