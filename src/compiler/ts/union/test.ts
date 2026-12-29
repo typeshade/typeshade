@@ -19,7 +19,7 @@ import {
   pathKey,
   typeofWord,
 } from './condition.js';
-import { readingOf } from './read.js';
+import { storedReadingOf } from './read.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { absentTagOf, unionMembers, unionTagCount } from './registry.js';
 
@@ -51,7 +51,8 @@ export function lowerUnionTest(
   const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   const key = pathKey(operand);
-  const held = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
+  const held =
+    key === undefined ? undefined : heldTags(node, key, storedReadingOf(value.type, scope));
   if (held === undefined) {
     pushDiag(
       diagnostics,
@@ -76,7 +77,8 @@ export function unionAbsentTest(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const key = pathKey(operand);
-  const tested = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
+  const tested =
+    key === undefined ? undefined : heldTags(node, key, storedReadingOf(value.type, scope));
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   const count = unionTagCount(value.type);

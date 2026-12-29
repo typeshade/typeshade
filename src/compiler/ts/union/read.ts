@@ -22,9 +22,14 @@ import { mayWriteUnseen } from './unseen-writes.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
+import type { StructField } from '../../../core/ir/nodes.js';
+import { keysOf } from '../key-types.js';
 import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
 import { heldKeysOf } from '../structs/narrowed-keys.js';
+
+const fieldOf = (scope: LoweringScope, struct: string, field: string): StructField | undefined =>
+  scope.structByName(struct)?.fields.find((f) => f.name === field);
 
 export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
   members: unionMembers(union)!,
@@ -32,8 +37,12 @@ export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => (
   undefinedTag: absentTagOf(union, 'undefined'),
   nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
-  keysOfField: (struct: string, field: string) =>
-    heldKeysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)),
+  keysOfField: (struct: string, field: string) => heldKeysOf(fieldOf(scope, struct, field)),
+});
+
+export const storedReadingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
+  ...readingOf(union, scope),
+  keysOfField: (struct: string, field: string) => keysOf(fieldOf(scope, struct, field)?.type),
 });
 
 export const spellingOf = (scope: LoweringScope): Spelling => ({

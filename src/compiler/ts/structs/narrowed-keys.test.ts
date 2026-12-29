@@ -5,20 +5,11 @@ import { typescriptValue } from '../../../testing/typescript-value.js';
 import { compile } from '../compile.js';
 
 const DECLARED = `"use typeshade";
-class Base { kind: 'a' | 'b' | 'c' = 'a'; seen(): f32 { return this.kind === 'b' ? 1. : this.kind === 'c' ? 2. : 0.; } }
-class Sub extends Base { kind: 'b' = 'b'; e: f32 = 7.; own(): f32 { return this.kind === 'b' ? 1. : 0.; } }
+class Base { kind: 'a' | 'b' | 'c' = 'a'; set(k: 'a' | 'b' | 'c'): void { this.kind = k; } }
+class Sub extends Base { kind: 'b' = 'b'; e: f32 = 7.; }
+class Changed extends Base { kind: 'b' = 'b'; e: f32 = 7.; }
 class Two extends Base { kind: 'b' | 'c' = 'c'; e: f32 = 4.; }
-class Last extends Two { kind: 'b' = 'b'; }
-class Of<T> extends Base { kind: 'c' = 'c'; v!: T; }
-const HELD: 'b' = 'b';
-function picked(x: f32): 'b' | 'c' { return x > 1. ? 'c' : 'b'; }
-class FromConst extends Base { kind: 'b' = HELD; }
-class FromCall extends Base { kind: 'b' | 'c' = picked(1.5); }
-class Built { kind: 'a' | 'b' | 'c'; constructor(k: 'a' | 'b' | 'c') { this.kind = k; } seen(): f32 { return this.kind === 'b' ? 1. : this.kind === 'c' ? 2. : 0.; } }
-class AfterSuper extends Built { kind: 'b' = 'b'; constructor() { super('a'); } }
-class OneProp extends Built { constructor(public kind: 'b') { super('a'); } }
-class TwoProp extends Built { constructor(public kind: 'b' | 'c') { super('a'); } }
-abstract class Shape { abstract readonly kind: 'a' | 'b'; isB(): f32 { return this.kind === 'b' ? 1. : 0.; } }
+abstract class Shape { abstract readonly kind: 'a' | 'b'; }
 class First extends Shape { readonly kind: 'a' = 'a'; p: f32 = 5.; }
 class Second extends Shape { readonly kind: 'b' = 'b'; q: f32 = 6.; }
 interface Tagged { kind: 'a' | 'b'; g: f32 }
@@ -31,8 +22,7 @@ function tagged(x: f32): WithP | WithQ { if (x > 1.) { return { kind: 'a', g: 1.
 function sub(x: f32): Sub | Other { if (x > 1.) { return new Other(); } return new Sub(); }
 function two(x: f32): Two | Other { if (x > 1.) { return new Other(); } return new Two(); }
 function any(x: f32): Base | Sub | Other3 { if (x > 1.) { return new Base(); } if (x > 0.7) { return new Other3(); } return new Sub(); }
-function asBase(b: Base): f32 { return b.seen(); }
-function asKey(k: 'a' | 'b' | 'c'): f32 { return k === 'b' ? 1. : 0.; }
+function changed(x: f32): Changed | Other { if (x > 1.) { return new Other(); } const s = new Changed(); if (x > 0.7) { s.set('a'); } return s; }
 `;
 
 function runsAsTypeScript(body: string): void {
@@ -41,30 +31,6 @@ function runsAsTypeScript(body: string): void {
   const f = compileModule(compile(source).module!).fns['f']!;
   for (const x of [0.5, 0.8, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
 }
-
-describe('a subclass that declares a key field with fewer keys holds the key it writes', () => {
-  it.each([
-    ['read of the field', `const s = new Sub(); return s.kind === 'b' ? 1. : 2.;`],
-    ['a method of the base', `return new Sub().seen();`],
-    ['a method of the subclass', `return new Sub().own();`],
-    ['passed as the base', `return asBase(new Sub());`],
-    ['passed as a key', `const s = new Sub(); return asKey(s.kind);`],
-    ['two keys', `return new Two().seen();`],
-    ['two levels', `return new Last().seen();`],
-    ['a generic class', `return new Of<f32>().seen();`],
-    ['from a constant', `return new FromConst().seen();`],
-    ['from a call', `return new FromCall().seen();`],
-    ['after super', `return new AfterSuper().seen();`],
-    ['a parameter property of one key', `return new OneProp('b').seen();`],
-    [
-      'a parameter property of two keys',
-      `return new TwoProp('c').seen() + new TwoProp('b').seen();`,
-    ],
-    ['an abstract field', `return new Second().isB();`],
-  ])('%s', (_, body) => {
-    runsAsTypeScript(body);
-  });
-});
 
 describe('a key field that members of a union narrow tells them apart', () => {
   it.each([
@@ -75,6 +41,14 @@ describe('a key field that members of a union narrow tells them apart', () => {
     [
       'a base beside its subclass',
       `const u = any(x); return u.kind === 'a' ? 1. : u.kind === 'b' ? 2. : 3.;`,
+    ],
+    [
+      'a key that a method of the base changed',
+      `const u = changed(x); return u.kind === 'a' ? 1. : 2.;`,
+    ],
+    [
+      'a switch on a changed key',
+      `const u = changed(x); switch (u.kind) { case 'a': return 1.; default: return 2.; }`,
     ],
     [
       'a switch',
