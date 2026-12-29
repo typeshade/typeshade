@@ -14,7 +14,15 @@ import {
   within,
   type Place,
 } from './place.js';
-import { addMoves, Moves, movesAfter, movesInto, writesIntoMoved, type Move } from './moves.js';
+import {
+  isGone,
+  Moves,
+  placesMeet,
+  movesInto,
+  placesAfter,
+  writesIntoMoved,
+  type Move,
+} from './moves.js';
 import { Replacements } from './replacements.js';
 
 type Places = Map<string, Place>;
@@ -60,7 +68,7 @@ export class ObjectEffects {
     return this.moves.of(call.fn).flatMap(({ from, to }) => {
       const at = (place: Place): Place[] =>
         this.through(new Map([[placeKey(place), place]]), call, f);
-      return movesInto(at(to), at(from));
+      return at(from).flatMap((source) => at(to).map((into) => ({ from: source, to: into })));
     });
   }
 
@@ -123,16 +131,27 @@ export class ObjectEffects {
   private read(f: FuncDecl): boolean {
     let grew = false;
     const gone: Place[] = [];
-    let moved: readonly Move[] = [];
-    const movedHere: Move[] = [];
     const write = (places: readonly Place[]): void => {
       const reaching = places.filter((p) => !gone.some((whole) => replaces(whole, p)));
-      const elsewhere = places.flatMap((p) => writesIntoMoved(moved, p));
+      const elsewhere = places.flatMap((p) => writesIntoMoved(this.moves.of(f.name), p));
       if (addPlaces(this.written.get(f.name)!, [...reaching, ...elsewhere])) grew = true;
     };
-    const move = (moves: readonly Move[]): void => {
-      if (this.moves.note(f.name, moves)) grew = true;
-      movedHere.push(...moves);
+    const arrived: Place[] = [];
+    const goneAtList = new Map<string, readonly Place[]>();
+    const steps = new Set<unknown>();
+    let loops = 0;
+    const move = (
+      step: unknown,
+      moves: readonly Move[],
+      goneThen: readonly Place[] = gone,
+    ): void => {
+      const ofBefore = moves.filter(
+        ({ from }) => !isGone(from, goneThen) || arrived.some((to) => placesMeet(to, from)),
+      );
+      arrived.push(...ofBefore.map(({ to }) => to));
+      if (ofBefore.length > 0) steps.add(step);
+      const isRepeated = steps.size > 1 || loops > 0;
+      if (this.moves.note(f.name, ofBefore, isRepeated)) grew = true;
     };
     const locals = this.held.get(f.name)!;
     const hold = (name: string, value: Expr): void => {
@@ -142,17 +161,22 @@ export class ObjectEffects {
       if (addPlaces(places, this.objectsOf(value, f))) grew = true;
     };
     const visit = (s: Stmt): void => {
+      if (s.s === 'for') loops++;
       if (s.s === 'let') {
         hold(s.name, s.expr);
-        if (s.expr.op === 'construct' && s.expr.type.kind === 'array')
+        if (s.expr.op === 'construct' && s.expr.type.kind === 'array') {
           this.lists.get(f)!.set(s.name, s.expr.args);
+          goneAtList.set(s.name, [...gone]);
+        }
       }
       if (s.s === 'var') {
         if (s.init !== undefined) hold(s.name, s.init);
         else if (!locals.has(s.name)) locals.set(s.name, new Map([[NEW_OBJECT, ANOTHER[0]!]]));
       }
       if (s.s === 'return' && s.expr !== undefined) {
-        if (addPlaces(this.given.get(f.name)!, this.objectsOf(s.expr, f))) grew = true;
+        const given = this.objectsOf(s.expr, f);
+        const moved = given.flatMap((p) => placesAfter(p, this.moves.of(f.name)));
+        if (addPlaces(this.given.get(f.name)!, [...given, ...moved])) grew = true;
       }
       if (s.s === 'assign' || s.s === 'assignOp') {
         const { root, steps } = chainOf(s.target);
@@ -160,7 +184,11 @@ export class ObjectEffects {
           hold(root.name, s.expr);
         }
         write(this.writesTo(s.target, f));
-        if (s.s === 'assign') move(this.movesBy(s, f));
+        if (s.s === 'assign') {
+          const { root } = chainOf(s.expr);
+          const list = root.op === 'varref' ? goneAtList.get(root.name) : undefined;
+          move(list ?? s, this.movesBy(s, f), list);
+        }
       }
       eachStmtExpr(
         s,
@@ -168,14 +196,14 @@ export class ObjectEffects {
           eachExpr(e, (x) => {
             if (x.op !== 'call') return;
             write(this.writesOf(x, f));
-            move(this.movesOf(x, f));
+            move(x, this.movesOf(x, f));
           }),
         visit,
       );
+      if (s.s === 'for') loops--;
     };
     for (const unit of unitsOf(f.body)) {
       unit.forEach(visit);
-      moved = addMoves(moved, movesAfter(moved, movedHere.splice(0)));
       gone.push(...unit.flatMap((s) => this.replacements.madeBy(s)));
     }
     return grew;

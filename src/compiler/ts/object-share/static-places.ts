@@ -1,14 +1,15 @@
 // Implements: Rule 8.8, Rule 8.13 (docs/language-design.md; traced in reqs/).
-import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import {
   findAncestor,
+  isClassDeclaration,
   isClassLikeDeclaration,
   isIdentifier,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
 import {
   baseNameOf,
+  extending,
   inStaticMember,
   lineOf,
   membersOf,
@@ -16,12 +17,10 @@ import {
 } from '../object-reference/class-lines.js';
 import type { NamedPlace } from './named-places.js';
 
-export function classOfStaticThis(at: Node): NamedPlace | undefined {
-  if (!inStaticMember(at)) return undefined;
-  const around = findAncestor(at, isClassLikeDeclaration);
-  const name =
-    around !== undefined && at.kind === SyntaxKind.SuperKeyword ? baseNameOf(around) : around?.name;
-  return name === undefined ? undefined : { root: name.text, steps: [] };
+export function placeOfStaticSuper(at: Node): NamedPlace | undefined {
+  const around = inStaticMember(at) ? findAncestor(at, isClassLikeDeclaration) : undefined;
+  const base = around === undefined ? undefined : baseNameOf(around);
+  return base === undefined ? undefined : { root: base.text, steps: [] };
 }
 
 export function staticFieldOf(place: NamedPlace, sourceFile: SourceFile): string | undefined {
@@ -42,3 +41,15 @@ export const inItsClass = (place: NamedPlace, sourceFile: SourceFile): NamedPlac
   const root = staticFieldOf(place, sourceFile);
   return root === undefined ? place : { ...place, root };
 };
+
+export function inEachClass(place: NamedPlace, thisRoot: string): readonly NamedPlace[] {
+  const { declared, ...rest } = place;
+  if (place.root !== thisRoot || declared === undefined || !inStaticMember(declared))
+    return [place];
+  const around = findAncestor(declared, isClassDeclaration);
+  if (around === undefined) return [place];
+  const sourceFile = declared.getSourceFile();
+  const names = [around, ...extending(around)].flatMap((c) => c.name?.text ?? []);
+  const places = names.map((root) => inItsClass({ ...rest, root }, sourceFile));
+  return [...new Map(places.map((p) => [p.root, p])).values()];
+}

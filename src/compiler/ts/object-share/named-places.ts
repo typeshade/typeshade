@@ -19,7 +19,7 @@ import { bare } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
 import { partsThatMayBe } from './held-this.js';
-import { classOfStaticThis, inItsClass } from './static-places.js';
+import { inEachClass, inItsClass, placeOfStaticSuper } from './static-places.js';
 import type { Step } from './uses.js';
 
 export interface NamedPlace {
@@ -49,10 +49,10 @@ export function namedPlaces(
   const within = (x: Expression): readonly NamedPlace[] => namedPlaces(x, reader, isObject, depth);
   const at = bare(e);
   if (at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword)
-    return [classOfStaticThis(at) ?? { root: THIS, declared: ownerOfThis(at), steps: [] }];
+    return [{ root: THIS, declared: ownerOfThis(at), steps: [] }];
   if (isIdentifier(at)) return placesOfName(at, reader, isObject, depth);
   if (isPropertyAccessExpression(at))
-    return deeper(within(at.expression), at.name.text).map((p) =>
+    return deeper(holdersOf(at.expression, within), at.name.text).map((p) =>
       p.steps.length === 1 ? inItsClass(p, reader.sourceFile) : p,
     );
   if (isElementAccessExpression(at)) {
@@ -66,6 +66,14 @@ export function namedPlaces(
     return at.operatorToken.kind === SyntaxKind.CommaToken ? last : [];
   }
   return isCallExpression(at) ? placesOfCall(at, reader, isObject, within) : [];
+}
+
+function holdersOf(
+  e: Expression,
+  within: (x: Expression) => readonly NamedPlace[],
+): readonly NamedPlace[] {
+  const base = e.kind === SyntaxKind.SuperKeyword ? placeOfStaticSuper(e) : undefined;
+  return base === undefined ? within(e) : [base];
 }
 
 const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[] =>
@@ -127,13 +135,28 @@ const sameStep = (a: Step, b: Step): boolean =>
     ? a === b
     : a === undefined || b === undefined || a === b;
 
+const isSamePlaceOfThis = (a: NamedPlace, b: NamedPlace): boolean =>
+  a.root === THIS && b.root === THIS && a.declared === b.declared;
+
+function inSomeClass(
+  a: NamedPlace,
+  b: NamedPlace,
+  holds: (a: NamedPlace, b: NamedPlace) => boolean,
+): boolean {
+  if (isSamePlaceOfThis(a, b)) return holds(a, b);
+  return inEachClass(a, THIS).some((p) => inEachClass(b, THIS).some((q) => holds(p, q)));
+}
+
 const sameRoot = (a: NamedPlace, b: NamedPlace): boolean =>
   a.root === ANY_ROOT ||
   b.root === ANY_ROOT ||
   (a.root === b.root &&
     (a.declared === undefined || b.declared === undefined || a.declared === b.declared));
 
-export function losesItsObject(named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean {
+export const losesItsObject = (named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean =>
+  inSomeClass(named, replaced, (p, q) => losesIt(p, q, reader));
+
+function losesIt(named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean {
   if (isThisOfAnother(replaced, named))
     return partsThatMayBe(named, replaced.declared, reader).some((part) =>
       losesBelow(part, replaced),
@@ -150,6 +173,9 @@ export const isWholeVariable = ({ steps, orDeeper, declared }: NamedPlace): bool
 const isKnown = (p: NamedPlace): boolean => p.root !== ANY_ROOT && p.root !== SOME_OBJECT;
 
 export const mayBeInside = (named: NamedPlace, written: NamedPlace): boolean =>
+  inSomeClass(named, written, isInside);
+
+const isInside = (named: NamedPlace, written: NamedPlace): boolean =>
   !isKnown(named) ||
   !isKnown(written) ||
   (sameRoot(named, written) &&

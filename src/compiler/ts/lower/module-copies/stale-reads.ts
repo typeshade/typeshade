@@ -56,7 +56,7 @@ function joinSince(a: Since, b: Since): Since {
   return {
     writes: [...a.writes, ...b.writes.filter((w) => !known.has(placeKey(w.place)))],
     gone: a.gone.filter((place) => both.has(placeKey(place))),
-    moved: [...new Set([...a.moved, ...b.moved])],
+    moved: addMoves(a.moved, b.moved),
   };
 }
 
@@ -72,6 +72,9 @@ function join(states: readonly (State | undefined)[]): State | undefined {
   }
   return out;
 }
+
+const movesIn = (state: State): number =>
+  [...state.values()].reduce((sum, { moved }) => sum + moved.length, 0);
 
 export class StaleReads {
   readonly arguments = new Map<string, StaleArgument>();
@@ -209,7 +212,9 @@ export class StaleReads {
   private loop(s: Stmt & { s: 'for' }, from: State): State | undefined {
     let head = this.statement(s.init, from);
     let out: State | undefined;
-    for (let trip = 0; trip < 2 && head !== undefined; trip++) {
+    let known = -1;
+    for (let trip = 0; head !== undefined && (trip < 2 || movesIn(head) > known); trip++) {
+      known = movesIn(head);
       const loop: Loop = { breaks: [], continues: [] };
       const test = this.expression(s.cond, head);
       this.loops.push(loop);
@@ -234,7 +239,9 @@ export class StaleReads {
     const known = this.copies.get(s);
     const copy = known ?? { statement: s, name, type: value!.type, objects };
     this.copies.set(s, copy);
-    return state.set(copy, NOTHING_YET);
+    const held = value?.op === 'varref' ? value.name : undefined;
+    const moved = [...from].flatMap(([c, since]) => (c.name === held ? since.moved : []));
+    return state.set(copy, { ...NOTHING_YET, moved });
   }
 
   private write(places: readonly Place[], by: string | undefined, from: State): State {

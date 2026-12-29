@@ -57,3 +57,57 @@ describe('a name of a static field that a static method replaces', () => {
     );
   });
 });
+
+const REDECLARED = (go: string, body: string): string => `"use typeshade";
+interface P { a: f32; }
+let m: P = { a: 1. };
+function renew(): f32 { m = { a: 80. }; return 1.; }
+class K { v: f32 = renew(); static make(): K { return new this(); } }
+class T {
+  static s: P = { a: 1. };
+  static re(): void { this.s = { a: 5. }; }
+  static w(): void { this.s.a = 7.; }
+  static go(): f32 { ${go} }
+}
+class U extends T {
+  static s: P = { a: 2. };
+  static ru(): void { U.s = { a: 6. }; }
+  static up(): f32 { const q = super.s; T.re(); return q.a; }
+}
+export function t(x: f32): f32 { ${body} }
+`;
+
+const withoutSuper = (body: string, go = 'return 0.;'): string =>
+  REDECLARED(go, body).replace(/ {2}static up.*\n/, '');
+
+describe('a static field that a subclass declares again', () => {
+  it.each([
+    ['is another place', 'const q = T.s; U.re(); T.w(); return q.a;', 7],
+    ['is written apart', 'const q = T.s; U.re(); q.a = 3.; return q.a * 10. + T.s.a;', 33],
+  ] as const)('%s', (_, body, want) => {
+    agrees(withoutSuper(body), want);
+  });
+
+  it('is the one of the class that the method is called on', () => {
+    agrees(withoutSuper('return U.go();', 'const q = this.s; U.ru(); return q.a;'), 2);
+    agrees(withoutSuper('return T.go();', 'const q = this.s; U.ru(); return q.a;'), 1);
+  });
+
+  it.each([
+    ['U.s', 'const q = U.s; U.re(); return q.a;'],
+    ['super.s', 'return U.up();'],
+  ])('is refused where the method replaces it through this: %s', (place, body) => {
+    const shown = `"q" names "${place}", and this statement puts another object there while "q" `;
+    bothRefuse(
+      place === 'super.s' ? REDECLARED('return 0.;', body) : withoutSuper(body),
+      'TS8099',
+      `${shown}is still used. That is not supported yet (change 0142, stage 2). Read what you ` +
+        'need from "q" before this statement.',
+    );
+  });
+
+  it('is made by new this()', () => {
+    const body = 'const q = m; const k = K.make(); return q.a;';
+    agrees(withoutSuper(body), 1);
+  });
+});

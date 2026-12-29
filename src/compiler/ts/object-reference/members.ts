@@ -145,6 +145,10 @@ export const gettersNamed = (name: string, sourceFile: SourceFile): readonly Run
 function linesMade(made: Expression): readonly Line[] {
   if (made.kind === SyntaxKind.SuperKeyword)
     return linesThrough(findAncestor(made, isClassLikeDeclaration)!).map(({ above }) => above);
+  if (made.kind === SyntaxKind.ThisKeyword) {
+    const around = inStaticMember(made) ? findAncestor(made, isClassDeclaration) : undefined;
+    return around === undefined ? [] : [around, ...extending(around)].map(lineOf);
+  }
   const owner = isIdentifier(made) ? ownerNamed(made.text, made.getSourceFile()) : undefined;
   return owner === undefined ? [] : [lineOf(owner)];
 }
