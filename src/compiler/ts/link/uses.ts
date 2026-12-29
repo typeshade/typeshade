@@ -25,7 +25,7 @@ import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
 import { writtenKeyOf } from '../patterns/by-parts.js';
-import { patternsOver, takersFrom } from './patterns-over.js';
+import { isBindingKey, patternsOver, takersFrom } from './patterns-over.js';
 import { isModuleAlias } from './module-syntax.js';
 import type { PlainUses } from './plain-uses.js';
 import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
@@ -120,6 +120,8 @@ export function collectUses(inputs: UseInputs): UseTable {
       globalsOf.set(stmt, g);
       for (const id of identifiersIn(stmt)) {
         written.add(id.text);
+        const taken = isBindingKey(id) ? symbols.memberTaken(id) : undefined;
+        for (const u of taken ? units.unitsOf(taken) : []) from?.refs.add(u);
         if (!isUse(id)) continue;
         const p = id.parent;
         if (isArraySize(id)) {

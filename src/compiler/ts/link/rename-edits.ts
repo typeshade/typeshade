@@ -1,12 +1,10 @@
 import { SyntaxKind } from 'typescript/ast';
 import {
   canHaveModifiers,
-  isBindingElement,
   isExportDeclaration,
   isFunctionExpression,
   isIdentifier,
   isNamedExports,
-  isObjectBindingPattern,
   isShorthandPropertyAssignment,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -22,7 +20,7 @@ import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
-import { moduleLiteral } from './patterns-over.js';
+import { isShorthandBinding, moduleLiteral } from './patterns-over.js';
 import { declaresLocalName, topStatementOf } from './statements.js';
 import type { Edit, ProgramFile } from './types.js';
 import type { Units } from './units.js';
@@ -37,16 +35,6 @@ export interface EditInputs extends CarryInputs {
   readonly hiding: ReadonlySet<Identifier>;
   readonly isInserted: IsInserted;
   readonly plainEdits: ReadonlyMap<ProgramFile, readonly Edit[]>;
-}
-
-function isShorthandBinding(id: Identifier): boolean {
-  const { parent } = id;
-  return (
-    isBindingElement(parent) &&
-    parent.name === id &&
-    parent.propertyName === undefined &&
-    isObjectBindingPattern(parent.parent)
-  );
 }
 
 function shorthandBindingText(

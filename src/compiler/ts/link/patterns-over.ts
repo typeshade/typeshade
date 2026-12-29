@@ -7,6 +7,7 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
+  isBindingElement,
   isIdentifier,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -17,6 +18,19 @@ import { takersOf, writtenParts, type Taker } from '../patterns/written-parts.js
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
 import { isWrapper } from './plain/wrappers.js';
 import type { Use } from './uses.js';
+
+export function isShorthandBinding(id: Identifier): boolean {
+  const { parent } = id;
+  return (
+    isBindingElement(parent) &&
+    parent.name === id &&
+    parent.propertyName === undefined &&
+    isObjectBindingPattern(parent.parent)
+  );
+}
+
+export const isBindingKey = (id: Identifier): boolean =>
+  isShorthandBinding(id) || (isBindingElement(id.parent) && id.parent.propertyName === id);
 
 interface Over<Name extends BindingName> {
   readonly decl: VariableDeclaration;

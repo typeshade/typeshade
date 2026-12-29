@@ -48,3 +48,36 @@ describe('a pattern over a module or an imported namespace (issue #3337, Rule 3.
       );
   });
 });
+
+describe('a pattern over an imported name that several declarations give (issue #3337)', () => {
+  const files: BothHalvesOptions = {
+    fileName: '/a.shade.ts',
+    compile: {
+      readDocument: (path) =>
+        path === '/lib.shade.ts'
+          ? '"use typeshade";\n' +
+            'export namespace N { export const r = 2.; }\nexport namespace N { export const q = 3.; }\n' +
+            'export class C { static k = 4.; }\nexport namespace C { export const z = 5.; }\n' +
+            'export function g(a: f32): f32 { return a; }\nexport namespace g { export const w = 6.; }\n'
+          : undefined,
+    },
+  };
+
+  it.each([
+    ['const { q } = N;', 'return q;', 3],
+    ['const { q: a } = N;', 'return a;', 3],
+    ['const { r, q } = N;', 'return r * 10. + q;', 23],
+    ['const { z, k } = C;', 'return z * 10. + k;', 54],
+    ['const { w } = g;', 'return w;', 6],
+    ['const { N: { q }, C: { z } } = M;', 'return q * 10. + z;', 35],
+    ['const { a: { q } } = { a: N };', 'return q;', 3],
+  ])('reads each declaration: %s', (pattern, body, value) => {
+    const head =
+      '"use typeshade";\nimport { N, C, g } from "./lib.shade";\nimport * as M from "./lib.shade";\n';
+    for (const source of [
+      `${head}${pattern}\nexport function f(x: f32): f32 { ${body} }\n`,
+      `${head}export function f(x: f32): f32 { ${pattern} ${body} }\n`,
+    ])
+      expect(bothTake(source, files).result.eval('f', [2])).toBe(value);
+  });
+});
