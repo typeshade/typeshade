@@ -3,6 +3,7 @@ import { check, type CheckInput } from './tools/check.js';
 import { compileShader, type OutputKind } from './tools/compile.js';
 import { createContext, type ToolContext } from './tools/context.js';
 import { docs } from './tools/docs.js';
+import { explainShader } from './tools/explain.js';
 import { definition, hover, references, type LocationInput } from './tools/navigate.js';
 import { outline } from './tools/outline.js';
 import { runShader } from './tools/run.js';
@@ -22,6 +23,10 @@ export class TypeshadeTools {
 
   compile(input: SourceInput & { targets?: readonly OutputKind[] }): string {
     return compileShader(this.context, input);
+  }
+
+  explain(input: SourceInput): string {
+    return explainShader(this.context, input);
   }
 
   hover(input: LocationInput): string {
