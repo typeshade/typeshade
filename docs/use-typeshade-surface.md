@@ -14721,17 +14721,23 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
-by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type (§75)
-and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`. A key
-is a member of its own beside a number, in `K | u32` too, and several named key types are one member
-of all their literals. `===` and `!==` between two unions, or a union and a value of one of its
-kinds, take a case of two kinds of value (a key, a number, a `bool`, `undefined`, `null`) as never
-equal, so `r === 0.` is `false` where `r` is a key. Every other operator, and a builtin of numbers,
-needs a test first in a union with a key: `r + 1.`, `~r` and `abs(r)` are refused with the key case
-named. A test does not hold yet where the tested branch writes the variable (`r += 1.`); test a copy
-there, `const c = r`, and read it before the write. A union of a key, an `i32` and an `f32` does not
-take an operator or a number builtin yet, also after a test. Two values of a union that holds a
-vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
+by a narrowing test. A union named in a union gives its members, so with `type A = K | f32` the type
+`A | C` is `K | f32 | C`. A value of a union goes into a union that holds each of its members, and
+one that a test left with some members goes into the union of those. Key types follow §75 there: the
+literals need the same ids in both. `A | undefined` goes into `K | f32 | undefined`, and the other
+direction needs a test for the absent state first. `typeof` gives the word that JavaScript gives:
+`"string"` for a key type (§75) and `"function"` for a function value, so `typeof r === "string"`
+reads the `K` of `K | f32`. A key is a member of its own beside a number, in `K | u32` too, and
+several named key types are one member of all their literals. `===` and `!==` between two unions, or
+a union and a value of one of its kinds, take a case of two kinds of value (a key, a number, a
+`bool`, `undefined`, `null`) as never equal, so `r === 0.` is `false` where `r` is a key. Every
+other operator, and a builtin of numbers, needs a test first in a union with a key: `r + 1.`, `~r`
+and `abs(r)` are refused with the key case named. A test does not hold yet where the tested branch
+writes the variable (`r += 1.`); test a copy there, `const c = r`, and read it before the write. An
+operator or a builtin after a test reads the members that the test left: `r + 1.` takes the `i32 |
+f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call or a second name may write
+the variable or the field after the test, each member counts again. Two values of a union that holds
+a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
 absent state. A union of an optional member takes one more tag value for the absent state. A union
@@ -14924,17 +14930,17 @@ function flat(t: f32): Hit {
 ```
 
 `undefined` written for the field, in an object literal (`{ t: 1., n: undefined }`), in a
-constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T`
-written there is present. A class field with no initializer starts absent in `new C()`, since
-the absent value is the zero of the internal struct and `new C()` starts each field at its zero
-(§26); a field with an initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A
-field read `h.n` is an optional value and takes every form of this section: `h.n ?? d`,
-`h.n === undefined`, `h?.n`, and a narrowed read, which lowers to `h.n.value`. `f?: T` whose
-`T` an optional may not hold is refused as `T | undefined` is: `TS8002 "t?" on "Q" would hold a
-texture_2d<f32> and a flag saying whether it is there, and an optional holds what a
-function-scope struct field may: a scalar, a vector, a matrix, an array with a size or a
-struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not supported: a struct field is
-always present in the buffer the host fills.` is retired.
+constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T` written
+there is present. A class field with no initializer starts absent in `new C()`, since the absent
+value is the zero of the internal struct and `new C()` starts each field at its zero (§26), and a
+field of a union type with `undefined` starts with the tag of `undefined`; a field with an
+initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A field read `h.n` is an optional
+value and takes every form of this section: `h.n ?? d`, `h.n === undefined`, `h?.n`, and a narrowed
+read, which lowers to `h.n.value`. `f?: T` whose `T` an optional may not hold is refused as `T |
+undefined` is: `TS8002 "t?" on "Q" would hold a texture_2d<f32> and a flag saying whether it is
+there, and an optional holds what a function-scope struct field may: a scalar, a vector, a matrix,
+an array with a size or a struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not
+supported: a struct field is always present in the buffer the host fills.` is retired.
 
 **An array element** (change 0093). `array<T | undefined, N>`, and `[a, undefined, c]` against
 that type, hold the internal struct as the element. `xs[i]` is an optional value, a `for…of`

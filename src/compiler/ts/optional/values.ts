@@ -1,6 +1,7 @@
 import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, i32T, typeKey, u32T } from '../../../core/ir/types.js';
+import { startTagOf } from '../union/registry.js';
 import { zeroArrayOf } from '../large-zero/marker.js';
 import { isOptional, logicalTypeKey, optionalAbsence } from './registry.js';
 
@@ -56,7 +57,9 @@ export function zeroOfInner(inner: ShaderType, structs: StructLookup): Expr {
       return {
         op: 'construct',
         type: inner,
-        args: (decl?.fields ?? []).map((f) => zeroOfInner(f.type, structs)),
+        args: (decl?.fields ?? []).map(
+          (f, i) => (i === 0 ? startTagOf(inner) : undefined) ?? zeroOfInner(f.type, structs),
+        ),
       };
     }
     default:

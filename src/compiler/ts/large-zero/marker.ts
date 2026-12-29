@@ -44,5 +44,5 @@ export function expandedZero(marker: LargeZero, elem: Expr): Expr {
 export function isZeroValue(e: Expr): boolean {
   if (e.op === 'lit') return Object.is(e.value, 0) || e.value === false;
   if (e.op !== 'construct') return false;
-  return isLargeZero(e) || (e.args.length > 0 && e.args.every(isZeroValue));
+  return e.args.length > 0 && e.args.every(isZeroValue);
 }

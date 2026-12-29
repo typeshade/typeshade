@@ -1,3 +1,4 @@
+import { startTagOf } from '../../union/registry.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, SourceFile } from 'typescript/ast';
 import {
@@ -104,7 +105,8 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
       if (!decl) return undefined;
       const args: Expr[] = [];
       for (const f of decl.fields) {
-        const z = zeroOfArrayElement(f.type, scope);
+        const z =
+          (args.length === 0 ? startTagOf(type) : undefined) ?? zeroOfArrayElement(f.type, scope);
         if (!z) return undefined;
         args.push(z);
       }
