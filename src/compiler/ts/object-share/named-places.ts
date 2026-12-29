@@ -30,6 +30,11 @@ export interface NamedPlace {
   readonly movesElsewhere?: true;
 }
 
+export interface KnownName {
+  readonly declared: Node;
+  readonly places: readonly NamedPlace[];
+}
+
 type IsObject = (e: Expression) => boolean;
 
 export type PlacesOf = (e: Expression) => readonly NamedPlace[];
@@ -44,13 +49,15 @@ export function namedPlaces(
   e: Expression,
   reader: Reader,
   isObject: IsObject,
+  known?: KnownName,
   depth = 0,
 ): readonly NamedPlace[] {
-  const within = (x: Expression): readonly NamedPlace[] => namedPlaces(x, reader, isObject, depth);
+  const within = (x: Expression): readonly NamedPlace[] =>
+    namedPlaces(x, reader, isObject, known, depth);
   const at = bare(e);
   if (at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword)
     return [{ root: THIS, declared: ownerOfThis(at), steps: [] }];
-  if (isIdentifier(at)) return placesOfName(at, reader, isObject, depth);
+  if (isIdentifier(at)) return placesOfName(at, reader, isObject, known, depth);
   if (isPropertyAccessExpression(at)) return deeper(within(at.expression), at.name.text);
   if (isElementAccessExpression(at)) {
     const index = bare(at.argumentExpression);
@@ -88,9 +95,11 @@ function placesOfName(
   id: Identifier,
   reader: Reader,
   isObject: IsObject,
+  known: KnownName | undefined,
   depth: number,
 ): readonly NamedPlace[] {
   const d = reader.declOf(id.text, id);
+  if (d !== undefined && d === known?.declared) return known.places;
   const itself = [{ root: id.text, ...(d === undefined ? {} : { declared: d }), steps: [] }];
   if (depth >= MAX_NAMES) return [{ root: ANY_ROOT, steps: [], orDeeper: true }];
   if (d === undefined || !isVariableDeclaration(d) || !isIdentifier(d.name)) return itself;
@@ -98,7 +107,7 @@ function placesOfName(
   const forOf = isVariableDeclarationList(list) && isForOfStatement(list.parent);
   const from = forOf ? (list.parent as ForOfStatement).expression : d.initializer;
   if (from === undefined || !(forOf || isObject(from))) return itself;
-  const places = namedPlaces(from, reader, isObject, depth + 1);
+  const places = namedPlaces(from, reader, isObject, known, depth + 1);
   if (places.length === 0) return itself;
   return forOf ? deeper(places, undefined) : places;
 }

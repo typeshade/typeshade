@@ -127,3 +127,35 @@ ${ENTRY}
 `);
   });
 });
+
+describe('a write through the name itself, where another member has the name of the call', () => {
+  const Q =
+    'class Q { k: array<f32, 2> = [3., 4.]; r: R = new R(); set = (x: f32): Q => { this.k[0] = x; return this; }; }';
+  const own = (other: string, body: string): string => `"use typeshade";
+class R { l: array<f32, 2> = [1., 2.]; rl(): void { this.l = [7., 8.]; } }
+${other}
+${Q}
+export function f(x: f32): f32 { const p = new Q(); ${body} }
+`;
+
+  it.each([
+    ['a field', 'class U { set: f32 = 0.; }'],
+    ['a method', 'class U { set(x: f32): f32 { return x; } }'],
+    ['a function in a field', 'class U { set = (x: f32): f32 => x; }'],
+    ['no other member', ''],
+  ])('takes it beside %s', (_kind, other) => {
+    takes(own(other, 'const s = p.set(5.).set(4.).k; s[0] = 6.; return s[0] + p.k[0];'));
+    takes(own(other, 'const s = p.set(5.).set(4.).r; s.l = [5., 6.]; return s.l[0] + p.r.l[0];'));
+    takes(own(other, 'const s = p.set(5.).set(4.).r; s.rl(); return s.l[0] + p.r.l[0];'));
+    takes(own(other, 'const s = p.set(5.).set(4.).r; const u = s; u.l = [5., 6.]; return s.l[0];'));
+  });
+
+  it('takes it where another class of the abstract method gives back another object', () => {
+    takes(`"use typeshade";
+abstract class A { k: array<f32, 2> = [1., 2.]; abstract me(): A; go(): f32 { const s = this.me().k; s[0] = 6.; return s[0] + this.k[0]; } }
+class B extends A { n: f32 = 1.; me(): B { this.k[0] = 5.; return this; } }
+class C extends A { b: B = new B(); me(): B { return this.b; } }
+export function f(x: f32): f32 { const b = new B(); const c = new C(); return b.go() + c.b.k[0]; }
+`);
+  });
+});
