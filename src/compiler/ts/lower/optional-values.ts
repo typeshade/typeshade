@@ -68,6 +68,7 @@ import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
 import { takenAlone } from './optional-values/taken-alone.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
+import { unionHolds } from '../union/widen.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
 import { flagOf, objectInPlace } from './optional-values/object-in-place.js';
@@ -133,8 +134,8 @@ export function lowerOptionalRead(
     return takenAlone(valueOf(rawRead(b), inner), id);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   const into = optionalInner(contextual);
-  if (into !== undefined && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner)))
-    return narrowed;
+  const isSame = into && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner));
+  if (isSame || unionHolds(contextual, narrowed, scope)) return narrowed;
   pushDiag(diagnostics, sourceFile, placeOf(id), unnarrowedReadSentence(id, b.type, sourceFile));
   return undefined;
 }
