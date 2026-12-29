@@ -49,6 +49,8 @@ function elemOf(t: ShaderType): string | undefined {
   return t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
 }
 
+const lanesOf = (t: ShaderType): number => (t.kind === 'vec' ? t.n : 1);
+
 export function zip(
   a: Components,
   b: Components,
@@ -116,6 +118,8 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
         return converted(e.args[0]!, int, env);
+      if (t.kind === 'vec' && t.elem === 'f32' && from && intElemOf(from) && lanesOf(from) === n)
+        return env.round && constValue(e.args[0]!, env)?.map(env.round);
       const parts: number[] = [];
       for (const a of e.args) {
         const reinterprets = int !== undefined && intElemOf(a.type) !== undefined;

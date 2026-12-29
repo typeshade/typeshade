@@ -54,6 +54,12 @@ describe('an integer vector that a float constant gives', () => {
     expect(emitModule(module)).toMatch(IS_READ_FROM_A_LET);
   });
 
+  it('is read from a `let` where it goes back to a float vector', () => {
+    const value = 'vec2i(uv * 8.) / vec2i(vec2(vec2i(ones(uv) - 1.)))';
+    const { module } = bothTake(programOf(value)).result;
+    expect(emitModule(module)).toMatch(IS_READ_FROM_A_LET);
+  });
+
   it('is read from a `let` where a module constant holds it', () => {
     const consts = 'const Z: f32 = 1.; const K: i32 = i32(Z - 1.);';
     const source = programOf('vec2i(5, 6) / K').replace(
