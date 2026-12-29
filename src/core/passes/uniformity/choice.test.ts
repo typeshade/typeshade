@@ -248,7 +248,7 @@ describe('the cost of a nested choice (Rule 8.5)', () => {
       : {
           op: 'select',
           type: held,
-          cond: { op: 'compare', type: { kind: 'scalar', scalar: 'bool' }, cmp: '>', a: q, b: q },
+          cond: { op: 'compare', type: { kind: 'scalar', scalar: 'bool' }, cop: '>', a: q, b: q },
           ifTrue: made(depth),
           ifFalse: nested(depth - 1),
         };
