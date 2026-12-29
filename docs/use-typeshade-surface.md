@@ -14750,7 +14750,9 @@ through. A loop that a constant leaves with no exit (`while (true) { if (false) 
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
 for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
 | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so after that test
-fails `u` may still be either member, as in TypeScript.
+fails `u` may still be either member, as in TypeScript. A subclass or an interface may declare a key
+field with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the test of the field then
+tells that member apart, and the base reads the same key.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

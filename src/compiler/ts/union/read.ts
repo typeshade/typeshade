@@ -16,7 +16,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
-import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
 import { fullMask } from './classes.js';
 import { mayWriteUnseen } from './unseen-writes.js';
@@ -25,6 +24,7 @@ import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './regis
 import { unnarrowedUnionSentence } from './sentence.js';
 import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
+import { heldKeysOf } from '../structs/narrowed-keys.js';
 
 export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
   members: unionMembers(union)!,
@@ -33,7 +33,7 @@ export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => (
   nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
   keysOfField: (struct: string, field: string) =>
-    keysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)?.type),
+    heldKeysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)),
 });
 
 export const spellingOf = (scope: LoweringScope): Spelling => ({
@@ -41,7 +41,7 @@ export const spellingOf = (scope: LoweringScope): Spelling => ({
     scope.classOrigins().some((c) => c.decl.name === name && c.spelling === 'class'),
   discriminant: (name) => {
     for (const f of scope.structByName(name)?.fields ?? []) {
-      const keys = keysOf(f.type);
+      const keys = heldKeysOf(f);
       if (keys?.length === 1) return { name: f.name, key: keys[0]! };
     }
     return undefined;
