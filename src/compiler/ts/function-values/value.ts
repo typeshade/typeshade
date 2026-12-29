@@ -13,13 +13,9 @@ import { emittedCallee } from '../emitted-callee.js';
 import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { writesAnObject } from '../lower/expression-misc/taking-all.js';
 import { recordLoweredExpression } from '../symbols.js';
-import {
-  hoistedArguments,
-  dropsRest,
-  refuseShortRestCall,
-  writerAmong,
-} from '../lower/omitted-arguments.js';
+import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { refusesChoice } from './common-type.js';
@@ -158,7 +154,6 @@ export function heldMemberCalls(
       written!.arguments,
       from,
       (i) => signature.params[i] ?? signature.rest,
-      writerAmong(decls.map((decl, i) => ({ decl, leading: decl.params.length - takes[i]! }))),
       written!.expression.getText(sourceFile),
       sourceFile,
       scope,
@@ -167,7 +162,8 @@ export function heldMemberCalls(
   const isDropped =
     written !== undefined &&
     dropsRest(signature, written.arguments.length) &&
-    written.arguments.length > least;
+    written.arguments.length > least &&
+    !decls.some((d, i) => writesAnObject(d, d.params.length - takes[i]!));
   const readsACell = names.some((name) =>
     functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
   );

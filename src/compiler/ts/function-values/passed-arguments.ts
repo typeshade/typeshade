@@ -43,19 +43,6 @@ function memberCounts(
   });
 }
 
-export function dropsAnArgument(
-  call: CallExpression,
-  held: Expr,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-): boolean {
-  const passed = call.arguments.length;
-  return (
-    !isElastic(functionValueSignature(held.type)) &&
-    memberCounts(held, sourceFile, scope).some(({ takes }) => takes < passed)
-  );
-}
-
 export function refusePassedArguments(
   call: CallExpression,
   held: Expr,

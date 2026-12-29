@@ -17,7 +17,6 @@ import {
 import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
-import { lowerReferenceArgument } from './references.js';
 
 export interface ElasticShape {
   readonly params?: readonly ShaderType[];
@@ -45,28 +44,10 @@ export function takenArguments(
     : written;
 }
 
-interface ArgumentWriter {
-  readonly name: string;
-  readonly param: FuncDecl['params'][number];
-}
-
-export function writerAmong(
-  members: readonly { readonly decl: FuncDecl; readonly leading: number }[],
-): (i: number) => ArgumentWriter | undefined {
-  return (i) => {
-    for (const { decl, leading } of members) {
-      const param = decl.params[leading + i];
-      if (param?.mode === 'inout') return { name: decl.name, param };
-    }
-    return undefined;
-  };
-}
-
 export function hoistedArguments(
   args: readonly Expression[],
   takesLeast: number,
   want: (i: number) => ShaderType | undefined,
-  writerOf: (i: number) => ArgumentWriter | undefined,
   shown: string,
   sourceFile: SourceFile,
   scope: LoweringScope,
@@ -92,29 +73,11 @@ export function hoistedArguments(
   }
   const out: Expr[] = [];
   for (const [i, arg] of args.entries()) {
-    const writer = writerOf(i);
-    const isAhead = i <= last && !isLiteralNode(arg);
-    const refusesCopy = (): boolean =>
-      isAhead && !scope.canHoist() && refuseCopiedObject(arg, call, scope, sourceFile, diagnostics);
-    if (writer !== undefined) {
-      if (refusesCopy()) return undefined;
-      const place = lowerReferenceArgument(
-        arg,
-        writer.param,
-        writer.name,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
-      if (place === undefined) return undefined;
-      out.push(place);
-      continue;
-    }
     const value = lowerIntoPlace(arg, want(i), sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
-    if (!isAhead) out.push(value);
+    if (i > last || isLiteralNode(arg)) out.push(value);
     else if (!scope.canHoist() && isObject(value.type)) {
-      if (refusesCopy()) return undefined;
+      if (refuseCopiedObject(arg, call, scope, sourceFile, diagnostics)) return undefined;
       out.push(value);
     } else out.push(scope.hoistTemp('_arg', value, arg));
   }

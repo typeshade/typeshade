@@ -41,13 +41,13 @@ import {
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { handedShapeOf } from './expression-misc/handed-shape.js';
+import { takingAll, writesAnObject } from './expression-misc/taking-all.js';
 import {
   hoistedArguments,
   dropsRest,
   refuseShortRestCall,
   takenArguments,
   type ElasticShape,
-  writerAmong,
 } from './omitted-arguments.js';
 import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import {
@@ -109,19 +109,31 @@ export function lowerUserCall(
     refuseShortRestCall(node, all.length, decl, leading.length, sourceFile, diagnostics)
   )
     return undefined;
-  const hoisted =
-    opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes
-      ? hoistedArguments(
-          all,
-          takes,
-          (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
-          writerAmong([{ decl, leading: leading.length }]),
-          shown,
-          sourceFile,
-          scope,
-          diagnostics,
-        )
-      : null;
+  const drops = opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes;
+  if (drops && writesAnObject(decl, leading.length)) {
+    const whole = takingAll(
+      decl,
+      all.slice(takes),
+      (i) => handed?.params?.[takes + i] ?? handed?.rest,
+      shown,
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+    if (whole === undefined) return undefined;
+    if (whole !== decl) return lowerUserCall(node, whole, sourceFile, scope, diagnostics, opts);
+  }
+  const hoisted = drops
+    ? hoistedArguments(
+        all,
+        takes,
+        (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
+        shown,
+        sourceFile,
+        scope,
+        diagnostics,
+      )
+    : null;
   if (hoisted === undefined) return undefined;
   const written = takenArguments(all, takes, handed);
   const given = hoisted ?? opts.lowered;

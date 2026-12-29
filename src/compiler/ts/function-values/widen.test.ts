@@ -102,6 +102,8 @@ const TEXT_BUILTINS = new Set([
   'float',
   'uint',
   'select',
+  'max',
+  'sqrt',
 ]);
 
 function undeclaredCalls(text: string): string[] {
@@ -225,6 +227,44 @@ function step(): f32 { at += 1; return 1.; }
       ),
     );
     expect(method.compiler.join()).toContain('TS8073');
+  });
+
+  describe.each([
+    ['optional', '(p: P, i?: f32) => f32'],
+    ['rest', '(p: P, ...x: f32[]) => f32'],
+  ])('under a type with an %s parameter', (_, type) => {
+    const head = `${WRITES}interface H { p: P; }
+type Longer = ${type};
+let at = 0;
+function step(): f32 { at += 1; return 1.; }
+function adds(p: P): f32 { p.k = p.k + 10.; return p.k; }
+function replaces(h: H): f32 { h.p = { k: 5. }; return 3.; }
+function handed(g: Longer, h: H): f32 { return g(h.p, replaces(h)); }
+`;
+    it.each([
+      [
+        'a field that the dropped argument replaces',
+        'const h: H = { p: { k: 1. } }; const g: Longer = adds; const r = g(h.p, replaces(h)); return r * 100. + h.p.k;',
+        1105,
+      ],
+      [
+        'such a field through a parameter',
+        'const h: H = { p: { k: 1. } }; const r = handed(adds, h); return r * 100. + h.p.k;',
+        1105,
+      ],
+      [
+        'an element whose index the dropped argument moves',
+        'const q: array<P, 2> = [{ k: 1. }, { k: 2. }]; const g: Longer = adds; const r = g(q[at], step()); return r * 10000. + q[0].k * 100. + q[1].k;',
+        111102,
+      ],
+      [
+        'a const beside a pure argument',
+        'const g: Longer = adds; const r = g(p, Math.sqrt(4.)); return r * 100. + p.k;',
+        1111,
+      ],
+    ])('writes %s', (_form, body, value) => {
+      givesFrom(withP(head, body), value);
+    });
   });
 
   it('refuses an argument that it does not take by the error inside the argument', () => {
