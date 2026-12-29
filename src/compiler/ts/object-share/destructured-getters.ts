@@ -23,6 +23,7 @@ import {
   isTypeLiteralNode,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { SWIZZLE_NAME } from '../../../core/ir/lanes.js';
 import { lineOf, memberOf, nearest } from '../object-reference/class-lines.js';
 import { gettersNamed, type Running } from '../object-reference/members.js';
 import { CHOICES } from '../object-reference/origins.js';
@@ -70,7 +71,7 @@ function valueOf(value: Expression, reader: Reader): Value {
   const type = reader.typeOf(e);
   if (type !== undefined) return typed(shapeOf(type));
   if (isCallExpression(e)) return isOfTheLanguage(e.expression, reader) ? NOTHING : typed(UNKNOWN);
-  if (isPropertyAccessExpression(e) && /^[xyzwrgba]{1,4}$/.test(e.name.text))
+  if (isPropertyAccessExpression(e) && SWIZZLE_NAME.test(e.name.text))
     return isOfAVector(of(e.expression)) ? NOTHING : typed(UNKNOWN);
   if (!isIdentifier(e)) return typed(UNKNOWN);
   const declared = reader.declOf(e.text, e);
