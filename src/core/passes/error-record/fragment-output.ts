@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, StructDecl, StructField } from '../../ir/index.js'
 import { ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
 import { u32T } from '../../ir/types.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-import { ERROR_NAMES } from './names.js';
+import type { FreeNames } from './names.js';
 import { markMade } from '../../ir/made.js';
 
 export const ERROR_LOCATION = 1;
@@ -33,28 +33,27 @@ export function fragmentOutput(
   f: FuncDecl,
   body: FuncDecl['body'],
   structs: ReadonlyMap<string, StructDecl>,
-  taken: ReadonlySet<string>,
+  names: FreeNames,
 ): FragmentOutput {
-  let name = `${f.name}_checked`;
-  while (taken.has(name)) name += '_';
+  const name = names.fresh(`${f.name}_checked`);
   const fields = field(f, structs);
   if (fields.some((x) => ioAttrOf(x).location === ERROR_LOCATION))
     throw new UnsupportedFeatureError(
       `A run-time check in "${f.name}" (it writes @location(${ERROR_LOCATION}), the draw buffer of the record) is not supported yet (change 0161).`,
     );
   const struct: StructDecl = {
-    name: `${ERROR_NAMES.struct}_${f.name}`,
+    name: names.fresh(`${names.of.struct}_${f.name}`),
     fields: [
       ...fields,
       {
-        name: ERROR_NAMES.out,
+        name: names.of.out,
         type: u32T,
         attr: `@location(${ERROR_LOCATION})`,
         location: ERROR_LOCATION,
       },
     ],
   };
-  const result = ERROR_NAMES.out + '_value';
+  const result = names.of.outValue;
   const call: Expr = {
     op: 'call',
     type: f.ret,
@@ -70,7 +69,7 @@ export function fragmentOutput(
           field: s.name,
         }
       : { op: 'varref', type: f.ret, name: result };
-  const word: Expr = { op: 'varref', type: u32T, name: ERROR_NAMES.word };
+  const word: Expr = { op: 'varref', type: u32T, name: names.of.word };
   const { retAttr: _a, retBuiltin: _b, ...rest } = f;
   void _a;
   void _b;

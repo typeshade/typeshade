@@ -79,7 +79,10 @@ export function cpuOnly(
   if (why !== undefined) face['noGpu'] = why;
 }
 
-export type CheckedKernelPlan = KernelPlan & { readonly errors?: KernelErrors };
+export type CheckedKernelPlan = KernelPlan & {
+  readonly errors?: KernelErrors;
+  readonly errorSlot?: string;
+};
 
 function recorded(plan: KernelPlan): CheckedKernelPlan {
   const main = errorRecord(plan.module);
@@ -92,6 +95,7 @@ function recorded(plan: KernelPlan): CheckedKernelPlan {
     module: main.module,
     ...(sub?.record?.binding === errors.binding ? { subgroupModule: sub.module } : {}),
     errors,
+    errorSlot: main.slot!,
   };
 }
 
