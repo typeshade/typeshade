@@ -5971,15 +5971,25 @@ form reaches is refused, naming the type argument as the fix.
 **Arithmetic needs a numeric constraint.** A value of a type parameter takes arithmetic when
 each member of its constraint is a number, a vector or a matrix, as in
 `function eased<T extends f32 | vec2 | vec3>(f: T): T { return f * f * (3. - 2. * f); }`. The
-constraint may be written through an alias, or as another such type parameter. The editor takes
-what `compile()` takes (Rule 12.7), in a generic function, class or method. A result of the type
-parameter goes where the type parameter is written. Three forms stay an error in the editor, also
-when `compile()` takes them because only one instance is called:
+constraint may be written through an alias, as another such type parameter, or as `number`. The
+editor takes what `compile()` takes (Rule 12.7), in a generic function, class or method:
 
-- arithmetic that goes into a written type that does not hold every case, such as
-  `(f: T): f32 { return f * 2.; }` where the constraint has a vector;
-- `f < 1.` where the constraint has a vector;
-- a list of values of the type parameter, `[f, f]`.
+- `compile()` lowers a generic that the program calls, once for each instance, and it reports a
+  mistake there. An instance that nothing calls is not checked. `(f: T): f32 { return f * 2.; }`
+  is taken when each call passes an `f32`, and refused with `TS8003` when one passes a `vec2`.
+- `compile()` lowers nothing for a generic that nothing calls, and it reports nothing there. The
+  editor has the compiler lower that body once for each member of the constraint. When each member
+  is taken, the editor reports nothing. When one is refused, it shows TypeScript's errors.
+  A library file is read alone, so a call in a file that imports it does not count.
+
+A wrong generic that nothing calls and whose constraint has vectors or matrices only can show
+nothing, because the editor drops TypeScript's errors on vector arithmetic. `compile()` reports
+the mistake once a call makes the wrong instance.
+
+A few generics that nothing calls keep TypeScript's errors although `compile()` would take a
+call of them, because the editor writes no call of them: a generic with a parameter that writes no
+type, or with a function parameter whose type is an alias; a `private` or `protected` method; and
+a generic whose type parameters have more than 64 combinations of members.
 
 Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool`, is TypeScript's
 limit: `a + a` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor.

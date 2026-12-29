@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'bun:test';
+import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import { shader, UNCALLED } from './trial-fixtures.js';
+
+const LEFT =
+  "typescript 2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.";
+const RIGHT =
+  "typescript 2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.";
+const NOT_T = "typescript 2322: Type 'number' is not assignable to type 'T'.";
+
+interface Refused {
+  readonly name: string;
+  readonly declares: string;
+  readonly uncalled: readonly string[];
+  readonly call?: string;
+  readonly refusal?: readonly [code: string, sentence: string];
+}
+
+const REFUSED: readonly Refused[] = [
+  {
+    name: 'a length for the parameter',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return 2. * length(f * 2.); }',
+    uncalled: [NOT_T, LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Function "e" return type mismatch: declared vec2, got f32.'],
+  },
+  {
+    name: 'an object for the parameter',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return { a: f * 2. }; }',
+    uncalled: ["typescript 2322: Type '{ a: number; }' is not assignable to type 'T'.", LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8022', 'Object literal { a } does not match a known struct.'],
+  },
+  {
+    name: 'a scalar arm of a conditional',
+    declares:
+      'function e<T extends f32 | vec2>(f: T): T { const b = true; return b ? f * 2. : 1.; }',
+    uncalled: [LEFT, NOT_T, NOT_T],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Ternary arm type mismatch: vec2 vs f32.'],
+  },
+  {
+    name: 'a compound assignment to a scalar',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { let s: f32 = 1.; s *= f; return f; }',
+    uncalled: [RIGHT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot *= f32 and vec2. The result would be vec2, which does not fit the f32 target; assign it to a vector, or reduce the vector to a scalar first.',
+    ],
+  },
+  {
+    name: 'a compound assignment of a longer vector',
+    declares:
+      'function e<T extends f32 | vec2>(f: T): T { let g: T = f; g *= vec3(1.); return g; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Type mismatch: cannot *= vec2 and vec3. Vectors must have the same size.'],
+  },
+  {
+    name: 'a sum of two parameters',
+    declares:
+      'function e<T extends f32 | vec2, U extends f32 | vec2>(f: T, g: U): T { return f * 2. + g; }',
+    uncalled: [LEFT, "typescript 2365: Operator '+' cannot be applied to types 'number' and 'U'."],
+  },
+  {
+    name: 'a product with a longer vector in a local',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { const a = f * vec3(1.); return f; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Type mismatch: cannot * vec2 and vec3. Vectors must have the same size.'],
+  },
+  {
+    name: 'a vector result of an untyped local',
+    declares: 'function e<T extends f32 | vec2>(f: T): vec3 { const h = f * 2.; return h; }',
+    uncalled: [LEFT, "typescript 2322: Type 'number' is not assignable to type 'vec3'."],
+    call: 'return vec4(e(uv), 1.);',
+    refusal: ['TS8003', 'Function "e" return type mismatch: declared vec3, got vec2.'],
+  },
+  {
+    name: 'a scalar local of an untyped local',
+    declares:
+      'function e<T extends f32 | vec2>(f: T): T { const h = f * 2.; const g: f32 = h; return f; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot let/const g f32 and vec2. A vector combines with a scalar of its element type only through + - * / %; splat the scalar with vec2(x) to get a vector.',
+    ],
+  },
+  {
+    name: 'an instance of a scalar',
+    declares: `function k<T extends f32 | vec2>(f: T): T { return f; }
+function e<T extends f32 | vec2>(f: T): T { return k<f32>(f * 2.); }`,
+    uncalled: ["typescript 2322: Type 'f32' is not assignable to type 'T'.", LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Argument 1 of "k" type mismatch.'],
+  },
+  {
+    name: 'a comparison with a scalar',
+    declares:
+      'function e<T extends f32 | vec2>(f: T): T { if (f * 2. > 1.) { return f; } return f; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot compare vec2 and f32. A vector combines with a scalar of its element type only through + - * / %; splat the scalar with vec2(x) to get a vector.',
+    ],
+  },
+  {
+    name: 'a vector made of the parameter',
+    declares:
+      'function e<T extends f32 | vec2>(f: T): T { const v: vec3 = vec3(f * 2.); return f; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8019', 'Vector constructor component count mismatch.'],
+  },
+  {
+    name: 'a logical not',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return !(f * 2.); }',
+    uncalled: ["typescript 2322: Type 'boolean' is not assignable to type 'T'.", LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Unary "!" requires a bool operand, got vec2.'],
+  },
+  {
+    name: 'a string operand',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return f * "x"; }',
+    uncalled: [NOT_T, LEFT, RIGHT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8099',
+      'A string has no GPU representation: there is nothing for it to be at run time, and no instruction takes one. Text that picks between cases is a key type, a union of string literals the GPU holds as ids, or an enum; text a human reads belongs on the host.',
+    ],
+  },
+  {
+    name: 'a scalar for the parameter',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return 1.; }',
+    uncalled: [NOT_T],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Function "e" return type mismatch: declared vec2, got f32.'],
+  },
+  {
+    name: 'a longer vector for the parameter',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return f * vec3(1.); }',
+    uncalled: [NOT_T, LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Type mismatch: cannot * vec2 and vec3. Vectors must have the same size.'],
+  },
+  {
+    name: 'a scalar result',
+    declares: 'function e<T extends f32 | vec2>(f: T): f32 { return f * 2.; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv));',
+    refusal: ['TS8003', 'Function "e" return type mismatch: declared f32, got vec2.'],
+  },
+  {
+    name: 'a scalar local',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { const g: f32 = f * 2.; return f; }',
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot let/const g f32 and vec2. A vector combines with a scalar of its element type only through + - * / %; splat the scalar with vec2(x) to get a vector.',
+    ],
+  },
+  {
+    name: 'a scalar parameter of a function',
+    declares: `function k(x: f32): f32 { return x; }
+function e<T extends f32 | vec2>(f: T): T { k(f * 2.); return f; }`,
+    uncalled: [LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8003', 'Argument 1 of "k" type mismatch.'],
+  },
+  {
+    name: 'a product of two parameters',
+    declares:
+      'function e<T extends f32 | vec2, U extends f32 | vec2>(f: T, g: U): T { return f * g; }',
+    uncalled: [NOT_T, LEFT, RIGHT],
+  },
+  {
+    name: 'a builtin that takes no longer vector',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return mix(f, vec3(1.), 0.5); }',
+    uncalled: ['typescript 2769: No overload matches this call.'],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8036',
+      'mix takes arguments of one type; the first is vec2, this one vec3. Give the vectors one size.',
+    ],
+  },
+  {
+    name: 'a builtin of three components',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { return cross(f, f); }',
+    uncalled: ['typescript 2769: No overload matches this call.'],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: ['TS8036', 'cross takes two vec3; got vec2.'],
+  },
+  {
+    name: 'a vector that no member has',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { const w: vec3 = f * 2.; return f; }',
+    uncalled: ["typescript 2322: Type 'number' is not assignable to type 'vec3'.", LEFT],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot let/const w vec3 and vec2. Vectors must have the same size.',
+    ],
+  },
+  {
+    name: 'a vector for a scalar constraint',
+    declares: 'function e<T extends f32>(f: T): T { const w: vec2 = f * 2.; return f; }',
+    uncalled: ["typescript 2322: Type 'number' is not assignable to type 'vec2'."],
+    call: 'return vec4(f32(e(i32(1))));',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot * i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    ],
+  },
+  {
+    name: 'a comparison of the parameter with a scalar',
+    declares: 'function e<T extends f32 | vec2>(f: T): T { if (f < 1.) { return f; } return f; }',
+    uncalled: ["typescript 2365: Operator '<' cannot be applied to types 'T' and 'number'."],
+    call: 'return vec4(e(uv), 1., 1.);',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot compare vec2 and f32. A vector combines with a scalar of its element type only through + - * / %; splat the scalar with vec2(x) to get a vector.',
+    ],
+  },
+  {
+    name: 'a member of an operation',
+    declares: 'function e<T extends f32 | vec2>(f: T): f32 { return (f * 2.).x; }',
+    uncalled: [LEFT, "typescript 2339: Property 'x' does not exist on type 'number'."],
+  },
+  {
+    name: 'a product that an integer member refuses',
+    declares: 'function e<T extends number>(f: T): T { return f * 2.; }',
+    uncalled: [NOT_T],
+    call: 'return vec4(f32(e(i32(1))));',
+    refusal: [
+      'TS8003',
+      'Type mismatch: cannot * i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    ],
+  },
+  {
+    name: 'no constraint',
+    declares: 'function e<T>(f: T): T { return f * 2.; }',
+    uncalled: [NOT_T, LEFT],
+  },
+  {
+    name: 'a bool member',
+    declares: 'function e<T extends bool | vec2>(f: T): T { return f * 2.; }',
+    uncalled: [NOT_T, LEFT],
+  },
+  {
+    name: 'a class',
+    declares:
+      'class B<T extends f32 | vec2> { v: T; constructor(v: T) { this.v = v; } m(): T { return this.v * vec3(1.); } }',
+    uncalled: [NOT_T, LEFT],
+    call: 'const b = new B<vec2>(uv); return vec4(b.m(), 1., 1.);',
+    refusal: ['TS8003', 'Type mismatch: cannot * vec2 and vec3. Vectors must have the same size.'],
+  },
+  {
+    name: 'a method',
+    declares: 'class B { m<T extends f32 | vec2>(f: T): T { return f * vec3(1.); } }',
+    uncalled: [NOT_T, LEFT],
+    call: 'const b = new B(); return vec4(b.m(uv), 1., 1.);',
+    refusal: ['TS8003', 'Type mismatch: cannot * vec2 and vec3. Vectors must have the same size.'],
+  },
+  {
+    name: 'a function that takes a function',
+    declares: 'function e<T extends f32 | vec2>(f: T, g: (x: T) => f32): T { return g(f * 2.); }',
+    uncalled: [
+      LEFT,
+      "typescript 2345: Argument of type 'number' is not assignable to parameter of type 'T'.",
+    ],
+    call: 'return vec4(e(uv, (x) => 1.), 1., 1.);',
+    refusal: ['TS8003', 'Function "e" return type mismatch: declared vec2, got f32.'],
+  },
+];
+
+const firstLine = (line: string): string => line.split('\n')[0]!;
+
+describe('a mistake on a numeric type parameter (Rules 12.4, 12.7)', () => {
+  it.each(REFUSED)(
+    'is reported by TypeScript in a generic that nothing calls: $name',
+    ({ declares, uncalled }) => {
+      const halves = bothHalves(shader(declares, UNCALLED));
+      expect(halves.compiler).toEqual([]);
+      expect(halves.editor.map(firstLine)).toEqual([...uncalled]);
+    },
+  );
+
+  const called = REFUSED.flatMap(({ name, declares, call, refusal }) =>
+    call === undefined || refusal === undefined ? [] : [{ name, declares, call, refusal }],
+  );
+
+  it.each(called)(
+    'is reported once, by the compiler, in a generic that is called: $name',
+    ({ declares, call, refusal: [code, sentence] }) => {
+      bothRefuse(shader(declares, call), code, sentence);
+    },
+  );
+});

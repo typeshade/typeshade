@@ -969,6 +969,25 @@ reads too.
 | `TS2339` | A member read on a vector whose type an operation erased: `(n * 2.).xy`, `(a < b).x`, which TypeScript types `number` and `boolean`.                                                                                                                                                                                                  | The object's own TypeScript type is a `number`, a `boolean` or `any`, and the shape restored the way the rules above restore it is a vector. The front end checks every swizzle itself and names a bad one (`TS8022 .w out of range on vec3`), so a real mistake is reported once, by the compiler. A value TypeScript still types as a vector keeps its TS2339, and so does a matrix, which has no members.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `TS2447` | `&`, `\|` or `^` on two booleans: on two scalar `bool`s, `a & b`, or on two masks, `(a < b) & (c < d)`, since a comparison of vectors is a `boolean` to TypeScript, which refuses a bitwise operator on two booleans.                                                                                                                 | `&` or `\|`, whatever the operands: on two `bool`s they are WGSL's logical and and or, which do not short-circuit, and on two masks its componentwise and and or; the `&&` and `\|\|` TypeScript suggests take a scalar `bool` only. The projection (below) types a `bool` result as one, so the `number` TypeScript gave it is not a second error. `^` or a compound form only when either operand is a vector to the compiler, as the rules above measure it: WGSL has none of them on a bool or a vector of bools, the compiler refuses each (`TS8003`), and on two scalar booleans the merge keeps that sentence in place of this code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
+**Arithmetic on a type parameter.** The rules above read a brand, and a value of
+`T extends f32 | vec2` has none, so TypeScript reports `f * f * (3. - 2. * f)` and what it flows
+into. No rule guesses which of these reports is false: the compiler decides
+(`src/language-service/type-parameter-trial/`). A report is a candidate when its code is one of
+TS1360, TS2322, TS2339, TS2345, TS2352, TS2356, TS2362, TS2363, TS2365, TS2367, TS2739, TS2740,
+TS2741, TS2769 and TS7053, it stands inside a generic, and the expression it is about reads a
+value of a type parameter whose constraint holds numbers, vectors and matrices only.
+
+- When the analysis of the document lowered the body, for an instance that the program makes, the
+  candidate is dropped. A mistake there has the compiler's own error.
+- Otherwise the service analyses the text of the document once more, with a function added after
+  each such generic. The function calls the generic once for each combination of members of the
+  constraints, 64 at most. When the compiler lowers the body and reports nothing new, the
+  candidate is dropped. When it refuses one instance, TypeScript's reports stay. The added text
+  reaches no result of the service and no output of `compile()`.
+
+`src/language-service/type-parameter-trial/taken-generics.test.ts`, `refused-generics.test.ts` and
+`trial-programs.test.ts` in the same directory pin both halves.
+
 A dropped diagnostic is not an unreported mistake. The compiler front end's own `TYPE_MISMATCH`
 (`TS8003`) is the authority on which shapes combine, so `vec3(1.) + vec2(1.)` is reported once,
 by the compiler, where leaving TypeScript's TS2365 in place would underline it twice.
@@ -1336,7 +1355,8 @@ if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
   has asked for them, the merged TypeScript and TypeShade diagnostics. `getDiagnostics`,
   `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput` all read that
   one analysis, so an editor refresh that asks for all of them lowers the document once, not
-  once per method. `getDiagnostics` and `getCompiledOutput` answer for open documents only;
+  once per method. `getDiagnostics` analyses the text again, and keeps no entry of it, only
+  where TypeScript reports arithmetic in a numeric generic that nothing calls (§6). `getDiagnostics` and `getCompiledOutput` answer for open documents only;
   symbols, tokens and hover answer for any file the program holds, a file read through
   `readDocument` included, so such a file can hold an entry too, and every entry whose uri is
   not an open document is dropped whenever a document closes.

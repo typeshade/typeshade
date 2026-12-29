@@ -1,6 +1,7 @@
-import type { Expression, Node } from 'typescript/ast';
+import type { CallExpression, Expression, Node, SignatureDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
+  isArrayTypeNode,
   isCallExpression,
   isConstructorDeclaration,
   isExpression,
@@ -11,23 +12,11 @@ import {
   isParenthesizedExpression,
   isSourceFile,
 } from 'typescript/ast/is';
-import type { Checker, Diagnostic, Signature, Type } from 'typescript/sync';
+import { IndexKind, TypeFlags } from 'typescript/sync';
+import type { Checker, Diagnostic, Signature, Symbol, Type } from 'typescript/sync';
 import { isGpuBrandedType, isGpuExpression, hasGpuArithmetic } from './gpu-brand.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { gpuShapeKeysOfType, gpuArithmeticShape, gpuValueShape } from './gpu-shape.js';
-import { isInsideGeneric, scalarAdmittingTypeParameter } from './numeric-type-parameter.js';
-import {
-  isShapeOfSomeMember,
-  isTypeParameterShape,
-  typeParameterWithin,
-} from './type-parameter-arithmetic.js';
-import {
-  SCALAR_SHAPE,
-  givesShape,
-  overloadFitsRestoredShapes,
-  takesEveryMember,
-} from './overload-fit.js';
-import { inferredParameterOf, parameterTypeOfSignature } from './signature-parameters.js';
 import {
   assignedExpressionAt,
   unwrapped,
@@ -76,33 +65,8 @@ export function isGpuArithmeticAssignment(
   const fits = isDefaultOfUncheckedFunction(value)
     ? (element: Expression, type: Type) => hasShapeOf(context, checker, element, type)
     : (element: Expression) => isGpuValue(context, element);
-  const parameter = scalarAdmittingTypeParameter(checker, target);
-  if (parameter !== undefined) {
-    const call = unwrapped(value);
-    if (isCallExpression(call)) {
-      const gives = (overload: Signature, member: string): boolean =>
-        givesShape(checker, overload, member, call);
-      return takesEveryMember(context, checker, call, gives) === parameter.shape;
-    }
-    return hasGpuArithmetic(context, value) && gpuValueShape(context, value) === parameter.shape;
-  }
-  if (isGpuBrandedType(target)) {
-    return fits(value, target) && !isForeignToTypeParameter(context, checker, value, target);
-  }
+  if (isGpuBrandedType(target)) return fits(value, target);
   return isListOfFittingElements(context, checker, value, fits);
-}
-
-function isForeignToTypeParameter(
-  context: DiagnosticFilterContext,
-  checker: Checker,
-  value: Expression,
-  target: Type,
-): boolean {
-  if (!isInsideGeneric(value)) return false;
-  const shape = gpuValueShape(context, value);
-  if (shape === undefined || !isTypeParameterShape(shape)) return false;
-  const parameter = typeParameterWithin(context, checker, value, shape);
-  return parameter !== undefined && !isShapeOfSomeMember(checker, target, parameter, value);
 }
 
 function isListOfFittingElements(
@@ -130,6 +94,31 @@ function isGpuValue(context: DiagnosticFilterContext, value: Expression): boolea
   return isGpuExpression(context, value) || hasGpuArithmetic(context, value);
 }
 
+function isRestParameter(symbol: Symbol): boolean {
+  const declaration = symbol.valueDeclaration?.resolve();
+  return (
+    declaration !== undefined &&
+    isParameterDeclaration(declaration) &&
+    declaration.dotDotDotToken !== undefined
+  );
+}
+
+function parameterTypeOfSignature(
+  checker: Checker,
+  signature: Signature,
+  index: number,
+  location: Node,
+): Type | undefined {
+  const parameters = signature.getParameters();
+  const last = parameters[parameters.length - 1];
+  const symbol =
+    parameters[index] ?? (last !== undefined && isRestParameter(last) ? last : undefined);
+  if (symbol === undefined) return undefined;
+  const type = checker.getTypeOfSymbolAtLocation(symbol, location);
+  if (!isRestParameter(symbol)) return type;
+  return checker.getIndexTypeOfType(type, IndexKind.Number) ?? type;
+}
+
 function parameterTypesAt(
   checker: Checker,
   position: ArgumentPosition,
@@ -149,6 +138,29 @@ function parameterTypesAt(
     }
   }
   return types;
+}
+
+function inferredParameterOf(
+  checker: Checker,
+  position: ArgumentPosition,
+  signature: Signature,
+): Type | undefined {
+  const declaration = signature.declaration?.resolve() as SignatureDeclaration | undefined;
+  if (declaration === undefined) return undefined;
+  const parameters = declaration.parameters;
+  const last = parameters[parameters.length - 1];
+  const parameter =
+    parameters[position.index] ??
+    (last !== undefined && last.dotDotDotToken !== undefined ? last : undefined);
+  if (parameter === undefined) return undefined;
+  const declared = parameter.type;
+  if (declared === undefined) return undefined;
+  const node =
+    parameter.dotDotDotToken !== undefined && isArrayTypeNode(declared)
+      ? declared.elementType
+      : declared;
+  const type = checker.getTypeAtLocation(node);
+  return (type.flags & TypeFlags.TypeParameter) !== 0 ? type : undefined;
 }
 
 function isInferredParameter(
@@ -233,6 +245,43 @@ export function isGpuArithmeticArgument(
   return poisoned && otherArgumentsFit(context, checker, position, resolved, shape);
 }
 
+const SCALAR_SHAPE = 'scalar';
+
+function overloadFitsRestoredShapes(
+  context: DiagnosticFilterContext,
+  checker: Checker,
+  call: CallExpression,
+  overload: Signature,
+): boolean {
+  const parameters = overload.getParameters();
+  const last = parameters[parameters.length - 1];
+  const rest = last !== undefined && isRestParameter(last);
+  if (
+    rest
+      ? call.arguments.length < parameters.length - 1
+      : parameters.length !== call.arguments.length
+  ) {
+    return false;
+  }
+  const settled = new Map<Type, string>();
+  for (let index = 0; index < call.arguments.length; index++) {
+    const argument = call.arguments[index]!;
+    const parameter = parameterTypeOfSignature(checker, overload, index, call);
+    if (parameter === undefined) return false;
+    const shape = gpuValueShape(context, argument) ?? SCALAR_SHAPE;
+    const position: ArgumentPosition = { call, index, argument };
+    const inferred = inferredParameterOf(checker, position, overload);
+    if (inferred !== undefined) {
+      if ((settled.get(inferred) ?? shape) !== shape) return false;
+      settled.set(inferred, shape);
+      continue;
+    }
+    const declared = gpuShapeKeysOfType(checker, parameter, call);
+    if (shape === SCALAR_SHAPE ? declared.size !== 0 : !declared.has(shape)) return false;
+  }
+  return true;
+}
+
 export function isGpuArithmeticOverloadCall(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
@@ -242,14 +291,11 @@ export function isGpuArithmeticOverloadCall(
   const position = argumentAt(context, spanOfCheckerDiagnostic(diagnostic));
   const call = position?.call ?? calleeCallAt(context, spanOfCheckerDiagnostic(diagnostic));
   if (call === undefined) return false;
-  const shapeOf = (argument: Expression): string =>
-    gpuValueShape(context, argument) ?? SCALAR_SHAPE;
-  if (call.arguments.some((argument) => isTypeParameterShape(shapeOf(argument)))) return false;
   if (!call.arguments.some((argument) => hasGpuArithmetic(context, argument))) return false;
   return checker
     .getTypeAtLocation(call.expression)
     .getCallSignatures()
-    .some((overload) => overloadFitsRestoredShapes(checker, call, overload, shapeOf));
+    .some((overload) => overloadFitsRestoredShapes(context, checker, call, overload));
 }
 
 function isCallArgument(list: Expression): boolean {

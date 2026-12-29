@@ -16,7 +16,6 @@ import {
   gpuValueShape,
   hasOneGpuShape,
 } from './gpu-shape.js';
-import { isTypeParameterShape } from './type-parameter-arithmetic.js';
 import type { DiagnosticFilterContext } from './types.js';
 
 const SAME_VALUE_COMPARISONS: ReadonlySet<SyntaxKind> = new Set([
@@ -82,9 +81,7 @@ export function isLostBrandObject(context: DiagnosticFilterContext, object: Expr
     return false;
   }
   const shape = gpuValueShape(context, object);
-  return (
-    shape !== undefined && !isTypeParameterShape(shape) && !shape.startsWith(MATRIX_SHAPE_PREFIX)
-  );
+  return shape !== undefined && !shape.startsWith(MATRIX_SHAPE_PREFIX);
 }
 
 export function isLostBrandElement(
