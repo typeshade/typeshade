@@ -122,6 +122,34 @@ export function f(x: f32): f32 { const u = g(x); if (u.kind === 'a') { return u.
     );
   });
 
+  const FEW = `class Few extends Base { kind: 'b' = 'b'; v: f32 = 3.; }
+class OA { kind: 'a' = 'a'; v: f32 = 7.; }
+class Held { item: Few = new Few(); }
+function key(x: f32): 'a' | 'b' { return x > .6 ? 'a' : 'b'; }`;
+  it.each([
+    ['a name', `s.kind = 'a';`],
+    ['a value that may be another key', `s.kind = key(x);`],
+    ['a field that holds the object', `const h = new Held(); h.item.kind = 'a'; return h.item;`],
+  ])('a write that gives another key through %s', (_, write) => {
+    const source = `${DECLARED}${FEW}
+function g(x: f32): Few | OA { if (x > 1.) { return new OA(); } const s = new Few(); if (x > .6) { ${write} } return s; }
+export function f(x: f32): f32 { const u = g(x); if (u.kind === 'a') { return u.v; } return 100.; }
+`;
+    expect(bothHalves(source).compiler).toEqual([
+      `typeshade TS8003: ${unread('Few | OA', '"if (u instanceof Few)" or "if (u instanceof OA)"')}`,
+    ]);
+  });
+
+  it('a write of one of the fewer keys, or in a class of its own, keeps the narrowing', () => {
+    const source = `${DECLARED}${FEW}
+function g(x: f32): Few | OA { if (x > 1.) { return new OA(); } const s = new Few(); s.kind = 'b'; const t = new Settable(); t.set('c'); return s; }
+export function f(x: f32): f32 { const u = g(x); if (u.kind === 'a') { return u.v; } return 100.; }
+`;
+    bothTake(source);
+    const f = compileModule(compile(source).module!).fns['f']!;
+    for (const x of [0.5, 0.8, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+  });
+
   const literal = (made: string): string => `${STORED}
 function g(x: f32): W | Q { if (x > 2.) { return { kind: 'a', v: 7. }; } ${made} }
 export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }
