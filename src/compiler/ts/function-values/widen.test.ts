@@ -425,6 +425,7 @@ describe('a held function that reads an object which a dropped argument writes (
 interface H { p: P; }
 let last = 0.;
 function reads(p: P): f32 { return p.k; }
+function both(p: P, q: P): f32 { return p.k * 10. + q.k; }
 function notes(p: P) { last = p.k; }
 function same(p: P): P { return p; }
 function first(a: A2): f32 { return a[0]; }
@@ -460,6 +461,17 @@ function replaces(h: H): f32 { h.p = { k: 5. }; return 3.; }
         7,
       ],
       ['a parameter', 'return through(reads, p);', 7],
+      [
+        'an operand before the call',
+        `const g: ${type('p: P')} = reads; return p.k * 10. + g(p, seven(p));`,
+        17,
+      ],
+      ['two objects', `const g: ${type('p: P, q: P')} = both; return g(p, p, seven(p));`, 77],
+      [
+        'a loop test with an operand before the call',
+        `const g: ${type('p: P')} = reads; let n = 0.; while (n + g(p, seven(p)) < 9.) { n += 1.; } return n;`,
+        2,
+      ],
       [
         'a replaced field',
         `const h: H = { p: { k: 1. } }; const g: ${type('p: P')} = reads; return g(h.p, replaces(h)) * 10. + h.p.k;`,
