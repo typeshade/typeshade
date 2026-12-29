@@ -40,10 +40,6 @@ function A_k(x: f32): f32 { return x * 2.; }
 export function h(x: f32): f32 { return new A().k(x) + A_k(x); }`,
       call: { fn: 'h', args: [5] },
       want: 12.5,
-      now: {
-        compiler: ['typeshade TS8023', 'typeshade TS8035'],
-        editor: ['typeshade TS8023', 'typeshade TS8035'],
-      },
     },
     staticMethodBesideFunction: {
       source: `"use typeshade";
@@ -52,10 +48,6 @@ function A_k(x: f32): f32 { return x * 2.; }
 export function h(x: f32): f32 { return A.k(x) + A_k(x); }`,
       call: { fn: 'h', args: [5] },
       want: 12.5,
-      now: {
-        compiler: ['typeshade TS8023', 'typeshade TS8035'],
-        editor: ['typeshade TS8023', 'typeshade TS8035'],
-      },
     },
     namespaceConstant: {
       source: `"use typeshade";
@@ -88,7 +80,6 @@ class A { v: f32 = 1.; get x(): f32 { return this.v; } get_x(): f32 { return 2.;
 export function h(x: f32): f32 { const a = new A(); return a.x + a.get_x() * 10.; }`,
       call: { fn: 'h', args: [5] },
       want: 21,
-      now: { compiler: ['typeshade TS8035'], editor: ['typeshade TS8035'] },
     },
   },
 } satisfies IssueCase;

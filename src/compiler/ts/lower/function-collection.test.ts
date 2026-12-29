@@ -122,7 +122,7 @@ function one(x: f32): f32 { return x + 1. }`,
     expect(h.editor).toContain('typeshade TS8023: Duplicate function "one".');
   });
 
-  it('says a clash between a top-level function and a static name on both', () => {
+  it('reads a top-level function beside a static that joins to its name', () => {
     const h = read(
       entry(
         `class A { static g(): f32 { return 1. } }
@@ -130,10 +130,8 @@ function A_g(): f32 { return 2. }`,
         'A.g() + A_g()',
       ),
     );
-    const clash =
-      'typeshade TS8023: "A_g" is both the function "A_g" and the emitted name of "A.g"; rename one of them.';
-    expect(h.compiler).toContain(clash);
-    expect(h.editor).toContain(clash);
+    expect(h.compiler).toEqual([]);
+    expect(h.editor).toEqual([]);
   });
 });
 
