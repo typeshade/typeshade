@@ -11,8 +11,11 @@ const LIVE = '__readAtCall';
 const ABSENT = '__absentReceiver';
 const CHOICE = '__onReceiver';
 const WALKS = '__walks';
+const LATE = '__runsLate';
 
-const MARKS = [INTO, UNIT, LANES, FIRST, HELD, LIVE, ABSENT, CHOICE, WALKS, COPIED] as const;
+const MARKS = [INTO, UNIT, LANES, FIRST, HELD, LIVE, ABSENT, CHOICE, WALKS, LATE, COPIED] as const;
+
+type LateKind = 'instead of the argument' | 'for no argument';
 
 interface Marks {
   [INTO]?: string;
@@ -23,6 +26,7 @@ interface Marks {
   [ABSENT]?: Expr;
   [CHOICE]?: true;
   [WALKS]?: Expr;
+  [LATE]?: LateKind;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -42,6 +46,8 @@ export const isReadAtCall = (e: Expr): boolean => marks(e)[LIVE] === true;
 export const absentOfReceiver = (e: Expr): Expr | undefined => marks(e)[ABSENT];
 export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true;
 export const listWalkedBy = (loop: Stmt): Expr | undefined => marks(loop)[WALKS];
+export const isLateDefault = (e: Expr): boolean => marks(e)[LATE] !== undefined;
+export const standsForNoArgument = (e: Expr): boolean => marks(e)[LATE] === 'for no argument';
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -69,6 +75,17 @@ export function readOnReceiver(e: Expr, absent: Expr): Expr {
 export function choiceOnReceiver(s: Stmt): Stmt {
   marks(s)[CHOICE] = true;
   return s;
+}
+
+export function afterTheArguments(e: Expr): Expr {
+  marks(e)[LATE] = 'instead of the argument';
+  return e;
+}
+
+export function forNoArgument(e: Expr): Expr {
+  const own = { ...e };
+  marks(own)[LATE] = 'for no argument';
+  return own;
 }
 
 export function walking<S extends Stmt>(loop: S, list: Expr): S {
