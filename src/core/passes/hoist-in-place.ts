@@ -1,10 +1,11 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
-import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
+import { exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
-import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
+import { mapPlace, mustPrecede, operandsOf } from './hoist-in-place/operands.js';
+import { runsAhead } from './hoist-in-place/runs-ahead.js';
 import { countingLoop, withStep } from './hoist-in-place/step-in-body.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
@@ -211,20 +212,12 @@ class InPlaceHoister {
   private testAndArms(cond: Expr, arms: readonly Expr[], out: Stmt[]): [Expr, Expr[]] {
     const { effects } = this.rules;
     const test = this.value(cond, out);
-    const early = arms.map((arm) => this.runsAhead(arm));
+    const early = arms.map(
+      (arm) => this.holds(arm) && runsAhead(arm, this.rules, this.depth(arm) >= MAX_NESTED),
+    );
     if (!early.includes(true)) return [test, [...arms]];
     const settled = exprHasEffect(test, effects.writes) ? this.bind(test, out) : test;
     return [settled, arms.map((arm, at) => (early[at] ? this.value(arm, out) : arm))];
-  }
-
-  private runsAhead(arm: Expr): boolean {
-    const { effects, isCollective } = this.rules;
-    if (!this.holds(arm)) return false;
-    const names = effectNames(arm, effects);
-    if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
-    if (isCollective(arm)) return true;
-    if (names.has(DISCARD_EFFECT)) return false;
-    return this.depth(arm) >= MAX_NESTED || exprHasEffect(arm, effects.writes);
   }
 
   private assigned(target: Expr, e: Expr): Stmt[] {

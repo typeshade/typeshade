@@ -3,12 +3,14 @@ import { applyRewrite } from './derivative-rewrite/emit.js';
 
 // Implements: Rule 8.5 (docs/language-design.md; traced in reqs/).
 
-import type { ModuleDecl, Stmt } from '../ir/nodes.js';
+import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import {
   uniformityViolations,
   type UniformityObservation,
   type UniformitySource,
+  type Uniformity,
   type UniformityViolation,
+  type Via,
 } from './uniformity.js';
 import { reasonKey, Refusal, type DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 import type { Call, TargetPlan, Site, Level } from './derivative-rewrite/types.js';
@@ -35,12 +37,20 @@ export function rewriteDerivatives(
   const given = new Set<string>();
   const clones = new Set<string>();
   let cur = m;
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const observe: UniformityObservation = { stmt: new Map(), call: new Map() };
+  for (let round = 0; ; round++) {
+    const observe: UniformityObservation = {
+      stmt: new Map(),
+      call: new Map(),
+      slot: new Map(),
+    };
     const found = uniformityViolations(cur, { ...source, builtIfs, observe }).filter(
       (v) => v.kind === 'derivative' && !given.has(reasonKey(v)),
     );
     if (found.length === 0) break;
+    if (round === MAX_ROUNDS) {
+      for (const v of found) unreached.set(reasonKey(v), { kind: 'rounds', most: MAX_ROUNDS });
+      break;
+    }
     let next: ModuleDecl | undefined;
     for (const v of found) {
       const attempt = rewriteOne(cur, v, found, observe, builtIfs, clones);
@@ -67,6 +77,16 @@ function withoutDeadCopies(m: ModuleDecl, clones: ReadonlySet<string>): ModuleDe
     funcs = keep;
   }
   return funcs === m.funcs ? m : { ...m, funcs };
+}
+
+const isDispatch = (via: Via): boolean =>
+  via === 'dispatch' || via === 'held-function' || via === 'held-union';
+
+function unlikeSlots(v: UniformityViolation, observe: UniformityObservation): Set<Expr> {
+  const staysInPlace = !v.isProven || isDispatch(v.via);
+  const unlike = (at: Uniformity): boolean =>
+    at === 'non-uniform' || (at === 'unknown' && staysInPlace);
+  return new Set([...observe.slot].flatMap(([slot, at]) => (unlike(at) ? [slot] : [])));
 }
 
 function rewriteOne(
@@ -110,7 +130,7 @@ function rewriteOne(
   const ordered = linearGroup(chain, group);
   for (const attempt of ordered.length > 1 ? [ordered, [group[0]!]] : [[group[0]!]]) {
     try {
-      return { module: applyRewrite(m, chain, attempt, builtIfs, clones) };
+      return { module: applyRewrite(m, chain, attempt, builtIfs, clones, unlikeSlots(v, observe)) };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (attempt.length === 1) {
