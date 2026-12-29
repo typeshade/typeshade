@@ -113,4 +113,20 @@ f({ q: 1 }, new Buffer(), { c: 1 });
 `;
     expect(errors(source, app)).toEqual(['4 TS2353']);
   });
+
+  it('reports an entry with the names that the author wrote', () => {
+    const { exports } = hostFace(
+      `${U}export class Buffer { a: f32 = 1.; }
+export class vec4 { a: f32 = 1.; }
+export declare const s: storage<array<Buffer>>;
+export declare const u: uniform<vec4>;
+@compute([1]) export function step(id: builtin<"global_invocation_id">) { s[id.x].a = u.a; }
+`,
+      { fileName: '/app/s.shade.ts', runtime: RUNTIME },
+    );
+    const step = JSON.stringify(exports?.find((e) => e.name === 'step'));
+    expect(step).toContain('waitingType');
+    expect(step).toContain('queuedType');
+    expect(step).not.toContain('$declared');
+  });
 });

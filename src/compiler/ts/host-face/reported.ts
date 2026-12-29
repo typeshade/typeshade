@@ -6,6 +6,15 @@ export function reported(e: FaceExport): HostExport {
     return { kind: 'struct', name: e.name, type: e.type };
   if (e.kind === 'shape') return { kind: 'never', name: e.name, reason: e.reason, typeOnly: true };
   if (e.kind === 'compute' || e.kind === 'fragment')
-    return { ...e, bindingsType: withoutViewMarks(e.bindingsType) };
+    return {
+      ...e,
+      bindingsType: withoutViewMarks(e.bindingsType),
+      ...('queuedType' in e && e.queuedType !== undefined
+        ? { queuedType: withoutViewMarks(e.queuedType) }
+        : {}),
+      ...('waitingType' in e && e.waitingType !== undefined
+        ? { waitingType: withoutViewMarks(e.waitingType) }
+        : {}),
+    };
   return e;
 }
