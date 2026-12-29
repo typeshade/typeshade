@@ -222,12 +222,13 @@ function written(
   const passed: string[] = [];
   const isName = (e: Expr): boolean =>
     e.op === 'varref' || e.op === 'param' || e.op === 'lit' || e.op === 'constref';
-  const runs = call.args.map((a) => !isName(a) && !isReadAtCall(a));
+  const made = KERNEL_LOOPS.has(fn);
+  const mayRun = call.args.map((a) => made && a.op !== 'lit' && !isReadAtCall(a));
   fn.params.forEach((p, k) => {
     const arg = call.args[k];
     if (arg === undefined) return;
     const live = isReadAtCall(arg);
-    const steady = arg.op === 'lit' || live || !runs.includes(true, k + 1);
+    const steady = arg.op === 'lit' || live || !mayRun.includes(true, k + 1);
     if (p.mode === 'inout' || (isName(arg) && steady && !assigned.has(p.name))) {
       subst.set(p.name, arg);
       if (arg.op === 'varref' && shownName(arg.name).startsWith('_') && !c.names.has(arg.name))
@@ -244,7 +245,6 @@ function written(
     subst.set(p.name, { op: 'varref', type: p.type, name: local });
   });
   before.push(...atCall);
-  const made = KERNEL_LOOPS.has(fn);
   const locals = new Map<string, string>();
   const declared = new Map<string, Stmt>();
   const collect = (sts: readonly Stmt[]): void => {

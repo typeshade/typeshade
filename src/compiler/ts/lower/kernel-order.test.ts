@@ -1,7 +1,16 @@
 // Verifies: Rule 7.9
-import { describe, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
-import { agrees, program, ramp, zeros } from '../../../testing/kernel-agreement.js';
+import { describe, expect, it } from 'bun:test';
+import type { CpuValue } from '../../../core/oracle.js';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
+import {
+  agrees,
+  cpuArrays,
+  program,
+  ramp,
+  typescriptArrays,
+  zeros,
+  type Arrays,
+} from '../../../testing/kernel-agreement.js';
 
 const kernel = (body: string): string =>
   `export function f(out: array<f32>, xs: array<f32>) {
@@ -38,6 +47,32 @@ describe('an array method of a kernel function beside what stands on its left', 
     agrees(kernel(`${maybe} ${body}`), args);
   });
 
+  it.each([
+    [
+      'a function value that the start value changes',
+      `const p = (a: f32, x: f32): f32 => a + x; const q = (a: f32, x: f32): f32 => a + x * 2.;
+    let g = p; const r = xs.reduce(g, xs.reduce((a, x) => { g = q; return a + x; }, 0.));
+    out[i] = r + xs.reduce(g, 0.);`,
+    ],
+    [
+      'a captured field that the start value writes',
+      `const o = new S(); const r = xs.reduce((a, x) => a + x * o.a, o.next()); out[i] = r + o.a;`,
+    ],
+    [
+      'a list that the index replaces',
+      `let w: array<f32, 2> = [1., 2.];
+    const r = w[u32(xs.reduce((a, x) => { w = [x, 5.]; return 1.; }, 0.))]; out[i] = r + w[1] * 3.;`,
+    ],
+    ['the three arguments of select', `out[i] = select(c, ${adds}, c > 2.) + c;`],
+    [
+      'a closure that returns both',
+      `const g = (): f32 => { return c + (mb(1.) ?? 0.) + ${adds}; }; out[i] = g() + c;`,
+    ],
+  ])('gives the value of TypeScript for %s', (_form, body) => {
+    const top = 'class S { a: f32 = 1.; next(): f32 { this.a += 1.; return this.a; } }';
+    agrees(`${top}\n${kernel(`${maybe} ${body}`)}`, args);
+  });
+
   it('takes an element of unknown index that the callback never writes (issue #2797)', () => {
     agrees(
       kernel(`let c: array<f32, 3> = [0., 3., 5.];
@@ -46,6 +81,53 @@ describe('an array method of a kernel function beside what stands on its left', 
       args,
     );
   });
+});
+
+describe('a store after the loops of a kernel function, which the length of the array guards', () => {
+  const top = `interface Q { a: f32; b: f32; }
+function put(q: Q, y: f32, z: f32): f32 { q.a = y; q.b = z; return y; }`;
+  const after = (body: string): string =>
+    `export function f(out: array<f32>, xs: array<f32>) { ${maybe} let n: i32 = 0; ${body} out[2] = c; }`;
+  const writesIndex = 'xs.reduce((a, x) => { c += 1.; n = 1; return a + x * c; }, 0.)';
+
+  it.each([
+    ['a moved call with no method', 'out[0] = c + (mb(1.) ?? 0.);'],
+    ['a method', `out[0] = c + ${adds} + c;`],
+    ['a method and a moved call', `out[0] = c + (mb(1.) ?? 0.) + ${adds} + c;`],
+    ['an index that the method writes', `out[n] = ${writesIndex} + c;`],
+    ['a method in the index', `out[u32(c + ${adds} + 50.) % 2] = c + ${adds};`],
+    ['a compound assignment', `out[0] = 3.; out[n] += c + ${writesIndex};`],
+    ['an index past the end', `out[7] = c + ${adds};`],
+  ])('gives the value of TypeScript for %s', (_form, body) => {
+    const source = program(after(body));
+    const { result, compiler, editor } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    expect(editor.filter((said) => !said.startsWith('typeshade TS8070: '))).toEqual([]);
+    const want = typescriptArrays(source, args).map((a) => (a as unknown as number[]).slice(0, 6));
+    expect(cpuArrays(result.module, args)).toEqual([want[0]!.slice(0, 5), want[1]] as never);
+  });
+
+  it.each([
+    ['its value', `put(qs[i], c, c + ${adds});`],
+    ['the index of its object', `put(qs[u32(${adds} + 50.) % 2], c, ${adds} + c);`],
+  ])(
+    'gives the value of TypeScript for a call with a method in %s, in a loop whose range the device holds',
+    (_form, body) => {
+      const source = program(`${top}
+export function f(qs: array<Q>, xs: array<f32>) {
+  const n = u32(xs[1]);
+  for (let i: u32 = 0; i < n; i++) { ${maybe} ${body} }
+}`);
+      const { result, compiler, editor } = bothHalves(source);
+      expect(compiler).toEqual([]);
+      expect(editor.filter((said) => !said.startsWith('typeshade TS8070: '))).toEqual([]);
+      const objects = (): Arrays => [
+        [0, 0, 0].map(() => ({ a: 0, b: 0 })) as unknown as CpuValue,
+        ramp(6, 0.5),
+      ];
+      expect(cpuArrays(result.module, objects())).toEqual(typescriptArrays(source, objects()));
+    },
+  );
 });
 
 describe('an array method of a kernel function whose callback replaces the written object (issue #2917)', () => {
@@ -73,6 +155,20 @@ describe('an array method of a kernel function whose callback replaces the writt
     const index = 'u32(xs.reduce((p, q) => { la = [31., 41.]; return 1.; }, 0.))';
     const source = kernel(`${pair} la[${index}] = 5.; out[i] = la[0] * 100. + la[1];`);
     bothRefuse(program(source), 'TS8099', refusal(`la[${index}]`, 'object'));
+  });
+
+  it('refuses a function that writes the object and takes the method, in both halves', () => {
+    const call = `wr(la, ${replaces})`;
+    const source = `function wr(q: array<f32, 2>, y: f32): f32 { q[0] += y; return q[0]; }
+${kernel(`${pair} out[i] = ${call} + la[0];`)}`;
+    bothRefuse(
+      program(source),
+      'TS8099',
+      `"${call}" passes an object, and a later argument may put another one in its place. The ` +
+        'function writes into the object from before, which is not supported yet here. To write ' +
+        'into the new object, take the later argument in a const on a line of its own first. To ' +
+        'write into an object that nothing else reads, pass a copy that a let holds.',
+    );
   });
 
   it('refuses a component of a vector, in both halves', () => {

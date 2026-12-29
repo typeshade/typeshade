@@ -57,12 +57,11 @@ export const mayHold = (outer: Place, inner: Place): boolean =>
 const byReference = (call: Call, i: number): Place | undefined =>
   call.declRef?.params[i]?.mode === 'inout' ? placeOf(call.args[i]!) : undefined;
 
-export function readParts(call: Call): Expr[] {
-  return call.args.flatMap((a, i) => {
-    const elementsStay = call.declRef === undefined && call.fn === 'arrayLength';
-    const place = elementsStay ? placeOf(a) : byReference(call, i);
-    return place === undefined ? [a] : indicesOf(a);
-  });
+export function readPartsAt(call: Call, i: number): Expr[] {
+  const a = call.args[i]!;
+  const elementsStay = call.declRef === undefined && call.fn === 'arrayLength';
+  const place = elementsStay ? placeOf(a) : byReference(call, i);
+  return place === undefined ? [a] : indicesOf(a);
 }
 
 function distinct(places: readonly Place[]): Place[] {
@@ -74,7 +73,7 @@ export class KernelAccess {
 
   of(call: Call): Accesses {
     const out = this.ofBody(call);
-    for (const e of readParts(call)) this.gather(e, out);
+    call.args.forEach((_, i) => readPartsAt(call, i).forEach((e) => this.gather(e, out)));
     return out;
   }
 
