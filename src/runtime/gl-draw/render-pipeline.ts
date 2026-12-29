@@ -130,7 +130,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (v === undefined) throw new TypeError(`${where} is not given.`);
       if (s.kind === 'texture') {
         const tex = textureOf(rhi, v, where);
-        checkTextureDimension(v, b.resource.textureDim ?? '2d', where);
+        checkTextureDimension(v, tex, b.resource.textureDim ?? '2d', where);
         if (pass.readsOwnDepth(v, tex, levelOf(v))) throw new TypeError(SAMPLES_OWN_DEPTH);
         const view = viewOf(rhi, v, where);
         binds.push({ index: s.index, resource: () => ({ view }) });

@@ -22,10 +22,16 @@ export const HOST_ONLY_TARGET: Readonly<Record<string, string>> = {
   cube: 'TEXTURE_CUBE_MAP',
 };
 
-export function checkTextureDimension(v: unknown, wanted: string, where: string): void {
+export function checkTextureDimension(
+  v: unknown,
+  resolved: RhiTexture,
+  wanted: string,
+  where: string,
+): void {
   const texture = v instanceof TextureViewImpl ? v.texture : v;
-  if (!(texture instanceof GlTextureImpl)) return;
-  const made = texture.viewDimension;
+  const own = resolved.format === '' ? undefined : resolved.dimension;
+  const made = texture instanceof GlTextureImpl ? texture.viewDimension : own;
+  if (made === undefined) return;
   const target = made === '3d' ? HOST_ONLY_TARGET[wanted] : undefined;
   if (target !== undefined)
     throw new TypeError(

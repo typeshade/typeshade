@@ -153,6 +153,12 @@ export function tierFaults(tier: VolumeTier): string[] {
         break;
       }
   }
+  if (tier.hosted !== undefined) {
+    const said = differs(tier.hosted, tier.drawn ?? []);
+    if (said !== undefined) faults.push(`a host TEXTURE_3D texture: ${said}`);
+  }
+  if (tier.misused?.some((v, i) => i % 4 !== 3 && v !== 0) === true)
+    faults.push('a TEXTURE_2D texture in the 3D slot draws the volume of an earlier draw');
   return faults;
 }
 

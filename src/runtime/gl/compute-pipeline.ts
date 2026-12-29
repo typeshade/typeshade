@@ -163,7 +163,7 @@ export class GlComputePipelineImpl implements ComputePipeline {
           );
         const rhi = this.program.rt.rhi;
         const tex = textureOf(rhi, v, where);
-        checkTextureDimension(v, dim, where);
+        checkTextureDimension(v, tex, dim, where);
         const view = v instanceof TextureViewImpl ? v : undefined;
         const runtime = view !== undefined || v instanceof GlTextureImpl;
         const range =

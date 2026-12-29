@@ -10,7 +10,9 @@ export function bindTexture(
   volume = false,
 ): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(volume ? gl.TEXTURE_3D : gl.TEXTURE_2D, tex);
+  const target = volume ? gl.TEXTURE_3D : gl.TEXTURE_2D;
+  gl.bindTexture(target, null);
+  gl.bindTexture(target, tex);
   gl.bindSampler(unit, sampler);
 }
 

@@ -69,6 +69,8 @@ export interface VolumeTier {
   readonly sampled?: number[];
   readonly first?: number[];
   readonly drawn?: number[];
+  readonly hosted?: number[];
+  readonly misused?: number[];
   readonly errors: string[];
 }
 

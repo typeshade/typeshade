@@ -77,9 +77,10 @@ describe('a 3D texture of the WebGL2 RHI (change 0226)', () => {
       p.setBindGroup(0, group);
       p.draw(3);
     });
-    expect(of('bindTexture').filter((c) => c.startsWith('bindTexture(TEXTURE_3D,'))).toHaveLength(
-      1,
-    );
+    const bound = of('bindTexture').filter((c) => c.startsWith('bindTexture(TEXTURE_3D,'));
+    expect(bound).toHaveLength(2);
+    expect(bound[0]).toBe('bindTexture(TEXTURE_3D,null)');
+    expect(bound[1]).not.toBe('bindTexture(TEXTURE_3D,null)');
   });
 
   it('takes no writeTexture', () => {

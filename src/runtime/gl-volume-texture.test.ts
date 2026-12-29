@@ -152,7 +152,8 @@ describe('a draw and a 3D texture on the WebGL2 program runtime (change 0226)', 
     calls.length = 0;
     await draw(solid);
     expect(calls.filter((c) => c.startsWith('bindTexture('))).toEqual([
-      expect.stringMatching(/^bindTexture\(TEXTURE_3D,/),
+      'bindTexture(TEXTURE_3D,null)',
+      expect.stringMatching(/^bindTexture\(TEXTURE_3D,(?!null)/),
     ]);
   });
 
@@ -165,6 +166,19 @@ describe('a draw and a 3D texture on the WebGL2 program runtime (change 0226)', 
     const solid = flat.rt.texture(VOLUME);
     for (const given of [solid, solid.view()])
       await expect(flat.draw(given)).rejects.toThrow('takes a 2d texture; this one is 3d.');
+  });
+
+  it('is refused as its own .texture too, on the other dimension', async () => {
+    const volume = await render(DRAW);
+    const picture = volume.rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+    await expect(volume.draw(picture.texture)).rejects.toThrow(
+      'binding "solid" (texture_3d<f32>) takes a 3d texture; this one is 2d.',
+    );
+    await volume.draw(volume.rt.texture(VOLUME).texture);
+    const flat = await render(FLAT_DRAW);
+    await expect(flat.draw(flat.rt.texture(VOLUME).texture)).rejects.toThrow(
+      'binding "solid" (texture_2d<f32>) takes a 2d texture; this one is 3d.',
+    );
   });
 
   it('names the host texture that a 2D array binding takes', async () => {
@@ -184,7 +198,8 @@ describe('a draw and a 3D texture on the WebGL2 program runtime (change 0226)', 
       calls.length = 0;
       await draw(new HostTexture());
       expect(calls.filter((c) => c.startsWith('bindTexture('))).toEqual([
-        expect.stringMatching(/^bindTexture\(TEXTURE_3D,/),
+        'bindTexture(TEXTURE_3D,null)',
+        expect.stringMatching(/^bindTexture\(TEXTURE_3D,(?!null)/),
       ]);
     } finally {
       vi.unstubAllGlobals();

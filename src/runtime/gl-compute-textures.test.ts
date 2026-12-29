@@ -288,6 +288,20 @@ describe('a 3D texture of the runtime in a dispatch (change 0226)', () => {
     }
   });
 
+  it('is refused as its own .texture too, on the other dimension', async () => {
+    const out = new Float32Array(1);
+    const sampled3 = await setup(VOLUME);
+    const picture = sampled3.rt.texture({ size: [5, 3], format: 'r32float' });
+    expect(() =>
+      sampled3.rt.frame().dispatch(sampled3.pipeline, { photo: picture.texture, out } as never, 1),
+    ).toThrow('binding "photo" (texture_3d<f32>) takes a 3d texture; this one is 2d.');
+    const sampled = await setup(LOADED);
+    const solid = sampled.rt.texture(VOLUME_SIZE);
+    expect(() =>
+      sampled.rt.frame().dispatch(sampled.pipeline, { photo: solid.texture, out } as never, 1),
+    ).toThrow('binding "photo" (texture_2d<f32>) takes a 2d texture; this one is 3d.');
+  });
+
   it('is refused on a 2D binding, and a 2D one is refused on a 3D binding', async () => {
     const stored3 = await setup(STORED_3D);
     const flat = stored3.rt.texture(FLAT);

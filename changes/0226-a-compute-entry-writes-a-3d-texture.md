@@ -413,6 +413,12 @@ Deviations of stage 2:
   (`INVALID_OPERATION`). Measured on 2026-12-29 on SwiftShader. It has been so since change 0054
   (`cc776b9c9`, 2026-10-06). Disposition: open, not in this proposal. Next action: the orchestrating
   session decides on an issue.
+- Found by the review of this stage on a real WebGL2 context, and fixed: a native texture of the wrong
+  target in a 3D slot drew the volume of an earlier draw. `bindTexture` failed (`INVALID_OPERATION`) and the
+  earlier texture stayed on the unit. A 3D texture's `.texture` in a 2D slot did the same within a pass. Now
+  a draw and a pass program bind `null` to the target first, so a wrong target reads black. The `.texture`
+  of a runtime `Texture` of the other dimension is now the `TypeError` of the `Texture` itself, in a draw and
+  in a compute entry. Disposition: closed.
 
 ## What it owes downstream
 
