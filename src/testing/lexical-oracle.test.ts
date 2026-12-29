@@ -7,7 +7,7 @@ const SEEDS = 40;
 
 const PROGRAMS = [
   { shape: 'functions', kernel: false, refused: 0, checked: 3609 },
-  { shape: 'kernels', kernel: true, refused: 10, checked: 1616 },
+  { shape: 'kernels', kernel: true, refused: 0, checked: 2010 },
 ];
 
 describe('each name a statement reads has at its pause the value JavaScript gives it (Rule 3.2)', () => {

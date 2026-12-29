@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { movedTempOf } from '../sequence/moved.js';
 
 export type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
 
@@ -65,11 +66,14 @@ interface Stored {
 export class Temporaries {
   private readonly byName = new Map<string, Stored>();
   private readonly patterns = new Map<string, Pattern>();
+  private readonly moved = new Map<string, Stmt[]>();
   private readonly dropped: Stored[];
 
   constructor(body: readonly Stmt[]) {
     const read = new Set<string>();
     eachSpanned(body, (s, span, conditions) => {
+      const into = movedTempOf(s);
+      if (into !== undefined) this.moved.set(into, [...(this.moved.get(into) ?? []), s]);
       eachStmtExpr(
         s,
         (e) => namesIn(e).forEach((name) => read.add(name)),
@@ -86,6 +90,22 @@ export class Temporaries {
     this.dropped = [...this.byName]
       .filter(([name]) => ARGUMENT.test(name) && !read.has(name))
       .map(([, stored]) => stored);
+  }
+
+  statementsBehind(values: readonly Expr[]): Stmt[] {
+    const found: Stmt[] = [];
+    const seen = new Set<string>();
+    const follow = (e: Expr): void =>
+      namesIn(e).forEach((name) => {
+        if (seen.has(name)) return;
+        seen.add(name);
+        for (const s of this.moved.get(name) ?? []) {
+          found.push(s);
+          eachStmtExpr(s, follow);
+        }
+      });
+    values.forEach(follow);
+    return found;
   }
 
   movedAheadOf(s: Write, span: SourceSpan | undefined): Expr[] {
