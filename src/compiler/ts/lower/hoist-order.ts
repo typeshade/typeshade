@@ -24,7 +24,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { hoistsInLoopTest } from './loop-test.js';
 import { pushDiag } from './push-diag.js';
 
-const isWrite = (n: Node): boolean =>
+export const isWrite = (n: Node): boolean =>
   isAwaitExpression(n) ||
   isDeleteExpression(n) ||
   (isBinaryExpression(n) &&
@@ -42,7 +42,7 @@ export const hasEffect = (x: Node): boolean =>
 export const isLiteralNode = (x: Node): boolean =>
   isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 
-const isMath = (x: Node): boolean => isIdentifier(x) && x.text === 'Math';
+export const isMath = (x: Node): boolean => isIdentifier(x) && x.text === 'Math';
 
 function changesUnder(n: Node, scope: LoweringScope): boolean {
   if (isWrite(n) || isNewExpression(n) || n.kind === SyntaxKind.ThisKeyword) return true;

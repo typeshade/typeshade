@@ -262,6 +262,51 @@ describe('a default of a union parameter', () => {
   });
 });
 
+describe('a later argument that the default cannot change', () => {
+  const H = 'function h(n: C | D = new D(), k: f32 = 1.): f32 { return so(n) * k; }';
+  const E = 'function h(n: C | D | undefined = new D(), k: f32 = 1.): f32 { return so(n) * k; }';
+  const P = 'function p(c: C, n: NU = bump(8.), k: f32 = 1.): f32 { return num(n) * k + c.v; }';
+  it.each([
+    ['a parameter', `return h(undefined, x); } ${H.slice(0, -2)}`],
+    ['an operator', `return h(undefined, x * 2.); } ${H.slice(0, -2)}`],
+    ['a negative literal', `return h(undefined, -1.); } ${H.slice(0, -2)}`],
+    [
+      'a field that was written',
+      `const e = mE(x); e.o = new C(); return h(e.o, x * 2.); } ${E.slice(0, -2)}`,
+    ],
+    [
+      'a parameter handed on',
+      `return j(new C(), x); } ${E} function j(n: C | D | undefined, y: f32): f32 { return h(n, y * 2.);`,
+    ],
+    ['a builtin call', `const o = mE(x).o; return h(o, Math.abs(x)); } ${E.slice(0, -2)}`],
+    [
+      'a constructor',
+      'return new J(undefined, x * 2.).t; } class J { t: f32; constructor(n: C | D = new D(), k: f32 = 1.) { this.t = so(n) * k; }',
+    ],
+    ['after an object', `return p(new C(), undefined, x + 1.) + 100. * cnt; } ${P.slice(0, -2)}`],
+    [
+      'two absent arguments',
+      `return q(undefined, undefined, x); } function q(n: C | D = new D(), m: C | D = new C(), k: f32 = 1.): f32 { return (so(n) + so(m)) * k;`,
+    ],
+  ])('is taken: %s', (_, body) => runsAsWritten(body));
+
+  const G = 'class G { z: f32 = 2.; get gz(): f32 { cnt += 1.; return this.z; } }';
+  it.each([
+    ['a getter that writes a module variable', 'cnt'],
+    ['a getter that calls a function that writes', 'bump(1.)'],
+  ])('is not %s', (_, write) => {
+    const getter = write === 'cnt' ? G : G.replace('cnt += 1.;', 'bump(1.);');
+    const halves = bothHalves(
+      `${DEFAULTED}${getter}\nfunction p(c: C, n: f32 | bool = cnt, k: f32 = 1.): f32 { return num(n) + 100. * k; }\nexport function f(x: f32): f32 { const g = new G(); const r = mE(x).r; return p(new C(), r, g.gz); }\n`,
+    );
+    const early = expect.stringMatching(
+      /^typeshade TS8099: .*would be read before that argument runs/,
+    );
+    expect(halves.compiler).toEqual([early]);
+    expect(halves.editor).toEqual([early]);
+  });
+});
+
 describe('a switch over typeof of a chain', () => {
   it('is refused', () => {
     bothRefuse(

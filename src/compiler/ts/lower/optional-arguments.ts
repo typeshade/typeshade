@@ -10,6 +10,11 @@ import {
   isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isArrowFunction,
+  isAsExpression,
+  isFunctionExpression,
+  isNewExpression,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -37,7 +42,11 @@ import { tagsLeft } from '../union/read.js';
 import { underAssertions } from '../narrowing/absent-sources.js';
 import { isPlainValue } from '../sequence/late-defaults.js';
 import { definedPart } from '../union/widen.js';
-import { hasEffect, isLiteralNode } from './hoist-order.js';
+import { hasEffect, isMath, isWrite } from './hoist-order.js';
+import { accessorWrites } from '../object-reference.js';
+import { mayRun } from '../object-reference/members.js';
+import { fileFunction, rootOf, writeTargets } from '../object-reference/places.js';
+import { Reader } from '../source-types.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
 import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
@@ -158,16 +167,70 @@ function staysInItsPlace(at: Filling): boolean {
   return isUnion(params[at.index]!.type) && !params.every((p) => isPlainValue(p.type));
 }
 
-function mayChange(x: Expression, scope: LoweringScope): boolean {
-  if (isLiteralNode(x) || absentLiteral(x) !== undefined) return false;
-  return !isIdentifier(x) || scope.resolve(x.text)?.mutable !== false;
+function mayChange(x: Node, scope: LoweringScope): boolean {
+  if (isAsExpression(x)) return mayChange(x.expression, scope);
+  if (isArrowFunction(x) || isFunctionExpression(x)) return false;
+  if (isWrite(x) || isNewExpression(x) || x.kind === SyntaxKind.ThisKeyword) return true;
+  if (isPropertyAccessExpression(x)) {
+    return !isMath(x.expression) && !isCallersValue(x.expression, scope);
+  }
+  if (isElementAccessExpression(x)) {
+    return !isCallersValue(x.expression, scope) || mayChange(x.argumentExpression, scope);
+  }
+  if (isCallExpression(x)) {
+    return !isBuiltin(x.expression, scope) || x.arguments.some((a) => mayChange(a, scope));
+  }
+  if (isIdentifier(x)) {
+    if (x.text === 'undefined' || isCallersValue(x, scope)) return false;
+    return scope.resolve(x.text)?.mutable !== false;
+  }
+  return x.forEachChild((c) => mayChange(c, scope) || undefined) === true;
+}
+
+function isCallersValue(x: Node, scope: LoweringScope): boolean {
+  const held = isIdentifier(x) ? scope.resolve(x.text) : undefined;
+  if (held === undefined || (held.kind !== 'param' && held.kind !== 'local')) return false;
+  return isPlainValue(held.type);
+}
+
+function isBuiltin(callee: Node, scope: LoweringScope): boolean {
+  if (isPropertyAccessExpression(callee)) return isMath(callee.expression);
+  if (!isIdentifier(callee)) return false;
+  return scope.resolveCallee(callee.text) === undefined && scope.resolve(callee.text) === undefined;
+}
+
+function runsWritingAccessor(x: Node, sourceFile: SourceFile, seen = new Set<Node>()): boolean {
+  if (isPropertyAccessExpression(x)) {
+    if (accessorWrites(x, sourceFile)) return true;
+    const getters = mayRun(x.expression, x.name.text, 'get', new Reader(sourceFile));
+    for (const { body } of getters) {
+      if (body === undefined || seen.has(body)) continue;
+      seen.add(body);
+      if (writesOutside(body, sourceFile, seen)) return true;
+    }
+  }
+  return x.forEachChild((c) => runsWritingAccessor(c, sourceFile, seen) || undefined) === true;
+}
+
+function writesOutside(body: Node, sourceFile: SourceFile, seen: Set<Node>): boolean {
+  const locals = new Set<string>();
+  const walk = (n: Node): boolean => {
+    if (isVariableDeclaration(n) && isIdentifier(n.name)) locals.add(n.name.text);
+    if (writeTargets(n).some((t) => !locals.has(rootOf(t)?.name.text ?? ''))) return true;
+    if (isCallExpression(n) && fileFunction(n) !== undefined) return true;
+    return n.forEachChild((c) => walk(c) || undefined) === true;
+  };
+  return walk(body) || runsWritingAccessor(body, sourceFile, seen);
 }
 
 function refuseEarlyRead(at: Filling, fallback: Expr): boolean {
+  const narrower = staysInItsPlace(at) && holdsOp(fallback, CALL_OPS);
   const moves =
-    staysInItsPlace(at) && holdsOp(fallback, CALL_OPS)
-      ? (x: Expression) => mayChange(x, at.scope)
-      : hasEffect;
+    absentLiteral(at.arg) !== undefined
+      ? hasEffect
+      : (x: Expression) =>
+          (narrower ? mayChange(x, at.scope) : hasEffect(x)) ||
+          runsWritingAccessor(x, at.sourceFile);
   if (!holdsOp(fallback, STATE_OPS) || !at.later.some(moves)) return false;
   const text = (x: Expression): string => `"${x.getText(at.sourceFile)}"`;
   const first = absentLiteral(at.arg) === undefined ? [at.arg] : [];
