@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import type { ModuleDecl } from '../../ir/nodes.js';
 import { uniformityViolations } from '../uniformity.js';
-import { callersFirst } from './callers-first.js';
+import { callersFirst, choosesByTag } from './callers-first.js';
 import { callsOf } from './summary.js';
 import * as walking from './walk.js';
 
@@ -63,5 +63,25 @@ function h4(y: f32): f32 { let t = 0.; if (h2(y, u.a) > .5) { t += h1(y); } retu
       'TS8052',
       'dpdx() is reached under "uv" (a fragment input at @location(0)), which WGSL\'s derivative_uniformity rule refuses: it differences neighbouring invocations, and one that did not run has no value to difference against. The compiler could not compute it before the branch: its operand reads "g", which the branch writes. Compute the value it differences before the branch, call dpdx() there, and use the result inside.',
     );
+  });
+
+  it('keeps the rounds where a held function chooses, since the cause decides a rewrite', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const k: uniform<f32>;
+type Fn = (x: f32) => f32;
+type Two = (x: f32, y: f32) => f32;
+function plain(x: f32): f32 { return x; }
+function other(x: f32, y: f32): f32 { return x + y; }
+function made(c: f32): Two { return (x: f32, y: f32): f32 => dpdx(x * c) * y; }
+function pick(c: f32): Two { if (k > 0.) { return made(c); } return other; }
+function h1(x: f32): f32 { return h0(x); }
+function h3(x: f32): f32 { return h2(x); }
+function h4(x: f32): f32 { return h3(x); }
+@fragment export function fs(q: location<0, vec2>): location<0, vec4> { let t = 0.; if (q.x > 0.) { t += h0(q.x); } const g: Fn = q.x > 0. ? h4 : plain; t += g(q.x); return vec4(t); }
+function h0(x: f32): f32 { const f = pick(x); return f(x, 1.); }
+function h2(x: f32): f32 { return h1(x); }`);
+    expect(result.wgsl).toContain('dpdx(');
+    expect(choosesByTag(result.module.funcs)).toBe(true);
+    expect(choosesByTag(chain(3).funcs)).toBe(false);
   });
 });

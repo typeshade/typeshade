@@ -12,7 +12,7 @@ import type {
 } from './uniformity/types.js';
 import { joinArgument } from './uniformity/choice.js';
 import { joinKnown, sameArgs } from './uniformity/lattice.js';
-import { callersFirst } from './uniformity/callers-first.js';
+import { callersFirst, choosesByTag } from './uniformity/callers-first.js';
 import { callsOf, returnDependencies } from './uniformity/summary.js';
 import { hostCallersOf } from './host-calls.js';
 import { ExprBranches } from './uniformity/branch-of.js';
@@ -96,7 +96,8 @@ export function uniformityViolations(
   let startAt: Reached = new Map(m.funcs.map((f) => [f.name, entrySeed(f.name)]));
   let startArgs: Handed = new Map();
   const calls = new Map(m.funcs.map((f) => [f.name, callsOf(f, byName)]));
-  const inOrder = callersFirst(m.funcs, calls);
+  const causeDecidesARewrite = choosesByTag(m.funcs);
+  const inOrder = causeDecidesARewrite ? undefined : callersFirst(m.funcs, calls);
   if (inOrder !== undefined) {
     type Recorded = Parameters<ReturnType<typeof recordInto>>;
     const recordedBy = new Map<string, Recorded[]>();

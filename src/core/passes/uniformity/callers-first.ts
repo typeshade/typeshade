@@ -1,4 +1,5 @@
-import type { FuncDecl } from '../../ir/nodes.js';
+import type { FuncDecl, Stmt } from '../../ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import type { Call } from './summary.js';
 
 export function callersFirst(
@@ -21,4 +22,19 @@ export function callersFirst(
     return true;
   };
   return funcs.every(isAcyclicFrom) ? calleesFirst.reverse() : undefined;
+}
+
+export function choosesByTag(funcs: readonly FuncDecl[]): boolean {
+  let found = false;
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          found ||= x.op === 'matchExpr';
+        }),
+      visit,
+    );
+  for (const f of funcs) f.body.forEach(visit);
+  return found;
 }
