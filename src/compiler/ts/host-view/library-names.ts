@@ -16,7 +16,11 @@ const RUNTIME_NAMES = ['Texture', 'Uniform', 'Buffer'] as const;
 const FILE_MARK = '$declared';
 
 const declaresType = (e: FaceExport): boolean =>
-  e.kind === 'struct' || e.kind === 'class' || e.kind === 'enum' || e.kind === 'shape';
+  e.kind === 'struct' ||
+  e.kind === 'alias' ||
+  e.kind === 'class' ||
+  e.kind === 'enum' ||
+  e.kind === 'shape';
 
 export const viewName = (name: string): string =>
   HIDING_NAMES.has(name) ? `${name}${FILE_MARK}` : name;

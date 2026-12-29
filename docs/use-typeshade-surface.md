@@ -10177,7 +10177,7 @@ is a type error at the host's own line.
 | an `enum`                                    | its members as values, and a type of their numbers           |
 | a `class` (§26)                              | `export declare class C { constructor(…); … }`, a value      |
 | an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`      |
-| a `type` that names a struct, an instance of a generic class included | `export type T = S` where the view declares `S`, else `export interface T { … }` (Rule 4.2) |
+| a `type` that names a struct with a host value, an instance of a generic class included | `export type T = S` where the view declares `S`, else `export type T = { … }` (Rule 4.2) |
 | a compute entry                              | `export declare function e(bindings, workgroups): Promise<void>` (§67) |
 | a full-screen fragment entry                 | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67) |
 | a kernel function (§65)                      | `export declare function k(…): Promise<R>`                   |

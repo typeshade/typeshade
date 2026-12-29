@@ -6,8 +6,10 @@ export function structNames(exports: readonly FaceExport[], results: boolean): M
   for (const e of exports)
     if (e.kind === 'struct' || (e.kind === 'class' && !(results && e.abstract)))
       out.set(e.type.s, viewName(e.name));
+  const owned = new Set(exports.flatMap((e) => (e.kind === 'class' ? [e.type.s] : [])));
   for (const e of exports)
-    if (e.kind === 'alias' && !out.has(e.type.s)) out.set(e.type.s, viewName(e.name));
+    if (e.kind === 'alias' && !out.has(e.type.s) && !owned.has(e.type.s))
+      out.set(e.type.s, viewName(e.name));
   return out;
 }
 
@@ -19,6 +21,6 @@ export function aliasView(
   const name = viewName(e.name);
   const owner = named.get(e.type.s);
   return owner === undefined || owner === name
-    ? `export interface ${name} ${body()}`
+    ? `export type ${name} = ${body()};`
     : `export type ${name} = ${owner};`;
 }

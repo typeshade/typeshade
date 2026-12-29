@@ -413,7 +413,7 @@ export function viewText(
         break;
       case 'alias': {
         const body = (): string => structBody(e.type, named, doc?.members);
-        out.push(...above(), aliasView(e, named, body));
+        out.push(...above(), aliasView(e, args, body));
         break;
       }
       case 'class':

@@ -18,7 +18,7 @@ describe('an exported alias in the host view is another name for its target (Rul
     const view = viewOf(`${GENERIC}
 export type Out = P<f32>;
 export function g(x: Out): Out { return x; }`);
-    expect(view).toContain('export interface Out { a: f32 }');
+    expect(view).toContain('export type Out = { a: f32 };');
     expect(view).toContain('export declare function g(x: Out): Out;');
   });
 
@@ -27,7 +27,7 @@ export function g(x: Out): Out { return x; }`);
 export type P_f32 = P<i32>;
 export function g(x: P_f32): P_f32 { return x; }
 export function f(): f32 { return new P<f32>(1.).a; }`);
-    expect(view).toContain('export interface P_f32 { a: i32 }');
+    expect(view).toContain('export type P_f32 = { a: i32 };');
     expect(view).toContain('export declare function g(x: P_f32): P_f32;');
   });
 
@@ -52,7 +52,7 @@ export function g(x: T): T { return x; }`);
 export type T = S;
 export type U = T;
 export function g(x: U): T { return x; }`);
-    expect(view).toContain('export interface T { a: f32 }');
+    expect(view).toContain('export type T = { a: f32 };');
     expect(view).toContain('export type U = T;');
     expect(view).toContain('export declare function g(x: T): T;');
   });
@@ -67,8 +67,26 @@ export function g(x: T): T { return x; }`,
           ? '"use typeshade";\nexport class S { a: f32 = 1.; }'
           : undefined,
     );
-    expect(view).toContain('export interface T { a: f32 }');
+    expect(view).toContain('export type T = { a: f32 };');
     expect(view).toContain('export declare function g(x: T): T;');
+  });
+
+  it('an abstract class stays the type of the alias', () => {
+    const view = viewOf(`export abstract class S { a: f32 = 1.; two(): f32 { return this.a * 2.; } }
+export class D extends S { b: f32 = 1.; }
+export type T = S;
+export function g(x: T): f32 { return x.a; }`);
+    expect(view).toContain('export type T = S;');
+    expect(view).toContain('export declare function g(x: S): f32;');
+  });
+
+  it('an alias that hides a library type leaves that type to its fields', () => {
+    const view = viewOf(`class S { v: vec4f; w: f32 = 1.; }
+export type vec4 = S;
+export function g(x: vec4): f32 { return x.w; }`);
+    expect(view).toContain('vec4 as vec4_');
+    expect(view).toContain('export type vec4 = { v: vec4_; w: f32 };');
+    expect(view).toContain('export declare function g(x: vec4): f32;');
   });
 
   it('an alias of anything but a struct stays never', () => {
