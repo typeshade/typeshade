@@ -2,8 +2,10 @@
 
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
+import { isFunctionValue } from '../function-values/registry.js';
+import { keysOf } from '../key-types.js';
 
-export type TypeofClass = 'number' | 'boolean' | 'object';
+export type TypeofClass = 'number' | 'boolean' | 'string' | 'function' | 'object';
 
 export const TYPEOF_WORDS: ReadonlySet<string> = new Set([
   'number',
@@ -17,6 +19,8 @@ export const TYPEOF_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 export function typeofClassOf(member: ShaderType): TypeofClass {
+  if (keysOf(member) !== undefined) return 'string';
+  if (isFunctionValue(member)) return 'function';
   if (member.kind === 'f64') return 'number';
   if (member.kind === 'scalar') return typeKey(member) === 'bool' ? 'boolean' : 'number';
   return 'object';

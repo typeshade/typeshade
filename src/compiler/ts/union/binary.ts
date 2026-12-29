@@ -11,7 +11,7 @@ import { pushDiag } from '../lower/push-diag.js';
 import { binaryPartsOf, type BinaryParts } from '../lower/expression/binary-parts.js';
 import { dispatchOnTags, type CaseOperand, type TaggedOperand } from './dispatch.js';
 import { isLiteralOne, type LiteralOne } from '../abstract-const/literal-one.js';
-import { converted, isInteger } from './mix.js';
+import { converted, isInteger, numberKind } from './mix.js';
 import { unionMembers } from './registry.js';
 import { writtenNumber, type Written } from './written.js';
 
@@ -22,7 +22,7 @@ interface Side {
 }
 
 const kindOf = (s: Side): string =>
-  s.case === undefined ? (s.written ?? 'other') : typeKey(s.case.value.type);
+  s.case === undefined ? (s.written ?? 'other') : numberKind(s.case.value.type);
 
 const writtenOf = (operand: Expression | LiteralOne): Written =>
   isLiteralOne(operand) ? 'integer' : writtenNumber(operand);

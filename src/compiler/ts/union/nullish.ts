@@ -14,6 +14,7 @@ import { absentLiteral } from '../optional.js';
 import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { fullMask } from './classes.js';
 import { withUnionTag } from './coerce.js';
+import { numberKind } from './mix.js';
 import { unionAbsence, unionMembers, unionSlotName, unionT, unionTagCount } from './registry.js';
 import { tagIn } from './test.js';
 
@@ -67,7 +68,7 @@ function narrowedOrRight(
 
 function integerMemberOf(union: ShaderType): ShaderType | undefined {
   const members = unionMembers(union)!;
-  const named = (key: string): ShaderType | undefined => members.find((m) => typeKey(m) === key);
+  const named = (key: string): ShaderType | undefined => members.find((m) => numberKind(m) === key);
   return named('f32') === undefined ? (named('i32') ?? named('u32')) : undefined;
 }
 

@@ -11,11 +11,12 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { isIntegerWritten } from '../integer-written.js';
+import { numberKind } from './mix.js';
 import { absentTagOf, isUnion, unionMembers, unionTagOf } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
 const memberKeyed = (members: readonly ShaderType[], key: string): ShaderType | undefined =>
-  members.find((m) => typeKey(m) === key);
+  members.find((m) => numberKind(m) === key);
 
 export function literalMemberOf(
   union: ShaderType | undefined,

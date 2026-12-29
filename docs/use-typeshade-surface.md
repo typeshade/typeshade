@@ -14630,7 +14630,10 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
-read by a narrowing test. A union of an optional member takes one more tag value for the absent
+read by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type
+(§75) and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`.
+In an operator the key case is no number, so `r === 0.` and `r + 1.` on a `K | f32` that nothing
+narrowed are refused with that case named. A union of an optional member takes one more tag value for the absent
 state. A union in a binding, a module variable, an override or an entry's or a kernel function's
 parameter or result is refused as not supported yet. A function whose result type does not
 include `undefined` and that has a path to the end of its body without a `return` is refused with
