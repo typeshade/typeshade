@@ -59,12 +59,21 @@ export const isChosenFunction = (sourceFile: SourceFile, type: ShaderType): bool
   isFunctionValue(type) &&
   functionValueMembers(sourceFile, (type as { name: string }).name).length > 1;
 
+const asks = fileRunTable<Set<string>>();
+
+function askedNow(sourceFile: SourceFile): Set<string> {
+  const names = asks.get(sourceFile) ?? new Set<string>();
+  asks.set(sourceFile, names);
+  return names;
+}
+
 export function wantFunctionValue(
   sourceFile: SourceFile,
   structName: string,
   functionName: string,
   captured: readonly CaptureSlot[] = [],
 ): void {
+  askedNow(sourceFile).add(`${structName}/${functionName}`);
   const have = membersIn(known, sourceFile, structName).get(functionName);
   if (have !== undefined && sameShape(have, captured)) return;
   membersIn(wanted, sourceFile, structName).set(functionName, captured);
@@ -100,7 +109,23 @@ export function slotLayoutOf(sourceFile: SourceFile, structName: string): SlotLa
   return { slots, of };
 }
 
-export function settleFunctionValues(sourceFile: SourceFile): boolean {
+function dropMembersNotAsked(sourceFile: SourceFile, isRefused: boolean): boolean {
+  const asked = askedNow(sourceFile);
+  let changed = false;
+  for (const [structName, members] of known.get(sourceFile) ?? []) {
+    const left = [...members.keys()].filter((name) => !asked.has(`${structName}/${name}`));
+    if (isRefused && left.length === members.size) continue;
+    for (const name of left) {
+      members.delete(name);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export const forgetAskedMembers = (sourceFile: SourceFile): void => askedNow(sourceFile).clear();
+
+export function settleFunctionValues(sourceFile: SourceFile, isRefused: boolean): boolean {
   const byStruct = wanted.get(sourceFile);
   wanted.delete(sourceFile);
   let changed = false;
@@ -112,6 +137,7 @@ export function settleFunctionValues(sourceFile: SourceFile): boolean {
       members.set(n, shape);
     }
   }
+  if (dropMembersNotAsked(sourceFile, isRefused)) changed = true;
   for (const structName of functionValueNames()) {
     setFunctionValueSlots(structName, slotLayoutOf(sourceFile, structName).slots);
   }
