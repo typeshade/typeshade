@@ -1,3 +1,4 @@
+import { swizzle } from '../../../../core/ir/lanes.js';
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -152,7 +153,6 @@ function truncated(
   src: Extract<ShaderType, { kind: 'mat' }>,
   to: Extract<ShaderType, { kind: 'mat' }>,
 ): Expr {
-  const colT = vectorCtorType(to.rows, to.elem);
   return {
     op: 'construct',
     type: to,
@@ -163,9 +163,7 @@ function truncated(
         base: from,
         idx: { op: 'lit', type: i32T, value: c },
       };
-      return src.rows === to.rows
-        ? column
-        : { op: 'member', type: colT, base: column, field: 'xyzw'.slice(0, to.rows) };
+      return src.rows === to.rows ? column : swizzle(column, [0, 1, 2, 3].slice(0, to.rows));
     }),
   };
 }

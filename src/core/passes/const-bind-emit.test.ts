@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import type { Expr, ModuleDecl } from '../ir/index.js';
 import { f32T } from '../ir/index.js';
+import { emitGlslModule } from '../backends/glsl.js';
 import { emitFuncs, emitModuleAt, wgslBackend } from '../backends/wgsl.js';
 import { lowerForBackend } from '../emit.js';
 
@@ -89,5 +90,20 @@ describe('a constant operation the target refuses is bound on every emit path', 
   it('the text compile() returns holds the same let', () => {
     expect(compile(helpers('root(-1.)')).wgsl).toMatch(/sqrt\(_c\d+\)/);
     expect(compile(helpers('scale(3e38, 10.)')).wgsl).toMatch(/\(_c\d+ \* 10\.0\)/);
+  });
+
+  it.each([
+    ['n.wx[k]', 2],
+    ['n.wzyx[k]', 4],
+  ])('a write at %s, one past the swizzle, hides the lane from each target', (place, k) => {
+    const { module, diagnostics } = compile(`"use typeshade";
+export function f(p: i32): f32 {
+  let n = vec4(1., 2., 3., 4.);
+  for (let k = ${k}; k < ${k + 1}; k++) { if (p > 5) { ${place} = 7.; } }
+  return n.x + n.w;
+}`);
+    expect(diagnostics).toEqual([]);
+    for (const text of [emitModuleAt(module, 'O2'), emitGlslModule(module)])
+      expect(text).toMatch(/_c(\d+) = [^;]*\[[24]\];[^]*n\[_c\1\] = 7\.0;/);
   });
 });

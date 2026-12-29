@@ -1,3 +1,4 @@
+import { swizzle } from '../../../../core/ir/lanes.js';
 import { carriedBy } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type {
@@ -366,5 +367,5 @@ function readField(
     pushDiag(diagnostics, sourceFile, at, sw.message, TS_CODES.UNKNOWN_NAME);
     return undefined;
   }
-  return { op: 'member', type: sw.type, base, field: sw.field };
+  return swizzle(base, sw.lanes);
 }

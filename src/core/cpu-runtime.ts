@@ -4,12 +4,10 @@ export { type Componentwise, COMPONENTWISE, BUILTINS, LIBM } from './cpu-runtime
 export {
   type CpuValue,
   type CpuStruct,
-  FIELD_IDX,
   fieldIndex,
   isArr,
   type ElemKind,
   isAggregateType,
-  isVectorType,
   cloneValue,
   copiedParams,
   inoutReturn,

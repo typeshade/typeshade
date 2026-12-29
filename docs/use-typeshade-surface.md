@@ -860,9 +860,10 @@ component the operation reads is read before any is written, so `d.xy *= d.yx` w
 gives `vec2(4., 1.5)`. A non-constant index of the target (`ps[next()].xy += r`) is read once,
 before the right-hand side. The emitted code is a `let` of the result and one write per
 component, on WGSL and on GLSL ES 3.00 alike, so no `swizzle_assignment` extension is needed.
-A swizzle that names a component twice (`v.xx = …`) is rejected with `TS8018`, which names the
-repeated component. `++` and `--` still take one
-component. A lane and a swizzle of an emulated-double vector are places in the same way (§39).
+A swizzle that names a component twice (`v.xx = …`, and `v.xx.y = …`) is rejected with `TS8018`,
+which names the repeated component. `++` and `--` still take one component. A component of a
+swizzle is the component of the vector that it names: `v.yx.y = 1.` and `v.xy[0] = 1.` write `v.x`,
+and `v.wx[i] = 1.` writes `v.w` or `v.x`. An `i` past the end of the swizzle is an index out of range (§38). A lane and a swizzle of an emulated-double vector are places in the same way (§39).
 `v.r` `v.g` `v.b` `v.a` are components like `v.x` … `v.w`.
 
 `++` and `--` step a **numeric scalar**: `f32`, `i32`, `u32` and `f64`. On a member or element

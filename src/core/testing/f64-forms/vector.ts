@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../ir/lanes.js';
 import { boolT, f64T, i32T, type Expr, type ShaderType, type Stmt } from '../../ir/index.js';
 import {
   absolute,
@@ -21,7 +22,6 @@ import { cancellingVectors } from './cancelling.js';
 import { productSums } from './product-sums.js';
 
 export const WIDTHS = [2, 3, 4] as const;
-const LANES = 'xyzw';
 
 export function shapedForm(
   name: string,
@@ -125,7 +125,7 @@ function operators(n: Lanes): readonly F64Form[] {
 
 function built(n: Lanes): readonly F64Form[] {
   const v = vec64(n);
-  const scalars = LANES.slice(0, n)
+  const scalars = LANE_LETTERS.slice(0, n)
     .split('')
     .map(() => f64T);
   const nested = [vec64(2), ...scalars.slice(2)];

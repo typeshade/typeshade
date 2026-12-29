@@ -27,8 +27,8 @@ void main() {
   uvec2 dims = uvec2(textureSize(tex, 0));
   float width = float(dims.x);
   float edge = clamp(((_cse0 * width) / (width + 1.0)), 0.0, 1.0);
-  float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 mixed = mix(texel.rgb, vec3(grey, grey, grey), vec3(ov_desaturate_, ov_desaturate_, ov_desaturate_));
+  float grey = dot(texel.xyz, vec3(0.299, 0.587, 0.114));
+  vec3 mixed = mix(texel.xyz, vec3(grey, grey, grey), vec3(ov_desaturate_, ov_desaturate_, ov_desaturate_));
   vec3 shaded = (mixed * (ov_tint_ * edge));
-  _ret = vec4(shaded, texel.a);
+  _ret = vec4(shaded, texel.w);
 }

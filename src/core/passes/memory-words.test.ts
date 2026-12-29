@@ -322,4 +322,28 @@ declare const out: storage<array<vec4>, "read_write">;
       expect(both(src(inXyzw[0], inXyzw[1]), 'main', make).model).toEqual(r.model);
     }
   });
+
+  it('writes the lane that a swizzle of a swizzle or an index of a swizzle names', () => {
+    const src = `"use typeshade";
+declare const out: storage<array<vec4>, "read_write">;
+@compute([2, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
+  let n = vec4(1., 2., 3., 4.);
+  n.wx[gid.x] = 5.;
+  out[gid.x].bgr.zy = n.xw;
+  out[gid.x].wz[gid.x] += 7.;
+  out[gid.x].ab[1 - gid.x] = n.abgr[0];
+}
+`;
+    const r = both(src, 'main', () => ({
+      out: [
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ] as never,
+    }));
+    expect(r.model).toEqual(r.oracle);
+    expect(r.model.out).toEqual([
+      [1, 5, 5, 7],
+      [5, 4, 7, 4],
+    ] as never);
+  });
 });

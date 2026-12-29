@@ -1,8 +1,8 @@
 // Implements: Rule 6.3 (docs/language-design.md; traced in reqs/).
+import { fieldLanes } from '../../../core/ir/lanes.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isVec64, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { parseSwizzle } from '../swizzle.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
 
 type ValueOf = (name: string) => Expr | undefined;
@@ -67,9 +67,7 @@ function writtenValue(value: Expr, valueOf: ValueOf): Expr {
 }
 
 function swizzleOf(base: Expr, field: string, type: ShaderType, valueOf: ValueOf) {
-  const read = parseSwizzle(base.type, field);
-  if (!read.ok) return undefined;
-  const parts = read.indexes.map((index) => componentOf(base, index, valueOf));
+  const parts = fieldLanes(field).map((index) => componentOf(base, index, valueOf));
   if (parts.some((p) => p === undefined)) return undefined;
   return parts.length === 1
     ? parts[0]

@@ -1,3 +1,4 @@
+import { fieldLanes } from '../ir/lanes.js';
 import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { BIT_COUNTS, TYPED_BIT_BUILTINS, bitBuiltin } from '../cpu-runtime/bit-builtins.js';
@@ -38,7 +39,6 @@ const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
   },
 );
 
-const SWIZZLE = 'xyzwrgba';
 export const I32_MIN = -2147483648;
 const I32_MAX = 2147483647;
 const U32_MAX = 4294967295;
@@ -151,10 +151,15 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       if (e.base.type.kind !== 'vec') return undefined;
       const base = constValue(e.base, env);
       if (base === undefined) return undefined;
-      const picked = [...e.field].map((ch) => base[SWIZZLE.indexOf(ch) % 4]);
+      const picked = fieldLanes(e.field).map((lane) => base[lane]);
       return picked.every((v) => v !== undefined) ? (picked as number[]) : undefined;
     }
     case 'index': {
+      if (e.base.op === 'construct' && e.base.type.kind === 'array') {
+        const at = constValue(e.idx, env)?.[0];
+        const element = at === undefined ? undefined : e.base.args[at];
+        return element && constValue(element, env);
+      }
       if (e.base.type.kind !== 'vec') return undefined;
       const base = constValue(e.base, env);
       const i = base && constValue(e.idx, env);

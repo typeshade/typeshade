@@ -27,6 +27,6 @@ void main() {
   if ((t > STOPS[2])) {
     band = PALETTE[2];
   }
-  vec3 tinted = ((band.rgb * HALF) + (GREY * HALF));
+  vec3 tinted = ((band.xyz * HALF) + (GREY * HALF));
   _ret = vec4(tinted, 1.0);
 }

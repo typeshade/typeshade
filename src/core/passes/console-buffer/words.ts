@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../ir/lanes.js';
 import type { Expr, StructDecl } from '../../ir/index.js';
 import { f32T, u32T, vec2fT, type ShaderType } from '../../ir/types.js';
 import type { ConsoleShape } from '../../console.js';
@@ -22,8 +23,6 @@ export const index = (base: Expr, idx: Expr, type: ShaderType): Expr => ({
   idx,
 });
 
-export const COMPONENTS = ['x', 'y', 'z', 'w'] as const;
-
 export function wordsOfValue(e: Expr, shape: ConsoleShape): Expr[] {
   if (typeof shape === 'string') {
     switch (shape) {
@@ -44,9 +43,9 @@ export function wordsOfValue(e: Expr, shape: ConsoleShape): Expr[] {
   if ('vec' in shape) {
     const elemT: ShaderType =
       shape.of === 'f64' ? { kind: 'f64' } : { kind: 'scalar', scalar: shape.of };
-    return COMPONENTS.slice(0, shape.vec).flatMap((c) =>
-      wordsOfValue(member(e, c, elemT), shape.of),
-    );
+    return [...LANE_LETTERS]
+      .slice(0, shape.vec)
+      .flatMap((c) => wordsOfValue(member(e, c, elemT), shape.of));
   }
   if ('mat' in shape) {
     const [cols, rows] = shape.mat;

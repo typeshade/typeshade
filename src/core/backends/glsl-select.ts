@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../ir/lanes.js';
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { mapModuleExprs } from '../passes/opt/ir-transform.js';
 
@@ -9,7 +10,7 @@ export const glslSelect =
   (ifFalse: string, ifTrue: string, cond: string, type: ShaderType): string => {
     if (type.kind === 'vec' && type.elem === 'f32') return `mix(${ifFalse}, ${ifTrue}, ${cond})`;
     const n = type.kind === 'vec' ? type.n : 1;
-    const comps = ['x', 'y', 'z', 'w']
+    const comps = [...LANE_LETTERS]
       .slice(0, n)
       .map((k) => `((${cond}).${k} ? (${ifTrue}).${k} : (${ifFalse}).${k})`);
     return `${typeName(type)}(${comps.join(', ')})`;

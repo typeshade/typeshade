@@ -34,7 +34,7 @@ import {
 } from './losses.js';
 import { copied, merged, type Names } from './names.js';
 import type { Outcome } from './outcome.js';
-import { carries, holdsParts, isProduct, isVector, type Part, type Shapes } from './shapes.js';
+import { carries, holdsParts, isProduct, spreadsInto, type Part, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -319,10 +319,9 @@ export class Walk {
   private construct(e: Extract<Expr, { op: 'construct' }>): Flow {
     const parts = e.args.flatMap((x) => {
       const flow = this.converted(x, this.read(x), e.type);
-      const spreads = isVector(e.type)
-        ? isVector(x.type)
-        : e.type.kind === 'mat' && x.type.kind === 'mat';
-      return spreads ? partsOf(flow, this.program.shapes.countOf(x.type)!) : [flow];
+      return spreadsInto(x.type, e.type)
+        ? partsOf(flow, this.program.shapes.countOf(x.type)!)
+        : [flow];
     });
     const count = this.program.shapes.countOf(e.type);
     if (count === undefined) return parts.reduce(joined, 'none');
