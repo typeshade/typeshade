@@ -3,10 +3,11 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
+import { u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
+import { identityKey } from '../optional/logical-key.js';
 import { anOf } from '../lower/optional-values/sentences.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -59,15 +60,18 @@ function resultTypeOf(
   settled: readonly Settled[],
 ): { readonly type: ShaderType; readonly union: boolean } {
   const distinct = new Map<string, ShaderType>();
-  for (const r of results) distinct.set(typeKey(r.type), r.type);
+  for (const r of results) distinct.set(identityKey(r.type), r.type);
   if (distinct.size === 1) return { type: results[0]!.type, union: false };
   const declared = settled.flatMap((s) => s.members ?? []);
   const ordered = [
     ...declared.filter(
       (m, i) =>
-        distinct.has(typeKey(m)) && declared.findIndex((d) => typeKey(d) === typeKey(m)) === i,
+        distinct.has(identityKey(m)) &&
+        declared.findIndex((d) => identityKey(d) === identityKey(m)) === i,
     ),
-    ...[...distinct.values()].filter((t) => !declared.some((m) => typeKey(m) === typeKey(t))),
+    ...[...distinct.values()].filter(
+      (t) => !declared.some((m) => identityKey(m) === identityKey(t)),
+    ),
   ];
   return { type: unionT(ordered), union: true };
 }

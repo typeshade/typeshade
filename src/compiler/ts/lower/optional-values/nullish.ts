@@ -6,6 +6,7 @@ import {
   narrowedStateOf,
   rawRead,
 } from './bindings.js';
+import { isKeyBesideNumber } from '../../key-flow.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Identifier, SourceFile } from 'typescript/ast';
@@ -244,6 +245,10 @@ export function lowerNullish(
   if (right === undefined) return undefined;
   if (reread !== undefined) right = presentValueOf(right);
   right = retargetIntLitCtx(right, node.right, inner);
+  if (isKeyBesideNumber(optionalInner(right.type) ?? right.type, inner)) {
+    refuseTwoTypes(node, inner, right.type, sourceFile, diagnostics);
+    return undefined;
+  }
   if (typeKey(right.type) === typeKey(inner)) {
     return scope.selectWithSetup(node, presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
   }

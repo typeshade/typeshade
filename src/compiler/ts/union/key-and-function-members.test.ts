@@ -223,6 +223,43 @@ function first(x: f32): 'a' { return 'a'; }
       ])
         runsAsTypeScript(program(union, 'pick(x)', 'u32(1)', `return ${test};`));
   });
+  it('a u32 and a key are one union in either order', () => {
+    for (const read of ['const r: K | u32 = mk(x);', 'let r: K | u32 = u32(0); r = mk(x);'])
+      runsAsTypeScript(`${DECLARED}function mk(x: f32): u32 | K { return x > 1. ? pick(x) : u32(1); }
+export function f(x: f32): f32 { ${read} return typeof r === 'string' ? (r === 'b' ? 1. : 2.) : f32(r) + 10.; }
+`);
+  });
+  it('a key and a u32 are no two arms of one type', () => {
+    const source = (body: string): string => `${DECLARED}
+function number(x: f32): u32 | undefined { return x > 1. ? u32(7) : undefined; }
+export function f(x: f32): f32 { ${body} }
+`;
+    for (const [body, message] of [
+      [
+        'const r: K | u32 = select(u32(0), pick(x), x > 1.); return 1.;',
+        'select arm type mismatch: u32 vs "a" | "b".',
+      ],
+      [
+        'const r = x > 1. ? pick(x) : u32(0); return 1.;',
+        'Ternary arm type mismatch: "a" | "b" vs u32.',
+      ],
+      [
+        'const r: K | u32 = number(x) ?? pick(x); return 1.;',
+        '"pick(x)" is "a" | "b", a key and not a number, and this place is u32. Compare it with a member, or switch over it.',
+      ],
+      [
+        'const r = array(pick(x), u32(0)); return 1.;',
+        'array(...) infers one element type from its elements; element 0 is "a" | "b" and element 1 is u32. Cast the odd one, or write the type out: array<"a" | "b", 2>(...).',
+      ],
+    ] as const)
+      bothRefuse(source(body), 'TS8003', message);
+  });
+  it('an optional key leaves an optional number a number', () => {
+    runsAsTypeScript(`${DECLARED}function key(x: f32): K | undefined { return x > 1. ? pick(x) : undefined; }
+function number(x: f32): u32 | undefined { return x > 1. ? u32(7) : undefined; }
+export function f(x: f32): f32 { const n = number(x) ?? u32(5); return f32(n) + ((key(x) ?? pick(2.)) === 'b' ? 10. : 20.); }
+`);
+  });
   it('two key types are one key of all their literals', () => {
     runsAsTypeScript(`${TYPES}function show(r: K | Z): f32 { return r === 'b' ? 1. : r === 'd' ? 2. : 3.; }
 export function f(x: f32): f32 { const r: K | Z = pick(x); return show(r) + show('d') * 10.; }

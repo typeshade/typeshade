@@ -1,3 +1,4 @@
+import { isKeyBesideNumber } from '../key-flow.js';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -58,7 +59,8 @@ function narrowedOrRight(
       const right = scope.lower.expression(node.right, sourceFile, scope, said, read.type);
       const setup = scope.takeHoisted(mark);
       if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
-      if (typeKey(right.type) !== typeKey(read.type)) return undefined;
+      if (typeKey(right.type) !== typeKey(read.type) || isKeyBesideNumber(right.type, read.type))
+        return undefined;
       return scope.selectWithSetup(node, isThere(union), read, right, [], setup);
     },
     (made) => made !== undefined,
