@@ -15,7 +15,7 @@ import { generated, programOf } from '../../testing/lowered-once/programs.js';
 import { parseSourceFile } from './program/source-file.js';
 
 const KNOWN: Readonly<Record<string, string>> = {
-  'function-values/held-once.ts lowerForOptional > lower/expression-misc.ts lowerUserCall':
+  'function-values/held-once.ts argumentsFor > lower/expression-misc.ts lowerUserCall':
     'the arguments of a held call, after the question whether one of them must run once',
   'function-values/written-function.ts methodOn > lower/class-access.ts lowerAccessorRead':
     'the receiver of a getter that writes, after the question whether the name is a method',
