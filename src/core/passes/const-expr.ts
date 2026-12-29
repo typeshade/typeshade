@@ -37,7 +37,10 @@ const liftFloating = (
   entries: EntryOwner,
   settle?: (initializer: Expr) => Expr,
 ): ModuleDecl => {
-  const envs = { integers: { consts: constTable(m) }, floating };
+  const envs = {
+    integers: { consts: constTable(m) },
+    floating: throughIntegerVectors(floating),
+  };
   return liftRunTimeConstants(
     m,
     (e) => checkedOperand(e, floating) !== undefined || isRefusedThroughFloats(e, envs),
@@ -99,6 +102,9 @@ function refusedOverConstants(
   });
   return refused !== undefined && refused.includes(1);
 }
+
+const throughIntegerVectors = (floating: readonly Env[]): Env[] =>
+  floating.map((env) => ({ ...env, memo: new WeakMap(), readsIntegerVectors: true }));
 
 interface Envs {
   readonly integers: Env;
@@ -272,7 +278,7 @@ export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'):
   const env: Env = { consts, memo: new WeakMap() };
   const settled = { ...m, consts: settledConsts };
   const floating = floatingEnvs(settled);
-  const envs = { integers: env, floating };
+  const envs = { integers: env, floating: throughIntegerVectors(floating) };
   const lifted = liftFloating(settled, floating, entries);
   const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);

@@ -70,6 +70,12 @@ describe('an integer vector that a float constant gives', () => {
     expect(emitModule(module)).toMatch(IS_READ_FROM_A_LET);
   });
 
+  it('leaves a power of a converted integer vector as the base', () => {
+    const { module } = bothTake(programOf('vec2(vec2i(-31, -16777183)) ** vec2(1.)')).result;
+    expect(emitModule(module)).toContain('vec2<f32>(vec2<i32>(-31, -16777183))');
+    expect(emitModule(module)).not.toContain('pow(');
+  });
+
   it('keeps its spelling where WGSL takes it', () => {
     const { module } = bothTake(programOf('vec2i(5, 6) / vec2i(ones(uv) * 2.)')).result;
     expect(emitModule(module)).toContain(

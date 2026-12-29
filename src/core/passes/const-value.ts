@@ -15,6 +15,7 @@ export interface Env {
   readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
   readonly round?: ((x: number) => number) | undefined;
+  readonly readsIntegerVectors?: boolean;
 }
 
 const SAME =
@@ -118,7 +119,13 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
         return converted(e.args[0]!, int, env);
-      if (t.kind === 'vec' && t.elem === 'f32' && from && intElemOf(from) && lanesOf(from) === n)
+      if (
+        env.readsIntegerVectors &&
+        elemOf(t) === 'f32' &&
+        from &&
+        intElemOf(from) &&
+        lanesOf(from) === n
+      )
         return env.round && constValue(e.args[0]!, env)?.map(env.round);
       const parts: number[] = [];
       for (const a of e.args) {
