@@ -24,6 +24,11 @@ type Alias = G;
 function make() { return new G(); }
 function ofAlias({ x }: Alias): f32 { return x; }
 function ofBound<K extends G>({ x }: K): f32 { return x; }
+class Hh { k: f32 = 1.; get kk() { return new Holder(); } }
+interface Z0 { kk: f32; }
+interface Z1 { g: f32; }
+function mh() { return new Hh(); }
+function ofFieldsOf<K extends Plain>(g: K): f32 { const { x } = g; return x; }
 interface HasX { x: f32; }
 function ofInterface<K extends HasX>(g: K): f32 { const { x } = g; return x; }
 declare const tag: unique symbol;
@@ -48,6 +53,8 @@ describe('a getter that a destructuring runs and that replaces a named object', 
     'const x = ofBound(new G());',
     'const x = ofInterface(new G());',
     'const x = ofBoth(new G() as Both);',
+    'const x = ofFieldsOf(new G());',
+    'const h = mh().kk; const { x } = h.g;',
     'const { x } = make();',
     'function inner() { return new G(); } const { x } = inner();',
     'const arrow = () => new G(); const { x } = arrow();',
@@ -72,6 +79,7 @@ describe('a destructuring of another type beside a getter of the same name', () 
     ['const x = ofLiteral({ x: 7. }); const y = 0.;', 97],
     ['const { x, y } = vec2f(3., 4.);', 97],
     ['const v = vec4f(3., 4., 5., 6.); const { x, y } = v.xy;', 97],
+    ['const v: vec4<f32> = vec4<f32>(3., 4., 5., 6.); const { x, y } = v.xyz.xy;', 97],
   ] as const)('writes through the name as before: %s', (run, want) => {
     const source = program(`const q = cur; q.a = 9.; ${run} return q.a * 10. + x + y;`);
     givesOnEachEngine(bothTake(source), 't', [1], want);

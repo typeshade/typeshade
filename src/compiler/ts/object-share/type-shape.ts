@@ -26,22 +26,26 @@ export interface TypeShape {
   readonly classes: readonly ClassDeclaration[];
   readonly fieldsOf: readonly (ClassDeclaration | InterfaceDeclaration | TypeLiteralNode)[];
   readonly isKnown: boolean;
+  readonly isVector?: boolean;
 }
 
 export const UNKNOWN: TypeShape = { classes: [], fieldsOf: [], isKnown: false };
 const NO_CLASS: TypeShape = { classes: [], fieldsOf: [], isKnown: true };
+export const VECTOR: TypeShape = { ...NO_CLASS, isVector: true };
+export const VECTOR_TYPE = /^vec[234]([fiuhb]|f64)?$/;
 
 export const eitherShape = (shapes: readonly TypeShape[]): TypeShape => ({
   classes: [...new Set(shapes.flatMap((s) => s.classes))],
   fieldsOf: [...new Set(shapes.flatMap((s) => s.fieldsOf))],
   isKnown: shapes.every((s) => s.isKnown),
+  isVector: shapes.length > 0 && shapes.every((s) => s.isVector === true),
 });
 
 const SHAPES = nodeRunTable<TypeNode, TypeShape>();
 
 function shapeOfBound(constraint: TypeNode | undefined): TypeShape {
   const shape = shapeOf(constraint);
-  return shape.fieldsOf.every((owner) => isClassDeclaration(owner)) ? shape : UNKNOWN;
+  return shape.fieldsOf.length === 0 ? shape : UNKNOWN;
 }
 
 function shapeInScope(name: string, at: Node): TypeShape | undefined {
@@ -65,7 +69,8 @@ function shapeOfName(name: string, at: Node): TypeShape {
     return isClassDeclaration(owner)
       ? { classes: [owner, ...extending(owner)], fieldsOf: [owner], isKnown: true }
       : { classes: [], fieldsOf: [owner], isKnown: true };
-  return mayBeDeclared(name, sourceFile) ? UNKNOWN : NO_CLASS;
+  if (mayBeDeclared(name, sourceFile)) return UNKNOWN;
+  return VECTOR_TYPE.test(name) ? VECTOR : NO_CLASS;
 }
 
 function mayBeDeclared(name: string, sourceFile: Node): boolean {

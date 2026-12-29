@@ -3,6 +3,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   BindingElement,
   Expression,
+  Identifier,
   Node,
   ObjectBindingPattern,
   PropertyDeclaration,
@@ -31,7 +32,7 @@ import { bare } from '../object-reference/places.js';
 import { functionsGivenBy } from '../object-reference/callees.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
-import { eitherShape, shapeOf, UNKNOWN, type TypeShape } from './type-shape.js';
+import { eitherShape, shapeOf, UNKNOWN, VECTOR, VECTOR_TYPE, type TypeShape } from './type-shape.js';
 
 interface Value {
   readonly literals: readonly Node[];
@@ -70,9 +71,9 @@ function valueOf(value: Expression, reader: Reader): Value {
   if (isObjectLiteralExpression(e)) return { literals: [e], shape: KNOWN };
   const type = reader.typeOf(e);
   if (type !== undefined) return typed(shapeOf(type));
-  if (isCallExpression(e)) return isOfTheLanguage(e.expression, reader) ? NOTHING : typed(UNKNOWN);
+  if (isCallExpression(e)) return valueOfCall(bare(e.expression), reader);
   if (isPropertyAccessExpression(e) && SWIZZLE_NAME.test(e.name.text))
-    return isOfAVector(of(e.expression)) ? NOTHING : typed(UNKNOWN);
+    return typed(of(e.expression).shape.isVector === true ? VECTOR : UNKNOWN);
   if (!isIdentifier(e)) return typed(UNKNOWN);
   const declared = reader.declOf(e.text, e);
   if (declared === undefined) return typed(UNKNOWN);
@@ -96,19 +97,16 @@ function once(at: Node, read: () => Value): Value {
   return value;
 }
 
-const isOfAVector = ({ literals, shape }: Value): boolean =>
-  literals.length === 0 &&
-  shape.isKnown &&
-  shape.classes.length === 0 &&
-  shape.fieldsOf.length === 0;
-
 const KNOWN: TypeShape = { classes: [], fieldsOf: [], isKnown: true };
 const NOTHING: Value = typed(KNOWN);
 
-function isOfTheLanguage(callee: Expression, reader: Reader): boolean {
-  const e = bare(callee);
+function valueOfCall(callee: Expression, reader: Reader): Value {
+  if (!isIdentifier(callee) || !isOfTheLanguage(callee, reader)) return typed(UNKNOWN);
+  return VECTOR_TYPE.test(callee.text) ? typed(VECTOR) : NOTHING;
+}
+
+function isOfTheLanguage(e: Identifier, reader: Reader): boolean {
   return (
-    isIdentifier(e) &&
     reader.declOf(e.text, e) === undefined &&
     functionsGivenBy(e).length === 0 &&
     !reader.sourceFile.statements.some(isImportDeclaration)
