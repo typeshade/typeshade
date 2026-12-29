@@ -6,6 +6,7 @@ import { eachExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
+import { rootName } from '../place-chain.js';
 import { spanOf } from '../span.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
 import { isCollectiveCall } from '../sequence/collective.js';
@@ -139,6 +140,11 @@ export abstract class MovedStatements extends RevertibleNames {
 
   private isMoved(name: string): boolean {
     return this.hoisted.some((s) => movedTempOf(s) === name);
+  }
+
+  isInMovedTemp(place: Expr): boolean {
+    const root = rootName(place);
+    return root !== undefined && this.isMoved(root);
   }
 
   isAlreadyHeld(e: Expr): boolean {

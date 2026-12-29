@@ -17,12 +17,14 @@ function left(x: f32): Pair { return { k: [x, 2.], w: x }; }
 function right(x: f32): Pair { return { k: [2., x], w: x }; }
 function whole(x: f32): Pair { return gp; }
 function pick(x: f32): (y: f32) => array<f32, 2> { return x > 0. ? up : five; }
-class Maker { h: (x: f32) => array<f32, 2> = up; }
-function made(o: Maker, x: f32): f32 { const s = o.h(maybe(x) ?? 2.); ga[0] = 9.; return s[0] * 10. + s[1]; }
 `;
 const program = (body: string, before = ''): string =>
   `${DECLARATIONS}${before}export function f(x: f32): f32 {\n  ga = [1., 2.]; ${body}\n}\n` +
   '@fragment export function fs(q: location<0, vec2>): vec4 { return vec4(f(q.x)); }\n';
+
+const MAKER = `class Maker { h: (x: f32) => array<f32, 2> = up; }
+function made(o: Maker, x: f32): f32 { const s = o.h(maybe(x) ?? 2.); ga[0] = 9.; return s[0] * 10. + s[1]; }
+`;
 
 const secondName = (name: string, call: string): string =>
   `"${name}" would name an object that "${call}" gives back, which may already have a name, and ` +
@@ -53,16 +55,8 @@ describe('a held call whose functions each make a new object (Rule 8.17)', () =>
       'const t = [up, five]; const s = t[x > 0. ? 0 : 1](maybe(x) ?? plus(2.)); ga[0] = 5.; return s[0] * 10. + s[1];',
     ],
     [
-      'the function that a field holds',
-      'const o = new Maker(); if (x > 0.) { o.h = five; } return made(o, x);',
-    ],
-    [
       'a field of the object',
       `${PAIRS} const k = h(maybe(x) ?? plus(2.)).k; gp.k[0] = 5.; k[1] += 3.; return k[0] * 10. + k[1];`,
-    ],
-    [
-      'a field of an object that may have a name, and a write of another list',
-      'const h = x > 0. ? whole : left; const k = h(maybe(x) ?? 2.).k; ga[0] = 5.; return k[0] * 10. + k[1];',
     ],
     [
       'the list of a for-of',
@@ -77,6 +71,23 @@ describe('a held call whose functions each make a new object (Rule 8.17)', () =>
     for (const x of [-1, 1, 3])
       takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x]));
   });
+
+  it('takes the function that a field holds', () => {
+    const held = 'const o = new Maker(); if (x > 0.) { o.h = five; } return made(o, x);';
+    const source = program(held, MAKER);
+    for (const x of [-1, 1, 3])
+      takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x]));
+  });
+
+  it.each(['2.', 'maybe(x) ?? 2.'])(
+    'refuses a second name after %s, for a write of any list',
+    (arg) => {
+      const call = `h(${arg}).k`;
+      const held = 'const h = x > 0. ? whole : left;';
+      const source = program(`${held} const k = ${call}; ga[0] = 5.; return k[0] * 10. + k[1];`);
+      bothRefuse(source, 'TS8099', secondName('k', call));
+    },
+  );
 
   it.each([
     ['one function gives back a module list', 'const h = x > 0. ? up : shared;', 'h(3.)'],
@@ -94,6 +105,40 @@ describe('a held call whose functions each make a new object (Rule 8.17)', () =>
     const source = program(`${held} const s = ${call}; ga[0] = 5.; return s[0];`);
     const { compiler } = bothRefuse(source, 'TS8099', secondName('s', call));
     expect(compiler).toHaveLength(1);
+  });
+
+  const EITHER = 'const h = x > 0. ? up : shared;';
+
+  it.each([
+    ['an optional argument', EITHER, 'h(maybe(x) ?? 2.)'],
+    ['a field of the result', 'const h = x > 0. ? whole : left;', 'h(maybe(x) ?? 2.).k'],
+    ['an arm that calls a function', '', '(x > 0. ? up(maybe(x) ?? 2.) : ga)'],
+    ['an arm that calls a held function', EITHER, '(x > 0. ? h(maybe(x) ?? 2.) : ga)'],
+  ])('refuses a second name of a value that is computed first: %s', (_name, held, call) => {
+    for (const [kind, rest] of [
+      ['const', 'ga[0] = 5.; gp.k[0] = 5.; return s[0];'],
+      ['let', 's[0] = 5.; return ga[0];'],
+    ] as const) {
+      const source = program(`${held} ${kind} s = ${call}; ${rest}`);
+      const { compiler } = bothRefuse(source, 'TS8099', secondName('s', call));
+      expect(compiler).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['reads it only', `${EITHER} const s = h(maybe(x) ?? 2.); return s[0] * 10. + s[1];`],
+    [
+      'writes an object that each function makes',
+      `${LISTS} const s = h(maybe(x) ?? 2.); s[0] += 3.; ga[0] = 5.; return s[0] * 10. + ga[0];`,
+    ],
+    [
+      'writes an object that each arm makes',
+      'const s = x > 0. ? up(maybe(x) ?? 2.) : five(1.); s[0] += 3.; ga[0] = 5.; return s[0];',
+    ],
+  ])('takes a value that is computed first, where the function %s', (_name, body) => {
+    const source = program(body);
+    for (const x of [-1, 1, 3])
+      takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x]));
   });
 
   it('refuses a for-of over a list that a function may give back from a name', () => {

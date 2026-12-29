@@ -143,8 +143,12 @@ export function secondNameOf(
     scope.chainAlias(from) === undefined &&
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
-  const followed = !isBinaryExpression(direct);
-  if (!sameType || !(plain || (followed && isPlace(init) && !isPlaceOfConstant(init)))) {
+  const isNamedPlace =
+    !isBinaryExpression(direct) &&
+    isPlace(init) &&
+    !isPlaceOfConstant(init) &&
+    !scope.isInMovedTemp(init);
+  if (!sameType || !(plain || isNamedPlace)) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&
