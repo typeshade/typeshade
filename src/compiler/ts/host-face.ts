@@ -54,7 +54,7 @@ import { hostTypeOf } from './host-types.js';
 import { viewText, type Naming, type ViewTypes } from './host-view.js';
 import { structNames } from './host-view/struct-names.js';
 import { classFace } from './host-face/class-face.js';
-import { staticConstName } from './static-const-name.js';
+import { constantNameOf } from './joined-names/constants.js';
 import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
 import type { FaceCtx } from './host-face/context.js';
@@ -356,7 +356,7 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     const members: [string, number][] = [];
     for (const mem of decl.members) {
       if (!isIdentifier(mem.name)) return never(name, REASON.unknown);
-      const k = c.constsByName.get(staticConstName(decl.name.text, mem.name.text));
+      const k = c.constsByName.get(constantNameOf(decl, mem.name.text));
       if (k === undefined || typeof k.cpuValue !== 'number') return never(name, REASON.unknown);
       members.push([mem.name.text, k.cpuValue]);
     }

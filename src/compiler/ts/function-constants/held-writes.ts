@@ -1,4 +1,4 @@
-import type { Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
+import type { ClassDeclaration, Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
 import {
   isElementAccessExpression,
   isIdentifier,
@@ -11,7 +11,8 @@ import { TS_CODES } from '../codes.js';
 import { refuseModuleName, refusedDeclarationsOf, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { declarationOf } from '../lower/closures.js';
-import { staticConstName } from '../static-const-name.js';
+import { constantNameOf } from '../joined-names/constants.js';
+import { staticName } from '../class-names/static-fields.js';
 import { isFunctionConstant } from './reference.js';
 
 export function writesHeldConstant(
@@ -51,11 +52,12 @@ export function callsRefusedHolder(callee: Node, scope: LoweringScope): boolean 
   }
   if (!isPropertyAccessExpression(at) || !isIdentifier(at.expression)) return false;
   const owner = scope.declaredName(at.expression.text) ?? at.expression.text;
-  return scope.declarationRefused(staticConstName(owner, emittedMemberName(at.name.text)));
+  return scope.declarationRefused(staticName(owner, at.name.text, callee.getSourceFile()));
 }
 
 export function refusedWrittenHolder(
   field: PropertyDeclaration,
+  cls: ClassDeclaration,
   owner: string,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -71,7 +73,7 @@ export function refusedWrittenHolder(
       TS_CODES.CLASS_MEMBER,
     ),
   );
-  const emitted = staticConstName(owner, emittedMemberName(name));
+  const emitted = constantNameOf(cls, emittedMemberName(name));
   refusedDeclarationsOf(scope.calleeTable()).add(emitted);
   refuseModuleName(sourceFile, emitted);
   return true;

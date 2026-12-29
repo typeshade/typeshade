@@ -27,7 +27,8 @@ import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '
 import { storedTypeOf, storeKeys } from './inherited-keys.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
-import { ctorFnName, classFunctionOf, unparen } from './model.js';
+import { classFunctionOf, unparen } from './model.js';
+import { ctorFnName } from '../../joined-names.js';
 import { pushDiag } from './push-diag.js';
 import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
@@ -308,13 +309,13 @@ export function lowerNew(
     );
   }
   if (struct === undefined) return undefined;
-  const decl = emittedCallee(scope, ctorFnName(name));
+  const decl = emittedCallee(scope, ctorFnName(sourceFile, name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {
     if (
       !scope.isAbstractStruct(name) &&
       decl === undefined &&
-      !scope.declarationRefused(ctorFnName(name))
+      !scope.declarationRefused(ctorFnName(sourceFile, name))
     ) {
       pushDiag(diagnostics, sourceFile, node, noConstructorMessage(shown));
     }

@@ -7,7 +7,7 @@ import type { CompileTsSourceResult } from '../source-file.js';
 import { refuseTaggedHostLayouts } from './host-layout.js';
 import { settleLostClasses } from './lost-classes.js';
 import { settleTags } from './state.js';
-import { settleFunctionValues } from '../function-values/state.js';
+import { forgetAskedMembers, settleFunctionValues } from '../function-values/state.js';
 import { settleCells } from '../function-values/cells/registry.js';
 import { settleStoredFields } from '../structs/stored-fields.js';
 import { settleLiteralClasses } from '../object-classes/registry.js';
@@ -22,12 +22,14 @@ export function settleAll(
   const cellsChanged = settleCells(sourceFile);
   const fieldsChanged = settleStoredFields(sourceFile);
   const classesChanged = settleTags(sourceFile) || lost.again;
+  const isRefused = result.diagnostics.some((d) => d.category === 'error');
   const tagsChanged =
     classesChanged ||
-    settleFunctionValues(sourceFile) ||
+    settleFunctionValues(sourceFile, isRefused) ||
     settleLiteralClasses(sourceFile) ||
     fieldsChanged ||
     cellsChanged;
+  forgetAskedMembers(sourceFile);
   if (!tagsChanged) {
     refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);
     (result.diagnostics as TsCompilerDiagnostic[]).push(...lost.refusals);
