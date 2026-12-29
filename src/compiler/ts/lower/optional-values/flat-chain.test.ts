@@ -61,3 +61,121 @@ describe('?. of a field that is a union with an absent state keeps that state', 
     for (const x of [0.5, 1.1, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
   });
 });
+
+const JOINED = `"use typeshade";
+type N = i32 | f32;
+let n: i32 = 0;
+function g(): i32 { n += 1; return 0; }
+class Z { v: f32 = 1.; }
+class Y { w: f32 = 1.; }
+class E {
+  q: f32 | bool | null = null;
+  xs: array<f32 | bool | null, 1> = [null];
+  r: f32 | bool | undefined;
+  o: Z | Y | undefined;
+  m: N = 2.;
+  get k(): f32 | bool | null { n += 10; return this.q; }
+}
+class A { e?: E; }
+class B { a?: A; }
+function mk(x: f32): A { const a = new A(); if (x > 1.) { a.e = new E(); } return a; }
+function deep(x: f32): B { const b = new B(); if (x > 0.8) { b.a = mk(x); } return b; }
+function viaNull(x: f32) { if (x > 1.5) { return null; } return mk(x).e?.q; }
+function viaUndefined(x: f32) { if (x < 0.) { return undefined; } return mk(x).e?.q; }
+function bare(x: f32) { const e = new E(); if (x > 1.) { return; } return e.q; }
+function orTrue(v: f32 | bool = true): f32 { return typeof v === 'number' ? 1. : 2.; }
+function nullOrTrue(v: f32 | bool | null = true): f32 { return v === null ? 4. : 2.; }
+function unsetOrTrue(v: f32 | bool | undefined = true): f32 { return v === undefined ? 4. : 2.; }
+function orY(v: Z | Y | undefined = new Y()): f32 { return v === undefined ? 1. : v instanceof Y ? 2. : 3.; }
+`;
+
+describe('an absent state joins the tags of a union that has its own', () => {
+  it.each([
+    [
+      'a ternary with null',
+      'const t = x > 0. ? mk(x).e?.q : null; return t === undefined ? 1. : 2.;',
+    ],
+    [
+      'a tested ternary',
+      'const a = mk(x); return (x > 0. ? a.e?.q : undefined) === undefined ? 1. : 2.;',
+    ],
+    [
+      'a tested ternary of a field',
+      'const e = new E(); return (x > 1. ? undefined : e.q) === null ? 1. : 2.;',
+    ],
+    [
+      'two unions of other states',
+      'const a = mk(x); const e = new E(); return (x > 1. ? e.q : a.e?.r) === null ? 1. : 2.;',
+    ],
+    [
+      'a named union stays apart',
+      'const e = new E(); return (x > 1. ? e.m : undefined) === undefined ? 1. : 2.;',
+    ],
+    [
+      'an index that writes state',
+      'n = 0; const a = mk(x); const t = a.e?.xs[g()]; return f32(n);',
+    ],
+    [
+      'a getter that writes state',
+      'n = 0; const t = mk(x).e?.k; return f32(n) + (t === undefined ? 100. : 200.);',
+    ],
+    [
+      'two links and an index',
+      'n = 0; const t = deep(x).a?.e?.xs[g()]; return f32(n) + (t === undefined ? 100. : 200.);',
+    ],
+    [
+      'an index in a loop body',
+      'n = 0; let s = 0.; for (let i = 0.; i < 3.; i += 1.) { const a = mk(x); if (a.e?.xs[g()] === null) { s += 1.; } } return s * 10. + f32(n);',
+    ],
+    ['a result beside return null', 'return viaNull(x) === undefined ? 1. : 2.;'],
+    ['a result beside return undefined', 'return viaUndefined(x) === undefined ? 1. : 2.;'],
+    [
+      'a result beside a bare return',
+      'const t = bare(x); return t === null ? 1. : t === undefined ? 2. : 3.;',
+    ],
+    [
+      'a while header',
+      'const a = mk(x); let i = 0.; while (a.e?.q !== undefined && i < 3.) { i += 1.; } return i;',
+    ],
+    [
+      'a for header',
+      'const a = mk(x); let s = 0.; for (let i = 0.; a.e?.q === null && i < 2.; i += 1.) { s += 1.; } return s;',
+    ],
+    [
+      'a getter in a while header',
+      'n = 0; const a = mk(x); let i = 0.; while (a.e?.k === null && i < 3.) { i += 1.; } return i * 100. + f32(n);',
+    ],
+    [
+      'an index in a while header',
+      'n = 0; const a = mk(x); let i = 0.; while (a.e?.xs[g()] === null && i < 3.) { i += 1.; } return i * 10. + f32(n);',
+    ],
+    ['a default for undefined', 'return orTrue(mk(x).e?.r);'],
+    ['a default beside null', 'return nullOrTrue(mk(x).e?.q);'],
+    ['a default for a constant', 'const v = mk(x).e?.q; return nullOrTrue(v);'],
+    ['a default for a ternary', 'const a = mk(x); return nullOrTrue(x > 0. ? a.e?.q : undefined);'],
+    [
+      'a default for a field',
+      'const e = new E(); return unsetOrTrue(e.r) + unsetOrTrue(x > 1. ? e.r : undefined);',
+    ],
+    [
+      'a default that makes an object',
+      'const e = new E(); if (x > 1.) { e.o = new Z(); } return orY(e.o);',
+    ],
+    ['a default behind a constant', 'const v = mk(x).e?.o; return orY(v);'],
+    [
+      '?? of a field with null',
+      'const a = mk(x); const b = new E(); const t = a.e?.q ?? b.q; return t === null ? 1. : 2.;',
+    ],
+    [
+      '?? into a declared union',
+      'const a = mk(x); const b = new E(); b.q = 3.; const t: f32 | bool | null = a.e?.q ?? b.q; return t === null ? 1. : 2.;',
+    ],
+    ['?? null', 'const t = mk(x).e?.o ?? null; return t === null ? 1. : 2.;'],
+    ['?? undefined', 'const t = mk(x).e?.q ?? undefined; return t === undefined ? 1. : 2.;'],
+  ])('%s', (_, body) => {
+    const source = `${JOINED}export function f(x: f32): f32 { ${body} }\n`;
+    bothTake(source);
+    const f = compileModule(compile(source).module!).fns['f']!;
+    for (const x of [0.5, 1.1, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+  });
+});

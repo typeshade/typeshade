@@ -1,6 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import type { ElementAccessExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import { typeKey } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
@@ -10,10 +11,13 @@ import {
   optionalT,
   type Absence,
 } from '../../optional.js';
+import { optionalHelper } from '../../optional/helpers.js';
 import { absentUnion } from '../../union/coerce.js';
-import { unionAbsence, unionMembers, unionT } from '../../union/registry.js';
+import { holdingAbsence } from '../../union/absent-states.js';
+import { unionAbsence } from '../../union/registry.js';
 import { intoUnion } from '../../union/widen.js';
 import { convertOptional } from '../optional-values.js';
+import { readsOnce } from './operands.js';
 
 export interface FlatLink {
   readonly there: Expr | undefined;
@@ -36,11 +40,14 @@ export function flatLink(
       absent: absentOf(type, inner, structs, 1),
     };
   }
-  const absence = unionAbsence(member.type);
-  if (absence === 0) return undefined;
-  const type = unionT(unionMembers(member.type)!, absence | 1);
+  if (unionAbsence(member.type) === 0) return undefined;
+  const type = holdingAbsence(member.type, 1);
+  const widen = (v: Expr) => intoUnion(v, type, node, sourceFile, scope, diagnostics);
   return {
-    there: intoUnion(member, type, node, sourceFile, scope, diagnostics),
+    there:
+      readsOnce(member) || scope.canHoist()
+        ? widen(member)
+        : optionalHelper(`link_${typeKey(type)}`, [member], ([v]) => widen(v!)!),
     absent: absentUnion(type, 'undefined', structs)!,
   };
 }

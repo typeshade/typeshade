@@ -26,18 +26,6 @@ function tagsIn(from: ShaderType, to: ShaderType, left: number): readonly number
 
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 
-const mapped = (tag: Expr, tags: readonly number[]): Expr => {
-  if (tags.every((to, from) => to === from)) return tag;
-  const cases = tags.slice(0, -1).map((to, from) => [from, lit(Math.max(to, 0))] as const);
-  return {
-    op: 'matchExpr',
-    type: u32T,
-    scrutinee: tag,
-    cases,
-    default: lit(Math.max(tags.at(-1)!, 0)),
-  };
-};
-
 const choose = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
   op: 'select',
   type: u32T,
@@ -45,6 +33,20 @@ const choose = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
   ifTrue,
   ifFalse,
 });
+
+const isTag = (tag: Expr, value: number): Expr => ({
+  op: 'compare',
+  type: boolT,
+  cop: '==',
+  a: tag,
+  b: lit(value),
+});
+
+const mapped = (tag: Expr, tags: readonly number[]): Expr =>
+  tags.reduce<Expr>(
+    (rest, to, from) => (to === from || to < 0 ? rest : choose(isTag(tag, from), lit(to), rest)),
+    tag,
+  );
 
 const tagOf = (union: Expr): Expr => ({ op: 'member', type: u32T, base: union, field: 'tag' });
 
@@ -103,11 +105,46 @@ function widenedUnion(
       : tagsIn(value.type, wanted, tagsLeft(value.type, node, scope) ?? ~0);
   if (tags === undefined) return value;
   const held = once(value, node, sourceFile, scope, diagnostics);
-  if (held === undefined) return undefined;
+  return held && retagged(held, wanted!, tags, scope);
+}
+
+const retagged = (
+  held: Expr,
+  wanted: ShaderType,
+  tags: readonly number[],
+  scope: LoweringScope,
+): Expr => ({
+  op: 'construct',
+  type: wanted,
+  args: [mapped(tagOf(held), tags), ...slotsOf(held, wanted, tags, scope)],
+});
+
+export interface DefinedPart {
+  readonly isDefined: (held: Expr) => Expr;
+  readonly value: (held: Expr) => Expr;
+}
+
+export function definedPart(
+  from: ShaderType,
+  wanted: ShaderType,
+  node: Expression,
+  scope: LoweringScope,
+): DefinedPart | undefined {
+  const absent = absentTagOf(from, 'undefined');
+  if (absent === undefined || !isUnion(wanted)) return undefined;
+  const isSame = typeKey(from) === typeKey(wanted);
+  const left = (tagsLeft(from, node, scope) ?? ~0) & ~(1 << absent);
+  const tags = isSame ? undefined : tagsIn(from, wanted, left);
+  if (!isSame && tags === undefined) return undefined;
   return {
-    op: 'construct',
-    type: wanted!,
-    args: [mapped(tagOf(held), tags), ...slotsOf(held, wanted!, tags, scope)],
+    isDefined: (held) => ({
+      op: 'compare',
+      type: boolT,
+      cop: '!=',
+      a: tagOf(held),
+      b: lit(absent),
+    }),
+    value: (held) => (tags === undefined ? held : retagged(held, wanted, tags, scope)),
   };
 }
 

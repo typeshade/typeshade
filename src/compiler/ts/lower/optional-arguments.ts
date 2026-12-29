@@ -31,6 +31,8 @@ import {
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
 import { readsOnce } from './optional-values/operands.js';
+import { unionAbsence, unionMembers, unionT, isUnion } from '../union/registry.js';
+import { definedPart } from '../union/widen.js';
 import { hasEffect } from './hoist-order.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
@@ -82,21 +84,23 @@ export function optionalForDefault(
   if (!takesDefault(decl, index)) return undefined;
   const want = decl.params[index]!.type;
   const written = skipParens(arg);
-  if (isConditionalExpression(written) && armIsAbsent(written)) return optionalT(want, 1);
+  if (isConditionalExpression(written) && armIsAbsent(written))
+    return isUnion(want) ? unionT(unionMembers(want)!, unionAbsence(want) | 1) : optionalT(want, 1);
   let held: ShaderType | undefined;
   if (isIdentifier(written)) held = scope.resolve(written.text)?.type;
   else if (mayHoldOptional(written)) held = peekedType(arg, sourceFile, scope);
+  if (held !== undefined && definedPart(held, want, arg, scope) !== undefined) return held;
   const inner = optionalInner(held);
   return inner !== undefined && typeKey(inner) === typeKey(want) ? held : undefined;
 }
 
-export const reachesDefault = (value: Expr, decl: FuncDecl, index: number): boolean => {
+export const reachesDefault = (value: Expr, at: Filling): boolean => {
+  if (!takesDefault(at.decl, at.index)) return false;
+  const want = at.decl.params[at.index]!.type;
   const inner = optionalInner(value.type);
-  return (
-    takesDefault(decl, index) &&
-    inner !== undefined &&
-    typeKey(inner) === typeKey(decl.params[index]!.type)
-  );
+  return inner === undefined
+    ? definedPart(value.type, want, at.arg, at.scope) !== undefined
+    : typeKey(inner) === typeKey(want);
 };
 
 export interface Filling {
@@ -165,11 +169,12 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
   const want = at.decl.params[at.index]!.type;
   const fallback = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (fallback === undefined) return undefined;
+  const union = definedPart(value.type, want, at.arg, at.scope);
   const picked = (v: Expr, d: Expr): Expr => ({
     op: 'select',
     type: want,
-    cond: presentFlagOf(v),
-    ifTrue: valueOf(v, want),
+    cond: union ? union.isDefined(v) : presentFlagOf(v),
+    ifTrue: union ? union.value(v) : valueOf(v, want),
     ifFalse: d,
   });
   const read = defaultInScope(at.decl, at.index, at.scope)!;

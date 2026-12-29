@@ -207,9 +207,9 @@ export function lowerOptionalChain(
   if (o === undefined) return undefined;
   const mark = scope.hoistMark();
   const member = scope.withChainAlias(node.expression, () => place ?? valueOf(o, inner), read);
+  const flat = member && flatLink(member, node, sourceFile, scope, diagnostics);
   const setup = scope.takeHoisted(mark);
   if (member === undefined) return undefined;
-  const flat = flatLink(member, node, sourceFile, scope, diagnostics);
   if (flat !== undefined)
     return flat.there && scope.readBehindReceiver(node, flagOf(o), flat.there, flat.absent, setup);
   const out = optionalT(member.type);

@@ -8,7 +8,8 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { once } from '../lower/optional-values/operands.js';
+import { once, readsOnce } from '../lower/optional-values/operands.js';
+import { optionalHelper } from '../optional/helpers.js';
 import { fullMask, tagsOf } from './classes.js';
 import { peek } from '../lower/peek.js';
 import {
@@ -97,11 +98,13 @@ export function unionAbsentTest(
 ): Expr | undefined {
   const key = pathKey(operand);
   const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
-  const settled = once(value, operand, sourceFile, scope, diagnostics);
-  if (settled === undefined) return undefined;
   const count = unionTagCount(value.type);
   const held = mask ?? absentMaskOf(node, value.type);
-  return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held : held, count);
+  const chosen = isUnequal(node) ? fullMask(count) & ~held : held;
+  if (!readsOnce(value) && !scope.canHoist())
+    return optionalHelper(`test_${chosen}`, [value], ([v]) => tagIn(v!, chosen, count));
+  const settled = once(value, operand, sourceFile, scope, diagnostics);
+  return settled && tagIn(settled, chosen, count);
 }
 
 function absentMaskOf(node: BinaryExpression, union: ShaderType): number {
