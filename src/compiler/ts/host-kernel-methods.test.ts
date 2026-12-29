@@ -206,16 +206,22 @@ export function has(xs: array<f32>, v: f32): bool {
     expect(await m.has!(nan, 2)).toBe(false);
   });
 
-  it('refuses a predicate that writes what it captures, in both halves', () => {
+  it('runs a predicate that writes what it captures only up to the element that decides', async () => {
     const body = `export function f(xs: array<f32>): i32 {
   let seen: i32 = 0;
-  return xs.findIndex((x) => {
+  const at = xs.findIndex((x) => {
     seen += 1;
     return x > 1.;
   });
+  return at * 10 + seen;
 }`;
-    const c = compiled(body);
-    expect(c.some((d) => d.includes('runs for every element, where ECMAScript stops'))).toBe(true);
-    expect(edited(body).some((d) => d.includes('runs for every element'))).toBe(true);
+    const said =
+      'breaks out of it, so whether an iteration runs depends on the ones before it. Record the ' +
+      'result in an array and read it after the loop.';
+    for (const all of [compiled(body), edited(body)])
+      expect(all.map((d) => d.includes(said))).toEqual([true]);
+    const { f } = await load(body);
+    expect(await f!(Float32Array.from([0, 3, 5]))).toBe(12);
+    expect(await f!(Float32Array.from([0, 0, 0]))).toBe(-7);
   });
 });

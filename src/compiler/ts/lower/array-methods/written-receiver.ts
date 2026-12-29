@@ -31,7 +31,6 @@ export interface CallbackSite {
 }
 
 export function writtenReceiver(
-  captured: FuncDecl['params'],
   own: FuncDecl['params'],
   recv: Expr,
   site: CallbackSite,
@@ -39,17 +38,6 @@ export function writtenReceiver(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly place: Expr | undefined } | undefined {
-  const through = captured.find((p) => p.mode === 'inout');
-  if (site.kernelArray && through !== undefined && !EVERY_ELEMENT.has(site.method))
-    return push(
-      diagnostics,
-      sourceFile,
-      site.callback,
-      `The function "${site.shown}" is handed writes "${through.name}", and on a kernel ` +
-        `function's array it runs for every element, where ECMAScript stops at the first that ` +
-        `decides. Write "${through.name}" in a forEach or a for loop instead.`,
-      TS_CODES.UNSUPPORTED,
-    );
   const first = site.method === 'reduce' ? 1 : 0;
   const text = site.receiver.getText(sourceFile);
   const written = own.find((p) => p.mode === 'inout');
