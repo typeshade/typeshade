@@ -1,4 +1,5 @@
 // Implements: Rule 9.5 (docs/language-design.md; traced in reqs/).
+import { literally } from './syntax/literal-pattern.js';
 import type { SourceFile } from 'typescript/ast';
 import { hidesConstructor } from './abstract-const/constructor-callee.js';
 import { nodeAtOffset } from './abstract-const/syntax-lookup.js';
@@ -66,8 +67,6 @@ function offersOf(sentence: string, authored: string): Offer[] {
     return callsIn(part).filter((o) => !authored.includes(unspaced(o.call)));
   });
 }
-
-const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function withoutOffers(
   sentence: string,

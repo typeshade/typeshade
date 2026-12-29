@@ -9,6 +9,7 @@ import type {
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isForStatement,
   isIdentifier,
   isOmittedExpression,
   isVariableDeclaration,
@@ -48,9 +49,15 @@ export function replacedWhileNamed(
     replaced.filter((r) => places.some((named) => losesItsObject(named, r, reader)));
   const uses = places.length === 0 ? [] : usesOfDeclared(decl, regionOf(decl), sourceFile);
   if (uses.length === 0) return [];
-  const loops = (t: Node): Node[] => loopsAround(t, body).filter((l) => !within(decl, l));
+  const list = decl.parent;
+  const isNamedOnce = (l: Node): boolean =>
+    !within(decl, l) || (isForStatement(l) && l.initializer === list);
+  const loops = (t: Node): Node[] => loopsAround(t, body).filter(isNamedOnce);
   const isUsedAfter = (t: Node): boolean =>
-    uses.some((u) => u.getStart(sourceFile) >= t.end || loops(t).some((l) => within(u, l)));
+    uses.some(
+      (u) =>
+        u.getStart(sourceFile) >= t.end || (!within(u, list) && loops(t).some((l) => within(u, l))),
+    );
   const isItself = (x: Expression): boolean => {
     const id = bare(x);
     return isIdentifier(id) && uses.includes(id);

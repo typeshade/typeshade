@@ -91,10 +91,10 @@ const MIXIN =
   `function W<T extends new (...args: any[]) => {}>(X: T) { return class extends X { ${GENERIC} }; }\n` +
   'class C extends W(A) {}\n';
 
-const PLACES: readonly (readonly [string, string, string, string, string])[] = [
-  ['a class', 'C_q', `class C { ${GENERIC} }\n`, 'C.q', 'C.q'],
-  ['a base class', 'A_q', `class A { ${GENERIC} }\nclass C extends A {}\n`, 'C.q', 'A.q'],
-  ['a mixin', 'C_q', MIXIN, 'C.q', 'C.q'],
+const PLACES: readonly (readonly [string, string, string, string])[] = [
+  ['a class', 'C_q', `class C { ${GENERIC} }\n`, 'C.q'],
+  ['a base class', 'A_q', `class A { ${GENERIC} }\nclass C extends A {}\n`, 'C.q'],
+  ['a mixin', 'C_q', MIXIN, 'C.q'],
 ];
 
 const TAKEN: readonly (readonly [string, (name: string) => string, string])[] = [
@@ -103,23 +103,33 @@ const TAKEN: readonly (readonly [string, (name: string) => string, string])[] = 
   ['a generic function', (name) => `function ${name}<T>(a: T): f32 { return 1.; }\n`, '(0.)'],
 ];
 
-describe.each(PLACES)('a generic function named by %s', (_, emitted, place, read, written) => {
+describe.each(PLACES)('a generic function named by %s', (_, emitted, place, read) => {
   it.each(TAKEN)('is read beside %s of its emitted name', (_kind, taken, call) => {
     const body = `return ${emitted}${call} * 10. + ${read}(0.);`;
     takesAsTypeScript(fragmentProgram(body, G + taken(emitted) + place), 'f', [], 12);
-  });
-  it('is refused beside a number of its emitted name, which is a constant', () => {
-    const body = `return ${emitted} * 10. + ${read}(0.);`;
-    bothRefuse(
-      fragmentProgram(body, `${G}const ${emitted} = 1.;\n${place}`),
-      'TS8023',
-      `"${emitted}" is the emitted name of "${written}" and of another declaration; rename one of them.`,
-    );
   });
   it('is read beside another name of the same function', () => {
     const body = `return ${emitted}(0.) * 10. + ${read}(0.);`;
     const before = `${G}const ${emitted} = k2;\n${place}`;
     takesAsTypeScript(fragmentProgram(body, before), 'f', [], 22);
+  });
+});
+
+describe.each(PLACES.slice(0, 2))('a number beside the generic function that %s names', (...at) => {
+  const [, emitted, place, read] = at;
+  it('keeps its name, and the static takes another one', () => {
+    const body = `return ${emitted} * 10. + ${read}(0.);`;
+    takesAsTypeScript(fragmentProgram(body, `${G}const ${emitted} = 1.;\n${place}`), 'f', [], 12);
+  });
+});
+
+describe('a number beside the generic function that a mixin names', () => {
+  it('is refused', () => {
+    bothRefuse(
+      fragmentProgram('return C_q * 10. + C.q(0.);', `${G}const C_q = 1.;\n${MIXIN}`),
+      'TS8023',
+      '"C_q" is the emitted name of "C.q" and of another declaration; rename one of them.',
+    );
   });
 });
 
