@@ -101,6 +101,27 @@ describe('a narrowed key field that can hold another key is read by the stored k
       );
   });
 
+  it.each([
+    ['a method', `constructor(i: T) { this.item = i; } poke(): void { this.item.kind = 'a'; }`],
+    [
+      'the constructor',
+      `constructor(i: T) { this.item = i; this.item.kind = 'a'; } poke(): void {}`,
+    ],
+  ])('a write through a type parameter, in %s', (_, members) => {
+    const source = `${DECLARED}
+class Few extends Base { kind: 'b' = 'b'; v: f32 = 3.; }
+class OA { kind: 'a' = 'a'; v: f32 = 7.; }
+class Box<T extends Base> { item: T; ${members} }
+function g(x: f32): Few | OA { if (x > 1.) { return new OA(); } const b = new Box<Few>(new Few()); if (x > .6) { b.poke(); } return b.item; }
+export function f(x: f32): f32 { const u = g(x); if (u.kind === 'a') { return u.v; } return 100.; }
+`;
+    bothRefuse(
+      source,
+      'TS8003',
+      unread('Few | OA', '"if (u instanceof Few)" or "if (u instanceof OA)"'),
+    );
+  });
+
   const literal = (made: string): string => `${STORED}
 function g(x: f32): W | Q { if (x > 2.) { return { kind: 'a', v: 7. }; } ${made} }
 export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }

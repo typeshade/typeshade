@@ -14764,9 +14764,9 @@ for such a loop with a `return` after it. A discriminant that holds one of sever
 fails `u` may still be either member, as in TypeScript. A subclass or an interface may declare a key
 field with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass
 read the same key from it, and a test of the field tells such members apart where the object cannot
-hold another key. With a `declare` field, a base whose method or accessor writes the field, or an
-object literal that gives the field a value other than one of the fewer keys, the test reads the
-base's keys.
+hold another key. With a `declare` field, a base whose method or accessor writes the field, a
+generic function or class that writes a field of that name, or an object literal that gives the
+field a value other than one of the fewer keys, the test reads the base's keys.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
