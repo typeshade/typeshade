@@ -14,10 +14,11 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { newObject } from '../new-object.js';
-import { CHOICES, sameObjectOf } from '../object-reference/origins.js';
+import { CHOICES } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
+import { objectGivenBackBy } from './chain-names.js';
 import { partsThatMayBe } from './held-this.js';
 import type { Step } from './uses.js';
 
@@ -108,7 +109,7 @@ function placesOfCall(
   isObject: IsObject,
   within: (x: Expression) => readonly NamedPlace[],
 ): readonly NamedPlace[] {
-  const same = sameObjectOf(call, reader.sourceFile);
+  const same = objectGivenBackBy(call, reader.sourceFile);
   if (same !== undefined) return within(same);
   if (newObject(call, reader)) return [];
   const receiver = isPropertyAccessExpression(call.expression) ? [call.expression.expression] : [];
