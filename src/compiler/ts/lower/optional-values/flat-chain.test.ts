@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { typescriptValue } from '../../../../testing/typescript-value.js';
 import { compile } from '../../compile.js';
 
@@ -177,5 +177,97 @@ describe('an absent state joins the tags of a union that has its own', () => {
     bothTake(source);
     const f = compileModule(compile(source).module!).fns['f']!;
     for (const x of [0.5, 1.1, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+  });
+});
+
+const DEFAULTED = `"use typeshade";
+type NU = f32 | bool | undefined;
+class C { v: f32 = 3.; }
+class D { w: f32 = 5.; }
+let cnt: f32 = 0.;
+function bump(v: f32): f32 { cnt += 1.; return v; }
+function by(x: f32): NU { cnt += 1.; if (x > 1.) { return x; } return undefined; }
+class E { r: NU; o: C | D | undefined; }
+function mE(x: f32): E { const e = new E(); if (x > 1.) { e.r = x; e.o = new D(); } return e; }
+function num(n: NU): f32 { return typeof n === 'number' ? n : 3.; }
+function so(n: C | D | undefined): f32 { return n === undefined ? 1. : n instanceof C ? n.v : n.w; }
+function mkc(v: f32): C { const c = new C(); c.v = v; cnt += 1.; return c; }
+function calls(n: NU = bump(8.)): f32 { return num(n); }
+function reads(n: NU = cnt, q: f32 = 0.): f32 { return num(n) + 10000. * q; }
+function writes(n: NU = bump(8.), q: f32 = 0.): f32 { return num(n) + 10000. * q; }
+class K {
+  t: f32;
+  constructor(n: NU = cnt, q: f32 = 0.) { this.t = num(n) + 10000. * q; }
+  m(n: NU = cnt, q: f32 = 0.): f32 { return num(n) + 10000. * q; }
+}
+`;
+
+function runsAsWritten(body: string): void {
+  const source = `${DEFAULTED}export function f(x: f32): f32 { cnt = 0.; ${body} }\n`;
+  bothTake(source);
+  const f = compileModule(compile(source).module!).fns['f']!;
+  for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+}
+
+describe('a default of a union parameter', () => {
+  it.each([
+    ['a literal', 'return calls(5.) + 100. * cnt;'],
+    ['a boolean', 'return calls(true) + 100. * cnt;'],
+    ['a sum', 'return calls(x + 1.) + 100. * cnt;'],
+    ['a choice of numbers', 'return calls(x > 1. ? 5. : x) + 100. * cnt;'],
+    ['a ?? that ends in a number', 'const e = mE(x); return calls(e.r ?? 5.) + 100. * cnt;'],
+    ['an assertion', 'return calls(5. as NU) + 100. * cnt;'],
+    ['a call that may give undefined', 'return calls(by(x)) + 100. * cnt;'],
+    [
+      'an earlier write beside a call',
+      'const a = bump(1.); return a * 1000. + calls(by(x)) + 100. * cnt;',
+    ],
+  ])('is taken only for undefined: %s', (_, body) => runsAsWritten(body));
+
+  it.each([
+    ['a read, then a later write', 'const v = mE(x).r; return reads(v, bump(5.)) + 100. * cnt;'],
+    ['a read of a field', 'const e = mE(x); return reads(e.r, bump(5.)) + 100. * cnt;'],
+    ['a read after a call', 'return reads(by(x), bump(5.)) + 100. * cnt;'],
+    ['a write, then a later read', 'const v = mE(x).r; return writes(v, cnt) + 100. * cnt;'],
+    ['a write and a later write', 'const e = mE(x); return writes(e.r, bump(5.)) + 100. * cnt;'],
+    [
+      'a local function',
+      'const h = (n: NU = cnt, q: f32 = 0.) => num(n) + 10000. * q; const v = mE(x).r; return h(v, bump(5.)) + 100. * cnt;',
+    ],
+    [
+      'a closure',
+      'let z = 1.; const h = (n: NU = bump(8.), q: f32 = 0.) => num(n) + 10000. * q + z; const v = mE(x).r; return h(v, cnt) + 100. * cnt;',
+    ],
+    ['a constructor', 'const v = mE(x).r; return new K(v, bump(5.)).t + 100. * cnt;'],
+  ])('runs after the later arguments: %s', (_, body) => runsAsWritten(body));
+
+  it.each([
+    ['a method', 'const v = mE(x).r; return new K().m(v, bump(5.));'],
+    ['a literal undefined before a read', 'return new K().m(undefined, bump(5.));'],
+    [
+      'an object union',
+      'const o = mE(x).o; return h(o, bump(5.)); } function h(n: C | D | undefined = mkc(cnt), q: f32 = 0.): f32 { return so(n) + q;',
+    ],
+    [
+      'an object union, mirrored',
+      'const o = mE(x).o; return h(o, cnt); } function h(n: C | D | undefined = mkc(8.), q: f32 = 0.): f32 { return so(n) + q;',
+    ],
+  ])('is refused where it would run early: %s', (_, body) => {
+    const halves = bothHalves(`${DEFAULTED}export function f(x: f32): f32 { ${body} }\n`);
+    const early = expect.stringMatching(
+      /^typeshade TS8099: .*would be read before that argument runs/,
+    );
+    expect(halves.compiler).toEqual([early]);
+    expect(halves.editor).toEqual([early]);
+  });
+});
+
+describe('a switch over typeof of a chain', () => {
+  it('is refused', () => {
+    bothRefuse(
+      `${DEFAULTED}class A { e?: E; }\nexport function f(x: f32): f32 { const a = new A(); switch (typeof a.e?.r) { case 'number': return 1.; default: break; } return x; }\n`,
+      'TS8099',
+      'Unsupported expression "typeof a.e?.r".',
+    );
   });
 });

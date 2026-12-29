@@ -10,6 +10,7 @@ import { TS_CODES } from '../codes.js';
 import { fallsIntoABody } from '../fallthrough.js';
 import { peek } from '../lower/peek.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { continuesOptionalChain } from '../lower/optional-values.js';
 import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
 import { labelMask, pathKey, skip, switchScrutinee } from './condition.js';
@@ -28,7 +29,8 @@ export function lowerUnionSwitch(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined | 'not-a-union-switch' {
   const scrutinee = switchScrutinee(node.expression);
-  if (scrutinee === undefined) return 'not-a-union-switch';
+  if (scrutinee === undefined || continuesOptionalChain(scrutinee.operand))
+    return 'not-a-union-switch';
   const peeked = peek(scrutinee.operand, sourceFile, scope);
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
