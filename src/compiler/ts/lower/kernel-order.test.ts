@@ -73,6 +73,18 @@ describe('an array method of a kernel function beside what stands on its left', 
     agrees(`${top}\n${kernel(`${maybe} ${body}`)}`, args);
   });
 
+  it('refuses a method that stops early and whose callback calls a function that writes, in both halves', () => {
+    const source = kernel(`let c = 1.; const next = (d: f32): f32 => { c += d; return c; };
+    out[i] = c + (xs.some((x) => next(x) > 4.) ? 1. : 2.);`);
+    bothRefuse(
+      program(source),
+      'TS8099',
+      'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
+        'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
+        'a const in a statement of its own first.',
+    );
+  });
+
   it('takes an element of unknown index that the callback never writes (issue #2797)', () => {
     agrees(
       kernel(`let c: array<f32, 3> = [0., 3., 5.];
@@ -80,6 +92,39 @@ describe('an array method of a kernel function beside what stands on its left', 
     out[i] = r + c[0];`),
       args,
     );
+  });
+});
+
+describe('moved statements inside a waiting method, and an if beside one', () => {
+  const top = 'class S { a: f32 = 1.; }';
+  const names = `${maybe} let o = new S(); const mo = (): S | undefined => { o.a += 1.; return o; };
+    const p = (x: f32): f32 => x + 1.; const q = (x: f32): f32 => x * 2.; let g = p; let r = 0.;`;
+  const reads = (x: string): string => `(mo()?.a ?? c) + (mb(g(${x})) ?? 0.) + c`;
+  const nested = (inside: string, start: string): string =>
+    `xs.reduce((a, x) => { g = q; return a * 0.25 + ${inside}; }, ${start})`;
+
+  it.each([
+    ['a callback', `r = c + ${nested(reads('x'), '0.')} + c;`],
+    [
+      'a callback in a callback',
+      `r = c + ${nested(`${nested(reads('x'), 'c')} * 0.25`, 'c')} + c;`,
+    ],
+    ['a start value in a start value', `r = c + ${nested('x', nested('x', reads('1.')))} + c;`],
+    [
+      'an if that reads what the unit before it writes',
+      'r = c + (mb(1.) ?? 0.); if (c > 1.) { r += c; }',
+    ],
+    [
+      'an if whose one statement is a store',
+      'r = c + (mb(1.) ?? 0.); if (c > 1.) { out[i] = c + (mb(1.) ?? 0.); }',
+    ],
+    [
+      'an if whose condition waits',
+      `r = c + (mb(1.) ?? 0.); if ((mb(1.) ?? 0.) > c * 0.5) { r = c + ${adds}; }`,
+    ],
+  ])('gives the value of TypeScript for %s', (_form, body) => {
+    const xs = [4, 2, 3, 1] as unknown as CpuValue;
+    agrees(`${top}\n${kernel(`${names} ${body} out[i] = r + c + out[i] + o.a;`)}`, [zeros(3), xs]);
   });
 });
 
@@ -97,6 +142,7 @@ function put(q: Q, y: f32, z: f32): f32 { q.a = y; q.b = z; return y; }`;
     ['an index that the method writes', `out[n] = ${writesIndex} + c;`],
     ['a method in the index', `out[u32(c + ${adds} + 50.) % 2] = c + ${adds};`],
     ['a compound assignment', `out[0] = 3.; out[n] += c + ${writesIndex};`],
+    ['a list of two stores', `[out[0], out[u32(mb(1.) ?? 0.) % 2]] = [c, ${adds}];`],
     ['an index past the end', `out[7] = c + ${adds};`],
   ])('gives the value of TypeScript for %s', (_form, body) => {
     const source = program(after(body));
@@ -128,6 +174,26 @@ export function f(qs: array<Q>, xs: array<f32>) {
       expect(cpuArrays(result.module, objects())).toEqual(typescriptArrays(source, objects()));
     },
   );
+});
+
+describe('a call past the end of an array of a kernel function', () => {
+  it.each([
+    ['a moved call', 'mb(1.) ?? 0.'],
+    ['a moved call and a method', `(mb(1.) ?? 0.) + ${sum}`],
+    ['a method that writes what stands on its left', `c + ${adds}`],
+  ])('still runs %s in its arguments', (_form, value) => {
+    const source = program(`interface Q { a: f32; b: f32; }
+function maybe(q: Q, y: f32): f32 { if (y > 9000.) { q.a = y; } return y; }
+export function f(out: array<f32>, qs: array<Q>, xs: array<f32>) {
+  ${maybe} const n = u32(xs[1]) + 1;
+  for (let i: u32 = 0; i < n; i++) { maybe(qs[i], ${value}); }
+  out[0] = c;
+}`);
+    const { result, compiler } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    const some: Arrays = [zeros(2), [{ a: 0, b: 0 }] as unknown as CpuValue, ramp(6, 0.5)];
+    expect(cpuArrays(result.module, some)).toEqual(typescriptArrays(source, some));
+  });
 });
 
 describe('an array method of a kernel function whose callback replaces the written object (issue #2917)', () => {

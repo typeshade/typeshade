@@ -8,7 +8,7 @@ import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import { lowerSourceFunctions } from './function.js';
 import { KernelAccess } from './kernel-access.js';
-import { rejoinGuardedUnits } from './kernel-guarded.js';
+import { guardUnitsLater } from './kernel-guarded.js';
 import {
   gapSentence,
   inlineKernelMethods,
@@ -49,8 +49,7 @@ function writeLoops(f: FuncDecl): readonly KernelInlineGap[] {
 function settleKernelBody(f: FuncDecl): void {
   const body = countPushedLengths(f.body, pushedParams(f.body));
   const guarded = guardKernelBody({ params: f.params, body });
-  const params = f.params.map((p) => p.name);
-  (f as { body: readonly Stmt[] }).body = rejoinGuardedUnits(params, guarded);
+  (f as { body: readonly Stmt[] }).body = guardUnitsLater(guarded);
 }
 
 const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>

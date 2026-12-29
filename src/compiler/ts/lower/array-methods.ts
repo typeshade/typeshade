@@ -22,10 +22,10 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { lengthIsKnown } from '../array-size.js';
 import { fixedLengthOf } from './fixed-length.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
-import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { KERNEL_LOOPS, STOPS_EARLY } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
-import { writtenReceiver } from './array-methods/written-receiver.js';
+import { EVERY_ELEMENT, writtenReceiver } from './array-methods/written-receiver.js';
 import { errorsOf } from './function/errors-of.js';
 import { noteMisfit } from '../use-inference/running-double.js';
 
@@ -354,6 +354,7 @@ export function lowerArrayMethod(
   );
   if (built === undefined) return undefined;
   if (kernelArray) KERNEL_LOOPS.add(built);
+  if (kernelArray && !EVERY_ELEMENT.has(method)) STOPS_EARLY.add(built);
   const leading = captureArguments(built, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   return {

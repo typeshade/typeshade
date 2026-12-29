@@ -6,6 +6,7 @@ import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { besideInUnit, isReadAtCall, unitOf, withRenamedTemps } from '../sequence/moved.js';
+import { mapInOrder } from '../sequence/ordered-select.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { asWaitingLoop, inTheUnit } from './kernel-waiting.js';
 import { orderOfLoops } from './kernel-order.js';
@@ -147,7 +148,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const waits = order?.waits === true;
   const rewrite = (e: Expr): Expr => {
-    const x = mapChildren(e, rewrite);
+    const x = mapInOrder(e, rewrite);
     const fn = inlined(x, callbacks);
     if (fn === undefined) return x;
     const w = written(x as Expr & { op: 'call' }, fn, callbacks, c);

@@ -329,6 +329,12 @@ export function guardKernelBody(f: Pick<FuncDecl, 'params' | 'body'>): Stmt[] {
   });
 }
 
+export function kernelGuard(f: Pick<FuncDecl, 'params' | 'body'>): (st: Stmt) => Stmt[] {
+  const arrays = arrayParams(f);
+  const name = freshNames(f);
+  return (st) => guardOne(st, f.params, arrays, name) ?? guardCall(st, f.params, arrays) ?? [st];
+}
+
 const namesDeclaration = (e: object): boolean => (e as { declRef?: unknown }).declRef !== undefined;
 
 /** Whether two expressions are the same expression, field by field, whatever the spans and the
