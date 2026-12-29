@@ -63,6 +63,12 @@ export function shareParamDefaults(from: FuncDecl, to: FuncDecl): void {
   if (slots) DEFAULTS.set(to, slots);
 }
 
+export function takeAbsentAt(stub: FuncDecl, indexes: readonly number[]): void {
+  const slots = [...(DEFAULTS.get(stub) ?? new Array<Slot | undefined>(stub.params.length))];
+  for (const i of indexes) slots[i] = { absent: stub.params[i]!.type };
+  DEFAULTS.set(stub, slots);
+}
+
 export function defaultNodeOf(stub: FuncDecl, i: number): Expression | 'absent' | undefined {
   const slot = DEFAULTS.get(stub)?.[i];
   if (slot === undefined) return undefined;

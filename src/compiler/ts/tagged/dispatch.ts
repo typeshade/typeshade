@@ -1,45 +1,30 @@
-import { isCallExpression, isIdentifier } from 'typescript/ast/is';
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { structT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { classOfStruct, type LoweringScope } from '../context.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
-import { declarationOf } from '../lower/closures.js';
-import { defaultNodeOf, shareParamDefaults } from '../lower/param-defaults.js';
+import { shareParamDefaults, takeAbsentAt } from '../lower/param-defaults.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { caseFor, type Target } from './dispatch-case.js';
+import {
+  anotherDefault,
+  canTakeAbsent,
+  mayLeaveOut,
+  otherAbsence,
+  takingAbsent,
+} from './absent-arguments.js';
+import { ANOTHER_DEFAULT, caseFor, type Target } from './dispatch-case.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
 import { fieldGetter, fieldSetter } from './field-getter.js';
 import { mayHold, memberPicked } from './lost-classes.js';
 import { isTaggedBase } from './state.js';
 
 export type Role = 'method' | 'get' | 'set';
-
-function sameDefault(
-  a: Expression | 'absent' | undefined,
-  b: Expression | 'absent' | undefined,
-): boolean {
-  if (typeof a !== 'object' || typeof b !== 'object') return a === b;
-  if (a === b) return true;
-  if (a.getText() !== b.getText()) return false;
-  const named = (node: Node): (Node | undefined)[] =>
-    isIdentifier(node)
-      ? [declarationOf(node)]
-      : node.getChildren().flatMap((child) => named(child));
-  const inB = named(b);
-  return named(a).every((decl, i) => decl === inB[i]);
-}
-
-function anotherDefault(target: FuncDecl, decl: FuncDecl, given: number): boolean {
-  return decl.params.some(
-    (_, i) => i > given && !sameDefault(defaultNodeOf(target, i), defaultNodeOf(decl, i)),
-  );
-}
 
 function resultOf(
   base: string,
@@ -91,14 +76,24 @@ export function dispatchDecl(
   for (const t of targets)
     if (!scope.calleeReady(t.decl, node, sourceFile, diagnostics)) return undefined;
   const inout = decl.params[0]?.mode === 'inout';
-  const params = decl.params.map((p, i) => (i === 0 ? { ...p, type: self } : p));
+  const leftOut = decl.params.flatMap(({ mode }, i) =>
+    i > 0 &&
+    targets.some((t) => anotherDefault(t.decl, decl, i)) &&
+    (targets.some((t) => otherAbsence(t.decl, decl, i)) || mayLeaveOut(node, given, i, mode, scope))
+      ? [i]
+      : [],
+  );
+  const absent = new Set(leftOut.filter((i) => canTakeAbsent(decl.params[i]!)));
+  const params = decl.params.map((p, i) =>
+    i === 0 ? { ...p, type: self } : absent.has(i) ? takingAbsent(p) : p,
+  );
   const ret = resultOf(base, member, role, decl, scope);
   const returns = typeKey(ret) !== 'void';
   const cases: { values: number[]; body: Stmt[] }[] = [];
   for (const t of targets) {
-    const made = anotherDefault(t.decl, decl, given)
-      ? { unlike: 'gives an argument another default' }
-      : caseFor(t, { base, params, ret, node, sourceFile, scope });
+    const made = leftOut.some((i) => !absent.has(i) && anotherDefault(t.decl, decl, i))
+      ? { unlike: ANOTHER_DEFAULT }
+      : caseFor(t, { base, params, absent, ret, node, sourceFile, scope });
     if (made === undefined) return undefined;
     if ('body' in made) {
       cases.push({ values: [t.tag], body: made.body });
@@ -140,7 +135,7 @@ export function dispatchDecl(
     ? { op: 'varref', type: self, name: params[0]!.name }
     : { op: 'param', name: params[0]!.name, type: self };
   const built = scope.buildFunction(
-    `tag-dispatch:${role}:${base}:${member}`,
+    [`tag-dispatch:${role}:${base}:${member}`, ...absent].join(':'),
     `${base}_dispatch_${role}_${emittedMemberName(member)}`,
     `${base}.${member}`,
     [],
@@ -158,7 +153,10 @@ export function dispatchDecl(
       ],
     }),
   );
-  if (built !== undefined) shareParamDefaults(decl, built);
+  if (built !== undefined) {
+    shareParamDefaults(decl, built);
+    if (absent.size > 0) takeAbsentAt(built, [...absent]);
+  }
   return built;
 }
 
