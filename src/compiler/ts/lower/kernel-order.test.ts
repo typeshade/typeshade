@@ -294,3 +294,20 @@ ${kernel(`${pair} out[i] = ${call} + la[0];`)}`;
     );
   });
 });
+
+describe('a lane of a double vector beside a method whose callback writes it', () => {
+  it.each(['vec2f64(0., 0.)', 'vec2(0., 0.)'])('is read before the method writes: %s', (zero) => {
+    const one = zero.startsWith('vec2f64') ? 'f64(1.)' : '1.';
+    for (const lane of ['n.x', 'n.r', 'n[0]', 'n.xy.x', 'n.rg.r'])
+      for (const written of ['n.x', 'n.r', 'n[0]']) {
+        const { module } = bothTake(
+          program(
+            kernel(`let n = ${zero};
+    out[i] = f32(${lane}) * 10. + xs.reduce((a, x) => { ${written} += ${one}; return a + x; }, 0.);`),
+          ),
+        ).result;
+        const [out] = cpuArrays(module, [zeros(2), [0.5, 0.5, 0.5, 0.5]]);
+        expect(out, `${lane} beside ${written}`).toEqual([2, 2]);
+      }
+  });
+});

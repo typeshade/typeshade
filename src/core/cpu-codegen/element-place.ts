@@ -1,6 +1,6 @@
 import type { Expr, ShaderType } from '../ir/index.js';
 import { typeExtent } from '../cpu-runtime/element-write.js';
-import { FIELD_IDX } from '../cpu-runtime/values.js';
+import { laneIndex } from '../ir/lanes.js';
 import type { Helper } from './helper.js';
 
 type IndexExpr = Extract<Expr, { op: 'index' }>;
@@ -27,7 +27,7 @@ const isHeldName = (e: Expr): boolean =>
   e.op === 'lit' || e.op === 'constref' || e.op === 'varref' || e.op === 'param';
 
 export const memberKey = (e: MemberExpr): string =>
-  holdsList(e.base.type) ? String(FIELD_IDX[e.field] ?? -1) : JSON.stringify(e.field);
+  holdsList(e.base.type) ? String(laneIndex(e.field)) : JSON.stringify(e.field);
 
 export const sequence = (parts: readonly string[]): string =>
   parts.length === 1 ? parts[0]! : `(${parts.join(', ')})`;

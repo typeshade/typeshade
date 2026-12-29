@@ -25,6 +25,6 @@ fn vs_full(@builtin(vertex_index) idx: u32) -> VsOut {
 @fragment
 fn fs_gradient(vo: VsOut) -> @location(0) vec4<f32> {
   let t = (vo.uv.y + u.mix_bias);
-  let rgb = mix(u.bottom.rgb, u.top.rgb, t);
+  let rgb = mix(u.bottom.xyz, u.top.xyz, t);
   return vec4<f32>(rgb, 1.0);
 }

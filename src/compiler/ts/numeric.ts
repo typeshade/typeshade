@@ -1,5 +1,6 @@
 // Implements: Rule 5.2, Rule 5.3 (docs/language-design.md; traced in reqs/).
 
+import { LANE_LETTERS } from '../../core/ir/lanes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { Expression } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -80,8 +81,7 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
     if (left.n !== right.n) {
       return `Type mismatch: cannot ${op} ${pair}. Vectors must have the same size.`;
     }
-    const rebuilt = `vec${left.n}${VEC_CTOR_SUFFIX[left.elem]}(${'xyzw'
-      .slice(0, left.n)
+    const rebuilt = `vec${left.n}${VEC_CTOR_SUFFIX[left.elem]}(${LANE_LETTERS.slice(0, left.n)
       .split('')
       .map((c) => `${left.elem}(b.${c})`)
       .join(', ')})`;

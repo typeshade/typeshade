@@ -19,13 +19,13 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let dir = normalize(vec3<f32>(((uv * 2.0) - 1.0), 1.0));
   let sky = textureSample(env, smp, dir);
   let glossy = textureSampleBias(env, smp, dir, 2.0);
-  let graded = textureSampleLevel(lut, smp, sky.rgb, 0.0);
+  let graded = textureSampleLevel(lut, smp, sky.xyz, 0.0);
   let detail = textureSampleGrad(albedo, smp, uv, vec2<f32>(0.004, 0.0), vec2<f32>(0.0, 0.004));
   let toLight = vec3<f32>((uv - 0.5), 0.5);
   let lit = textureSampleCompare(pointShadow, shadowSmp, normalize(toLight), length(toLight));
   let size = textureDimensions(lut);
   let fade = clamp((f32(size.z) * 0.015625), 0.0, 1.0);
   let voxel = textureLoad(lut, vec3<i32>(0, 0, 0), 0u);
-  let shade = ((mix(graded.rgb, glossy.rgb, 0.25) * (lit * detail.r)) * fade);
-  return vec4<f32>((shade + (voxel.rgb * 0.05)), 1.0);
+  let shade = ((mix(graded.xyz, glossy.xyz, 0.25) * (lit * detail.x)) * fade);
+  return vec4<f32>((shade + (voxel.xyz * 0.05)), 1.0);
 }

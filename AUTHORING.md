@@ -450,8 +450,8 @@ o.pos.x = 2.; // and a component of one
 The two spellings of an update differ in the emitted text, not in meaning: `acc += x` emits
 `acc += x` and `acc = acc + x` emits `acc = (acc + x)`.
 
-A swizzle target names exactly one component, as in WGSL: `v.xy = …` is refused, so assign
-each component, or build the whole vector and assign that. Binding a value to another name
+A swizzle target names each component once: `v.xy = r` and `c.rgb *= s` write the components they
+name, and `v.xx = r` is refused. Binding a value to another name
 copies it, as it does on both GPU targets: after `let w = v; w.x = 100.;`, `v` is unchanged.
 `docs/use-typeshade-surface.md` §9 has every target and refusal.
 

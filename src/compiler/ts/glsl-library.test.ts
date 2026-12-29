@@ -18,7 +18,7 @@ export function under(acc: vec4, c: vec4): vec4 {
   return acc + (1. - acc.a) * c;
 }
 `;
-const UNDER_TEXT = 'vec4 under(vec4 acc, vec4 c) {\n  return (acc + ((1.0 - acc.a) * c));\n}\n';
+const UNDER_TEXT = 'vec4 under(vec4 acc, vec4 c) {\n  return (acc + ((1.0 - acc.w) * c));\n}\n';
 const HOST_HEADER = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
 
 const compiled = (source: string): ReturnType<typeof compile> => {

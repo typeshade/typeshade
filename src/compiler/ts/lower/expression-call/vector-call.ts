@@ -1,3 +1,4 @@
+import { LANE_LETTERS } from '../../../../core/ir/lanes.js';
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
@@ -110,8 +111,7 @@ export function lowerVectorCtor(
     const widens =
       vc.elem === 'f64' &&
       args.every((arg) => isVectorCtorArg(arg.type, 'f64') || isVectorCtorScalar(arg.type, 'f32'));
-    const widened = 'xyzw'
-      .slice(0, vc.n)
+    const widened = LANE_LETTERS.slice(0, vc.n)
       .split('')
       .map((c) => `f64(${c})`)
       .join(', ');

@@ -1,3 +1,4 @@
+import { LANE_NAME, laneIndex, SWIZZLE_NAME } from '../../../../core/ir/lanes.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,
@@ -62,10 +63,6 @@ const STEPS = 5000;
 const DEPTH = 200;
 const NO_INPUT: ReadonlySet<Node> = new Set();
 const undecided = (): ReadonlySet<Node> => NO_INPUT;
-
-const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
-const componentIndex = (c: string): number =>
-  'xyzw'.includes(c) ? 'xyzw'.indexOf(c) : 'rgba'.indexOf(c);
 
 interface Read {
   readonly value: Value;
@@ -196,10 +193,10 @@ export class KnownValues {
   }
 
   private swizzled(n: PropertyAccessExpression, call: Call | undefined): Value {
-    if (n.questionDotToken !== undefined || !COMPONENTS.test(n.name.text)) return undefined;
+    if (n.questionDotToken !== undefined || !SWIZZLE_NAME.test(n.name.text)) return undefined;
     const v = this.at(n.expression, call);
     if (!isTuple(v) || v.of !== 'vector') return undefined;
-    const parts = [...n.name.text].map((c) => v.parts[componentIndex(c)]);
+    const parts = [...n.name.text].map((c) => v.parts[laneIndex(c)]);
     return parts.length === 1 ? parts[0] : { of: 'vector', parts };
   }
 
@@ -350,8 +347,8 @@ export class KnownValues {
     if (!isTuple(before)) return undefined;
     const at = isElementAccessExpression(target)
       ? this.indexOf(target, call)
-      : /^[xyzwrgba]$/.test(target.name.text)
-        ? componentIndex(target.name.text)
+      : LANE_NAME.test(target.name.text)
+        ? laneIndex(target.name.text)
         : undefined;
     if (at === undefined) return undefined;
     const kind = before.parts.find(isScalar)?.kind;

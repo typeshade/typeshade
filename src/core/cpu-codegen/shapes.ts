@@ -1,4 +1,4 @@
-import { isVectorType } from '../cpu-runtime/values.js';
+import { isVectorType } from '../ir/lanes.js';
 import type { ShaderType } from '../ir/index.js';
 
 export function widthOf(t: ShaderType | undefined): number | undefined {

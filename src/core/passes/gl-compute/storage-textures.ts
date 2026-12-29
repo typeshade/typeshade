@@ -1,3 +1,4 @@
+import { laneAt } from '../../ir/lanes.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, StructDecl } from '../../ir/nodes.js';
 import {
   boolT,
@@ -66,7 +67,7 @@ export function storageTexturesAsRoots(
     const sizeT: ShaderType = { kind: 'struct', name: `_PhSize${String(k)}` };
     const layered = t.dim === '2d-array';
     const coordT = { '2d': vec2iT, '2d-array': vec2iT, '3d': vec3iT }[t.dim];
-    const S = (j: number): Expr => member(member(ref(size, sizeT), 's', vec4uT), 'xyzw'[j]!, u32T);
+    const S = (j: number): Expr => laneAt(member(ref(size, sizeT), 's', vec4uT), j);
     const c = ref(coordName, coordT);
     const cx = member(c, 'x', i32T);
     const cy = member(c, 'y', i32T);
@@ -105,9 +106,7 @@ export function storageTexturesAsRoots(
         : {
             op: 'construct',
             type: texelT,
-            args: [0, 1, 2, 3].map((j) =>
-              j < channels ? member(v, 'xyzw'[j]!, one.type) : j === 3 ? one : zero,
-            ),
+            args: [0, 1, 2, 3].map((j) => (j < channels ? laneAt(v, j) : j === 3 ? one : zero)),
           };
     const clampTo = (e: Expr, n: Expr): Expr =>
       toU(call('clamp', i32T, [e, lit(0, i32T), bin('-', toI(n), lit(1, i32T), i32T)]));

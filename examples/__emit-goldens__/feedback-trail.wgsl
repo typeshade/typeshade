@@ -14,7 +14,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 
 @fragment
 fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let hdr = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).rgb;
+  let hdr = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).xyz;
   let mapped = (hdr / (hdr + vec3<f32>(1.0, 1.0, 1.0)));
   let ground = vec3<f32>(0.03, 0.03, 0.06);
   return vec4<f32>((ground + mapped), 1.0);

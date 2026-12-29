@@ -1,3 +1,4 @@
+import { isSwizzle, laneAt, laneIndex, fieldLanes, laneType } from '../ir/lanes.js';
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { f32T, f64T, u32T, vec2fT, type ShaderType } from '../ir/types.js';
 import { columnTypeOf } from '../ir/types/column-type.js';
@@ -53,8 +54,6 @@ const asU32 = (e: Expr): Expr =>
     : e.op === 'lit'
       ? lit(e.value as number)
       : { op: 'call', type: u32T, fn: 'u32', args: [e] };
-
-const FIELD = 'xyzw';
 
 export function lowerMemoryWords(plan: PhasePlan): WordPlan {
   const m = plan.module;
@@ -187,7 +186,7 @@ class Words {
         return { root: base.root, word: add(base.word, lit(this.fieldWord(t, e.field))) };
       return {
         root: base.root,
-        word: add(base.word, lit(FIELD.indexOf(e.field))),
+        word: add(base.word, lit(laneIndex(e.field))),
         loStep: this.loStepOf(t),
       };
     }
@@ -303,21 +302,17 @@ class Words {
         return { op: 'varref', type: u32T, name: `_phx_len_${r}` };
       }
     }
-    if (
-      e.op === 'member' &&
-      e.field.length > 1 &&
-      (e.base.type.kind === 'vec' || e.base.type.kind === 'vec64')
-    ) {
+    if (isSwizzle(e) && e.field.length > 1) {
       const base = this.place(e.base, lengths);
       if (base !== undefined) {
         const t = e.base.type;
-        const s: ShaderType = t.kind === 'vec64' ? f64T : { kind: 'scalar', scalar: t.elem };
+        const s = laneType(t);
         const step = this.loStepOf(t);
         return {
           op: 'construct',
           type: e.type,
-          args: [...e.field].map((c) =>
-            this.load(s, base.root, add(base.word, lit(FIELD.indexOf(c))), step),
+          args: fieldLanes(e.field).map((lane) =>
+            this.load(s, base.root, add(base.word, lit(lane)), step),
           ),
         };
       }
@@ -361,13 +356,7 @@ class Words {
       case 'vec64': {
         const plane = this.loStepOf(t);
         return Array.from({ length: t.n }, (_, k) =>
-          this.storeValue(
-            root,
-            add(word, lit(k)),
-            f64T,
-            { op: 'member', type: f64T, base: v, field: FIELD[k]! },
-            plane,
-          ),
+          this.storeValue(root, add(word, lit(k)), f64T, laneAt(v, k), plane),
         ).flat();
       }
       case 'scalar':
@@ -375,13 +364,7 @@ class Words {
         return [store(word, bits(v, t.kind === 'scalar' ? t.scalar : t.elem))];
       case 'vec':
         return Array.from({ length: t.n }, (_, k) =>
-          store(
-            add(word, lit(k)),
-            bits(
-              { op: 'member', type: { kind: 'scalar', scalar: t.elem }, base: v, field: FIELD[k]! },
-              t.elem,
-            ),
-          ),
+          store(add(word, lit(k)), bits(laneAt(v, k), t.elem)),
         );
       case 'mat': {
         const col = columnTypeOf(t);

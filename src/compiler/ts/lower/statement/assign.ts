@@ -15,10 +15,10 @@ import {
   isSpreadElement,
 } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
-import { isVec, isVec64, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { fieldLanes, isSwizzle, laneAt } from '../../../../core/ir/lanes.js';
+import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
-import { parseSwizzle } from '../../swizzle.js';
 import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { numericMismatch } from '../../numeric.js';
@@ -49,8 +49,7 @@ export function splitSwizzleWrite(
 ): Stmt | Stmt[] | undefined {
   if (stmt === undefined || (stmt.s !== 'assign' && stmt.s !== 'assignOp')) return stmt;
   const t = stmt.target;
-  if (t.op !== 'member' || t.field.length < 2) return stmt;
-  if (!isVec(t.base.type) && !isVec64(t.base.type)) return stmt;
+  if (!isSwizzle(t) || t.field.length < 2) return stmt;
   const out: Stmt[] = [];
   const base = bindIndexes(t.base, scope, out);
   const read: Expr = { ...t, base };
@@ -60,20 +59,9 @@ export function splitSwizzleWrite(
       : { op: 'binop', type: t.type, bop: stmt.bop, a: read, b: stmt.expr };
   const snap = scope.defineTemp('_sw', t.type);
   out.push({ s: 'let', name: snap, expr: value });
-  const lanes = 'xyzw';
-  [...t.field].forEach((letter, i) => {
-    const one = parseSwizzle(t.base.type, letter);
-    if (!one.ok) return;
-    out.push({
-      s: 'assign',
-      target: { op: 'member', type: one.type, base, field: letter },
-      expr: {
-        op: 'member',
-        type: one.type,
-        base: { op: 'varref', type: t.type, name: snap },
-        field: lanes[i]!,
-      },
-    });
+  const held: Expr = { op: 'varref', type: t.type, name: snap };
+  fieldLanes(t.field).forEach((lane, i) => {
+    out.push({ s: 'assign', target: laneAt(base, lane), expr: laneAt(held, i) });
   });
   writesLanesOf(snap, out.slice(-1 - t.field.length));
   return out;

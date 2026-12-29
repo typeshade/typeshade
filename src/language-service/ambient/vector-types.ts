@@ -1,3 +1,4 @@
+import { LANE_FAMILIES } from '../../core/ir/lanes.js';
 import { SUPPORTED_TYPE_NAMES } from '../../compiler/ts/type-map.js';
 import { scalarOfDeclaration } from '../builtin-signatures.js';
 
@@ -30,18 +31,16 @@ export function vecTypeName(elem: VecElem, n: 2 | 3 | 4): string {
   return `vec${n}${elem === 'i32' ? 'i' : 'u'}`;
 }
 
-const SWIZZLE_FAMILIES = ['xyzw', 'rgba'] as const;
-
 function swizzleBases(n: 2 | 3 | 4, elem: VecElem): string {
   const vectors = VEC_ARITIES.map((k) => vecTypeName(elem, k)).join(', ');
-  return SWIZZLE_FAMILIES.map((family) => {
+  return LANE_FAMILIES.map((family) => {
     const letters = [...family.slice(0, n)].map((c) => `'${c}'`).join(' | ');
     return `VecSwizzles<${letters}, ${vectors}>`;
   }).join(',\n    ');
 }
 
 const singleLetters = (n: 2 | 3 | 4, elem: VecElem): string[] =>
-  SWIZZLE_FAMILIES.flatMap((family) => [...family.slice(0, n)].map((c) => `  ${c}: ${elem}`));
+  LANE_FAMILIES.flatMap((family) => [...family.slice(0, n)].map((c) => `  ${c}: ${elem}`));
 
 const vecInterfaces = (elem: VecElem): string =>
   VEC_ARITIES.map((n) =>

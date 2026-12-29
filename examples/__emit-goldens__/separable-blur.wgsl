@@ -27,7 +27,7 @@ fn fs(v: VsOut) -> @location(0) vec4<f32> {
   for (var i: i32 = -4; (i <= 4); i = (i + 1)) {
     let w = exp(((-f32((i * i))) * 0.125));
     let at = ((_licm0 + vec2<f32>(0.0, (f32(i) * 1.5))) / size);
-    sum = (sum + (textureSampleLevel(blurX, smp, at, 0.0).rgb * w));
+    sum = (sum + (textureSampleLevel(blurX, smp, at, 0.0).xyz * w));
     total = (total + w);
   }
   return vec4<f32>((sum / total), 1.0);
