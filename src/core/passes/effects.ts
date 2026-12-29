@@ -4,6 +4,7 @@ import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../int
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
 import { externFnsOf } from '../ir/host-functions.js';
 import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
+import { recordCallsReadAnew, readsAnew } from './effects/read-anew.js';
 
 export { HOST_STATE } from './host-calls.js';
 
@@ -274,6 +275,7 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
     { hostCallers: hostCallersOf(m) },
   );
   memo.set(m, writes);
+  recordCallsReadAnew(writes, facts, EFFECTFUL_INTRINSICS);
   ownWritesOf.set(writes, own);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
@@ -314,10 +316,10 @@ export function fnStores(name: string, writes: FnWrites): boolean {
 }
 
 export const callHasEffect = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || (writes.get(x.fn)?.size ?? 0) > 0;
+  EFFECTFUL_INTRINSICS.has(x.fn) || (writes.get(x.fn)?.size ?? 0) > 0 || readsAnew(x.fn, writes);
 
 const callStores = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes);
+  EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes) || readsAnew(x.fn, writes);
 
 type CallTest = (x: Expr & { op: 'call' }, writes: FnWrites) => boolean;
 

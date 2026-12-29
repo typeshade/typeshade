@@ -3438,9 +3438,12 @@ initializer writes becomes the call statement it amounts to: `const unused = nex
 `next`. An algebraic rewrite keeps an operand that holds such a call, so `clip(x) * 0` still
 calls `clip` where `noise(x) * 0` is `0`. Common-subexpression elimination, value numbering and
 loop-invariant motion leave a function that makes a writing call alone, and never share or move
-a call that can `discard`; and a read of a binding some callee writes is never shared across the
-call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second read; nor is a
-copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
+a call that can `discard`. A call of a function that loads an atomic, itself or through the
+functions it calls, is treated like the `atomicLoad` in its body: the next call can give another
+value, so `while (ready() == 0) {}` calls `ready` on each test, and `inline()` writes the call as
+often, and in the order, as the source does. A read of a binding some callee writes is never
+shared across the call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second
+read; nor is a copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
 assembled field by field is not folded into a constructor when a field's value writes, since the
 constructor would evaluate the fields in declaration order rather than the order they were
 assigned. The linear inliner does not lift a helper whose prelude holds a call statement, since
