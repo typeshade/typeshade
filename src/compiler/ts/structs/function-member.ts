@@ -45,7 +45,7 @@ export function collectAccessor(build: ClassBuild, member: AccessorDeclaration):
   const half = isGetAccessorDeclaration(member) ? 'get' : 'set';
   const shownAs = build.shownMember(member, memberName, half);
   const twice = twoHalves(build.ownerOf(member), memberName, half);
-  if (!build.claimFunction(`${half}_${emittedMemberName(memberName)}`, shownAs, member.name, twice))
+  if (!build.claimFunction(`${half} ${emittedMemberName(memberName)}`, shownAs, member.name, twice))
     return;
   if (
     !build.claimKind(

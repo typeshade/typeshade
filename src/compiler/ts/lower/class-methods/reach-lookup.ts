@@ -23,7 +23,8 @@ import type { CollectedStruct } from '../../struct-model.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { declarationOf } from '../closures.js';
 import type { MemberUse } from './accessed-member.js';
-import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
+import { accessorHalf } from '../../class-names/accessor-half.js';
+import { memberFunctionsOf } from './member-lookup.js';
 import type { MemberFunction } from './model.js';
 import { levelsAbove, membersAt } from './super-levels.js';
 
