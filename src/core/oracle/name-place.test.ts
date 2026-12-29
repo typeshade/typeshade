@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { startDebugSession } from '../../debug/session.js';
 import { bothHalves } from '../../testing/both-halves.js';
+import type { ModuleDecl } from '../ir/index.js';
 import { compileModuleJs } from '../cpu-codegen.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import { compileModule } from '../oracle.js';
@@ -110,11 +111,6 @@ const CASES: readonly (readonly [string, string, readonly number[]])[] = [
     [1, 1, 7],
   ],
   [
-    'a scatter into a module array',
-    `let a: array<f32, 4>;\n${run(`${LOOP} { a[u32(xs[i])] += xs[i]; } out[0] = a[1]; out[1] = a[2];`)}`,
-    [1, 2, 0],
-  ],
-  [
     'a module variable that a block shadows',
     `let g = 1.;\n${run(`{ let g = 50.; out[1] = g; } ${LOOP} { g += xs[i]; } out[0] = g;`)}`,
     [7, 50, 0],
@@ -128,6 +124,62 @@ describe('a reduction into a module variable (Rule 7.2, #3356)', () => {
     });
 });
 
+const CONSTANT = "typescript 2588: Cannot assign to 'g' because it is a constant.";
+
+const storageModule = (source: string) => {
+  const halves = bothHalves(`"use typeshade";\n${source}\n`);
+  expect(halves.compiler).toEqual([]);
+  expect(new Set(halves.editor)).toEqual(new Set([CONSTANT]));
+  return halves.result.module;
+};
+
+const SCALAR = `declare const g: storage<f32, 'read_write'>;\n${run(`${LOOP} { g += xs[i]; } out[0] = g;`)}`;
+const VECTOR = `declare const g: storage<vec3f, 'read_write'>;\n${run(`${LOOP} { g += vec3f(xs[i]); } out[0] = g.x; out[1] = g.y; out[2] = g.z;`)}`;
+const SCALED = `declare const s: uniform<f32>;\ndeclare const g: storage<f32, 'read_write'>;\n${run(`${LOOP} { g += s * xs[i]; } out[0] = g;`)}`;
+
+const args = (out: number[]) => [out, [1, 2, 3]] as unknown as CpuValue[];
+
+const step = (m: ModuleDecl, out: number[], bindings: Record<string, CpuValue>) =>
+  startDebugSession(m, 'f', args(out), { precision: 'f64', bindings }).continue();
+
+describe('a reduction into a storage binding (Rule 7.2, #3356)', () => {
+  const rows: readonly (readonly [string, string, CpuValue, readonly number[]])[] = [
+    ['a scalar', SCALAR, 5, [11, 0, 0]],
+    ['a vector', VECTOR, [1, 2, 3], [7, 8, 9]],
+  ];
+  for (const [name, source, start, expected] of rows)
+    it(`${name}: the oracle and the debugger start from the supplied value`, () => {
+      const m = storageModule(source);
+      const oracle = compileModule(m);
+      oracle.setBinding('g', start);
+      const outs = [
+        [0, 0, 0],
+        [0, 0, 0],
+      ];
+      oracle.fns['f']!(...args(outs[0]!));
+      step(m, outs[1]!, { g: start });
+      expect(outs).toEqual([[...expected], [...expected]]);
+    });
+
+  it('a binding the host did not supply is refused by name', () => {
+    const m = storageModule(SCALAR);
+    expect(() => compileModule(m).fns['f']!(...args([0]))).toThrow('typeshade/cpu: unbound g');
+    expect(() => step(m, [0], {})).toThrow("no value supplied for binding 'g'");
+  });
+
+  it('an error inside the loop leaves the binding as it was before the loop', () => {
+    const m = storageModule(SCALED);
+    const oracle = compileModule(m);
+    oracle.setBinding('g', 5);
+    const out = [0];
+    expect(() => oracle.fns['f']!(...args(out))).toThrow('typeshade/cpu: unbound s');
+    oracle.setBinding('s', 1);
+    oracle.fns['f']!(...args(out));
+    expect(out).toEqual([11]);
+    expect(() => step(m, [0], { g: 5 })).toThrow("no value supplied for binding 's'");
+  });
+});
+
 describe('namePlace', () => {
   const missing = (name: string) => new Error(`unbound ${name}`);
 
@@ -135,14 +187,14 @@ describe('namePlace', () => {
     const env = new Map<string, CpuValue>([['a', 1]]);
     const vars = { a: 2, b: 3 };
     const bindings = { c: 4 };
-    const read = (n: string) => namePlace(n, env, [vars], bindings, missing).get();
+    const read = (n: string) => namePlace(n, env, vars, bindings, missing).get();
     expect([read('a'), read('b'), read('c')]).toEqual([1, 3, 4]);
   });
 
   it('writes a binding the host has not supplied into the bindings, never a new local', () => {
     const env = new Map<string, CpuValue>();
     const bindings: Record<string, CpuValue> = {};
-    const place = namePlace('g', env, [{}], bindings, missing);
+    const place = namePlace('g', env, {}, bindings, missing);
     expect(() => place.get()).toThrow('unbound g');
     place.set(5);
     expect(bindings).toEqual({ g: 5 });

@@ -62,7 +62,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
-import { namePlace } from './oracle/name-place.js';
+import { namePlace, readName, writeName } from './oracle/name-place.js';
 import { saturatingCastOf } from './ir/cast-of.js';
 import { bindValue } from './oracle/bind-value.js';
 import type { CpuModule } from './oracle/cpu-module.js';
@@ -121,7 +121,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return readHost(ctx.host, 'cpu', e.name);
     case 'param':
     case 'varref':
-      return placeOf(e.name, env, ctx).get();
+      return readName(e.name, env, ctx.vars, ctx.bindings, unbound, ctx);
     case 'binop': {
       const av = evalExpr(e.a, env, ctx),
         bv = evalExpr(e.b, env, ctx);
@@ -306,7 +306,7 @@ const reach = (e: Expr, env: Map<string, CpuValue>, ctx: Ctx): Located =>
 const unbound = (name: string) => new Error(`typeshade/cpu: unbound ${name}`);
 
 const placeOf = (name: string, env: Map<string, CpuValue>, ctx: Ctx): Place =>
-  namePlace(name, env, [ctx.vars], ctx.bindings, unbound);
+  namePlace(name, env, ctx.vars, ctx.bindings, unbound);
 
 /** A read-and-write handle on an assignment target, resolved ONCE: an atomic builtin reads
  *  the location and writes it back as one step, and resolving `xs[i]` twice would evaluate an
@@ -364,6 +364,11 @@ function evalAtomic(
   return step.result;
 }
 
+function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
+  if (target.op !== 'varref' && target.op !== 'param') refOf(target, env, ctx).set(value);
+  else writeName(target.name, value, env, ctx.vars, ctx.bindings);
+}
+
 /** A call's value, having stored what each of the callee's `inout` parameters holds as it
  *  returned into the place passed there (`inoutReturn`, cpu-runtime.ts): a variable, or a field
  *  or an element through the handle `places` resolved before the call, so no index is
@@ -381,8 +386,8 @@ function storeBack(
   params.forEach((p, i) => {
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
-    const named = arg.op === 'varref' || arg.op === 'param';
-    (named ? refOf(arg, env, ctx) : places[i])?.set(out[i] as CpuValue);
+    if (arg.op === 'varref' || arg.op === 'param') setLValue(arg, out[i] as CpuValue, env, ctx);
+    else places[i]?.set(out[i] as CpuValue);
   });
   return value;
 }
@@ -422,29 +427,30 @@ function execTreeFor(
   const arrays = targets.map((p) => p.get() as number[]);
   const run = targets.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
   targets.forEach((p, j) => p.set(run!.view(j)));
-  const leave = (): void => {
-    if (run === undefined) return;
-    run.finish();
-    targets.forEach((p, j) => p.set(run.real(j)));
-  };
-  execBody([s.init], env, ctx);
-  while (evalExpr(s.cond, env, ctx)) {
-    reductions.forEach((r, k) => reduced[k]!.set(identity(r)()));
-    const res = execBody(s.body, env, ctx);
-    reduced.forEach((p, k) => bags[k]!.push(p.get()));
-    run?.end();
-    if (res.kind === 'return' || res.kind === 'discard') {
-      leave();
-      return res;
+  try {
+    execBody([s.init], env, ctx);
+    while (evalExpr(s.cond, env, ctx)) {
+      reductions.forEach((r, k) => reduced[k]!.set(identity(r)()));
+      const res = execBody(s.body, env, ctx);
+      reduced.forEach((p, k) => bags[k]!.push(p.get()));
+      run?.end();
+      if (res.kind === 'return' || res.kind === 'discard') return res;
+      execBody([s.update], env, ctx);
     }
-    execBody([s.update], env, ctx);
+  } catch (error) {
+    reduced.forEach((p, k) => p.set(saved[k]!));
+    throw error;
+  } finally {
+    if (run !== undefined) {
+      run.finish();
+      targets.forEach((p, j) => p.set(run.real(j)));
+    }
   }
   reductions.forEach((r, k) => {
     const c = combine(r);
     const folded = kernelTree(bags[k]!, c, identity(r));
     reduced[k]!.set(folded === undefined ? saved[k]! : c(saved[k]!, folded));
   });
-  leave();
   return undefined;
 }
 
@@ -463,13 +469,11 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
           s.init ? bindValue(evalExpr(s.init, env, ctx), s.type) : zeroOf(s.type, ctx.structs),
         );
         break;
-      case 'assign': {
+      case 'assign':
         // Through bindValue, as `let`/`var` are: an aggregate is copied into the target
         // rather than shared with the source.
-        const value = bindValue(evalExpr(s.expr, env, ctx), s.expr.type);
-        refOf(s.target, env, ctx).set(value);
+        setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
-      }
       case 'assignOp': {
         const place = refOf(s.target, env, ctx);
         const cur = place.get();
