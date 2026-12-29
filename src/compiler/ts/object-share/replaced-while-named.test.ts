@@ -102,6 +102,20 @@ describe('a name of an object that a called function replaces', () => {
     );
   });
 
+  it.each([
+    ['workgroup memory', 'const q = wa; workgroupBarrier(); rw(); out[0] = q[0];', 'wa'],
+    ['storage', 'const q = items[0]; ro(); out[0] = q.a;', 'items[0]'],
+  ] as const)('is refused for %s, which another invocation can write', (_, body, place) => {
+    const source = `${HEAD}let wa: workgroup<array<f32, 2>>;
+declare const items: storage<array<P>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+function rw(): void { wa = [5., 6.]; }
+function ro(): void { items[0] = { a: 5., b: 6. }; }
+@compute([1]) export function c() { ${body} }
+`;
+    bothRefuse(source, 'TS8099', replaced('q', place));
+  });
+
   it('copies nothing where no call replaces the object', () => {
     const { result } = bothTake(program('const p = ga; const y = f(); return p[0] + y;'));
     expect(result.wgsl).not.toMatch(/(?:let|var) \w+(?:: array<f32, 2>)? = ga;/);

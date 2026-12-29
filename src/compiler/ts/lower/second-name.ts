@@ -35,7 +35,7 @@ import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share
 import { holdApart } from '../object-share/held-apart.js';
 import { canBeHeldApart } from '../object-share/replaced-while-named.js';
 import { bare } from '../object-reference/places.js';
-import { isPlace, isPlaceOfConstant } from '../place-chain.js';
+import { isPlace, isPlaceOfConstant, rootName } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
 import { suggestedName } from './function-signature/pattern-parameter.js';
@@ -184,7 +184,7 @@ export function secondNameOf(
     });
     return 'none';
   }
-  if (canHoldACopy(decl, direct, type, sourceFile)) {
+  if (canHoldACopy(decl, direct, init, sourceFile, scope)) {
     holdApart(decl);
     return 'none';
   }
@@ -227,10 +227,14 @@ export function secondNameOf(
 function canHoldACopy(
   decl: VariableDeclaration,
   from: Expression,
-  type: ShaderType,
+  init: Expr,
   sourceFile: SourceFile,
+  scope: LoweringScope,
 ): boolean {
-  if (type.kind === 'array' && type.size === undefined) return false;
+  if (init.type.kind === 'array' && init.type.size === undefined) return false;
+  const root = rootName(init);
+  const space = root === undefined ? undefined : scope.resolveIr(root)?.space;
+  if (space !== undefined && space !== 'private') return false;
   return canBeHeldApart(decl, aliasedCall(decl)?.argument ?? from, sourceFile);
 }
 
