@@ -10,13 +10,21 @@ const FAMILY_NAMES: readonly string[] = [
   'array',
 ];
 const STANDARD_NAMES: ReadonlySet<string> = new Set(['Map', 'Set', 'Record']);
-const HIDING_NAMES: ReadonlySet<string> = new Set([...FAMILY_NAMES, ...STANDARD_NAMES]);
 const RUNTIME_NAMES = ['Texture', 'Uniform', 'Buffer'] as const;
+const HIDING_NAMES: ReadonlySet<string> = new Set([
+  ...FAMILY_NAMES,
+  ...STANDARD_NAMES,
+  ...RUNTIME_NAMES,
+]);
 
 const FILE_MARK = '$declared';
 
 const declaresType = (e: FaceExport): boolean =>
-  e.kind === 'struct' || e.kind === 'class' || e.kind === 'enum' || e.kind === 'shape';
+  e.kind === 'struct' ||
+  e.kind === 'alias' ||
+  e.kind === 'class' ||
+  e.kind === 'enum' ||
+  e.kind === 'shape';
 
 export const viewName = (name: string): string =>
   HIDING_NAMES.has(name) ? `${name}${FILE_MARK}` : name;
@@ -69,16 +77,19 @@ export function nameLibraryTypes(
   for (const { id, text } of edits)
     out = out.slice(0, id.getStart(sf)) + text + out.slice(id.getEnd());
   const from = JSON.stringify(runtime);
-  const family = FAMILY_NAMES.filter((n) => used.has(n)).map((n) => {
+  const imported = (n: string): string => {
     const alias = aliases.get(n);
     return alias === undefined ? n : `${n} as ${alias}`;
-  });
+  };
+  const family = FAMILY_NAMES.filter((n) => used.has(n)).map(imported);
   return {
     body: out,
     imports: [
       ...(family.length > 0 ? [`import type { ${family.join(', ')} } from ${from};`] : []),
       `import type { Pack } from ${from};`,
-      ...RUNTIME_NAMES.flatMap((n) => (used.has(n) ? [`import type { ${n} } from ${from};`] : [])),
+      ...RUNTIME_NAMES.flatMap((n) =>
+        used.has(n) ? [`import type { ${imported(n)} } from ${from};`] : [],
+      ),
     ],
   };
 }
