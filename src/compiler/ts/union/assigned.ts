@@ -3,7 +3,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,
-  Expression,
   Identifier,
   Node,
   Statement,
@@ -14,19 +13,16 @@ import {
   isBlock,
   isCaseClause,
   isDefaultClause,
-  isDoStatement,
   isExpressionStatement,
-  isForOfStatement,
-  isForStatement,
   isFunctionLike,
   isIdentifier,
   isSourceFile,
   isVariableStatement,
-  isWhileStatement,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
 import { skip } from './condition.js';
+import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 
@@ -38,9 +34,6 @@ export function noteAssignedTag(site: Node, init: Expr): void {
   if (tag?.op === 'lit' && typeof tag.value === 'number') ASSIGNED_TAGS.set(site, tag.value);
 }
 
-const isLoop = (n: Node): boolean =>
-  isForStatement(n) || isWhileStatement(n) || isDoStatement(n) || isForOfStatement(n);
-
 function declaredIn(list: readonly Statement[], name: string): VariableDeclaration | undefined {
   for (const s of list) {
     if (!isVariableStatement(s)) continue;
@@ -50,7 +43,8 @@ function declaredIn(list: readonly Statement[], name: string): VariableDeclarati
   return undefined;
 }
 
-export function assignedMaskAt(node: Expression, name: string): number | undefined {
+export function assignedMaskAt(read: ReadAt, name: string): number | undefined {
+  const { node } = read;
   const regions: Node[] = [];
   let child: Node = node;
   let up: Node | undefined = node.parent;
@@ -66,7 +60,7 @@ export function assignedMaskAt(node: Expression, name: string): number | undefin
     const before = list.slice(0, list.indexOf(within as Statement));
     const nearest = lastIndexWhere(
       before,
-      (st) => declaredIn([st], name) !== undefined || writesKey([st], name),
+      (st) => declaredIn([st], name) !== undefined || writesKey([st], name, undefined, read),
     );
     if (nearest < 0) {
       if (declaredIn(list, name) !== undefined) return undefined;
@@ -77,7 +71,7 @@ export function assignedMaskAt(node: Expression, name: string): number | undefin
     const site = decl ?? simpleAssignmentTo(stopper, name);
     const tag = site === undefined ? undefined : ASSIGNED_TAGS.get(site);
     if (tag === undefined) return undefined;
-    return writesKey([within, ...regions], name) ? undefined : 1 << tag;
+    return writesKey([within, ...regions], name, undefined, read) ? undefined : 1 << tag;
   }
   return undefined;
 }

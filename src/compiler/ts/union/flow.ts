@@ -41,7 +41,7 @@ import {
   type Reading,
 } from './condition.js';
 import { boundNames } from '../patterns/bound-names.js';
-import { fullMask } from './classes.js';
+import { fullMask, hasOneNumber } from './classes.js';
 import { assignedMaskAt } from './assigned.js';
 import { writesKey } from './writes.js';
 
@@ -117,10 +117,15 @@ export function tagMaskAt(
 ): number {
   const root = key.split('.')[0]!;
   let mask = fullMask(reading.count);
-  if (key === root && !mayWrite([node.getSourceFile()])) mask &= assignedMaskAt(node, root) ?? mask;
+  const read = { node, oneNumber: hasOneNumber(reading.members) };
+  if (key === root && !mayWrite([node.getSourceFile()])) mask &= assignedMaskAt(read, root) ?? mask;
   const guard = (cond: Expression, side: 't' | 'f', regions: readonly Node[]): void => {
     const facts = conditionFacts(cond, key, reading);
-    if (facts !== undefined && !writesKey(regions, key) && !mayWrite([cond, ...regions]))
+    if (
+      facts !== undefined &&
+      !writesKey(regions, key, undefined, read) &&
+      !mayWrite([cond, ...regions])
+    )
       mask &= facts[side];
   };
   let child: Node = node;
@@ -130,7 +135,7 @@ export function tagMaskAt(
       const held = clauseMask(at, key, reading);
       if (
         held !== undefined &&
-        !writesKey(held.regions, key) &&
+        !writesKey(held.regions, key, undefined, read) &&
         !mayWrite([at.parent.parent, ...held.regions])
       )
         mask &= held.mask;
