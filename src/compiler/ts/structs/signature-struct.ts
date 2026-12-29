@@ -19,7 +19,8 @@ import { signatureFields } from './field-shapes.js';
 import { basesOf } from './inheritance.js';
 import { genericCandidateMessage } from './candidates.js';
 import { diag } from './diagnostics.js';
-import { checkUnusedExportedIo, exportsDeclaration } from './unused-exported-io.js';
+import { checkUnusedExportedIo } from './unused-exported-io.js';
+import { exportsDeclaration } from '../syntax/exports-declaration.js';
 
 export function noteTypeUses(
   said: readonly TsCompilerDiagnostic[],
