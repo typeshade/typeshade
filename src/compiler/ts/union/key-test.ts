@@ -7,7 +7,7 @@ import { fullMask, tagsOf } from './classes.js';
 import { unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import type { Held } from './held.js';
 
-export interface KeyTest {
+interface KeyTest {
   readonly name: string;
   readonly value: string;
 }

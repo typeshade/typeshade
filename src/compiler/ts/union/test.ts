@@ -76,11 +76,11 @@ export function unionAbsentTest(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const key = pathKey(operand);
-  const mask = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
+  const tested = key === undefined ? undefined : heldTags(node, key, readingOf(value.type, scope));
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   const count = unionTagCount(value.type);
-  const held = mask?.may ?? absentMaskOf(node, value.type);
+  const held = tested?.may ?? absentMaskOf(node, value.type);
   return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held : held, count);
 }
 
