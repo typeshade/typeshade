@@ -29,6 +29,7 @@ import {
   type WriteSeen,
 } from './stale-reads.js';
 import { shownParamName } from '../function-signature/pattern-parameter.js';
+import { SELF } from '../../receiver-name.js';
 
 const NOT_YET = 'which is not supported yet (change 0142, stage 2)';
 
@@ -183,7 +184,7 @@ export function checkModuleCopies(
       const message =
         callee.span !== undefined
           ? `This call hands "${shownPlace(object)}" to "${shown}", which reads ` +
-            `${param === 'self_' ? '"this"' : `its parameter "${param}"`} after ` +
+            `${param === SELF ? '"this"' : `its parameter "${param}"`} after ` +
             `${writer(stale.write, variable)} by its name: one object under two names inside ` +
             `"${shown}", ${NOT_YET}. ${remedy}`
           : `"${shown}" walks "${shownPlace(object)}", and the function it is handed writes ` +

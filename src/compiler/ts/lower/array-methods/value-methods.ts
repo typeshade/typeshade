@@ -11,6 +11,7 @@ import { lowerScalarCast } from '../../numeric.js';
 import { retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
+import { SELF } from '../../receiver-name.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
 import { refuseSearchReadings } from './search-readings.js';
@@ -154,7 +155,7 @@ export function lowerValueMethod(
     }
   }
 
-  const fresh = madeNamer([]);
+  const fresh = madeNamer([SELF]);
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
