@@ -181,6 +181,45 @@ function ro(): void { items[0] = { a: 5., b: 6. }; }
     );
   });
 
+  const LISTS = `interface L { v: f32; l: array<f32, 2>; }
+let gp: L = { v: 1., l: [1., 2.] };
+class R { list(): array<f32, 2> { return gp.l; } }
+function rp(): void { gp = { v: 9., l: [50., 6.] }; }
+function wl(): void { gp.l[0] = 7.; }
+function samep(p: L): L { return p; }
+function lof(p: L): array<f32, 2> { return p.l; }
+`;
+  const lists = (body: string): string =>
+    program(body).replace('export function t', `${LISTS}export function t`);
+
+  it.each([
+    ['a field that a function gives back', 'const n = same(gp.l); rp(); return n[0];', 1],
+    ['a field of the argument', 'const n = lof(gp); rp(); return n[0];', 1],
+    ['a field that a method gives back', 'const n = new R().list(); rp(); return n[0];', 1],
+    [
+      'an object that a function gives back',
+      'const n = samep(gp); rp(); return n.l[0] + n.v * 10.;',
+      11,
+    ],
+    [
+      'a field, before a write of the new object',
+      'const n = same(gp.l); rp(); wl(); return n[0];',
+      1,
+    ],
+  ] as const)('keeps %s', (_, body, want) => {
+    takesAsTypeScript(lists(body), 't', [1], want);
+  });
+
+  it('is refused where a called function writes the field before it is replaced', () => {
+    bothRefuse(
+      lists('const n = same(gp.l); wl(); rp(); return n[0];'),
+      'TS8099',
+      '"n" would name the object that "same(gp.l)" gives back, which is "gp.l", and "wl" writes ' +
+        '"gp" before "n" is read: one object under two names, which is not supported yet ' +
+        '(change 0142, stage 2). Read what you need from "n" before that.',
+    );
+  });
+
   it('copies nothing where no call replaces the object', () => {
     const { result } = bothTake(program('const p = ga; const y = f(); return p[0] + y;'));
     expect(result.wgsl).not.toMatch(/(?:let|var) \w+(?:: array<f32, 2>)? = ga;/);
