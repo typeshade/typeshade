@@ -14,12 +14,18 @@ describe('the count of instruction slots', () => {
 
   it('takes its paths, its profile and its flags from the environment', () => {
     expect(SLOTS_SCRIPT.match(/\$env:TYPESHADE_\w+/g)).toEqual([
+      '$env:TYPESHADE_HLSL',
       '$env:TYPESHADE_DLL',
       '$env:TYPESHADE_HLSL',
       '$env:TYPESHADE_PROFILE',
       '$env:TYPESHADE_FLAGS',
     ]);
     expect(SLOTS_SCRIPT).toContain('flags, 0, out code');
+  });
+
+  it('gives csc.exe relative paths, because it cannot read every letter of a folder', () => {
+    expect(SLOTS_SCRIPT).toContain("TempFileCollection '.'");
+    expect(SLOTS_SCRIPT.indexOf('CurrentDirectory')).toBeLessThan(SLOTS_SCRIPT.indexOf('Add-Type'));
   });
 
   it('compiles as ANGLE does: its loop macro, level 2, and strictness where asked', () => {

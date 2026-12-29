@@ -1,5 +1,9 @@
 export const SLOTS_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
+[Environment]::CurrentDirectory = [System.IO.Path]::GetDirectoryName($env:TYPESHADE_HLSL)
+$relative = New-Object System.CodeDom.Compiler.CompilerParameters
+$relative.GenerateInMemory = $true
+$relative.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection '.'
+Add-Type -CompilerParameters $relative -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class TypeShadeFxc {

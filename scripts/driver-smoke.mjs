@@ -40,10 +40,10 @@ const compiled = (file) =>
 // The report gives no text of PowerShell, so a count that is missing is asked again with its error.
 async function sayWhyNotCounted(temp) {
   const { SLOTS_SCRIPT } = await compiled('slots.js');
-  const hlsl = join(temp, 'why.hlsl');
-  writeFileSync(hlsl, 'float4 main() : SV_Target { return 1; }');
   const windows = process.env.SystemRoot;
   for (const folder of [temp, process.env.TEMP]) {
+    const hlsl = join(folder, 'typeshade-why.hlsl');
+    writeFileSync(hlsl, 'float4 main() : SV_Target { return 1; }');
     const env = {
       ...process.env,
       PSModulePath: undefined,
@@ -58,6 +58,7 @@ async function sayWhyNotCounted(temp) {
     const args = ['-NoProfile', '-NonInteractive', '-Command', SLOTS_SCRIPT];
     const run = spawnSync(shell, args, { env, encoding: 'utf8', timeout: 120_000 });
     console.log(`the count with TEMP=${folder}: exit ${run.status}`, run.stdout, run.stderr);
+    rmSync(hlsl);
   }
 }
 
