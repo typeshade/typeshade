@@ -12,7 +12,6 @@ import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
 import { authorTypeText, irNameOf, type LoweringScope } from '../../context.js';
-import { keysOf } from '../../key-types.js';
 import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { ambiguousNew, newInstanceName } from '../../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from '../new-target.js';
@@ -25,7 +24,7 @@ import { lowerUserCall } from '../expression-misc.js';
 import { refusedCallsOf } from '../../function-askers.js';
 import { refusalWithin } from '../../semantic.js';
 import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '../../type-map.js';
-import { inIdsOf, storedTypeOf } from './inherited-keys.js';
+import { storedTypeOf, storeKeys } from './inherited-keys.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
@@ -119,13 +118,20 @@ function paramPropAssigns(
   type: ShaderType,
   scope: LoweringScope,
 ): Stmt[] {
-  return props.map((p) => {
+  return props.flatMap((p) => {
     const stored = storedTypeOf(type, p, scope);
-    return {
-      s: 'assign',
-      target: { op: 'member', type: stored, base: selfRef(type, scope), field: p.name },
-      expr: inIdsOf({ op: 'param', type: p.type, name: p.name }, p.type, stored),
-    };
+    const place = (): Expr => ({
+      op: 'member',
+      type: stored,
+      base: selfRef(type, scope),
+      field: p.name,
+    });
+    return storeKeys(
+      place,
+      { op: 'param', type: p.type, name: p.name },
+      { from: p.type, to: stored },
+      scope,
+    );
   });
 }
 
@@ -140,10 +146,9 @@ function initAssigns(
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
     const stored = storedTypeOf(type, f, scope);
-    const written = keysOf(f.type) === undefined ? stored : f.type;
     const lowered = withTypeArguments(f.typeArguments, () =>
       scope.withSite(f.init, () =>
-        scope.lower.expression(f.init, sourceFile, scope, diagnostics, written),
+        scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
       ),
     );
     if (!lowered) {
@@ -179,14 +184,7 @@ function initAssigns(
     }
     const target = (): Expr =>
       markInitializer({ op: 'member', type: stored, base: selfRef(type, scope), field: f.name }, f);
-    const isLiteral = init.op === 'lit';
-    out.push({
-      s: 'assign',
-      target: target(),
-      expr: isLiteral ? inIdsOf(init, written, stored) : init,
-    });
-    if (!isLiteral && written !== stored)
-      out.push({ s: 'assign', target: target(), expr: inIdsOf(target(), written, stored) });
+    out.push(...storeKeys(target, init, { from: f.type, to: stored }, scope));
   }
   return out;
 }

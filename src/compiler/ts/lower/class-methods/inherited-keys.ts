@@ -1,10 +1,11 @@
-import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT, typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
-import { authorTypeText, type LoweringScope } from '../../context.js';
+import { madeNamer } from '../../../../core/ir/marked-names.js';
+import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { boolT, i32T, typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { irNameOf, type LoweringScope } from '../../context.js';
 import { keyFlow } from '../../key-flow.js';
 import { keysOf, type KeySet } from '../../key-types.js';
-import { optionalAbsence, optionalInner } from '../../optional/registry.js';
-import { presentFlagOf, valueOf } from '../../optional/values.js';
+import { optionalInner } from '../../optional/registry.js';
+import { unionMembers, unionSlotName } from '../../union/registry.js';
 
 export function storedTypeOf(
   owner: ShaderType,
@@ -19,16 +20,12 @@ export function storedTypeOf(
   return keyFlow(field.type, stored) === 'other-ids' ? stored : field.type;
 }
 
-const id = (value: number, type: ShaderType): Expr => ({ op: 'lit', type, value });
+const lit = (type: ShaderType, value: number): Expr => ({ op: 'lit', type, value });
 
-const construct = (type: ShaderType, args: readonly Expr[]): Expr => ({
-  op: 'construct',
-  type,
-  args,
-});
+const sameIds = (from: ShaderType, to: ShaderType): boolean => keyFlow(from, to) !== 'other-ids';
 
 function keyInIdsOf(value: Expr, keys: KeySet, wanted: KeySet, to: ShaderType): Expr {
-  const ids = keys.map((k) => id(wanted.indexOf(k), to));
+  const ids = keys.map((k) => lit(to, wanted.indexOf(k)));
   if (value.op === 'lit') return ids[Number(value.value)]!;
   if (ids.length === 1) return ids[0]!;
   return {
@@ -40,30 +37,61 @@ function keyInIdsOf(value: Expr, keys: KeySet, wanted: KeySet, to: ShaderType): 
   };
 }
 
-export function inIdsOf(value: Expr, from: ShaderType, to: ShaderType): Expr {
-  if (from === to || keyFlow(from, to) !== 'other-ids') return value;
+function forEachElement(size: number, counter: string, body: (i: Expr) => Stmt[]): Stmt {
+  const i: Expr = { op: 'varref', type: i32T, name: counter };
+  return {
+    s: 'for',
+    init: { s: 'var', name: counter, type: i32T, init: lit(i32T, 0) },
+    cond: { op: 'compare', type: boolT, cop: '<', a: i, b: lit(i32T, size) },
+    update: {
+      s: 'assign',
+      target: i,
+      expr: { op: 'binop', type: i32T, bop: '+', a: i, b: lit(i32T, 1) },
+    },
+    body: body(i),
+  };
+}
+
+function rewriteIds(
+  place: Expr,
+  from: ShaderType,
+  to: ShaderType,
+  newCounter: () => string,
+): Stmt[] {
+  if (sameIds(from, to)) return [];
+  const part = (field: string, inner: ShaderType, wanted: ShaderType): Stmt[] =>
+    rewriteIds({ op: 'member', type: wanted, base: place, field }, inner, wanted, newCounter);
   const [keys, wanted] = [keysOf(from), keysOf(to)];
-  if (keys !== undefined && wanted !== undefined) return keyInIdsOf(value, keys, wanted, to);
+  if (keys !== undefined && wanted !== undefined)
+    return [{ s: 'assign', target: place, expr: keyInIdsOf(place, keys, wanted, to) }];
   const [inner, wantedInner] = [optionalInner(from), optionalInner(to)];
-  if (inner !== undefined && wantedInner !== undefined)
-    return construct(to, [
-      inIdsOf(valueOf(value, inner), inner, wantedInner),
-      presentFlagOf(value),
-      ...(optionalAbsence(to) === 3
-        ? [{ op: 'member', type: boolT, base: value, field: 'isNull' } as const]
-        : []),
-    ]);
-  if (from.kind === 'array' && to.kind === 'array' && typeof from.size === 'number') {
-    const elementAt = (i: number): Expr => ({
-      op: 'index',
-      type: from.elem,
-      base: value,
-      idx: { op: 'lit', type: u32T, value: i },
-    });
-    return construct(
-      to,
-      Array.from({ length: from.size }, (_, i) => inIdsOf(elementAt(i), from.elem, to.elem)),
-    );
-  }
-  throw new Error(`No conversion of the ids of ${authorTypeText(from)}.`);
+  if (inner !== undefined && wantedInner !== undefined) return part('value', inner, wantedInner);
+  const [members, wantedMembers] = [unionMembers(from), unionMembers(to)];
+  if (members !== undefined && wantedMembers !== undefined)
+    return members.flatMap((m, i) => part(unionSlotName(i), m, wantedMembers[i]!));
+  if (from.kind !== 'array' || to.kind !== 'array' || typeof from.size !== 'number') return [];
+  const [elem, wantedElem] = [from.elem, to.elem];
+  return [
+    forEachElement(from.size, newCounter(), (idx) =>
+      rewriteIds({ op: 'index', type: wantedElem, base: place, idx }, elem, wantedElem, newCounter),
+    ),
+  ];
+}
+
+export function storeKeys(
+  place: () => Expr,
+  value: Expr,
+  { from, to }: { readonly from: ShaderType; readonly to: ShaderType },
+  scope: LoweringScope,
+): Stmt[] {
+  const [keys, wanted] = [keysOf(from), keysOf(to)];
+  if (value.op === 'lit' && keys !== undefined && wanted !== undefined && !sameIds(from, to))
+    return [{ s: 'assign', target: place(), expr: keyInIdsOf(value, keys, wanted, to) }];
+  const fresh = madeNamer([]);
+  scope.push();
+  const rewritten = rewriteIds(place(), from, to, () =>
+    irNameOf(scope.define({ kind: 'local', name: fresh('i'), type: i32T, mutable: true })),
+  );
+  scope.pop();
+  return [{ s: 'assign', target: place(), expr: value }, ...rewritten];
 }
