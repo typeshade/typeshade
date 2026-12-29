@@ -1,9 +1,11 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
+import { parseAst } from 'rollup/parseAst';
 import { partsPlugin, shipsParts, withParts } from './vite-parts.js';
 
 const ROOT = '/p/src/';
-const added = (id: string, code: string): string | undefined => withParts(ROOT, id, code);
+const added = (id: string, code: string): string | undefined =>
+  withParts(ROOT, id, code)?.replace(/(typeshade-part:)[0-9a-z]+:[wd]+:/g, '$1');
 const WRITE = 'import "\\u0000typeshade-part:texture-write";';
 
 describe('the imports that the plugin adds to the built JavaScript (change 0220)', () => {
@@ -64,12 +66,119 @@ describe('the imports that the plugin adds to the built JavaScript (change 0220)
     );
   });
 
-  it('resolves the import to the module of the part, beside the plugin', () => {
-    const { resolveId } = partsPlugin('/p/dist/', 'file:///p/dist/vite.js');
-    expect(resolveId('\0typeshade-part:fuse')).toEqual({
-      id: '/p/dist/runtime/parts/fuse.js',
+  it('gives each importer an import of its own', () => {
+    expect(withParts(ROOT, '/app/a.js', 't.write()')).not.toBe(
+      withParts(ROOT, '/app/b.js', 't.write()'),
+    );
+  });
+
+  it('adds nothing to the module of the import', () => {
+    expect(withParts(ROOT, '\0typeshade-part:x:w:texture-write', 'write()')).toBeUndefined();
+  });
+
+  it('resolves the import to a module of its own, which installs the part', () => {
+    const plugin = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', {
+      oneFile: false,
+      library: false,
+      shakes: true,
+    });
+    const none = { parse: () => undefined, resolve: () => Promise.resolve(null) };
+    const resolved = (source: string) => plugin.resolveId.handler.call(none, source, undefined);
+    expect(resolved('\0typeshade-part:x:w:fuse')).toEqual({
+      id: '\0typeshade-part:x:w:fuse',
       moduleSideEffects: true,
     });
-    expect(resolveId('typeshade/fuse')).toBeNull();
+    expect(plugin.load.handler('\0typeshade-part:x:w:fuse')?.code).toBe(
+      'import { install } from "\\u0000typeshade-part-module:fuse";\ninstall();\n',
+    );
+    expect(resolved('\0typeshade-part-module:fuse')).toEqual({
+      id: '/p/dist/runtime/parts/fuse.js',
+      moduleSideEffects: false,
+    });
+    expect(resolved('typeshade/fuse')).toBeNull();
+  });
+});
+
+const BUILD = { oneFile: false, library: false, shakes: true };
+
+describe('the parts of an installed copy of this package (change 0220)', () => {
+  const directory = '/app/node_modules/typeshade/dist/';
+
+  it('gives its own generated host code the part of arrays', () => {
+    expect(withParts(directory, `${directory}algorithms/face.js`, 'callKernel(k)')).toContain(
+      ':w:arrays',
+    );
+    expect(withParts(ROOT, `${directory}algorithms/face.js`, 'callKernel(k)')).toBeUndefined();
+  });
+});
+
+describe('a runtime that stays outside the bundle (change 0220)', () => {
+  const context = {
+    parse: (code: string) => parseAst(code),
+    resolve: () => Promise.resolve({ id: 'typeshade/runtime/internal', external: true }),
+  };
+  const added = async (id: string, code: string): Promise<string | undefined> => {
+    const plugin = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', BUILD);
+    return (await plugin.transform.handler.call(context as never, code, id))?.code;
+  };
+
+  it('gives a generated module nothing', async () => {
+    expect(await added('/app/k.shade.ts', 'callKernel(k)')).toBeUndefined();
+  });
+
+  it('keeps the word of a host file, and adds no part for its import of the runtime', async () => {
+    const code = "import { a } from 'typeshade/runtime';\nt.write();";
+    const out = await added('/app/main.js', code);
+    expect(out).toContain(':w:texture-write');
+    expect(out).not.toContain(':d:');
+  });
+});
+
+function graph() {
+  const plugin = partsPlugin('/p/src/', 'file:///p/src/vite.ts', BUILD);
+  const info = new Map<string, { moduleSideEffects: boolean; isEntry: boolean }>();
+  const of = (id: string) => {
+    const held = info.get(id) ?? { moduleSideEffects: true, isEntry: false };
+    info.set(id, held);
+    return held;
+  };
+  const parse = (id: string, imports: readonly string[] = [], isEntry = false): void => {
+    of(id).isEntry = isEntry;
+    plugin.moduleParsed.call(
+      { getModuleInfo: of },
+      {
+        id,
+        importedIdResolutions: imports.map((child) => ({ id: child })),
+        dynamicallyImportedIdResolutions: [],
+      },
+    );
+  };
+  return { plugin, parse, kept: (id: string) => of(id).moduleSideEffects };
+}
+
+describe('what the plugin tells the graph (change 0220)', () => {
+  const word = '\0typeshade-part:x:w:texture-write';
+  const device = '\0typeshade-part:y:d:texture-write';
+
+  it('counts another installed copy of the package and its registry', () => {
+    const g = graph();
+    const runtime = '/app/node_modules/typeshade/src/runtime.ts';
+    const registry = '/app/node_modules/typeshade/src/runtime/parts.ts';
+    g.parse('/app/a.js', ['/app/shared.js', runtime, device], true);
+    g.parse('/app/guide.js', ['/app/shared.js'], true);
+    g.parse('/app/shared.js', [word]);
+    g.parse(runtime, [registry]);
+    for (const id of [registry, word, device]) g.parse(id);
+    expect([g.kept(word), g.kept(device)]).toEqual([false, true]);
+  });
+
+  it('decides nothing while a module is loading', () => {
+    const g = graph();
+    g.plugin.load.handler('/app/late.js');
+    g.parse('/app/a.js', [word], true);
+    g.parse(word);
+    expect(g.kept(word)).toBe(true);
+    g.parse('/app/late.js', [], true);
+    expect(g.kept(word)).toBe(false);
   });
 });

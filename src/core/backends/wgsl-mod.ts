@@ -25,6 +25,7 @@ import type { ShaderType } from '../ir/types.js';
 import { eachExpr } from '../ir/visit.js';
 import { mapStmt } from '../passes/opt/ir-transform.js';
 import { namesInModule } from '../passes/fresh-names.js';
+import { markMade } from '../ir/made.js';
 
 const holdsCall = (e: Expr): boolean => {
   let found = false;
@@ -52,7 +53,7 @@ export function modOperandsOnce(m: ModuleDecl): ModuleDecl {
     let name = `_mod_${tags}`;
     for (let n = 1; taken.has(name); n++) name = `_mod_${tags}_${String(n)}`;
     taken.add(name);
-    const helper: FuncDecl = {
+    const helper = markMade({
       name,
       params: [
         { name: 'x', type: x },
@@ -73,7 +74,7 @@ export function modOperandsOnce(m: ModuleDecl): ModuleDecl {
           },
         },
       ],
-    };
+    });
     helpers.set(tags, helper);
     return helper;
   };

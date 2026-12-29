@@ -1,9 +1,11 @@
 import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
+import { keysOf, keyTypeText, recordKeyText, recordOf } from './key-types.js';
 import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
 import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
+import { STORAGE_TEXTURE_NAME } from '../../core/ir/types/storage-texture-name.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
@@ -37,6 +39,7 @@ export interface LinkedOrigin {
   ) => { readonly file: string; readonly text: string } | undefined;
   readonly line: (start: number) => number | undefined;
   readonly placed: (name: string) => Read | undefined;
+  readonly positions: (name: string) => number | undefined;
   readonly unbound: (start: number, end: number) => boolean;
 }
 
@@ -59,6 +62,10 @@ export const joinsFiles = (sf: SourceFile): boolean =>
 
 export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
   return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
+}
+
+export function positionsTaken(sf: SourceFile, name: string): number | undefined {
+  return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.positions(name) : undefined;
 }
 
 export function isUnboundName(id: Identifier): boolean {
@@ -190,20 +197,24 @@ export function authorTypeText(t: ShaderType): string {
       }
       return shownShape(t.name) ?? t.name;
     }
-    case 'array':
+    case 'array': {
+      const record = recordOf(t);
+      if (record !== undefined)
+        return `Record<${recordKeyText(record)}, ${authorTypeText(t.elem)}>`;
       return t.size !== undefined
         ? `array<${authorTypeText(t.elem)}, ${t.sizeOverride ?? t.size}>`
         : `array<${authorTypeText(t.elem)}>`;
+    }
     case 'atomic':
       return `atomic<${t.elem}>`;
     case 'collection':
       return t.value === undefined ? `Set<${t.key}>` : `Map<${t.key}, ${authorTypeText(t.value)}>`;
-    case 'storage-texture': {
-      const name = t.dim === '2d-array' ? 'texture_storage_2d_array' : 'texture_storage_2d';
-      return `${name}<"${t.format}", "${t.access}">`;
+    case 'storage-texture':
+      return `${STORAGE_TEXTURE_NAME[t.dim]}<"${t.format}", "${t.access}">`;
+    default: {
+      const keys = keysOf(t);
+      return keys === undefined ? (authorTypeName(t) ?? typeKey(t)) : keyTypeText(keys);
     }
-    default:
-      return authorTypeName(t) ?? typeKey(t);
   }
 }
 

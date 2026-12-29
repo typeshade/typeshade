@@ -12,6 +12,7 @@ import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
 import { sealHostSymbols } from '../../passes/host-lowering.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
+import { renameMadeFunctions } from '../../emit/spelled-module.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
@@ -23,6 +24,7 @@ import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
+import { countLargeLoopsDown } from './count-down.js';
 import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
 import { settleConstantInitializers } from './constant-initializers.js';
@@ -65,11 +67,17 @@ export function lowerForGlsl(
     lowerHostLooseBlocks(
       sanitizeReservedIdents(
         spellModule(
-          lowerWithEntries(src, glslEs300Backend, entries, undefined, opts?.fp64Flavor),
+          renameMadeFunctions(
+            lowerWithEntries(src, glslEs300Backend, entries, undefined, opts?.fp64Flavor),
+            plan.glsl,
+            'glsl',
+            'declarations',
+          ),
           plan.glsl,
           'glsl',
         ),
         plan.glsl,
+        plan.addedBindings,
       ),
     ),
     opts,
@@ -80,13 +88,15 @@ export function lowerForGlsl(
   const written = moveLocalPlaces(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
-  const settled =
-    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written;
+  const settled = countLargeLoopsDown(
+    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
+  );
   const finished = finishIRPlugins(settled, opts, {
     target: glslEs300Backend.id,
     fragment: entries !== 'module',
   });
-  return inheritSpellings(finished, authored);
+  const spelled = inheritSpellings(finished, authored);
+  return renameMadeFunctions(spelled, plan.glsl, 'glsl', 'declarations and callers');
 }
 
 export function withPortableLowering<T extends GlslEmitOptions>(

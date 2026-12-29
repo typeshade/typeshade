@@ -40,9 +40,11 @@ export async function cpuMemories(
   return { memory, stored };
 }
 
-export function destroyedTexture(
+const isFlatParam = (spelled: unknown): boolean => !String(spelled).startsWith('texture_3d');
+
+export function refusedTexture(
   name: string,
-  params: readonly { readonly k: string; readonly name: string }[],
+  params: readonly { readonly k: string; readonly name: string; readonly s?: string }[],
   args: readonly unknown[],
 ): TypeError | undefined {
   const made = (v: unknown): v is { destroyed?: unknown } =>
@@ -53,6 +55,10 @@ export function destroyedTexture(
     if (p.k !== 'texture' || !made(v)) continue;
     if (v.destroyed === true)
       return new TypeError(`${of(i)} that was destroyed; make a new one with device.texture().`);
+    if (isFlatParam(p.s) && (v as { viewDimension?: unknown }).viewDimension === '3d')
+      return new TypeError(
+        `${of(i)}, and a 3D one is not supported yet: a kernel function binds a 2D texture (Rule 8.23).`,
+      );
     if (textureOwners.get(v)?.gl?.() === null)
       return new TypeError(
         `${of(i)} of a Device whose WebGL2 context was lost; make a new Device with createDevice({ device }) on the restored context.`,

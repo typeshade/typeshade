@@ -12,8 +12,16 @@ export function boundResource(
   device?: RhiDevice,
 ): RhiBindResource | undefined {
   const storage = binding.resource.storageFormat !== undefined;
+  const checkDimension = (texture: TextureImpl): void => {
+    const wanted = binding.resource.textureDim ?? '2d';
+    if (storage && texture.viewDimension !== wanted)
+      throw new TypeError(
+        `${where} takes a ${wanted} texture; this one is ${texture.viewDimension}.`,
+      );
+  };
   if (v instanceof TextureImpl) {
     refuseTextureOfOtherDevice(where, v, device?.native);
+    checkDimension(v);
     return oneMip(where, storage ? v : undefined, { view: v.rhiView() });
   }
   if (v instanceof TextureViewImpl) {
@@ -23,6 +31,7 @@ export function boundResource(
       where,
     );
     const texture = v.texture as TextureImpl;
+    checkDimension(texture);
     return oneMip(where, storage ? v : undefined, {
       view: texture.rhiView({ baseMipLevel: v.baseMipLevel, mipLevelCount: v.mipLevelCount }),
     });

@@ -3,53 +3,67 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
+import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
+import { runTable } from '../type-names/run-table.js';
+import { identityKey, LOGICAL_UNION, type UnionType } from '../optional/logical-key.js';
+import { byNameAlone } from '../function-values/registry.js';
 
 const PREFIX = '__union_';
 
 interface UnionEntry {
+  readonly key: string;
   readonly members: readonly ShaderType[];
   readonly absence: number;
   readonly decl: StructDecl;
 }
 
-const UNIONS = new Map<string, UnionEntry>();
+const UNIONS = runTable<UnionEntry>(true);
 
 export const unionSlotName = (index: number): string => `m${String(index)}`;
 
 export function unionStructName(members: readonly ShaderType[], absence = 0): string {
-  const held = members.map((m) => (m.kind === 'struct' ? m.name : typeKey(m)));
+  const held = members.map(logicalTypeNameText);
   if ((absence & 2) !== 0) held.push('null');
   if ((absence & 1) !== 0) held.push('undefined');
-  return `${PREFIX}${held
-    .join('_')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/_+$/, '')}`;
+  return generatedTypeName(PREFIX, held);
+}
+
+function withoutKeys(t: ShaderType): ShaderType {
+  return t.kind === 'array' ? { ...t, elem: withoutKeys(t.elem) } : { ...t };
 }
 
 export function unionT(members: readonly ShaderType[], absence = 0): ShaderType {
-  const name = unionStructName(members, absence);
-  if (!UNIONS.has(name)) {
-    UNIONS.set(name, {
-      members,
-      absence,
-      decl: {
-        name,
-        fields: [
-          { name: 'tag', type: u32T },
-          ...members.map((type, i) => ({ name: unionSlotName(i), type })),
-        ],
-      },
-    });
-  }
-  return { kind: 'struct', name };
+  const held = members.map((m) => withoutKeys(byNameAlone(m)));
+  const key = JSON.stringify([...held.map((m) => `${m.kind} ${typeKey(m)}`), absence]);
+  const name = UNIONS.add(unionStructName(members, absence), key, (own) => ({
+    key,
+    members: held,
+    absence,
+    decl: {
+      name: own,
+      fields: [
+        { name: 'tag', type: u32T },
+        ...held.map((type, i) => ({ name: unionSlotName(i), type })),
+      ],
+    },
+  }));
+  const readByName =
+    UNIONS.isFirst(name, key) &&
+    members.every((m) => byNameAlone(m) === m && identityKey(m) === typeKey(m));
+  if (readByName) return { kind: 'struct', name };
+  return { kind: 'struct', name, [LOGICAL_UNION]: { members, absence } } as UnionType;
 }
 
 export function unionMembers(t: ShaderType | undefined): readonly ShaderType[] | undefined {
-  return t?.kind === 'struct' ? UNIONS.get(t.name)?.members : undefined;
+  if (t?.kind !== 'struct') return undefined;
+  return (t as UnionType)[LOGICAL_UNION]?.members ?? UNIONS.get(t.name)?.members;
 }
 
 export const unionAbsence = (t: ShaderType | undefined): number =>
-  t?.kind === 'struct' ? (UNIONS.get(t.name)?.absence ?? 0) : 0;
+  t?.kind === 'struct'
+    ? (((t as UnionType)[LOGICAL_UNION] ?? UNIONS.get(t.name))?.absence ?? 0)
+    : 0;
 
 const popCount = (mask: number): number => (mask & 1) + ((mask >> 1) & 1);
 
@@ -71,7 +85,7 @@ export function unionDeclOf(name: string): StructDecl | undefined {
 }
 
 export function unionTagOf(union: ShaderType, member: ShaderType): number {
-  return (unionMembers(union) ?? []).findIndex((m) => typeKey(m) === typeKey(member));
+  return (unionMembers(union) ?? []).findIndex((m) => logicalTypeKey(m) === logicalTypeKey(member));
 }
 
 export function mayBeUnionMember(t: ShaderType): boolean {

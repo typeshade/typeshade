@@ -165,14 +165,13 @@ describe('what a namespace does not hold', () => {
     ).toBe(`${TS_CODES.CLASS_MEMBER} "A" has no function "g".`);
   });
 
-  it('a top-level name that collides with a flattened one is reported', () => {
-    expect(
-      errorsOf(
-        file(
-          `function A_f(): f32 {\n  return 1.\n}\nnamespace A {\n  export function f(): f32 {\n    return 2.\n  }\n}\n`,
-          `  return vec4(A.f(), 0., 0., 1.)`,
-        ),
-      )[0],
-    ).toBe(`${TS_CODES.DUPLICATE_SYMBOL} Duplicate function "A_f".`);
+  it('a top-level name that a member flattens to keeps its name', () => {
+    const r = compile(
+      file(
+        `function A_f(): f32 {\n  return 1.\n}\nnamespace A {\n  export function f(): f32 {\n    return 2.\n  }\n}\n`,
+        `  return vec4(A.f(), A_f(), 0., 1.)`,
+      ),
+    );
+    agree(r, [2, 1, 0, 1]);
   });
 });

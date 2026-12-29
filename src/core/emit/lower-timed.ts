@@ -64,7 +64,7 @@ export function lowerTimed(
     be.preOptimize === undefined ? pre : be.preOptimize(pre),
   );
   const optimized = step('optimize', () =>
-    level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
+    level === undefined || level === 'O2' ? be.optimize(lowered) : optimizeAt(lowered, level),
   );
   const settled = step('settleConstExprs', () => settleConstExprs(optimized));
   const guarded = step('hoistGuardFetch', () => fp64.hoistGuard(settled));

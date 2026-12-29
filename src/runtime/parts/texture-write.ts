@@ -23,4 +23,6 @@ function now(write: TextureWrite): void {
   else write.device.writeTexture(write.texture, plan.bytes, plan.region);
 }
 
-parts.textureWrite = { now, queued };
+export function install(): void {
+  parts.textureWrite = { now, queued };
+}

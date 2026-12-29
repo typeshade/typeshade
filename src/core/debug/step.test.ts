@@ -840,18 +840,11 @@ export function f(a: f32, b: vec2f): f32 {
       precision: 'f64',
     });
 
-  it('names every local the frame can hold, parameters and later declarations alike', () => {
+  it('names every local in scope at the pause, parameters and later declarations alike', () => {
     const s = session();
-    // Walk order: the two parameters, then each declaration as it is written, including the
-    // one inside the `if` body and both spellings (`const` lowers to `let`, `let` to `var`).
-    expect([...s.pause!.frames[0]!.localTypes.keys()]).toEqual([
-      'a',
-      'b',
-      's',
-      'acc',
-      'inner',
-      'last',
-    ]);
+    // Walk order: the two parameters, then each declaration as it is written, in both spellings
+    // (`const` lowers to `let`, `let` to `var`); the `if` body is not in scope here.
+    expect([...s.pause!.frames[0]!.localTypes.keys()]).toEqual(['a', 'b', 's', 'acc', 'last']);
     // At the entry pause only the parameters have values: the rest are declared-but-not-yet,
     // which is the asymmetry `localTypes`' JSDoc promises.
     expect([...s.pause!.frames[0]!.locals.keys()]).toEqual(['a', 'b']);
@@ -869,7 +862,7 @@ export function f(a: f32, b: vec2f): f32 {
   it('keeps reporting a type once the declaration it belongs to has run', () => {
     const s = session();
     // Step past `const s` and `let acc` so both hold values, then read them back.
-    while (s.pause && !s.pause.frames[0]!.locals.has('acc')) s.stepIn();
+    while (s.pause && !s.pause.frames[0]!.localTypes.has('inner')) s.stepIn();
     const f = s.pause!.frames[0]!;
     expect(formatCpuValue(f.locals.get('s')!, f.localTypes.get('s'))).toBe('6');
     expect(formatCpuValue(f.locals.get('acc')!, f.localTypes.get('acc'))).toBe('0');

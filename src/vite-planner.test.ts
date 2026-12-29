@@ -49,6 +49,7 @@ describe('a build in which no module outside the package mentions fuse', () => {
   it('reads a mention in the host and not in the package itself', () => {
     const own = packageDirectory(import.meta.url);
     expect(isOwnModule(own, `${own}core/fuse-plan.ts`)).toBe(true);
+    expect(isOwnModule(own, '\0typeshade-part:1:w:fuse')).toBe(true);
     expect(isOwnModule(own, '/app/src/main.ts')).toBe(false);
     expect(mentionsFuse('await device.fuse((scope) => {})')).toBe(true);
     expect(mentionsFuse("import { fuse } from 'typeshade/fuse'")).toBe(true);

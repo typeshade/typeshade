@@ -1,5 +1,6 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { madeNamer, shownName } from '../../../../core/ir/marked-names.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, isF64, u32T, voidT } from '../../../../core/ir/types.js';
@@ -10,6 +11,7 @@ import { lowerScalarCast } from '../../numeric.js';
 import { retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
+import { SELF } from '../../receiver-name.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
 import { refuseSearchReadings } from './search-readings.js';
@@ -153,25 +155,21 @@ export function lowerValueMethod(
     }
   }
 
-  const taken = new Set<string>();
-  const fresh = (base: string): string => {
-    let name = base;
-    for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
-    taken.add(name);
-    return name;
-  };
+  const fresh = madeNamer([SELF]);
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  if (global) {
+  const mayBeReplaced = fixed && rootBinding?.kind === 'modvar' && scope.runsCode(value);
+  if (global && !mayBeReplaced) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
   } else {
-    const name = fresh(recv.op === 'varref' ? recv.name : 'xs');
-    arrayParam = { name, inout: through !== undefined, arg: recv };
+    const name = fresh(recv.op === 'varref' ? shownName(recv.name) : 'xs');
+    const isWritten = through !== undefined || (global && method === 'fill');
+    arrayParam = { name, inout: isWritten, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
-    reading = through !== undefined ? 'through' : 'value';
+    reading = isWritten ? 'through' : 'value';
   }
   const valueName = fresh('v');
   const counter = fresh('i');

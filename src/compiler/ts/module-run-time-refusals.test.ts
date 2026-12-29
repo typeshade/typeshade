@@ -5,7 +5,7 @@ import { bothRefuse } from '../../testing/both-halves.js';
 
 const MUST_BE_CONSTANT =
   'must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. ' +
-  'It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.';
+  'It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource, or take a component, field or element inside a larger expression.';
 
 const reading = (module: string, read: string): string =>
   `"use typeshade";\n${module}\n@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(${read}, 0, 0, 1); }\n`;

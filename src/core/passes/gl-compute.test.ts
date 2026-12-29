@@ -389,6 +389,62 @@ declare const src: texture_storage_2d<"rgba8snorm", "read">;
     expect(g.vertex).toContain('clamp(');
   });
 
+  it('holds a 3D storage texture as a root its coordinate walks slice by slice (change 0226)', () => {
+    const m = compile(`"use typeshade";
+declare const vol: texture_storage_3d<"r32float", "read_write">;
+@compute([4, 4]) export function main(gid: builtin<"global_invocation_id">) {
+  const size = textureDimensions(vol);
+  textureStore(vol, gid, textureLoad(vol, vec3i(gid) + vec3i(1)) + vec4f(vec3f(size), 0.));
+}
+`);
+    expect(m.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    const g = buildGlCompute(m.module, 'main');
+    expect(g.storageTextures).toEqual([
+      {
+        name: 'vol',
+        format: 'r32float',
+        access: 'read_write',
+        dim: '3d',
+        texel: 'float',
+        size: '_phx_size0',
+      },
+    ]);
+    expect(g.roots.find((r) => r.name === 'vol')).toMatchObject({ space: 'storage', stride: 4 });
+    expect(g.vertex).not.toMatch(/image3D|imageStore|imageLoad/);
+    const side = String.raw`_phx_size0\.s\.`;
+    const inside = (k: string): string =>
+      String.raw`\(\w+\.${k} >= 0\) && \(\w+\.${k} < int\(${side}${k}\)\)`;
+    const clamped = (k: string): string =>
+      String.raw`uint\(clamp\(\w+\.${k}, 0, \(int\(${side}${k}\) - 1\)\)\)`;
+    for (const k of ['x', 'y', 'z']) expect(g.vertex).toMatch(new RegExp(inside(k)));
+    expect(g.vertex).toMatch(
+      new RegExp(
+        String.raw`\(\(uint\(\w+\.z\) \* ${side}y\) \+ uint\(\w+\.y\)\) \* ${side}x\) \+ uint\(\w+\.x\)`,
+      ),
+    );
+    expect(g.vertex).toMatch(
+      new RegExp(
+        String.raw`${clamped('z')} \* ${side}y\) \+ ${clamped('y')}\) \* ${side}x\) \+ ${clamped('x')}`,
+      ),
+    );
+    expect(g.vertex).toContain('uvec3(_phx_size0.s.x, _phx_size0.s.y, _phx_size0.s.z)');
+  });
+
+  it('lets no accessor parameter take the name of a binding (Rule 3.2)', () => {
+    const built = (name: string) => {
+      const m = compile(`"use typeshade";
+declare const ${name}: texture_storage_2d_array<"r32float", "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  textureStore(${name}, gid.xy, 1, textureLoad(${name}, gid.xy, 0) + 1.);
+}
+`);
+      expect(m.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+      return buildGlCompute(m.module, 'main');
+    };
+    const plain = built('q');
+    for (const name of ['c', 'l', 'v']) expect(built(name).vertex).toBe(plain.vertex);
+  });
+
   it('refuses a storage texture passed to a function, naming the function', () => {
     const m = compile(`"use typeshade";
 declare const img: texture_storage_2d<"r32float", "write">;

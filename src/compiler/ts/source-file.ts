@@ -12,11 +12,10 @@ import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from '.
 import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
 import { sourceOrNotInitialized } from './not-initialized-results.js';
-import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
-import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
+import { beginSourceRun, endSourceRun, inUnitRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
@@ -42,6 +41,7 @@ import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { refuseChangedLists } from './changed-list.js';
+import { guardWaitingUnits } from './lower/kernel-guarded.js';
 import { refuseReplacedPlaces } from './replaced-place.js';
 import { refuseUnsetReads } from './unset-fields.js';
 import { sequenceEffects } from './sequence.js';
@@ -77,6 +77,8 @@ import { giveEntryLocations } from './entry-locations.js';
 import { withWrittenStructs } from './written-context.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { readingByParts } from './source-file/reading-by-parts.js';
+import { beginByParts } from './patterns/by-parts.js';
 import { compileLinked } from './source-file/compile-linked.js';
 import { settleDiagnostics } from './source-file/settle-diagnostics.js';
 import { interstageDiagnostics } from './source-file/interstage.js';
@@ -186,12 +188,14 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
 }
 
 function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
-  return withTypeQueries(unit, () => compileParsed(unit, options));
+  return inUnitRun(unit, () => compileParsed(unit, options));
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
-  beginSourceRun(parsed.sourceFile, options);
-  const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
+  const compiled = readingByParts(parsed, options, (read) => {
+    beginSourceRun(parsed.sourceFile, read);
+    return withWrittenStructs(() => compileOneSource(parsed, read));
+  });
   dropWarningsBesideErrors(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
@@ -266,6 +270,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 
   reportMisplacedDirective(sourceFile, directive, diagnostics);
   openExpressionTable(sourceFile);
+  beginByParts(sourceFile);
   resetAbstractConsts(sourceFile);
   analyzeSemantics(sourceFile, diagnostics);
   const enables = collectEnables(sourceFile, diagnostics);
@@ -280,20 +285,13 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     options.numbering,
     emittedStructDecls(structs),
   );
-  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
+  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, structs);
   const glslNames = new Set<string>([
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.name)),
     ...bindings.map((b) => b.name),
   ]);
   const overrides = collectOverrides(sourceFile, diagnostics, symbols, glslNames);
-  let vars = collectModuleVars(
-    sourceFile,
-    diagnostics,
-    symbols,
-    consts,
-    emittedStructDecls(structs),
-    overrides,
-  );
+  let vars = collectModuleVars(sourceFile, diagnostics, symbols, consts, structs, overrides);
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
   const funcs = lowerFunctionsWithKernelLoops(
@@ -338,6 +336,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseChangedLists(shape(), sourceFile, diagnostics);
   refuseReplacedPlaces(shape(), sourceFile, diagnostics);
   const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
+  guardWaitingUnits(funcs);
   refuseUnsetReads(shape(), sourceFile, diagnostics);
   diagnostics.push(...interstageDiagnostics(sourceFile, emittedStructDecls(structs), funcs));
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
@@ -357,8 +356,8 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseTypeParameterMistakes(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
-  vars = settleModule(funcs, consts, vars);
-  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
+  vars = settleModule(sourceFile, shape(), funcs, consts);
+  vars = [...lowerCallCycles(sourceFile, funcs, shape(), structs, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);

@@ -102,6 +102,7 @@ A runtime module or a generated module that uses a part imports it by itself. Co
 ### What stays
 
 - **The default export of a shader file stays the manifest that Rule 11.10 describes**, a plain JSON object with every field. The generated code stands beside it, and the runtime finds it by the identity of that object. A copy of the object has no generated code, so it runs through the general code. A page that imports only the functions of a shader file must still lose the manifest (surface §64), so the link between the two must be one that a bundler can remove.
+  - Amended on 2026-12-28 by change 0223: in a production build, a page whose files only load the program gets the object without the values of `gl` and `glsl`. Every other page keeps every field.
 - No host writes an import for a feature. `device.fuse()` "requires no registration import" (Rule 11.11) stays true.
 - Every refusal of Rule 11.11 stays, with the same sentence: an unknown name, a missing binding, a value of the wrong shape, an unknown entry (OD-13).
 - The WebGL2 tier and the CPU tier run the code that they run today (OD-11, OD-15).
@@ -314,6 +315,25 @@ Deviations of slice 3, open for the owner to see:
 
 - The device limits stay in the page. A short test there is a second copy of the count of `needOfEntry`, and the check of a pipeline would wait for a chunk before it refuses. The most that both could give is about 2,300 bytes (630 with Brotli). The derivation alone gives 842 bytes (223 with Brotli), with a request before the device opens.
 - A pipeline that records waits for the console chunk. When the chunk does not load, `compute()` or `render()` rejects with the error of the load, and the next call asks for it again. Chromium then fetches it again; other browsers were not checked. A first draft of the slice loaded the chunk at the submit. Its independent review found that the first lines then came out of order and that frames held their buffers during the load, so the load moved to the pipeline.
+
+**Amendment, 2026-12-28.** The agent proposed to give a part only to a page that really uses the runtime, and the owner answered "네". Stage 1 gave a module its part for a word alone, so a page that never loaded the program runtime got runtime code (on typeshade.dev 92 pages grew by 4.8 KB of Brotli for a function named `write`). A first rule kept a part where one entry reached both the module and `runtime/parts`. A build of typeshade.dev showed that it did not help: the pages share the module with the Playground, which has the runtime.
+
+The rule now (`src/vite-parts/reach.ts`), for a module that holds a word. A load is an entry or a target of `import()`, with what it takes through static imports. Entries that reach one module, directly or through a chain of entries, are one group (`src/vite-parts/share.ts`): a device can pass between them. A module of this package and a helper of the bundler join none.
+
+1. No entry of the group reaches the registry, over static and dynamic imports: the part is off.
+2. Each load that brings the module also brings the registry: the part is on for the module. A page that loads the runtime with `import()` is not such a case, so its first load holds no part (typeshade.dev loads it this way).
+3. Otherwise the part is off for the module, and on for each module of the group that imports the runtime. It imports it by a `typeshade` name of the package or by a relative or absolute path into the package (typeshade.dev imports it by a relative path). Each word module of the group keeps its part where the group reaches a module that could give a device with no import of the plugin's own.
+4. A build with `treeshake: false` and a library build (`build.lib`) keep the part of every word.
+
+Each part exports `install()`, and an import of the plugin's own calls it. The plugin adds one for each word of a module, and one for each part to a module that imports the runtime, before its first import, so that a part is installed before a module of a cycle calls it. It sets their side effects in `moduleParsed`. While a module is still to parse, each word keeps its part.
+
+Deviations from the text above:
+
+- A part needs no entry in `sideEffects` of `package.json`, against the Implementation line above. `parts/all.ts` alone has one.
+- A page that never loads the runtime holds no part, except in the cases of rules 3 and 4.
+- A device that passes between entries that share no module no longer shares parts. Such entries pass it through `window`, through a chunk that a page loads by its URL, or in a consumer that joins the entries of a build without `build.lib`. The entry without the runtime gets the `TypeError` of a missing part.
+- The graph is that of the modules, not of the code that tree-shaking keeps.
+- A generated module whose `typeshade/runtime/internal` is external still gets no import. A plain Rollup build reads the TypeScript of the package otherwise, and fails on it.
 
 ## What it owes downstream
 

@@ -569,6 +569,28 @@ producer whose consumer needs only two elements: its instrumented storage reads 
 12 to 2, with the same result. This count belongs to that regression, not to the TypeCV pose,
 whose transform needs all 12 elements.
 
+The general unroller has one more limit for GLSL ES 3.00 (`unrollSmallLoops` in `GLSL_PASSES`).
+It keeps a loop that it would otherwise copy when the trips times the body nodes exceed 512,
+where a call counts the body of its callee. After the optimizer, a loop that the unroller would
+copy is there only because it was kept. `src/core/backends/glsl/count-down.ts` writes each of
+those counting down, and measures no size again. The reason is FXC, which ANGLE runs on Direct3D
+11: it unrolls a loop that counts up with no limit on the size, and its time grows with about the
+square of the instructions. WGSL keeps the unrolled form, since each backend has its own
+`optimize`. A kept loop that already counts down stays as written. The count-down is part of the
+GLSL emit, which runs the optimizer at `O2` only.
+
+Two loops are copied whatever their size. A loop whose body uses a list or a struct that holds a
+texture or a sampler needs its copies, since GLSL ES 3.00 takes only a constant index into
+samplers and puts none into a struct. A loop whose body holds a `return` or a `discard` is one in
+which ANGLE takes each derivative as 0 and samples level 0.
+
+On an RTX 2080 with Chrome and Direct3D 11, the link of `capsule-corp-namek-class` fell from
+45.0 s to 21.6 s. Its three such loops are `fbm` and the two normals. A variant that also counted
+down the other large loops, which the unroller never copied, linked in 44.9 s. Each variant was
+linked once. The kept loops are not free on the GPU. At 960x540 the GPU time of a frame rose by
+0.158 ms, about 4% of 3.97 ms, and it was slower in 19 of 20 paired rounds. 8 of 518,400 pixels
+differ by one level.
+
 Finally, `src/core/passes/outline-regions.ts` finds arithmetic regions repeated across functions.
 It abstracts caller-local values into parameters while preserving operand order, literal values
 and types, and creates shared helpers. Loads, helper calls and conditional expressions remain
@@ -762,6 +784,20 @@ the runtime/fuse initial caps and every floor remain unchanged.
 Integration tests retain constructor and method ABI assertions at O1, or in GLSL modules
 without entry specialization. O2 assertions cover the corresponding fused, specialized,
 outlined and cached output. Existing oracle, editor and control-flow checks remain in place.
+
+## The FXC cost of one shader
+
+`typeshade explain --driver fxc <file>` (change 0224) gives, on Windows with Microsoft Edge, the
+link time of each fragment entry through Direct3D 11 and FXC's instruction slots. Use it to compare
+two forms of one shader on one machine:
+
+1. Run the command on the first form.
+2. Run the command on the second form.
+3. Compare the instruction slots.
+
+The count does not depend on the load of the machine, so two runs compare. The link time does, and
+it is a time of that machine only. An instruction slot is not a time on a GPU. The repository's own
+corpus is measured by `bun scripts/driver-cost.ts`, which is not this command.
 
 ## What the numbers do not say
 

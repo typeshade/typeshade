@@ -196,7 +196,10 @@ proven parallel kernel loops (0013), and explicit WebGPU/WebGL2 programs
 (the latter also has the phased compute executor, change 0054).
 The command `typeshade explain <file>` gives the first part of the `explain` report: the
 loops of each entry, how often its functions run and how much text each one adds, by their lines
-in the source, and the texture reads of one run (change 0211). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
+in the source, and the texture reads of one run (change 0211). On Windows, `--driver fxc` adds what
+FXC makes of each fragment entry: the link time on that machine and an instruction count (change
+0224). The count measures generated code, and the report uses it as a measure only: it shows no
+generated text or name (principle 2). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
 runs and what crosses to the GPU, remain goals;
 the lower-level `grad(module, 'f', 'k')` already exists, including a scoped
 function-level reverse mode and `gradCheck`. This is not evidence of automatic

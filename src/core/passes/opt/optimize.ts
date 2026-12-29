@@ -8,8 +8,8 @@
 //
 // STATUS — WIRED into BOTH emit paths (X-GIS #763 H1; this header long claimed "deferred
 // until P3" after P3 had landed). emitModule (backends/wgsl.ts `optimize:`) and
-// emitGlslModule (backends/glsl.ts `optimize:`) each run the full `fixpoint` pipeline
-// over the lowered module on EVERY emit. The f32 concern that once gated the wiring
+// emitGlslModule (backends/glsl.ts `optimize:`) each run `fixpoint` over the lowered
+// module on EVERY emit, GLSL with `GLSL_PASSES`. The f32 concern that once gated the wiring
 // is answered by the real-GPU differential (playground/e2e/_optimizer-gpu-parity.spec.ts,
 // in CI); correctness is further pinned by the per-pass oracle tests, the projection
 // module's oracle bit-equality loop over every proj_* fn
@@ -38,7 +38,8 @@ import { splitLocalStructs } from './sroa/structs.js';
 import { ifConvert } from './if-convert.js';
 import { loopLoadReuse } from './loop-load-reuse.js';
 import { memberFold } from './member-fold.js';
-import { unrollLoops } from './unroll.js';
+import { unrollLoops, unrollSmallLoops } from './unroll.js';
+import { expandedSizes } from './unroll/expanded-size.js';
 import { guardProducers, prepareGuardProducers } from './guard-producers.js';
 
 export type OptPass = (m: ModuleDecl) => ModuleDecl;
@@ -107,6 +108,10 @@ export const DEFAULT_PASSES: readonly OptPass[] = [
   guardProducers,
   dce,
 ];
+
+export const GLSL_PASSES: readonly OptPass[] = DEFAULT_PASSES.map((pass) =>
+  pass === unrollLoops ? unrollSmallLoops : pass,
+);
 
 /** Run an optimizer pass list over a module ONCE, in order, and return the result. Pure — the
  *  input module is not mutated.
@@ -312,13 +317,14 @@ export function fixpointWhere(
   fnReads(m);
   prepareDce(m);
   prepareGuardProducers(m);
+  if (passes.includes(unrollSmallLoops)) expandedSizes(m);
   const run = (fn: FuncDecl): FuncDecl =>
     picks(fn) ? fnFixpoint(fn, m, passes, maxIters, onPass) : fn;
   return { ...m, funcs: m.funcs.map(run) };
 }
 
 // ── Named optimization levels (C-compiler -O0/-O1/-O2) ──
-// emit hardcodes the full pipeline (`be.optimize = fixpoint(m)` = O2). These named
+// emit runs the backend's full pipeline, which is O2 (GLSL runs `GLSL_PASSES`). These named
 // tiers expose the intermediate points so a consumer can emit a debug build (O0,
 // naive — every author-written subexpr verbatim) or a bit-exact build (O1) and, in
 // particular, so the measurement util can A/B the optimizer's effect (O0 vs O2).
@@ -354,7 +360,7 @@ export type OptLevel = 'O0' | 'O1' | 'O2';
  *    deliberately omits const-FOLD on floats, algebraic identities, and LICM — the passes that can
  *    change float semantics and so need the real-GPU f32 differential gate (P3).
  *  • O2 — the full DEFAULT_PASSES (adds constFold + algebraicSimplify + licm). The emit default;
- *    `optimizeAt(m,'O2')` is identical to every backend's `optimize: (m) => fixpoint(m)`. */
+ *    `optimizeAt(m,'O2')` is the WGSL backend's `optimize`; GLSL runs `GLSL_PASSES`. */
 export const LEVEL_PASSES: Record<OptLevel, readonly OptPass[]> = {
   O0: [],
   O1: [constProp, copyProp, deadBranch, cse, cseLocal, gvn, dce],

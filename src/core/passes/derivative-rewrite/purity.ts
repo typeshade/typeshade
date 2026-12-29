@@ -6,7 +6,7 @@ import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
-import { reachesHost } from '../host-calls.js';
+import { writesHostState } from '../host-calls.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
 import type { Call, ModuleFacts, Needs } from './types.js';
 import { blocksOf, walkExprs } from './walk.js';
@@ -35,6 +35,7 @@ const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
 
 const TEXTURE_MEASURES: ReadonlySet<string> = new Set([
   'textureDimensions',
+  'textureDimensions3d',
   'textureNumLayers',
   'textureNumLayersStorage',
 ]);
@@ -175,7 +176,7 @@ export function hostCallIn(
   const writes = fnWrites(facts.m);
   let found = false;
   const see = (e: Expr): void => {
-    if (e.op === 'call' && e !== moved && reachesHost(e.fn, writes)) found = true;
+    if (e.op === 'call' && e !== moved && writesHostState(e.fn, writes)) found = true;
   };
   walkExprs(stmts, see);
   for (const s of headers)

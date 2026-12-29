@@ -1,5 +1,5 @@
-import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { i32T } from '../../../core/ir/types.js';
+import type { Expr, Stmt } from '../../ir/nodes.js';
+import { i32T } from '../../ir/types.js';
 
 type For = Extract<Stmt, { s: 'for' }>;
 type Step = () => readonly Stmt[];

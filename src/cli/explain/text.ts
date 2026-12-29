@@ -1,13 +1,19 @@
 import type { Place } from '../../core/explain/count.js';
 import {
   CALLED_BY_A_HOST,
+  DRIVER_NOT_YET,
+  DRIVER_SEVERAL_VERTICES,
+  GLSL_REFUSED,
+  type DriverRecord,
   type EntryRecord,
   type FileRecord,
   type FunctionRow,
   type LoopRow,
+  type NotReported,
   type TargetRecord,
   type TargetTable,
 } from './report.js';
+import { deviceOf } from './edge.js';
 import { table, type Column } from './table.js';
 
 export const FUNCTIONS_SHOWN = 12;
@@ -178,7 +184,41 @@ function targetLine(title: string, t: TargetRecord): readonly string[] {
   return [];
 }
 
-function entryLines(entry: EntryRecord, home: string): readonly string[] {
+const DRIVER_LABEL = 31;
+
+function driverRecordLines(record: DriverRecord): readonly string[] {
+  if (!('linkMilliseconds' in record)) {
+    const why = record.notReported;
+    const what = why === DRIVER_SEVERAL_VERTICES ? 'not reported yet' : 'no number';
+    const said = why.startsWith(GLSL_REFUSED) ? GLSL_REFUSED : oneLine(why);
+    return [`  driver compiler: FXC, ${what}: ${said}`];
+  }
+  const number = (label: string, value: string, by: string) =>
+    `    ${label.padEnd(DRIVER_LABEL)}${value}   (${by})`;
+  const seconds = `${(record.linkMilliseconds / 1000).toFixed(1)} s`;
+  const where = `${record.browser ?? 'Edge'}, ${deviceOf(record.renderer)}, Direct3D 11`;
+  return [
+    `  driver compiler: FXC, linked with ${record.linkedWith}`,
+    number('link time on this machine', seconds, where),
+    record.instructionSlots === null
+      ? `    ${'instruction slots'.padEnd(DRIVER_LABEL)}not read: ${record.notReported!}`
+      : number('instruction slots', String(record.instructionSlots), record.compiler!),
+  ];
+}
+
+function driverLines(entry: EntryRecord, notReported: readonly NotReported[]): readonly string[] {
+  if (entry.driver !== undefined) return driverRecordLines(entry.driver);
+  return notReported
+    .filter((n) => n.what.startsWith(DRIVER_NOT_YET))
+    .filter((n) => n.name === entry.name && n.line === entry.line)
+    .map((n) => `  driver compiler: FXC, not reported yet: ${n.what.slice(DRIVER_NOT_YET.length)}`);
+}
+
+function entryLines(
+  entry: EntryRecord,
+  home: string,
+  notReported: readonly NotReported[],
+): readonly string[] {
   const where = entry.file === home ? '' : ` of ${entry.file}`;
   const head = `${entry.name}, @${entry.stage}, line ${String(entry.line)}${where}`;
   const notes = TARGETS.flatMap(([title, key]) => targetLine(title, entry[key]));
@@ -186,7 +226,13 @@ function entryLines(entry: EntryRecord, home: string): readonly string[] {
     const t = entry[key];
     return 'loops' in t ? [[title, t]] : [];
   });
-  const lines = [head, '', ...(notes.length === 0 ? [] : [...notes, ''])];
+  const driver = driverLines(entry, notReported);
+  const lines = [
+    head,
+    '',
+    ...(driver.length === 0 ? [] : [...driver, '']),
+    ...(notes.length === 0 ? [] : [...notes, '']),
+  ];
   if (tables.length === 0) return lines;
   const unknown = unknownLines(tables, home);
   return [
@@ -217,7 +263,7 @@ export function explainText(file: FileRecord): string {
     ...(file.entries.length === 0
       ? ['no entry: nothing in this file runs without a call from another file or a host', '']
       : []),
-    ...file.entries.flatMap((e) => entryLines(e, file.file)),
+    ...file.entries.flatMap((e) => entryLines(e, file.file, file.notReported)),
     ...kernels.map((n) => `not reported yet: ${n.name}, line ${String(n.line)}, ${n.what}`),
     ...unreachedLine(file),
     ...(kernels.length + file.reachedByNoEntry.length === 0 ? [] : ['']),

@@ -2,6 +2,7 @@
 
 import { writtenLine } from './written-context.js';
 import type { SourceFile } from 'typescript/ast';
+import { shownName } from '../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { sourceSpanOf } from '../../core/ir/span.js';
@@ -123,7 +124,7 @@ class Wording {
   }
 
   private local(ir: string): string {
-    return this.names.locals.get(ir) ?? ir;
+    return shownName(this.names.locals.get(ir) ?? ir);
   }
 
   private value(ir: string): string {
@@ -167,7 +168,7 @@ class Wording {
         if (r.why === 'push-mixed')
           return `${why} ${this.line(r.at)} writes "${this.local(r.name)}" in place, and the loop also pushes onto it. Push every element, or write every element in place.`;
         if (r.target.type.kind === 'storage-texture')
-          return `${why} ${this.line(r.at)} stores into "${this.expr(r.target)}" at a texel two iterations can share. ${this.texelRemedy(counter)}`;
+          return `${why} ${this.line(r.at)} stores into "${this.expr(r.target)}" at a texel two iterations can share.${r.target.type.dim === '3d' ? '' : ` ${this.texelRemedy(counter)}`}`;
         return `${why} ${this.line(r.at)} writes "${this.expr(r.target)}", an element two iterations can share. ${this.indexRemedy(counter)}`;
       case 'R4':
         if (r.why === 'reads-pushed' && r.read.type.kind === 'collection') {

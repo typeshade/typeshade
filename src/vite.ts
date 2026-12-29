@@ -31,17 +31,17 @@ import {
   formatBuildErrors,
   formatBuildNotes,
   hostFace,
-  hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
-import {
-  isSymbolicLink,
-  linkedViewRefusal,
-  type LinkFs,
-} from './compiler/ts/host-face/view-link.js';
+import { writeView, type ViewFs } from './vite-host-view.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
-import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
-import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
+import {
+  loadModules,
+  resolveSecondModule,
+  secondModuleOf,
+  secondModuleText,
+} from './vite-second-modules.js';
+import { takesLoadForm } from './vite-load-form.js';
 import { cpuStubText, resolveCpuStub } from './vite-cpu-stubs.js';
 import { cpuOnlyCallsOf, cpuOnlyRefusal, type RenderedModules } from './vite-cpu-refusal.js';
 import {
@@ -58,27 +58,27 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
-import { holdsEveryPart } from './vite-build-kind.js';
+import {
+  holdsEveryPart,
+  configOfEnvironment,
+  writesOneFile,
+  type BuildConfig,
+} from './vite-build-kind.js';
 import { partsPlugin, shipsParts } from './vite-parts.js';
 
 interface Compiled {
   readonly source: string;
+  readonly loads: boolean;
   readonly reads: ReadonlyMap<string, string | undefined>;
   readonly face: HostFace;
 }
 import { hostConsole } from './core/host-globals.js';
 import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
-interface NodeFs extends LinkFs {
-  readFileSync(path: string, encoding: 'utf8'): string;
-  writeFileSync(path: string, text: string): void;
-  statSync(path: string): { isFile(): boolean };
-}
-
-let fsPromise: Promise<NodeFs> | undefined;
-const nodeFs = (): Promise<NodeFs> => {
+let fsPromise: Promise<ViewFs> | undefined;
+const nodeFs = (): Promise<ViewFs> => {
   const specifier: string = 'node:fs';
-  return (fsPromise ??= import(specifier) as Promise<NodeFs>);
+  return (fsPromise ??= import(specifier) as Promise<ViewFs>);
 };
 
 export type { TypeshadeTiers };
@@ -197,7 +197,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     );
   const tiers = options.tiers === undefined ? undefined : checkedTiers(options.tiers);
   let dev = false;
-  let ssr = false;
+  let built: BuildConfig | undefined;
   let root: string | undefined;
   const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
   let flagStubbed = false;
@@ -209,7 +209,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
   const plugin: TypeshadeVitePlugin & {
     configureVitest(context: VitestPluginContext): void;
-    options(input: { readonly plugins?: unknown }): object | null;
+    options(input: { readonly plugins?: unknown; readonly output?: unknown }): object | null;
   } = {
     name: 'typeshade',
     enforce: 'pre',
@@ -228,7 +228,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configResolved(config) {
       dev = config.command === 'serve';
       root = config.root;
-      ssr = Boolean((config as { readonly build?: { readonly ssr?: unknown } }).build?.ssr);
+      built = config as BuildConfig;
     },
     configureVitest(context) {
       context.defineCacheKeyGenerator(
@@ -246,8 +246,15 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       );
     },
     options(input) {
-      if (dev || holdsEveryPart(this, ssr) || !shipsParts(packageSources, moduleUrl)) return null;
-      return { ...input, plugins: [input.plugins, partsPlugin(packageSources, moduleUrl)] };
+      const everyPart = holdsEveryPart(this, Boolean(built?.build?.ssr));
+      if (dev || everyPart || !shipsParts(packageSources, moduleUrl)) return null;
+      const own = configOfEnvironment(this, built);
+      const parts = partsPlugin(packageSources, moduleUrl, {
+        oneFile: writesOneFile(input.output, own),
+        library: Boolean(own?.build?.lib) && own?.isWorker !== true,
+        shakes: (input as { readonly treeshake?: unknown }).treeshake !== false,
+      });
+      return { ...input, plugins: [input.plugins, parts] };
     },
     buildStart() {
       if (!dev && when === 'always')
@@ -260,7 +267,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         const stub = resolveCpuStub(packageSources, source, importer);
         if (stub !== undefined) return stub;
       }
-      return resolveGlModule(source, importer) ?? resolveCpuModule(source, importer);
+      return resolveSecondModule(source, importer);
     },
     async load(id) {
       const stub = cpuStubText(id);
@@ -268,7 +275,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
         return stub;
       }
-      if (!GL_QUERY.test(id) && !CPU_QUERY.test(id)) return null;
+      if (secondModuleOf(id) === undefined) return null;
       return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
@@ -308,14 +315,15 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           return undefined;
         }
       };
-      const wantsGl = GL_QUERY.test(id);
-      const wantsCpu = CPU_QUERY.test(id);
+      const second = secondModuleOf(id);
+      const loads = await takesLoadForm(this, path);
       const known = compiled.get(path);
       let face: HostFace;
       if (
-        (wantsGl || wantsCpu) &&
+        (second !== undefined || loads) &&
         known !== undefined &&
         known.source === code &&
+        known.loads === loads &&
         [...known.reads].every(([file, text]) => readDocument(file) === text)
       )
         face = known.face;
@@ -331,6 +339,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           },
           glModule: `./${path.split('/').pop()!}?typeshade-gl`,
           ...(dev ? {} : { cpuModule: `./${path.split('/').pop()!}?typeshade-cpu` }),
+          ...(loads ? loadModules(path) : {}),
           ...(records()
             ? { console: 'gpu' as const }
             : when === 'never'
@@ -341,32 +350,24 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
           ...(!dev && tiers !== undefined ? { tiers } : {}),
         });
-        compiled.set(path, { source: code, reads, face });
+        compiled.set(path, { source: code, loads, reads, face });
       }
       // The files the module imports, so an edit to one rebuilds this module (Rule 3.9). Rollup
       // and Vite call a plugin hook with their context as `this`; a direct call has none.
       const context = this as unknown as { addWatchFile?: (id: string) => void } | undefined;
-      for (const file of face.files) if (file !== path) context?.addWatchFile?.(file);
+      for (const file of face.files)
+        if (file !== path || second !== undefined) context?.addWatchFile?.(file);
       if (face.code === undefined || face.view === undefined) {
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
-      if (!wantsGl && !wantsCpu)
+      const writesViewAndNotes = second === (face.load === undefined ? undefined : 'load');
+      if (writesViewAndNotes)
         for (const note of formatBuildNotes(face.diagnostics))
           hostConsole().info(`typeshade: ${note}`);
-      if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
-      if (wantsCpu) return { code: face.cpu ?? 'export default () => ({});\n', map: null };
-      if (!dev && !holdsCpuTier(tiers)) cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
-      const viewPath = hostViewPath(path);
-      let current: string | undefined;
-      try {
-        if (fs.statSync(viewPath).isFile()) current = fs.readFileSync(viewPath, 'utf8');
-      } catch {
-        current = undefined;
-      }
-      if (current !== face.view) {
-        if (isSymbolicLink(fs, viewPath)) throw new Error(linkedViewRefusal(viewPath));
-        fs.writeFileSync(viewPath, face.view);
-      }
+      if (second === undefined && !dev && !holdsCpuTier(tiers))
+        cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
+      if (writesViewAndNotes) writeView(fs, path, face.view);
+      if (second !== undefined) return { code: secondModuleText(face, second, path), map: null };
       return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };

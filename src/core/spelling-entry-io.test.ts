@@ -222,9 +222,10 @@ interface O { p: builtin<"position">; ${n}: location<0, f32>; }
 `;
   const bareOnOneSide = (
     n: string,
-  ): string => `${STORAGE}interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+  ): string => `${STORAGE}function h(x: f32): f32 { return ${callOf(n, 'x')}; }
+interface O { p: builtin<"position">; ${n}: location<0, f32>; }
 @vertex export function vs(${INDEX}): O { return { p: ${POSITION}, ${n}: 0.25 }; }
-@fragment export function fs(${n}: location<0, f32>): vec4 { return vec4(${callOf(n, n)}, 0.5, 0., 1.); }
+@fragment export function fs(${n}: location<0, f32>): vec4 { return vec4(h(${n}), 0.5, 0., 1.); }
 `;
   const attributeToo = (n: string): string => `${STORAGE}interface A { ${n}: location<0, f32>; }
 interface O { p: builtin<"position">; ${n}: location<0, f32>; }

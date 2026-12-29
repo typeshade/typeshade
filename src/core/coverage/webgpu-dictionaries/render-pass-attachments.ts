@@ -63,7 +63,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'use a 2D texture; omit depthSlice',
-      'a slice of a 3D texture; the `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts` refuses a dimension other than 2d',
+      'a slice of a 3D texture; `recordPass` of `src/runtime/gl-draw/record-pass.ts` refuses a 3D colour target',
     ),
   },
   {
@@ -72,7 +72,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.resolveTarget`',
     covers: ['GPURenderPassColorAttachment.resolveTarget'],
     evidence:
-      'src/runtime/runtime/frame.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"',
+      'src/runtime/runtime/frame.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw/render-programs.ts#checkTier~"a multisampled target is not supported"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host records its own pass with a resolve target'),
       3,

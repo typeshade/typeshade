@@ -1,6 +1,7 @@
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { madeNamer } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, voidT } from '../../../core/ir/types.js';
@@ -13,6 +14,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
+import { readsParameter, refuseReorderedKeys } from '../function-values/passed-keys.js';
 import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
@@ -21,10 +23,10 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { lengthIsKnown } from '../array-size.js';
 import { fixedLengthOf } from './fixed-length.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
-import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { KERNEL_LOOPS, STOPS_EARLY } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
-import { writtenReceiver } from './array-methods/written-receiver.js';
+import { EVERY_ELEMENT, writtenReceiver } from './array-methods/written-receiver.js';
 import { errorsOf } from './function/errors-of.js';
 import { noteMisfit } from '../use-inference/running-double.js';
 
@@ -235,6 +237,19 @@ export function lowerArrayMethod(
   }
   const keys = scope.capturesOf(f.name);
   const own = f.params.length - keys.length - bound.length;
+  const handed = f.params.slice(keys.length, keys.length + own).map((p) => p.type);
+  if (
+    refuseReorderedKeys(
+      full,
+      { params: handed, ret: f.ret },
+      (i) => readsParameter(f, keys.length + i),
+      ret,
+      args[0]!,
+      sourceFile,
+      diagnostics,
+    )
+  )
+    return undefined;
   if (method === 'map' && f.ret.kind === 'void') {
     if (refusedAsValue(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(
@@ -286,13 +301,7 @@ export function lowerArrayMethod(
   );
   if (receiver === undefined) return undefined;
   const capParams = f.params.slice(0, keys.length).map((p) => ({ ...p }));
-  const taken = new Set(capParams.map((p) => p.name));
-  const fresh = (base: string): string => {
-    let name = base;
-    for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
-    taken.add(name);
-    return name;
-  };
+  const fresh = madeNamer(capParams.map((p) => p.name));
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let byValue: { name: string; arg: Expr } | undefined;
   let arrayIn: Expr;
@@ -359,6 +368,7 @@ export function lowerArrayMethod(
   );
   if (built === undefined) return undefined;
   if (kernelArray) KERNEL_LOOPS.add(built);
+  if (kernelArray && !EVERY_ELEMENT.has(method)) STOPS_EARLY.add(built);
   const leading = captureArguments(built, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   return {

@@ -42,3 +42,32 @@ function sum(ys: array<f32, 3>, k: f32): f32 { let t = 0.; for (let i = 0; i < 3
     expect(wgsl).not.toContain('ptr<function');
   });
 });
+
+const mixed = (local: string): string => `class S { a: f32 = 1.; b: f32 = 2.; }
+function mixin(o: S, r: S, k: i32): void { for (let i = 0; i < k; i++) { o.a += r.a * r.b; if (o.a > 9) { return; } } }
+@fragment export function fs(x: location<0, f32>): vec4 {
+  const ${local} = new S(); ${local}.a = x;
+  const q = new S();
+  mixin(q, ${local}, 2);
+  return vec4(q.a, ${local}.a, 0., 1.);
+}`;
+
+describe('a read-only argument named like a parameter that the callee writes', () => {
+  it('is handed by pointer, as under any other name (#3384)', () => {
+    const named = wgslOf(mixed('o'));
+    expect(named).toContain('mixin(&q, &o, 2);');
+    expect(named).toBe(wgslOf(mixed('w')).replace(/\bw\b/g, 'o'));
+  });
+
+  it('is still passed by value when the callee writes the module variable by its name', () => {
+    const wgsl = wgslOf(`class S { a: f32 = 1.; b: f32 = 2.; }
+let G: S;
+function mixin(r: S, k: i32): void {
+  let t: f32 = 0;
+  for (let i = 0; i < k; i++) { t += r.a; if (t > 9) { break; } }
+  G.a += t;
+}
+@fragment export function fs(): vec4 { G = new S(); mixin(G, 2); return vec4(G.a); }`);
+    expect(wgsl).not.toContain('mixin(&G');
+  });
+});

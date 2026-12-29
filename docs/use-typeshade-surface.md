@@ -753,12 +753,12 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, an instance member a class that extends declares as another kind than its base, a static setter with no getter that is read, a static getter or a static the program writes read in a module constant, a static field of a mixin that reads a `this.x` which the applying class declares again, an exported member of a namespace over an inherited getter with no setter or with a setter that has a body, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | A call that passes an object to a parameter that its function writes, with a later argument that may put another one in its place, where that is not certain, where something writes into the first object before, where the function gives the object back, or where the object came in as a parameter | `TS8099`: the function writes into the object from before, as TypeScript does, and here the compiler cannot tell the two apart. Take the later argument in a `const` on a line of its own first to write into the new object. In every other case the call is taken, and the new object keeps its value (Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
 | A list assignment that may change its own list: `[gz[f()], n] = ga` where `f` writes an element of `ga`, `[ga[1], ga[0]] = f()` where `f` may give back an array that has a name, and a choice of lists with a `??` in one arm | `TS8099`: TypeScript reads each element just before it stores it, which is not supported yet for these. Write one assignment for each place, copy the list with `.slice()`, or write the choice as an `if` (Rule 7.9) |
-| A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
+| A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`), or an array method of a kernel function whose callback replaces it | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
 | A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
 | In a file with no `import` or `export`, a declaration of a type name of the library (§28) | `TS8023`, once, on the name, in the compiler and in the editor (change 0217) |
 | In a module (a file with an `import` or an `export`), a type argument on a declaration of a builtin type name that takes none: `vec3<f32>` beside `interface vec3`, `array<f32, 4>` beside `interface array` (§2) | `TS8002`, `Type arguments are not supported yet (got "vec3<...>").` The editor adds TypeScript's TS2315, as it does for `Foo<f32>` (change 0217) |
@@ -1236,8 +1236,11 @@ integer one can bound a loop, and the CPU oracle computes the same call. A const
 (a bit builtin, some integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the GLSL holds its value:
 `const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation with a typed operand (`i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A conversion of written numbers has one value (Rule 5.6), so `i32(round(2.5))` is 2. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
-not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
-take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
+not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`) or read a resource.
+A constant may be one part of an earlier constant, when the part is its whole value:
+`const a = UP.x`, `const b = u.k`, `const c = xs[1]` and the swizzle `const s = v.zx`
+([#3337](https://github.com/typeshade/typeshade/issues/3337)). A component, a field or an element
+inside a larger expression is refused: `vec3(UP.x, 0., 0.)`, even though both writers
 would fold it. `XS.length` is a constant too, so an array constant can bound a loop. An array
 **of arrays** is not supported yet in a module constant (Rule 1.2). The GLSL backend does not
 flatten it. Write one `array<f32, 4>` indexed by `row * width + column`.
@@ -1325,8 +1328,8 @@ an `f32` constant that narrows one. Each function that reads the constant comput
 shader runs (Rule 6.3), as it does for an `f32` operation past the range (§22):
 `const FAR: vec2f64 = vec2f64(1e30, 1.) * 1e30;` is an infinity and `1e30` on the GPU.
 
-Declared-function calls, resources, field or element reads and nonconstant operands retain their
-refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+Declared-function calls, resources, field or element reads inside a larger expression and
+nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -1366,6 +1369,41 @@ function value (`TS8099`); a rest element and a default (`TS8099`); a member `Ma
 other module can import; and a member handed to a function that takes one, `ap(Math.sqrt, x)`
 (`TS8099`). A `let` of a constant member copies the number, as `let p = Math.PI` does, in a
 function body. `console` and every other object stay refused.
+
+### A destructuring pattern at module scope
+
+A pattern in a `const` of a file or of a namespace's body is the constants and the function names
+that it stands for (Rule 6.3, §14,
+[#3337](https://github.com/typeshade/typeshade/issues/3337)). Each name is the constant or the
+function alias that you write by hand, also when the statement has `export`:
+
+```ts
+function h(a: f32): f32 { return a * 5.; }
+const v = vec2(1., 2.);
+const xs = [3., 4., 5.];
+
+const { h: g, k } = { h, k: 3. };   // const g = h;     const k = 3.;
+const [p, , q] = [h, 1., 2.];       // const p = h;     const q = 2.;
+const { x, y: b } = v;              // const x = v.x;   const b = v.y;
+const [first] = xs;                 // const first = xs[0];
+
+export function f(t: f32): f32 { return g(k) + p(t) + q + x + b + first; }
+```
+
+The source is a written object or list, a constant of a vector, a struct or an array, a namespace, a
+class with statics, a module namespace (`import * as M`), or an object of a plain TypeScript file, with
+its lists and its nested objects. A written source may stand in parentheses, or with `as const` or `!`.
+A nested pattern reads a part of a part. A list pattern, and a pattern over a value that is no name,
+emit one more constant that holds the source, `_d`. The file does not export it. A written element
+that no name takes stays in the program as such a constant.
+
+These stay refused, once in both halves: a default, a rest element, a key that is no plain name, a type
+annotation on an object pattern, a `let`, a member that the source does not have, a list pattern
+longer than its source, and a source with no constant value. TypeScript refuses a field of a written
+object that no name takes, `const { a } = { a: 1., b: 2. }`, and the compiler does too. An object
+literal with a method, an accessor or a spread is refused (`TS8014`).
+
+### An array or an object of functions
 
 A top-level `const` may hold functions the file declares, in an array or an object (Rule 6.3, change
 0214). The elements are function values, so an index known only at run time chooses one:
@@ -2018,6 +2056,26 @@ block may hold two such declarations.
 An object pattern takes no type annotation, since each name takes the type of the field it
 reads. Defaults (`{ x = 1. }`), rest (`{ ...r }`) and computed field names remain refused.
 
+An object pattern over an object literal does not need a struct of the same fields
+([#3337](https://github.com/typeshade/typeshade/issues/3337)). Each name takes the value of its
+field, and a value may be a function:
+
+```ts
+const { h: g, k } = { h, k: 3. };   // const g = h;   const k = 3.;
+const { k: n, h: m } = N;           // a namespace, a class's statics or a module namespace
+```
+
+The values are evaluated once, in the order written in the literal. In a function, a literal that can
+build the one declared struct with its fields builds it, and each name has the type of that field:
+with `class Q { a: f32; k: u32 }`, `const { a, k } = { a: 1, k: 3 }` makes `a` an `f32` and `k` a
+`u32`. A literal that cannot build one struct gives each name its written value: no struct has the
+fields, two structs have them, or a value has another type than its field. A pattern at module scope
+never builds a struct: `const { a } = { a: 1 }` is `const a = 1`, an integer-written constant that
+takes its type from each use (§12).
+
+An empty pattern evaluates its source and binds nothing, as in JavaScript: `const {} = t()` calls
+`t` once. Over a namespace, a class's statics or a module namespace it is no code at all.
+
 A pattern over `Math`, `const { sqrt, PI: pi } = Math`, binds each name to the member of its key
 and lowers to nothing: the name is an alias of the member, not a local that reads a field (§12,
 change 0113). It takes no annotation, and a rest element, a default, a computed name and a nested
@@ -2037,6 +2095,10 @@ const [a, b]: [u32, u32] = [1, 2];
 A tuple or `array<T, N>` annotation supplies the initializer's type under the existing rules.
 Without one, a list in this binding context infers its element type and fixed length exactly
 as `array(...)` does: elements must agree, and bare integer literals default to `f32`.
+A list that can be one array stays one array, with the element type that its elements share:
+`const [a, b] = [1, x]` gives two `f32` values for an `f32` `x`. A list that cannot be one array gives
+each name its element, as if declared by hand: `const [g, k] = [h, 2.]`, and a number beside a vector
+or an `f32` beside a `u32` ([#3337](https://github.com/typeshade/typeshade/issues/3337)).
 Nested object and array patterns reuse ordinary field access, including getters and access
 control. Each bound name keeps its own type, source location, scope and `const` or `let`
 mutability. A `let` binding copies its value; changing it does not write the source array.
@@ -2322,7 +2384,11 @@ change 0162). A function written and called where it is written, `(() => 1.)()`,
 read as a value, `o.m`, are function values too. A `const` that writes a function
 type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
 that type and may call `g`. At the top of a file or of a namespace it is a function as `const g =
-(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A function written in the call is a local function of the body
+(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A generic
+function takes another name the same way, at the top of a file, in a function's body, or in a static
+field that nothing writes (`static k = scale`, called as `C.k(x)`). A call of
+that name is a call of the function, so `const g = scale` makes `g<f32>(x)` the call
+`scale<f32>(x)`, and each call has its own type arguments. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
@@ -2360,9 +2426,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
-member of a base class, where the compiler cannot tell which function it gives. Compare with a
-function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the file.
+An optional function follows §76: `g === f` is false where `g` is absent. `B.m === f` compares the
+function that the nearest static `m` of the class chain names, holds or, for a getter, returns.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -3518,12 +3584,20 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name. A call of a builtin function that such a name hides is `TS8004` (§28).
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
 that repeats a parameter. A module value and a function parameter or body local occupy
-different scopes, so their shared spelling is valid (issue #429). The debug stepper reports a local by its IR name for now, so a shadowed `p`
-steps as `p_1`.
+different scopes, so their shared spelling is valid (issue #429). The debugger does too: at a pause, a frame lists `p` once, with the value
+of the `p` that is in scope at that statement, and a watch of `p` reads the same one. A frame of a recursive function still
+lists its locals by IR name.
 
 ---
 
@@ -4174,7 +4248,9 @@ with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
 **Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
 naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is); a parameter called `self_` is refused.
+on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
+function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
+its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -4347,9 +4423,9 @@ returns (mark the class abstract, or give the member a body), an `abstract` over
 of a method whose body is not (remove `abstract`), a class that is not abstract and leaves an
 abstract method or accessor of its base unimplemented (write it there), a call of a method on
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
-one, a member a class that extends declares as another kind than its base does, a method that
+one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
-value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
+value that is dropped, and one that returns nothing used as a value.
 A field holding an arrow function was on this list; it is the method it is written as now
 (below). A write to
 `this` in a base's body called through `super` was refused too, since that body read its object
@@ -5082,7 +5158,7 @@ method is the class the call names.
 Refused, with the fix: a static field that the program writes and that holds a function;
 type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
-A class that extends keeps the kind each member has above it, as TypeScript requires: a field
+A class that extends keeps the kind each instance member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
 was (TS2425); a method, an accessor and a field of a shader type may not stand in for one another
 either. Those that did not involve a function field compiled before, to the derived class's member
@@ -5219,7 +5295,10 @@ function is lowered once.
 
 A namespace is a named group of functions and constants, and the module holds both, so the
 members flatten to `Ns_member`, the joining a method and a static field already take (roadmap
-0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)):
+0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
+flattens to the name of an exported one, the exported member keeps the name and the private one
+takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
+name before both:
 
 ```ts
 namespace Palette {
@@ -5638,9 +5717,17 @@ the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
 `TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
 the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
 `vec3(1.)` still builds the library's vector. In a file with no `import` or `export`, a
-`namespace sin` merges with the library's function, and `sin(x)` calls that function. A call in a
-generic function that nothing calls, and a call `N.C()` of a class `C` of a namespace, do not say
-this sentence yet.
+`namespace sin` merges with the library's function, and `sin(x)` calls that function.
+
+A constant, a variable or a parameter that holds a value hides a function of its name too, the
+library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" is not a function
+that can be called here. Give the declaration another name to call the "sin" that it hides.` One that
+holds a function is called.
+
+A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
+call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
+pattern binds (`const { h: g } = { h };`) is called as the function it names, at module scope and in
+a function (§12, §14).
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
@@ -5791,7 +5878,7 @@ class's own. `const AgedParticle = Aged(Particle)` names an application, and a c
 that name; the const holds a class, so it is no module constant and folds to nothing.
 
 **A mixin may carry what a class carries.** A constructor, including one that calls `super(…)`
-over a base that has one; a static function, which becomes the applying class's; a field typed
+over a base that has one; a static function or a static field, which becomes the applying class's; a field typed
 `builtin<"...">` or `location<n, T>`, or with no attribute, or with the decorated form of the
 migration release, which reaches entry I/O the way any field does; a method
 reading a field of the base it was mixed over.
@@ -5807,9 +5894,11 @@ its parameters to `super(…)`.
 **`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
 A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
-a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
-that holds an arrow function, has one place for each class. So a `super.k` that names one a
-declaration over the mixin replaces is refused (TS8035).
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`), and so is a static arrow
+function that does not name `this`, where an exported member of a namespace merged with the class
+replaces it. Another static field has one place for each class. So a
+`super.k` that names one a declaration over the mixin replaces is refused (TS8035). A static field
+of a mixin that nothing reads is left out of the shader, and its initializer is not checked.
 
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
@@ -6114,6 +6203,27 @@ export function paint(gid: builtin<"global_invocation_id">): void {
 textureStore(dst, at, vec4<f32>(uv.x, uv.y, 0.5, 1.0));
 ```
 
+**A 3D storage texture** (change 0226) is `texture_storage_3d<F, A>`. `textureStore` and
+`textureLoad` take a `vec3i` or `vec3u` coordinate, and `textureDimensions` gives a `vec3u`, so a
+volume has no layers and no level. The formats and the access modes are those of the 2D form, and
+the host binds a `Texture` or view with `dimension: '3d'` (§69). `texture_storage_1d` is not
+supported yet. The WebGL2 program runtime binds a 3D `Texture` to it too (§69). A kernel function
+takes no 3D storage texture yet (§65).
+
+```ts
+declare const density: texture_storage_3d<"rgba16float", "write">;
+
+@compute([4, 4, 4])
+export function fill(id: builtin<"global_invocation_id">): void {
+  textureStore(density, id, vec4(1.));
+}
+```
+
+```wgsl
+@group(0) @binding(0) var density: texture_storage_3d<rgba16float, write>;
+textureStore(density, id, vec4<f32>(1.0));
+```
+
 **WGSL only.** GLSL ES 3.00 has no image load/store at all — that is ES 3.10 — so a module
 carrying one emits WGSL alone, as a storage buffer or an atomic does; `compile()` emits no GLSL
 text for it, and a storage texture on the WebGL2 tier is a runtime texture (§69, Rule 11.11). Measured on a driver
@@ -6123,7 +6233,8 @@ layout qualifier: not supported`, and asking for the extension that would bring 
 
 **On WebGL2, a compute entry's storage texture is memory.** A compute entry still runs on
 WebGL2 (change 0054, fifth amendment): its pass program holds each storage texture it reaches
-as a memory root of words, four a texel, the texels in row order and layer after layer. The
+as a memory root of words, four a texel, the texels in row order and layer after layer, or for a
+3D texture slice after slice. The
 executor reads the texture into the root before the first pass and draws the root back into the
 texture after the last, so a store takes the write log and the phased order every other store
 takes (§25). A store outside the texture is dropped, and a load outside it reads the nearest
@@ -6449,9 +6560,9 @@ opaque black, a depth gather the far plane (four 1s — nothing occludes), a gat
 is the gate's evidence on the Tint half.
 
 **Not here, by the audit's word.** The offset variants of every sampling builtin,
-`textureNumLevels`, `textureSampleBaseClampToEdge`, `texture_external`, the storage 1d and 3d
-textures: the spec audit lists each with its portability, and they become their own items
-rather than riding this one. `u32` array indices and levels, where WGSL takes either integer,
+`textureNumLevels`, `textureSampleBaseClampToEdge`, `texture_external`, the storage 1d texture:
+the spec audit lists each with its portability, and they become their own items rather than
+riding this one. `u32` array indices and levels, where WGSL takes either integer,
 were on this list until §42 took them.
 `textureNumSamples` and `texture_depth_multisampled_2d` were on this list until §37 took them.
 
@@ -7151,7 +7262,7 @@ coordinate; got vec2i.`, and `textureLoad(t, vec2(0., 0.), 0)` is `textureLoad o
 texture_2d<f32> takes an integer coordinate, an i32 or a u32; got vec2.` A storage texture
 is checked like every other one, where its coordinate was previously left to nobody:
 `textureStore(dst, vec3i(0, 0, 0), …)` on a `texture_storage_2d` is `takes a vec2 coordinate;
-got vec3i.`
+got vec3i.`, and a `vec2` on a `texture_storage_3d` is `takes a vec3 coordinate; got vec2u.`
 
 A bare number is still retargeted rather than refused, because a literal has no type of its own
 on this surface: `textureSampleLevel(t, s, uv, 0)` emits `0.0`, `textureLoad(t, c, 0)` emits the
@@ -7489,7 +7600,8 @@ is refused like every other texture level.
 
 `textureNumLayers` on a `texture_storage_2d_array` answered `takes a sampled texture; … has no
 sampler`, which is the wrong answer and the wrong reason. It is a `u32` now, and a storage
-texture with no layers is told so in its own words. WGSL-only, like the rest of the storage
+texture with no layers is told so in its own words: for a `texture_storage_3d`, that
+`textureDimensions(t).z` is its slice count. WGSL-only, like the rest of the storage
 family: `compile()` emits no GLSL text for an image load or store (§33).
 
 ### Either integer as a texel coordinate
@@ -8670,7 +8782,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
@@ -9117,7 +9231,7 @@ On GLSL, an entry input or output whose name equals a module-scope name, and a m
 take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL keeps the authored name.
 A fragment output field named like a fragment input, a module value, an emitted helper function, a struct or a uniform block type of the same stage also takes a fresh spelling of its own (`v` gives `v_out`); the vertex-to-fragment link stays by name, and an entry function's name does not count.
 An entry parameter named like a struct of the module takes a fresh spelling on both targets: `P` gives `P_`. The parameter would otherwise hide the type and the constructor of the struct in its entry. `emitted` in the reflection says `P_`.
-GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`.
+GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`. A local named `_ret` at the top level of a fragment entry keeps its name in the same way, and the output takes `_ret0`.
 A GLSL vertex input is spelled `a_` and its name. It takes a fresh spelling when a vertex output, a module name or another input has that name.
 The input `x` beside an output field `a_x` is `a_x0`. The output keeps its name, since the fragment input links to it by name.
 Two vertex inputs that share an authored name take two names. A parameter `x` and a field `x` of a struct parameter are `a_x` and `a_x0`.
@@ -10497,7 +10611,7 @@ module of the same file, which the module imports when the WebGL2 tier first run
 (change 0183). A page on WebGPU or on the CPU tier never loads it. The plugin serves the second
 module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
-holds its GLSL as it did.
+holds its GLSL too, except in a build of a page that only loads the program (below).
 
 The body of each kernel function and each entry, the CPU-tier form, is not in that module either
 in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
@@ -10507,6 +10621,23 @@ synchronous: a helper, a constant, a class member, a parameter default and the r
 (Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
 tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
 load with it, not with the page. `vite dev` keeps the whole form in the module.
+
+**A page that only loads a program does not ship its GLSL** (change 0223). A production build looks
+at how each file uses the default import. This file only loads it:
+
+```ts
+import program from './flower.shade.ts';
+
+const device = await createDevice({ programs: [program] });
+const petals = await device.load(program).render({ vertex: 'petalVs', fragment: 'petalFs' });
+```
+
+When every file of a page is like this one, the page gets every field but the values of `gl` and
+`glsl`, those of the two that the program has. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
+does. The two uses that count are the first argument of a member named `load`, and an element of
+`programs` in the object given to the `createDevice` of `typeshade/runtime`. A file that does
+anything else with the program, such as a read, a copy, a post or a table, gets every field, and
+then the whole page has them, in the same object. §69 says when a read throws.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -10528,7 +10659,10 @@ while the import and a kernel function that reaches no symbol work.
 A function that takes an array with no size, `array<T>`, or a 2D storage texture,
 `texture_storage_2d<F, A>` (change 0077), and is exported is a **kernel function** (Rule 8.22).
 A sampled texture alone makes none: an exported helper that reads one stays a helper an entry
-calls. Its array is the caller's storage, read and written in place (§70, change 0142); each `for` at the
+calls. A `texture_storage_2d_array`, `texture_storage_3d` or `texture_1d` parameter of a kernel
+function is refused as not supported yet (Rule 8.23); use such a texture in a `@compute` entry
+through a `declare const` binding. Its array is the caller's storage, read and written in place
+(§70, change 0142); each `for` at the
 top level of its body is a loop that can run on the GPU, one invocation per iteration, when the
 compiler proves that no iteration touches what another one does. No `compute` call, no binding and no
 `global_invocation_id` is written:
@@ -11052,7 +11186,8 @@ WebGL2 do not lower it yet, so the compiler still reports `TS8070` for the loop.
 **An array's methods.** The methods of §63 but `map` work on a kernel function's array (change
 0079). Each is the loop it stands for, written into the function's body
 where the call is, with the function handed over as the loop's body, so the proof reads it as it
-reads the `for` loop:
+reads the `for` loop. In a larger expression the loop runs after what stands on its left and
+before what stands on its right (Rule 7.9):
 
 ```ts
 "use typeshade";
@@ -12255,6 +12390,29 @@ object, the program's **manifest** (Rule 11.10). `packModule(compile(source).mod
 and a module's host import gives it as its default export (§64). It is plain JSON, so a build
 writes it to disk, a worker posts it and a cache stores it unchanged.
 
+One production build differs (change 0223, §64). When each file of the page that imports the program
+only loads it, the page does not hold the values of `gl` and `glsl`. A read of each of the two
+fields that the program has is a `TypeError`, and so is what reads every field: `JSON.stringify`,
+`{ ...program }`, `Object.entries` and `structuredClone`. A program without `glsl` has no such field,
+and its read is `undefined` as before.
+The loaded program holds the manifest too, so a walk through every field of `device.load(program)`,
+such as a deep watcher or a deep comparison, reaches it.
+
+```
+"gl" of flower.shade.ts is not in this page: each file that imports the program only loads it. To keep it, write the word "manifest" in the code of such a file, for example in a list of strings.
+```
+
+This can meet a method `load` of your own that reads or copies the program, a file that reads
+`Program.manifest.gl` of a program that another file loads, and an `emit` of your own that reads the
+GLSL. A word in a comment does not count, since the comment is gone before the plugin reads the file.
+Once a file that needs every field has run its import, each of these works, on the same object.
+`vite dev`, a server build, a build with Rolldown (Vite 8), a build without the plugin or whose
+bundler does not take the plugin of its `options` hook, a worker whose `worker.plugins` leaves the
+plugin out, a Vite config that is bundled with the plugin inside, a library build that keeps
+`typeshade` external, a build by Rollup without Vite, a page with a second copy of the package, and
+a build that writes one file hold every field. `inlineDynamicImports` writes one file, and so does a
+worker in the format `iife`, which is Vite's default (`worker.format`).
+
 ```ts
 import { compile, packModule } from 'typeshade';
 
@@ -12422,9 +12580,10 @@ await frame.submit(); // console lines print here
   into nothing, as on WebGPU; a `Buffer` of scalars is the array it holds, and a dispatch that
   writes it writes back into it, which `read()` returns. Overrides are pinned in the pass program, one for
   each set of values. A 2D texture the entry reads is a runtime texture or a `WebGLTexture`, read
-  with the sampler its calls pass it, as a draw reads one. A 2D array, 3D or cube texture is a
-  `WebGLTexture` made for `TEXTURE_2D_ARRAY`, `TEXTURE_3D` or `TEXTURE_CUBE_MAP`, since a runtime
-  texture is 2D. A depth texture is read through the comparison sampler its calls pass it, the
+  with the sampler its calls pass it, as a draw reads one. A 3D one is a runtime texture of
+  `dimension: '3d'` or a `WebGLTexture` made for `TEXTURE_3D`. A 2D array or cube sampled texture is
+  a `WebGLTexture` made for `TEXTURE_2D_ARRAY` or `TEXTURE_CUBE_MAP`, since a runtime texture is 2D
+  or 3D. A depth texture is read through the comparison sampler its calls pass it, the
   shadow sampler GLSL ES 3.00 fuses the two into (a runtime sampler made with `compare`, or a
   `WebGLSampler` whose compare mode is set). An entry with no pass program is refused with a
   `TypeError` that gives its reason (a 1D, cube array or multisampled texture has no GLSL ES
@@ -12432,7 +12591,9 @@ await frame.submit(); // console lines print here
   texture is a runtime texture of the binding's format, which `device.texture({ storage: true })`
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
-  (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
+  (Rule 11.11), since the runtime has no way to learn its size, and so is a
+  `texture_storage_2d_array`, since the tier makes no array texture. A runtime texture on a binding
+  of the other dimension, 2D or 3D, is a `TypeError` that names both (change 0226). The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
   `configure({ runtime })` takes no WebGL2 context.
@@ -12440,8 +12601,11 @@ await frame.submit(); // console lines print here
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
-  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
-  any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
+  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer, or
+  a 3D texture of one mip level (`dimension: '3d'`), in any format WebGL2 has. A 3D one takes no
+  depth format, and a draw and a compute entry sample it on a `texture_3d` binding, also linearly
+  between two slices (change 0226). A draw also takes a `WebGLTexture` made for `TEXTURE_3D` there.
+  A float target needs `EXT_color_buffer_float`, which the runtime turns on
   where the context has it), `write()` writes a region of it as `texSubImage2D`, and `read()` and
   `readFloats()` read it back as on WebGPU, depth32float included. A colour target is a runtime texture, or the runtime's context for its canvas: the
   pass draws into a texture of the drawing buffer's size and turns it over onto the screen, and
@@ -12454,7 +12618,7 @@ await frame.submit(); // console lines print here
   selected stages that sample one texture binding with different samplers. A load-only stage
   adds no sampler requirement and keeps the other stage's sampler. For different sampler
   states, declare two texture bindings and bind the same host texture to both.
-  It refuses a multisampled, layered or 3D texture.
+  It refuses a multisampled or array texture, and a 3D texture as a colour target.
   It refuses targets that blend or mask apart: that is not supported yet on the WebGL2 tier (Rule 11.11). It refuses a
   depth range other than 0 to 1 under a fragment that writes `frag_depth`. It refuses a depth bias
   on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8`. It refuses a
@@ -12614,6 +12778,9 @@ await frame.submit(); // console lines print here
   one binding each read their own (a camera per layer, say); a `Buffer` is one buffer every
   draw shares. A value that is no array is passed as plain data at each draw (change 0138,
   Amendment A11, Q3). A frame that repeats its shapes creates no GPU object.
+- **A storage binding takes one dimension** (change 0226). On WebGPU a `Texture`, or a view of
+  one, must have the binding's dimension (2D, 2D array or 3D); another is a `TypeError`. A host's
+  own `GPUTexture` keeps WebGPU's validation.
 - **Bindings are typed from the manifest** (change 0030). A module's default export carries the
   bindings each entry reaches (§64), and the runtime carries them through: `device.load(program)` is
   a `Program` of them, `compute(entry)` a pipeline of that entry's bindings, `render(state)` one
@@ -12809,7 +12976,7 @@ await frame.submit(); // console lines print here
   layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
   gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
   that `device.texture()` makes has `mipLevelCount` levels, so a `mipLevel` past the last rejects; a
-  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes no array texture,
   so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
@@ -12863,7 +13030,7 @@ await frame.submit(); // console lines print here
   these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
   rejects with them, as the next paragraph says.
 
-  The WebGL2 tier makes a texture of one layer, so a `layer` past 0 is refused there with the layer
+  The WebGL2 tier makes no array texture, so a `layer` past 0 of a 2D texture is refused there with the layer
   text, and a `mipLevel` past the `mipLevelCount` of the texture is refused on every tier with the
   level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
@@ -13261,7 +13428,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, asks for its part:
 
 | The word                 | The part                                  |
 | ------------------------ | ----------------------------------------- |
@@ -13276,13 +13443,44 @@ The host writes no `callKernel`: the generated code of a shader module, of `type
 and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
 brings no other part.
 
+**Which page gets the part.** The build follows `import` and `import()` from each entry. An entry
+reaches a file through either one. Two entries that reach one file are in one group, and so are
+two entries that a third one joins to it. A device can pass between the entries of a group. A file
+of this package and a helper of the bundler join no entries: a device or a texture of this package
+comes only to a file that imports the runtime, and such a file gets its parts.
+
+For a file that holds a word, the build reads three cases. A load is an entry, or an `import()`,
+with each file that it takes through `import`.
+
+- No entry of the group reaches the runtime. The build leaves the part out.
+- Each load that brings the file also brings the runtime. The part comes with the file.
+- Some load brings the file and not the runtime. The part comes with the files of the group that
+  import the runtime, and not with the file. This is the case of a file that two pages share, and
+  of a page that loads the runtime later with `import()`. A file imports the runtime by a
+  `typeshade` name of the package, or by a relative or absolute path into the package. A generated
+  module of a shader is such a file.
+
+A file keeps its part, with the runtime or without it, in three cases:
+
+- An entry of the group takes the runtime through a file that imports it by another name (an
+  alias, a `require`), or through a file that imports it and exports it again. Each word file of
+  the group then keeps its part.
+- The build has `treeshake: false`.
+- The build is a library build (`build.lib`). Its consumer joins the entries. Rollup drops a part
+  that nothing in the build can read.
+
+A device that passes between entries of two groups does not count. Such entries pass it through
+`window`, through a chunk that a page loads by its URL, or in a consumer that joins the entries of
+a build without `build.lib`. The entry that does not load the runtime then gets no part, and its
+call is the `TypeError` below.
+
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
 
 ```
-Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file that imports typeshade/runtime, so that the build includes it.
 ```
 
-Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
+Write the word in a file that imports `typeshade/runtime`, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external holds no part; the build of the page that uses the library reads its modules.
 
 **The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
@@ -13307,9 +13505,9 @@ await frame.submit();
 await device.dispose();
 ```
 
-- A texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
+- A 2D texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
   tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
-  texture back.
+  texture back. A 3D texture serves frames: a kernel function refuses it for a 2D parameter (Rule 8.23).
 - `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
   that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
   format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth
@@ -13454,7 +13652,12 @@ and names each element as the loop finds it. An index in the array's place that 
 or a holder of it (`xs = …`, `h.ps = …` in a loop over `h.ps`) is `TS8099`, not supported yet
 (change 0142, stage 2). Over objects, so is a body that puts another object at an element
 (`xs[k] = new P()`), or that hands the array to a function or a method that writes it. The
-sentence names the loop over the indexes to write in its place. A loop name over objects that
+sentence names the loop over the indexes to write in its place. Where a function that the body
+calls assigns the array, the loop goes on over the array from before. It is refused where the body
+also writes an element and does not leave the loop, or, in a loop over objects, where any path
+of the body writes one. An index that puts
+another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
+writes an element. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14486,8 +14689,10 @@ export function probe(x: f32): f32 {
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
 `bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
-author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
-with `__` is reserved on both targets:
+author may write (Rule 2.2). The name of a struct other than a capital letter with ASCII letters and
+digits after it stands there with its length (`__opt_n2_A` for `A_`), or with the code points of its
+other characters, so the optionals of two structs never share a name. Each writer spells the name
+afresh under §62, since a name that begins with `__` is reserved on both targets:
 
 ```wgsl
 struct _opt_f32_ {
@@ -15162,8 +15367,8 @@ use a derivative or discard. So each written call of a function with no mark run
 as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
 A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
 which can write it. A
-derivative under a branch is not moved before it when a host call runs between the read and that
-place.
+derivative under a branch whose operand reads an `extern<T>` is not moved before it when such a
+call runs between the read and that place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
 test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at

@@ -7,6 +7,8 @@ import {
   u32T,
   vec2iT,
   vec2uT,
+  vec3iT,
+  vec3uT,
   vec4uT,
   type ShaderType,
 } from '../../ir/types.js';
@@ -40,6 +42,16 @@ export function storageTexturesAsRoots(
   const helpers: FuncDecl[] = [];
   const replaced = new Map<string, BindingDecl[]>();
   const taken = new Set([...namesInModule(m), ...authoredBindings.values()]);
+  const fresh = (base: string): string => {
+    let name = base;
+    while (taken.has(name)) name += '_';
+    taken.add(name);
+    return name;
+  };
+  const coordName = fresh('_phx_c');
+  const layerName = fresh('_phx_l');
+  const valueName = fresh('_phx_v');
+  const accessors: { store: string; load: string }[] = [];
   for (const b of textures) {
     const t = b.type as Extract<ShaderType, { kind: 'storage-texture' }>;
     if (t.access !== 'read' && t.format === 'rgba8snorm')
@@ -50,16 +62,16 @@ export function storageTexturesAsRoots(
     const texelT: ShaderType = { kind: 'vec', n: 4, elem };
     const arrayT: ShaderType = { kind: 'array', elem: texelT };
     const k = storage.length;
-    let size = `_phx_size${String(k)}`;
-    while (taken.has(size)) size += '_';
-    taken.add(size);
+    const size = fresh(`_phx_size${String(k)}`);
     const sizeT: ShaderType = { kind: 'struct', name: `_PhSize${String(k)}` };
     const layered = t.dim === '2d-array';
+    const coordT = { '2d': vec2iT, '2d-array': vec2iT, '3d': vec3iT }[t.dim];
     const S = (j: number): Expr => member(member(ref(size, sizeT), 's', vec4uT), 'xyzw'[j]!, u32T);
-    const c = ref('c', vec2iT);
+    const c = ref(coordName, coordT);
     const cx = member(c, 'x', i32T);
     const cy = member(c, 'y', i32T);
-    const l = ref('l', i32T);
+    const l = ref(layerName, i32T);
+    const slice = { '2d': undefined, '2d-array': l, '3d': member(c, 'z', i32T) }[t.dim];
     const toI = (e: Expr): Expr => call('i32', i32T, [e]);
     const toU = (e: Expr): Expr => call('u32', u32T, [e]);
     const and = (a: Expr, b2: Expr): Expr => ({
@@ -79,11 +91,14 @@ export function storageTexturesAsRoots(
       });
     const at = (x: Expr, y: Expr, z: Expr): Expr =>
       bin('+', bin('*', bin('+', bin('*', z, S(1)), y), S(0)), x);
-    const params = [{ name: 'c', type: vec2iT }, ...(layered ? [{ name: 'l', type: i32T }] : [])];
+    const params = [
+      { name: coordName, type: coordT },
+      ...(layered ? [{ name: layerName, type: i32T }] : []),
+    ];
     const channels = /^rgba|^bgra/.test(t.format) ? 4 : /^rg/.test(t.format) ? 2 : 1;
     const one = lit(1, elem === 'f32' ? f32T : elem === 'i32' ? i32T : u32T);
     const zero = lit(0, one.type);
-    const v = ref('v', texelT);
+    const v = ref(valueName, texelT);
     const kept: Expr =
       channels === 4
         ? v
@@ -96,19 +111,20 @@ export function storageTexturesAsRoots(
           };
     const clampTo = (e: Expr, n: Expr): Expr =>
       toU(call('clamp', i32T, [e, lit(0, i32T), bin('-', toI(n), lit(1, i32T), i32T)]));
-    const store = `_phx_st${String(k)}`;
-    const load = `_phx_ld${String(k)}`;
+    const store = fresh(`_phx_st${String(k)}`);
+    const load = fresh(`_phx_ld${String(k)}`);
+    accessors.push({ store, load });
     if (t.access !== 'read')
       helpers.push({
         name: store,
-        params: [...params, { name: 'v', type: texelT }],
+        params: [...params, { name: valueName, type: texelT }],
         ret: { kind: 'void' },
         body: [
           {
             s: 'if',
             arms: [
               {
-                cond: [inside(cy, S(1)), ...(layered ? [inside(l, S(2))] : [])].reduce(
+                cond: [inside(cy, S(1)), ...(slice ? [inside(slice, S(2))] : [])].reduce(
                   and,
                   inside(cx, S(0)),
                 ),
@@ -116,7 +132,7 @@ export function storageTexturesAsRoots(
                   assign(
                     index(
                       ref(b.name, arrayT),
-                      at(toU(cx), toU(cy), layered ? toU(l) : lit(0)),
+                      at(toU(cx), toU(cy), slice ? toU(slice) : lit(0)),
                       texelT,
                     ),
                     kept,
@@ -137,7 +153,7 @@ export function storageTexturesAsRoots(
             s: 'return',
             expr: index(
               ref(b.name, arrayT),
-              at(clampTo(cx, S(0)), clampTo(cy, S(1)), layered ? clampTo(l, S(2)) : lit(0)),
+              at(clampTo(cx, S(0)), clampTo(cy, S(1)), slice ? clampTo(slice, S(2)) : lit(0)),
               texelT,
             ),
           },
@@ -159,7 +175,7 @@ export function storageTexturesAsRoots(
       name: b.name,
       format: t.format,
       access: t.access,
-      ...(layered ? { dim: '2d-array' as const } : {}),
+      ...(t.dim === '2d' ? {} : { dim: t.dim }),
       texel: elem === 'f32' ? 'float' : elem === 'i32' ? 'sint' : 'uint',
       size,
     });
@@ -181,19 +197,29 @@ export function storageTexturesAsRoots(
           's',
           vec4uT,
         );
-        const coord = (e: Expr): Expr => ({ op: 'construct', type: vec2iT, args: [e] });
         const layered = storage[k]!.dim === '2d-array';
+        const coord = (e: Expr): Expr => ({
+          op: 'construct',
+          type: storage[k]!.dim === '3d' ? vec3iT : vec2iT,
+          args: [e],
+        });
         const rest = layered ? [coord(args[1]!), call('i32', i32T, [args[2]!])] : [coord(args[1]!)];
         switch (o['fn']) {
           case 'textureStore':
-            return { ...o, fn: `_phx_st${String(k)}`, args: [...rest, args[layered ? 3 : 2]!] };
+            return { ...o, fn: accessors[k]!.store, args: [...rest, args[layered ? 3 : 2]!] };
           case 'textureLoad':
-            return { ...o, fn: `_phx_ld${String(k)}`, args: rest };
+            return { ...o, fn: accessors[k]!.load, args: rest };
           case 'textureDimensions':
             return {
               op: 'construct',
               type: vec2uT,
               args: [member(size, 'x', u32T), member(size, 'y', u32T)],
+            };
+          case 'textureDimensions3d':
+            return {
+              op: 'construct',
+              type: vec3uT,
+              args: [member(size, 'x', u32T), member(size, 'y', u32T), member(size, 'z', u32T)],
             };
           case 'textureNumLayersStorage':
             return member(size, 'z', u32T);

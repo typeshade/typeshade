@@ -9,11 +9,15 @@ import { THIS_CAPTURE } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { closureUse, readsUse, type ClosureUse } from '../closures.js';
 import { thisOwnerOf } from '../this-owner.js';
-import { declaresFunction, localFunctionOf, type LocalFunctionNode } from './model.js';
+import { declaresFunction } from './declares-function.js';
+import { localGenericNamed } from './generic-alias.js';
+import { localFunctionOf, type LocalFunctionNode } from './model.js';
 
 function functionAt(at: Node): LocalFunctionNode | undefined {
   if (isArrowFunction(at) || isFunctionExpression(at)) return at;
-  if (isFunctionDeclaration(at) || isVariableDeclaration(at)) return localFunctionOf(at);
+  if (isFunctionDeclaration(at) || isVariableDeclaration(at)) {
+    return localFunctionOf(at) ?? localGenericNamed(at);
+  }
   return undefined;
 }
 
@@ -21,7 +25,7 @@ type CapturesOf = (param: Node) => readonly CaptureKey[];
 
 class Reached {
   readonly keys: CaptureKey[] = [];
-  private readonly seen = new Set<Node>();
+  readonly seen = new Set<Node>();
 
   constructor(private readonly ofHanded: CapturesOf) {}
 
@@ -51,6 +55,12 @@ export function reachedCaptures(from: Node, ofHanded: CapturesOf = () => []): Ca
   const reached = new Reached(ofHanded);
   reached.take(from);
   return reached.keys;
+}
+
+export function functionsReached(from: Node): ReadonlySet<Node> {
+  const reached = new Reached(() => []);
+  reached.take(from);
+  return reached.seen;
 }
 
 export function capturesReachedByReads(

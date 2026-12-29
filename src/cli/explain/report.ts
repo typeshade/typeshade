@@ -1,6 +1,7 @@
 import type { CheckDiagnostic } from '../../language-service/check.js';
 import { byPlace, eachReasonOnce, type Place, type Unknown } from '../../core/explain/count.js';
 import type {
+  EntryCost,
   FunctionCost,
   LoopCost,
   ModuleCost,
@@ -54,12 +55,37 @@ export interface TargetTable {
 export type TargetRecord =
   TargetTable | { readonly refused: string } | { readonly notReported: string };
 
+export const GLSL_REFUSED = 'GLSL cannot hold this entry';
+export const DRIVER_NOT_YET = 'FXC for ';
+export const DRIVER_SEVERAL_VERTICES =
+  'a fragment entry in a file with more than one @vertex entry';
+export const DRIVER_VERTEX_ALONE = `${DRIVER_NOT_YET}a @vertex entry with no @fragment entry in its file`;
+export const DRIVER_COMPUTE = `${DRIVER_NOT_YET}the WebGL2 pass program of a @compute entry`;
+
+export type DriverRecord =
+  | { readonly notReported: string }
+  | {
+      readonly compiler: string | null;
+      readonly browser: string | null;
+      readonly renderer: string;
+      readonly linkedWith: string;
+      readonly linkMilliseconds: number;
+      readonly instructionSlots: number | null;
+      readonly notReported?: string;
+    };
+
+export interface DriverRow {
+  readonly driver?: DriverRecord;
+  readonly notYet?: string;
+}
+
 export interface EntryRecord extends Place {
   readonly id: number;
   readonly name: string;
   readonly stage: 'vertex' | 'fragment' | 'compute';
   readonly wgsl: TargetRecord;
   readonly glsl: TargetRecord;
+  readonly driver?: DriverRecord;
 }
 
 export interface NotReported extends Place {
@@ -94,6 +120,7 @@ export function fileRecord(
   cost: ModuleCost,
   nameOf: NameOf,
   shown: (path: string) => string,
+  rowOf?: (entry: EntryCost) => DriverRow,
 ): FileRecord {
   const at = <P extends Place>(p: P): P => ({ ...p, file: shown(p.file) });
   const declared = (f: FuncDecl) => ({
@@ -142,13 +169,29 @@ export function fileRecord(
           functions: t.functions.map(functionRow),
         }
       : t;
-  const entries = cost.entries.map((e) => ({
-    id: idOf(e.owner),
-    ...declared(e.decl),
-    stage: e.stage,
-    wgsl: target(e.wgsl),
-    glsl: target(e.glsl),
-  }));
+  const notYet: NotReported[] = [];
+  const entries = cost.entries.map((e): EntryRecord => {
+    const id = idOf(e.owner);
+    const head = declared(e.decl);
+    const wgsl = target(e.wgsl);
+    const glsl = target(e.glsl);
+    const row = rowOf?.(e);
+    if (row?.notYet !== undefined)
+      notYet.push({
+        name: head.name,
+        file: head.file,
+        line: head.line,
+        what: row.notYet,
+      });
+    return {
+      id,
+      ...head,
+      stage: e.stage,
+      wgsl,
+      glsl,
+      ...(row?.driver === undefined ? {} : { driver: row.driver }),
+    };
+  });
   return {
     file,
     entries,
@@ -158,6 +201,7 @@ export function fileRecord(
       ...entries.flatMap(({ name, file: f, line, glsl }) =>
         'notReported' in glsl ? [{ name, file: f, line, what: glsl.notReported }] : [],
       ),
+      ...notYet,
     ],
   };
 }

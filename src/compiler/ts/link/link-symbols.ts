@@ -24,8 +24,10 @@ export interface LinkSymbols {
   resolveAlias(symbol: Symbol): Symbol | undefined;
   isModule(symbol: Symbol): boolean;
   declarationsOf(symbol: Symbol): readonly Node[];
+  memberTaken(binding: Identifier): Symbol | undefined;
   memberNamed(owner: Symbol, name: string): Symbol | undefined;
   valueAt(name: Identifier): Symbol | undefined;
+  declarationRead(name: Identifier): Node | undefined;
 }
 
 function namesToQuery(files: readonly ProgramFile[]): Node[] {
@@ -85,24 +87,35 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
       : symbolAt(own);
   };
 
+  const resolveAlias = (symbol: Symbol): Symbol | undefined => {
+    if ((symbol.flags & SymbolFlags.Alias) === 0) return symbol;
+    const target = checker.getAliasedSymbol(symbol);
+    const first = target.declarations[0];
+    return first !== undefined && ownedPaths.has(first.path) ? target : undefined;
+  };
+
   return {
     symbolAt,
     shorthandValueOf: (node) => checker.getShorthandAssignmentValueSymbol(node),
     exportTargetOf: (specifier) => checker.getExportSpecifierLocalTargetSymbol(specifier),
     exportsOf,
     exportNamed,
+    memberTaken(binding) {
+      const type = checker.getTypeAtLocation(binding.parent.parent);
+      return type && checker.getPropertyOfType(type, binding.text);
+    },
     memberNamed: (owner, name) =>
       exportNamed(owner, name) ?? exportsOf(owner).find((e) => e.name === name),
     immediateAliasOf: (symbol) => checker.getImmediateAliasedSymbol(symbol),
-    resolveAlias(symbol) {
-      if ((symbol.flags & SymbolFlags.Alias) === 0) return symbol;
-      const target = checker.getAliasedSymbol(symbol);
-      const first = target.declarations[0];
-      return first !== undefined && ownedPaths.has(first.path) ? target : undefined;
-    },
+    resolveAlias,
     isModule: (symbol) =>
       symbol.declarations.some((handle) => handle.kind === SyntaxKind.SourceFile),
     declarationsOf,
+    declarationRead(name) {
+      const read = symbolAt(name);
+      const target = read && resolveAlias(read);
+      return target && declarationsOf(target)[0];
+    },
     valueAt(name) {
       if (!values.has(name)) values.set(name, valueSeenFrom(name));
       return values.get(name);

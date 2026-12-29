@@ -13,9 +13,8 @@ import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { buildGlCompute } from '../passes/gl-compute.js';
 import { isPortableComputeEntry } from '../passes/portable-kernel.js';
-import { spellModule } from '../passes/spell-names.js';
 import { reachFrom } from '../passes/stage-bindings.js';
-import { spellingsOf } from '../spelling-plan.js';
+import { spelledFor } from '../emit/spelled-module.js';
 import { charactersOf, glslWriter, wgslWriter, type Characters } from './characters.js';
 import { recordingInlinedCalls, type InlinedCalls } from './inlined.js';
 import type { MarkedProgram } from './origins.js';
@@ -87,7 +86,7 @@ export function wgslPrograms(
   try {
     whole = lowered(program, owners, () => {
       const module = lowerForBackend(program.module, wgslBackend);
-      return spellModule(module, spellingsOf(module).wgsl, 'wgsl');
+      return spelledFor(module, wgslBackend);
     });
   } catch (e) {
     const refused = reasonOf(e);
@@ -102,8 +101,8 @@ export function wgslPrograms(
 
 const isDrawn = (f: FuncDecl): boolean => stageOf(f) !== 'compute' || isPortableComputeEntry(f);
 
-function withOnly(module: ModuleDecl, entry: FuncDecl): ModuleDecl {
-  const { fns, bindings } = reachFrom(module, [entry]);
+export function withOnly(module: ModuleDecl, ...entries: FuncDecl[]): ModuleDecl {
+  const { fns, bindings } = reachFrom(module, entries);
   return {
     ...module,
     funcs: module.funcs.filter((f) => fns.has(f.name)),

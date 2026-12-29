@@ -1,5 +1,6 @@
 import type { ArrowFunction, CallExpression, FunctionExpression, Node } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
+import { madeName, madeNamer } from '../../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, i32T } from '../../../../core/ir/types.js';
@@ -33,16 +34,12 @@ function countedLoop(counter: string, n: number, body: Stmt[]): Stmt {
 }
 
 function filledBody(
-  taken: ReadonlySet<string>,
+  taken: readonly string[],
   type: ShaderType,
   n: number,
   value: (i: Expr) => Expr,
 ): Stmt[] {
-  const fresh = (base: string): string => {
-    let name = base;
-    for (let k = 1; taken.has(name); k++) name = `${base}_${String(k)}`;
-    return name;
-  };
+  const fresh = madeNamer(taken);
   const out = fresh('out');
   const counter = fresh('i');
   const elem = type.kind === 'array' ? type.elem : type;
@@ -84,6 +81,7 @@ export function repeatedValue(
 ): Expr | undefined {
   if (repeatable(value) || scope.owner() === undefined) return fillArray(elem, n, value);
   const type: ShaderType = { kind: 'array', elem, size: n };
+  const filled = madeName('v');
   const built = scope.buildFunction(
     ['array', 'new-fill', typeKey(type)].join('|'),
     'array_fill',
@@ -91,9 +89,9 @@ export function repeatedValue(
     [],
     (name): FuncDecl => ({
       name,
-      params: [{ name: 'v', type: elem }],
+      params: [{ name: filled, type: elem }],
       ret: type,
-      body: filledBody(new Set(['v']), type, n, () => ({ op: 'param', type: elem, name: 'v' })),
+      body: filledBody([filled], type, n, () => ({ op: 'param', type: elem, name: filled })),
     }),
   );
   if (built === undefined) return undefined;
@@ -198,16 +196,21 @@ export function lowerFrom(call: CallExpression, at: Lowering): Expr | undefined 
       name,
       params: caps,
       ret: type,
-      body: filledBody(new Set(caps.map((p) => p.name)), type, n, (i) => ({
-        op: 'call',
-        type: f.ret,
-        fn: f.name,
-        args: [
-          ...caps.map((p): Expr => ({ op: 'param', type: p.type, name: p.name })),
-          ...[lit(i32T, 0), i].slice(0, own),
-        ],
-        declRef: f,
-      })),
+      body: filledBody(
+        caps.map((p) => p.name),
+        type,
+        n,
+        (i) => ({
+          op: 'call',
+          type: f.ret,
+          fn: f.name,
+          args: [
+            ...caps.map((p): Expr => ({ op: 'param', type: p.type, name: p.name })),
+            ...[lit(i32T, 0), i].slice(0, own),
+          ],
+          declRef: f,
+        }),
+      ),
     }),
   );
   if (built === undefined) return undefined;

@@ -8,11 +8,11 @@
 // builds the record from those types, holds the two to each other.
 
 import type { ConsoleLog } from './console.js';
-import type { Layout } from './host-entry.js';
 import type { GpuVertexLayout } from './vertex-layout.js';
 import type { PackResource } from './manifest-resource-type.js';
 
 export type { PackResource };
+export { layoutFromPack, packLayout } from './manifest/pack-layout.js';
 import type { PortableIr } from './ir/portable.js';
 import type { Interpolation } from './reflect/interpolation.js';
 import type { StructLayout } from './reflect/layout.js';
@@ -104,7 +104,7 @@ export interface PackGlCompute {
     readonly name: string;
     readonly format: string;
     readonly access: 'read' | 'write' | 'read_write';
-    readonly dim?: '2d-array';
+    readonly dim?: '2d-array' | '3d';
     readonly texel: 'float' | 'sint' | 'uint';
     readonly size: string;
   }[];
@@ -302,6 +302,9 @@ export interface Pack<E extends PackBindings = PackBindings> {
     readonly fp64Flavor?: 'float' | 'integer';
   };
   readonly wgsl: string;
+  /** The first vertex and fragment entries in GLSL ES 3.00. In a production build of the Vite
+   *  plugin, a page whose files only load the program does not hold it, and a read throws a
+   *  `TypeError` (Rule 11.10). */
   readonly glsl?: { readonly vertex: string; readonly fragment: string };
   readonly bindings: readonly PackBinding[];
   /** The first vertex entry's vertex buffer, as `entries[].vertex` gives each. */
@@ -340,7 +343,9 @@ export interface Pack<E extends PackBindings = PackBindings> {
   /** The program as portable IR, when the build asked for it: what `repack()` emits again. Only
    *  the package version that wrote it reads it. */
   readonly ir?: PortableIr;
-  /** What the WebGL2 tier uses: each full-screen fragment entry's draw, or why it has none. */
+  /** What the WebGL2 tier uses: each full-screen fragment entry's draw, or why it has none. In a
+   *  production build of the Vite plugin, a page whose files only load the program does not hold
+   *  it, and a read throws a `TypeError` (Rule 11.10). The WebGL2 tier loads it by itself. */
   readonly gl?:
     | {
         /** Each vertex entry's vertex program on WebGL2 (change 0054), or why it has none. */
@@ -354,46 +359,4 @@ export interface Pack<E extends PackBindings = PackBindings> {
     | undefined;
   /** The type of the bindings each entry reaches, which only the type checker reads. */
   readonly [entryBindings]?: E;
-}
-
-// ─── the call layer's layouts ────────────────────────────────────────────────────────────────
-
-/** The call layer's compact layout, written out for the manifest. */
-export function packLayout(l: Layout): PackLayout {
-  switch (l.k) {
-    case 's':
-      return { kind: 'scalar', type: l.t };
-    case 'v':
-      return { kind: 'vector', size: l.n, type: l.t, ...(l.lo !== undefined ? { lo: l.lo } : {}) };
-    case 'm':
-      return { kind: 'matrix', columns: l.c, rows: l.r, columnStride: l.cs };
-    case 'a':
-      return { kind: 'array', length: l.n, stride: l.st, element: packLayout(l.e) };
-    case 'o':
-      return {
-        kind: 'struct',
-        size: l.sz,
-        fields: l.f.map(([name, offset, fl]) => ({ name, offset, layout: packLayout(fl) })),
-      };
-  }
-}
-
-/** A manifest's layout as the call layer's compact one, which `pack()` and `readInto()` read. */
-export function layoutFromPack(l: PackLayout): Layout {
-  switch (l.kind) {
-    case 'scalar':
-      return { k: 's', t: l.type };
-    case 'vector':
-      return { k: 'v', n: l.size, t: l.type, ...(l.lo !== undefined ? { lo: l.lo } : {}) };
-    case 'matrix':
-      return { k: 'm', c: l.columns, r: l.rows, cs: l.columnStride };
-    case 'array':
-      return { k: 'a', n: l.length, st: l.stride, e: layoutFromPack(l.element) };
-    case 'struct':
-      return {
-        k: 'o',
-        sz: l.size,
-        f: l.fields.map((f) => [f.name, f.offset, layoutFromPack(f.layout)] as const),
-      };
-  }
 }

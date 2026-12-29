@@ -2,7 +2,10 @@
 
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
+import { u32T } from '../../../core/ir/types.js';
+import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
+import { identityKey } from '../optional/logical-key.js';
+import { runTable } from '../type-names/run-table.js';
 
 const PREFIX = '__fn_';
 
@@ -14,51 +17,75 @@ export interface FunctionSignature {
 }
 
 interface FunctionValueEntry {
+  readonly key: string;
   readonly signature: FunctionSignature;
   readonly decl: StructDecl;
 }
 
-const FUNCTION_VALUES = new Map<string, FunctionValueEntry>();
+const FUNCTION_VALUES = runTable<FunctionValueEntry>(false);
+
+const SIGNATURE = Symbol('function signature');
+type FunctionValueType = ShaderType & { readonly [SIGNATURE]?: FunctionSignature };
+
+export function byNameAlone(t: ShaderType): ShaderType {
+  if (t.kind === 'array') {
+    const elem = byNameAlone(t.elem);
+    return elem === t.elem ? t : { ...t, elem };
+  }
+  return (t as FunctionValueType)[SIGNATURE] === undefined || t.kind !== 'struct'
+    ? t
+    : { kind: 'struct', name: t.name };
+}
+
+function signatureKey({ params, ret, omittable, rest }: FunctionSignature): string {
+  return JSON.stringify([
+    params.map(identityKey),
+    identityKey(ret),
+    params.map((_, i) => omittable?.[i] === true),
+    rest === undefined ? null : identityKey(rest),
+  ]);
+}
 
 export function functionValueStructName(signature: FunctionSignature): string {
-  const keyOf = (t: ShaderType): string => (t.kind === 'struct' ? t.name : typeKey(t));
   const omitted = signature.omittable?.some(Boolean)
     ? [`o${signature.omittable.map((o) => (o ? '1' : '0')).join('')}`]
     : [];
-  const rest = signature.rest === undefined ? [] : ['rest', keyOf(signature.rest)];
-  return `${PREFIX}${[...signature.params.map(keyOf), keyOf(signature.ret), ...omitted, ...rest]
-    .join('_')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/_+$/, '')}`;
+  const rest = signature.rest === undefined ? [] : ['rest', logicalTypeNameText(signature.rest)];
+  return generatedTypeName(PREFIX, [
+    ...signature.params.map(logicalTypeNameText),
+    logicalTypeNameText(signature.ret),
+    ...omitted,
+    ...rest,
+  ]);
 }
 
 export function functionValueT(signature: FunctionSignature): ShaderType {
-  const name = functionValueStructName(signature);
-  if (!FUNCTION_VALUES.has(name)) {
-    FUNCTION_VALUES.set(name, {
-      signature,
-      decl: { name, fields: [{ name: 'tag', type: u32T }] },
-    });
-  }
-  return { kind: 'struct', name };
+  const key = signatureKey(signature);
+  const name = FUNCTION_VALUES.add(functionValueStructName(signature), key, (own) => ({
+    key,
+    signature,
+    decl: { name: own, fields: [{ name: 'tag', type: u32T }] },
+  }));
+  return { kind: 'struct', name, [SIGNATURE]: signature } as FunctionValueType;
 }
 
 export function functionValueSignature(t: ShaderType | undefined): FunctionSignature | undefined {
-  return t?.kind === 'struct' ? FUNCTION_VALUES.get(t.name)?.signature : undefined;
+  if (t?.kind !== 'struct') return undefined;
+  return (t as FunctionValueType)[SIGNATURE] ?? FUNCTION_VALUES.get(t.name)?.signature;
 }
 
 export const isFunctionValue = (t: ShaderType | undefined): boolean =>
   functionValueSignature(t) !== undefined;
 
 export function functionValueNames(): readonly string[] {
-  return [...FUNCTION_VALUES.keys()];
+  return FUNCTION_VALUES.names();
 }
 
 export function setFunctionValueSlots(name: string, slots: readonly ShaderType[]): void {
   const entry = FUNCTION_VALUES.get(name);
   if (entry === undefined) return;
-  FUNCTION_VALUES.set(name, {
-    signature: entry.signature,
+  FUNCTION_VALUES.replace(name, {
+    ...entry,
     decl: {
       name,
       fields: [
@@ -67,10 +94,6 @@ export function setFunctionValueSlots(name: string, slots: readonly ShaderType[]
       ],
     },
   });
-}
-
-export function forgetFunctionValueSlots(): void {
-  for (const name of FUNCTION_VALUES.keys()) setFunctionValueSlots(name, []);
 }
 
 export function functionValueDeclOf(name: string): StructDecl | undefined {

@@ -33,7 +33,7 @@ downstream:
 
 ## What changes
 
-This section describes proposed behavior. `main` does not have it.
+This section describes the behavior that the implementing pull request brings to `main`.
 
 The default export of a shader file is the program's manifest: one JSON object with every fact of the program. A page that draws on WebGPU downloads all of it, with the GLSL that only WebGL2 runs.
 
@@ -97,7 +97,7 @@ All but the last two hold every part of change 0220 (surface §69). For the libr
 A read of `gl` or `glsl` throws a `TypeError` while no file of the page has brought the whole form. So does what reads every field: `JSON.stringify`, `{ ...program }`, `Object.entries` and `structuredClone`. The read never gives `undefined` (OD-13). Code that works today meets it in these cases:
 
 1. A method `load` that is not the device's reads or copies the program. It is the host's own, or a library's, such as a proxy of a worker that posts its argument.
-2. One file loads the program, and another file reads `Program.manifest.gl` or copies `Program.manifest`.
+2. One file loads the program, and another file reads `Program.manifest.gl`, or copies `Program.manifest`, or walks through every field of the loaded program, such as a deep watcher or a deep comparison.
 3. The host passes its own function as `createDevice({ emit })`, and that function reads or copies the GLSL. `repack` does not.
 4. The page has a file with the whole form, and one of the cases above runs before the import of that file.
 
@@ -308,7 +308,44 @@ The owner answered the question on 2026-12-28 (KST), as recorded under it. The m
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the sizes of the pages above before and after, and the results of the validation above. Functional and document validation stay separate.
+Implemented on `7ba41a03`, which holds the accepted text. The implementing commits are those that say `Change: 0223`. Measured on 2026-12-28 UTC with Bun 1.5.0, Vite 7.3.8 and Rollup 4.65.1.
+
+First load, minified with esbuild, in Brotli bytes (raw bytes). Before is `7ba41a03`. It holds later parts of change 0220, so its sizes are below those of the tables above. After is `68b2e344`, which holds a later `main`, with the fixes that the reviews asked for.
+
+| Page                                          |           Before |            After |
+| --------------------------------------------- | ---------------: | ---------------: |
+| Flower picture                                | 48,383 (190,979) | 45,432 (162,287) |
+| `bake`, `show`                                | 44,364 (192,014) | 41,696 (150,294) |
+| Flower shaders, no other host code            | 43,184 (176,885) | 40,186 (148,190) |
+| `softmax`                                     | 36,350 (166,053) | 33,677 (119,166) |
+| Only functions are imported                   | 57,792 (198,162) | 57,868 (198,324) |
+| One file loads, another reads (one shader)    | 37,937 (139,232) | 38,253 (140,237) |
+| Every file needs the whole form (two shaders) | 43,165 (176,931) | 43,553 (178,028) |
+
+| Item of the validation                                         | Test                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The form for each use of the import, `#load` and `super.load`  | `src/bundle-load-form.test.ts` on pages that Vite builds, `src/vite-load-form.test.ts` on texts |
+| One object for each program, a frozen and a sealed one         | `src/bundle-load-form.test.ts`, `src/core/load-form.test.ts`                                    |
+| WebGL2 with the second module, without it, and a host's `gl`   | `src/runtime/gl/program.test.ts`, `src/bundle-load-form.test.ts`                                |
+| The builds with the whole form                                 | `src/bundle-load-form.test.ts`, `src/vite-build-kind.test.ts`, `src/vite-parts.test.ts`         |
+| The text of the refusal, each case that throws, and the remedy | `src/bundle-load-form.test.ts`, `src/core/load-form.test.ts`                                    |
+| `atomicFallback`, and a console variant                        | `src/runtime/runtime/device-features.test.ts`, `src/bundle-load-form.test.ts`                   |
+| The ceiling of a first load                                    | `src/bundle-load-form.test.ts`: 111,000 bytes, minified; measured 109,777                       |
+
+In Chromium 1243 on SwiftShader, a draw and a dispatch gave the same pixels and the same array as before, on WebGPU and on WebGL2. The flower picture gave the same three screenshots. A `Proxy`, `Object.create(program)`, a frozen program and a `gl` of the host gave the same pixels as before. A second module that failed once rejected `render()`, and the next call succeeded.
+
+The journeys (44 journeys, 200 runs) and the render gate passed on SwiftShader, with the fixes, in a copy of the working tree. `bun run gate:boundary` passed under each ceiling. Twenty-eight wrong versions of the code each made a test fail, thirteen of them against the fixes.
+
+Deviations from the text above, each open for the owner to see:
+
+- These builds hold the whole form too, and the list above does not name them: a build by Rollup without Vite, whose output options the plugin cannot read in time; an output in the format `umd` or `iife`, which is one file; and a page whose `typeshade/runtime/internal` is another copy of the package.
+- A file that imports the program through an alias that hides `.shade`, or with import attributes, gets the whole form.
+- Found after acceptance, by a review: a walk through every field of `device.load(program)`, as with `for…in`, reaches `Program.manifest` and throws. It is part of case 2 of "What throws" now. The enumerability of `manifest` did not change.
+- A worker in the format `iife`, Vite's default, holds the whole form too, since it is one file.
+- The plan said two commits, for the WebGL2 tier and for the plugin. The delivery is one commit, `aa18e062`, and the fixes that the reviews asked for.
+- The host file keeps its text. The build resolves its import of the shader file to the load form, so the order of evaluation, the lines and the columns stay. The first commit rewrote the import and moved it to the end of the file.
+- An error of Rollup about a missing named import beside the program names the file with `?typeshade-load-names` after it.
+- An assignment to `program.gl` of a sealed or frozen load form throws. On a sealed program it worked before.
 
 ## What it owes downstream
 

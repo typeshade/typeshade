@@ -39,6 +39,7 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { keepsAbsent } from '../binding-model.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -63,11 +64,13 @@ import { narrowingAt } from '../narrowing.js';
 import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
 import { takenAlone } from './optional-values/taken-alone.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
+import { flagOf, objectInPlace } from './optional-values/object-in-place.js';
 import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
 
 export function refuseOptionalWhereInnerWanted(
@@ -113,6 +116,9 @@ export function refuseOptionalUse(
   return true;
 }
 
+const bothFunctions = (a: ShaderType, b: ShaderType): boolean =>
+  isFunctionValue(a) && isFunctionValue(b);
+
 export function lowerOptionalRead(
   id: Identifier,
   b: Binding,
@@ -126,7 +132,8 @@ export function lowerOptionalRead(
   if (narrowedStateOf(sourceFile, id, b.type) === 'present')
     return takenAlone(valueOf(rawRead(b), inner), id);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
-  if (isOptional(contextual) && typeKey(optionalInner(contextual)!) === typeKey(inner))
+  const into = optionalInner(contextual);
+  if (into !== undefined && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner)))
     return narrowed;
   pushDiag(diagnostics, sourceFile, placeOf(id), unnarrowedReadSentence(id, b.type, sourceFile));
   return undefined;
@@ -194,10 +201,11 @@ export function lowerOptionalChain(
   if (inner === undefined) {
     return scope.withChainAlias(node.expression, () => obj, read);
   }
-  const o = once(obj, node.expression, sourceFile, scope, diagnostics);
+  const place = objectInPlace(obj, inner);
+  const o = place === undefined ? once(obj, node.expression, sourceFile, scope, diagnostics) : obj;
   if (o === undefined) return undefined;
   const mark = scope.hoistMark();
-  const member = scope.withChainAlias(node.expression, () => valueOf(o, inner), read);
+  const member = scope.withChainAlias(node.expression, () => place ?? valueOf(o, inner), read);
   const setup = scope.takeHoisted(mark);
   if (member === undefined) return undefined;
   const memberInner = optionalInner(member.type);
@@ -206,11 +214,11 @@ export function lowerOptionalChain(
     const converted = convertOptional(member, out, node, sourceFile, scope, diagnostics);
     if (converted === undefined) return undefined;
     const absent = absentOf(out, memberInner, (n) => scope.structByName(n), 1);
-    return scope.readBehindReceiver(node, presentFlagOf(o), converted, absent, setup);
+    return scope.readBehindReceiver(node, flagOf(o), converted, absent, setup);
   }
   const out = optionalT(member.type);
   const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
-  const there = presentFlagOf(o);
+  const there = flagOf(o);
   if (setup.length > 0)
     return answer(scope.readBehindReceiver(node, there, presentOf(out, member), absent, setup));
   return answer(readOnReceiver({ op: 'construct', type: out, args: [member, there] }, absent));
@@ -361,6 +369,7 @@ export function convertOptional(
   _scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (refuseOtherKeys(value, node, target, sourceFile, diagnostics)) return undefined;
   const from = optionalAbsence(value.type);
   const to = optionalAbsence(target);
   if (from === undefined || to === undefined || typeKey(value.type) === typeKey(target))

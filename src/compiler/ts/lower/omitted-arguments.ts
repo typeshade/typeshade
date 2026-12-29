@@ -19,6 +19,8 @@ import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
 
 export interface ElasticShape {
+  readonly params?: readonly ShaderType[];
+  readonly ret?: ShaderType | undefined;
   readonly omittable?: readonly boolean[];
   readonly rest?: ShaderType;
 }
@@ -29,12 +31,17 @@ export const isElastic = (shape: ElasticShape | undefined): boolean =>
 const isObject = (type: ShaderType): boolean =>
   type.kind !== 'scalar' && !isFunctionValue(type) && !isOptional(type);
 
+export const dropsRest = (shape: ElasticShape | undefined, passed: number): boolean =>
+  isElastic(shape) || (shape?.params !== undefined && passed <= shape.params.length);
+
 export function takenArguments(
   written: readonly Expression[],
   takes: number,
   shape: ElasticShape | undefined,
 ): readonly Expression[] {
-  return isElastic(shape) && written.length > takes ? written.slice(0, takes) : written;
+  return dropsRest(shape, written.length) && written.length > takes
+    ? written.slice(0, takes)
+    : written;
 }
 
 export function hoistedArguments(

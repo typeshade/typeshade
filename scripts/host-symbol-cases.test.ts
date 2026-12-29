@@ -7,6 +7,7 @@ describe('the joined host case of the compile gate', () => {
       'host-symbols/joined',
       'host-symbols/pure',
       'host-symbols/pure-branch',
+      'host-symbols/pure-moved-derivative',
     ]);
   });
 

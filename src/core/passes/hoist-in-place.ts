@@ -1,10 +1,11 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
-import { mapChildren } from '../ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
 import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
+import { countingLoop, withStep } from './hoist-in-place/step-in-body.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -19,6 +20,7 @@ export interface HoistRules {
   readonly isCollective: (e: Expr) => boolean;
   readonly freshName: () => string;
   readonly directTarget?: (s: Stmt) => { target: Expr; value: Expr } | undefined;
+  readonly leavesTheHeader?: (e: Expr) => boolean;
 }
 
 export const MAX_NESTED = 24;
@@ -43,6 +45,16 @@ function asSwitchable(scrutinee: Expr): Expr {
   const { type } = scrutinee;
   const isInteger = type.kind === 'scalar' && (type.scalar === 'i32' || type.scalar === 'u32');
   return isInteger ? scrutinee : { op: 'call', type: i32T, fn: 'i32', args: [scrutinee] };
+}
+
+function statementHolds(s: Stmt, wanted: (e: Expr) => boolean): boolean {
+  let found = false;
+  eachStmtExpr(s, (e) =>
+    eachExpr(e, (x) => {
+      found ||= wanted(x);
+    }),
+  );
+  return found;
 }
 
 class InPlaceHoister {
@@ -76,23 +88,6 @@ class InPlaceHoister {
 
   private stmt(s: Stmt, out: Stmt[]): void {
     switch (s.s) {
-      case 'let':
-      case 'call':
-        if (!this.intoDirectTarget(s, out)) out.push({ ...s, expr: this.value(s.expr, out) });
-        break;
-      case 'return':
-        out.push(s.expr === undefined ? s : { ...s, expr: this.value(s.expr, out) });
-        break;
-      case 'var':
-        if (s.init === undefined) out.push(s);
-        else if (!this.intoDirectTarget(s, out)) out.push({ ...s, init: this.value(s.init, out) });
-        break;
-      case 'assign':
-        if (!this.intoDirectTarget(s, out)) out.push(this.assign(s, out));
-        break;
-      case 'assignOp':
-        out.push(this.assignOp(s, out));
-        break;
       case 'if':
         this.chain(s, out);
         break;
@@ -108,7 +103,25 @@ class InPlaceHoister {
         });
         break;
       default:
-        out.push(s);
+        if (!this.intoDirectTarget(s, out)) out.push(this.simple(s, out));
+    }
+  }
+
+  private simple(s: Stmt, out: Stmt[]): Stmt {
+    switch (s.s) {
+      case 'let':
+      case 'call':
+        return { ...s, expr: this.value(s.expr, out) };
+      case 'return':
+        return s.expr === undefined ? s : { ...s, expr: this.value(s.expr, out) };
+      case 'var':
+        return s.init === undefined ? s : { ...s, init: this.value(s.init, out) };
+      case 'assign':
+        return this.assign(s, out);
+      case 'assignOp':
+        return this.assignOp(s, out);
+      default:
+        return s;
     }
   }
 
@@ -278,7 +291,18 @@ class InPlaceHoister {
     out.push({ ...s, arms: lowered, elseBody: rest && this.list(rest) });
   }
 
-  private loop(s: ForStmt, out: Stmt[]): void {
+  private withPlainHeader(s: ForStmt, out: Stmt[]): ForStmt {
+    const { leavesTheHeader = () => false } = this.rules;
+    const init = statementHolds(s.init, leavesTheHeader) ? this.simple(s.init, out) : s.init;
+    if (!statementHolds(s.update, leavesTheHeader) || bodyHasRaw(s.body)) return { ...s, init };
+    out.push(init);
+    const step = (): Stmt[] => this.list([s.update]);
+    const loop = countingLoop(this.rules.freshName(), s.cond, withStep(s.body, step, step));
+    return s.span === undefined ? loop : { ...loop, span: s.span };
+  }
+
+  private loop(written: ForStmt, out: Stmt[]): void {
+    const s = this.withPlainHeader(written, out);
     const body = this.list(s.body);
     const cond = this.holds(s.cond) ? this.steadyPartsBefore(s, out) : s.cond;
     if (!this.holds(cond)) {

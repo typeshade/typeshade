@@ -6,16 +6,19 @@ import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { madeParameters, type MadeFunction } from '../../function-values/made-function.js';
+import { settledFunction } from '../../function-values/widen.js';
 import { literalCapturePrologue } from '../../object-classes/prologue.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
 import { ctorParts } from '../class-methods/construct.js';
 import { readsUse } from '../closures.js';
-import { declaresFunction } from '../local-functions/model.js';
+import { declaresFunction } from '../local-functions/declares-function.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
+import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
+import { defineParamReceiver } from './param-receiver.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];
@@ -75,13 +78,7 @@ export function fillMadeBody(
   scope.setStaticClass(outer.staticClass());
   const prologue: Stmt[] = [];
   if (receiver?.mode === 'param') {
-    scope.define({
-      kind: 'param',
-      name: 'this',
-      type: receiver.type,
-      mutable: false,
-      irName: 'self_',
-    });
+    defineParamReceiver(scope, receiver.type);
   } else if (receiver !== undefined) {
     prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
   }
@@ -98,10 +95,11 @@ export function fillMadeBody(
     diagnostics,
     param: (name) => ({ op: 'param', type: typeOf(name), name }),
   });
+  const site = { node: made.site, sourceFile, scope, diagnostics };
   const value =
     lowered === undefined || infers || typeKey(stub.ret) === 'void'
       ? lowered
-      : retargetIntLit(lowered, made.site, stub.ret);
+      : settledFunction(retargetIntLit(lowered, made.site, stub.ret), stub.ret, site);
   if (value !== undefined && infers) (stub as { ret: ShaderType }).ret = value.type;
   const body: Stmt[] =
     value === undefined
@@ -110,6 +108,7 @@ export function fillMadeBody(
         ? voidStatements(value).map((s) => withSpan(s, sourceFile, made.site))
         : [withSpan({ s: 'return', expr: value }, sourceFile, made.site)];
   (stub as { body: readonly Stmt[] }).body = [...locals, ...prologue, ...body];
+  recordScopedNames(stub, made.site, scope, sourceFile);
   if (value === undefined || typeKey(stub.ret) === 'void') return;
   if (typeKey(value.type) !== typeKey(stub.ret)) {
     diagnostics.push(

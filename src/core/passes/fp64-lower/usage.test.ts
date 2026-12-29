@@ -67,6 +67,12 @@ describe('a module uses doubles wherever one is held', () => {
       expect(moduleUsesF64(fp64Lower(m, { flavor }))).toBe(false);
   });
 
+  it('after it reads a node that many places share once', () => {
+    let value: Expr = { op: 'lit', type: f32T, value: 1 };
+    for (let i = 0; i < 40; i++) value = { op: 'binop', type: f32T, bop: '+', a: value, b: value };
+    expect(moduleUsesF64(moduleOf(constant(f32T, value)))).toBe(false);
+  });
+
   it('and nowhere else', () => {
     const m = moduleOf(constant(f32T, { op: 'lit', type: f32T, value: 1 }));
     expect(moduleUsesF64(m)).toBe(false);

@@ -340,20 +340,22 @@ describe('an object that a function of a namespace gives back keeps its identity
   });
 });
 
-describe('a generic function whose emitted name another function has is refused (issue #2493)', () => {
+describe('a generic function whose emitted name another function has (issue #2493, Rule 3.2)', () => {
   const generic = 'function id<T>(t: T): T { return t; }';
   for (const [title, body] of [
     [
       'before the function',
-      `namespace A { export ${generic} }\n${fn('A_id', 'y * 2.')}\nexport function h(x: f32): f32 { return A.id(x); }`,
+      `namespace A { export ${generic} }\n${fn('A_id', 'y * 2.')}\nexport function h(x: f32): f32 { return A.id(x) * 10. + A_id(x); }`,
     ],
     [
       'after the function',
-      `${fn('A_id', 'y * 2.')}\nnamespace A { export ${generic} }\nexport function h(x: f32): f32 { return A.id(x); }`,
+      `${fn('A_id', 'y * 2.')}\nnamespace A { export ${generic} }\nexport function h(x: f32): f32 { return A.id(x) * 10. + A_id(x); }`,
     ],
   ] as const) {
-    it(title, () => {
-      bothRefuse(`"use typeshade"\n${body}\n`, 'TS8023', 'Duplicate function "A_id".');
+    it(`is read ${title}`, () => {
+      const source = `"use typeshade"\n${body}\n`;
+      expect(typescriptValue(source, [5])).toBe(60);
+      takes(source, 60);
     });
   }
 });

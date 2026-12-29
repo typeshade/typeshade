@@ -1,6 +1,7 @@
 // Rebuild function boundaries around repeated pure arithmetic regions. Canonical
 // parameters capture differing caller names; operation order and literals stay exact.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
+import { markMade } from '../ir/made.js';
 import { eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { typeKey } from '../ir/types.js';
 import { exprHasEffect, fnWrites } from './effects.js';
@@ -94,12 +95,12 @@ export function outlineRegions(m: ModuleDecl, fresh: (label: string) => string):
           x.op === 'param' && names.has(x.name)
             ? { ...x, name: names.get(x.name)! }
             : mapChildren(x, rename);
-        fn = {
+        fn = markMade({
           name: fresh('shared'),
           params,
           ret: e.type,
           body: [{ s: 'return', expr: rename(r.expr) }],
-        };
+        });
         helpers.set(r.key, fn);
       }
       uses.set(r.key, (uses.get(r.key) ?? 0) + 1);

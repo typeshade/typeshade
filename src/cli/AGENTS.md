@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `typeshade` command, which `@typeshade/cli` installs. Score 9: 41 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 54 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -18,19 +18,21 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 41 files, one
 | Code fences and block comments    | `markdown-lines.ts` (`markdownLines`)       |
 | `typeshade migrate`               | `migrate.ts` (`migrateSource`)              |
 | `typeshade explain`               | `explain/explain.ts` (`explain`)            |
+| `typeshade explain --driver`      | `explain/driver.ts` (`openDriver`)          |
 | Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
 | `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
 
 ## Conventions
 
-- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `realPath`, `list`, `stdout`, `stderr`, `cwd`, `home`). `command.ts` supplies the Node one.
-- `command.ts` loads `node:fs`, `node:url` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
+- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `realPath`, `list`, `stdout`, `stderr`, `cwd`, `home`, `system`). `command.ts` supplies the Node one.
+- `command.ts` loads `node:fs`, `node:url`, `node:child_process`, `node:os` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
 - Paths use forward slashes. `command.ts` converts `cwd`.
 - `command.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
 
 - Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `gitignore-glob.ts` matches one pattern as Git does, in time bounded by the pattern length times the path length. `paths.ts` holds the shared path rules.
 - `explain/` holds `typeshade explain`: `names.ts` finds the name in the source, `report.ts` is the JSON record with its `version`, `text.ts` prints that record. `src/core/explain/` computes the numbers, the characters of each function and the texture reads included, and only `src/cli/` may import it (`explain/boundary.test.ts`).
+- `explain --driver fxc` reaches processes and temporary folders only through `CliHost.system` (`explain/system.ts`), which `command.ts` supplies. `run-limited.ts` starts each program in a small Node child, which ends the whole process tree by its id when the limit passes: `spawnSync` alone ends the parent first, and `taskkill /T` then finds no child. The same child removes the temporary folder, because `rmSync` of some Node versions fails in silence on a path that is not ASCII. `slots.ts` gives D3DCompile the macro and the flags of ANGLE, or the count is not ANGLE's. `page.ts`, `slots.ts` and `edge.ts` hold the page, the PowerShell text and what is read about Edge. `driver-fixtures.ts` is the stand-in host of the tests. `scripts/driver-smoke.mjs` is the only check on a real Windows.
 - A generated name never reaches the report. `explain/examples.test.ts` checks every example against the emitted text.
 - `format.ts` writes the reports of `typeshade check` (`--format`). `unwritten-view.ts` gives the text for a view that `typeshade sync` does not write.
 

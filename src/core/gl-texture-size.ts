@@ -2,6 +2,9 @@ import { refuseLostContext } from './gl-lost-context.js';
 import type { WebGL2RenderingContext } from './gl-types.js';
 
 type SizedGl = Pick<WebGL2RenderingContext, 'getParameter' | 'MAX_TEXTURE_SIZE' | 'isContextLost'>;
+type VolumeGl = SizedGl & Pick<WebGL2RenderingContext, 'MAX_3D_TEXTURE_SIZE'>;
+
+const LEAST_MAX_3D_SIDE = 256;
 
 // Why: 2048 is the least MAX_TEXTURE_SIZE that WebGL2 permits, so such a side fits every context.
 export const DATA_WIDTH = 2048;
@@ -32,5 +35,15 @@ export function checkTextureSize(gl: SizedGl, w: number, h: number, what: string
   if (w > most || h > most)
     throw new TypeError(
       `${what} is ${String(w)}x${String(h)}, and a texture of this WebGL2 context is at most ${String(most)}x${String(most)} (MAX_TEXTURE_SIZE).`,
+    );
+}
+
+export function checkVolumeSize(gl: VolumeGl, w: number, h: number, d: number, what: string): void {
+  if (w <= LEAST_MAX_3D_SIDE && h <= LEAST_MAX_3D_SIDE && d <= LEAST_MAX_3D_SIDE) return;
+  refuseLostContext(gl, what);
+  const most = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) as number;
+  if (w > most || h > most || d > most)
+    throw new TypeError(
+      `${what} is ${String(w)}x${String(h)}x${String(d)}, and a 3D texture of this WebGL2 context is at most ${String(most)}x${String(most)}x${String(most)} (MAX_3D_TEXTURE_SIZE).`,
     );
 }

@@ -1,3 +1,5 @@
+import { PART_IMPORT } from './vite-parts.js';
+
 export interface BundleEntry {
   readonly type: string;
   readonly fileName: string;
@@ -28,7 +30,7 @@ export function packageDirectory(url: string): string {
 }
 
 export const isOwnModule = (directory: string, path: string): boolean =>
-  normalized(path).startsWith(directory);
+  path.startsWith(PART_IMPORT) || normalized(path).startsWith(directory);
 
 export const mentionsFuse = (code: string): boolean => MENTIONS_FUSE.test(code);
 

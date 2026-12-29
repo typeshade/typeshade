@@ -197,6 +197,19 @@ function get(): f32 { return load(acc); }
     ).toEqual([]);
   });
 
+  it('takes the size of a 3D storage texture that the module writes (change 0226)', () => {
+    const volume = 'declare const vol: texture_storage_3d<"r32float", "read_write">;\n';
+    const written = `if (v.uv.x > 0.6) { return vec4(0.); }
+textureStore(vol, vec3i(0), vec4(v.uv.y, 0., 0., 1.));
+`;
+    expect(
+      refusals(
+        `${written}const c = f32(textureDimensions(vol).z) * v.uv.x;\nreturn vec4(dpdx(c), c, 0., 1.);`,
+        volume,
+      ),
+    ).toEqual([]);
+  });
+
   it('a load behind the only derivative, which a helper takes', () => {
     const slope =
       'function slope(q: texture_storage_2d<"r32float", "read_write">, x: f32): f32 { return dpdx(textureLoad(q, vec2i(0, 0)).x * x); }\n';

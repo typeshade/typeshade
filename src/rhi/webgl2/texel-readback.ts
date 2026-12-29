@@ -18,6 +18,7 @@ export interface ReadSource {
   readonly tex: WebGLTexture;
   readonly level: number;
   readonly levels: number;
+  readonly slice?: number;
 }
 
 function depthToColour(s: GlState, src: ReadSource, w: number, h: number): WebGLTexture {
@@ -102,7 +103,22 @@ export async function readTexels(
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.blitFbo);
-  gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, source, level);
+  if (from.slice === undefined)
+    gl.framebufferTexture2D(
+      gl.READ_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      source,
+      level,
+    );
+  else
+    gl.framebufferTextureLayer(
+      gl.READ_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      source,
+      level,
+      from.slice,
+    );
   gl.readBuffer(gl.COLOR_ATTACHMENT0);
   gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
   const [f, t] =

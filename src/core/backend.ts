@@ -294,9 +294,9 @@ export interface Backend {
    */
   reference?(lvalue: string): string;
   dereference?(name: string): string;
-  /** The backend's emit-time optimization of the lowered module. Both shipped backends
-   *  run the same optimization pipeline; the hook is per backend so that a target can
-   *  choose differently without a change to the shared driver. It runs after the
+  /** The backend's emit-time optimization of the lowered module. The hook is per backend
+   *  so that a target can choose differently without a change to the shared driver: GLSL
+   *  unrolls fewer loops than WGSL does. It runs after the
    *  lowering passes and before the module is assembled into source. */
   optimize(lowered: ModuleDecl): ModuleDecl;
   /** Optional. The target's own LOWERINGS, run after the shared lowering passes and BEFORE

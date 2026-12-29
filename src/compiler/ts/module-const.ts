@@ -2,15 +2,12 @@
 
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, Statement } from 'typescript/ast';
-import {
-  isClassDeclaration,
-  isEnumDeclaration,
-  isIdentifier,
-  isPropertyDeclaration,
-} from 'typescript/ast/is';
+import { isClassDeclaration, isEnumDeclaration, isIdentifier } from 'typescript/ast/is';
 import { isStageCall } from './stage-call.js';
-import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
+import type { ConstDecl, Expr } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { setModuleClasses } from './context/class-tables.js';
+import type { CollectedStruct } from './struct-model.js';
 import { refuseModuleName, refusedDeclarationsOf } from './context.js';
 import { type DeclaredSymbolSink } from './symbols.js';
 import { createLoweringScope } from './lower/dispatch.js';
@@ -25,23 +22,26 @@ import { mathDeclarationOf } from './math-binding.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
-import { isStaticMember } from './class-names/member-modifiers.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import { isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { lowerOne } from './module-const/lower-one.js';
+import { readsRefusedList, refuseShortList } from './module-const/pattern-const.js';
+import { boundNames } from './patterns/bound-names.js';
 
 export function collectModuleConsts(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
-  structs: readonly StructDecl[] = [],
+  structs: readonly CollectedStruct[] = [],
 ): ConstDecl[] {
   const scope = createLoweringScope(undefined, symbols, 'constant');
-  scope.setStructs(structs);
+  setModuleClasses(scope, structs);
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
+  const refusedLists = new Set<string>();
   const sites: { stmt: Statement; prefix: string }[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     sites.push({ stmt, prefix });
@@ -51,8 +51,7 @@ export function collectModuleConsts(
     if (isClassDeclaration(stmt) && stmt.name) {
       const written = writtenStaticFields(sourceFile);
       const shadowed = shadowedStaticFields(stmt);
-      for (const member of stmt.members) {
-        if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
+      for (const member of staticFieldsOf(stmt)) {
         if (holdsFunction(member) || isFunctionConstant(member)) continue;
         if (shadowed.has(member)) continue;
         const name = writtenMemberName(member.name);
@@ -124,9 +123,13 @@ export function collectModuleConsts(
         continue;
       }
       if (moduleVarSpace(decl.type) !== undefined) continue;
-      if (isFunctionConstant(decl)) continue;
+      if (isIdentifier(decl.name) && isFunctionConstant(decl)) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
       if (isMixinApplication(decl)) continue;
+      if (readsRefusedList(decl, refusedLists)) {
+        for (const bound of boundNames(decl.name)) refuseModuleName(sourceFile, bound);
+        continue;
+      }
       const c = lowerOne(
         decl,
         sourceFile,
@@ -138,6 +141,10 @@ export function collectModuleConsts(
           : namespaceMemberName(prefix, decl.name.text),
       );
       if (!c) continue;
+      if (refuseShortList(decl, c, sourceFile, diagnostics)) {
+        refusedLists.add(c.name);
+        continue;
+      }
       out.push(c);
       if (c.valueExpr) valueExprs.set(c.name, c.valueExpr);
     }

@@ -56,6 +56,8 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { declaredCallIn, isFoldableValueExpr } from '../module-names.js';
 import { recordModuleConstant } from '../abstract-const/module-constants.js';
 import { untypedIntegerConst } from '../untyped-integer.js';
+import { constantPart } from './constant-part.js';
+import { refusePattern } from './pattern-const.js';
 import { declaredCallMessage } from './declared-call.js';
 
 type ConstSite = VariableDeclaration | PropertyDeclaration;
@@ -81,14 +83,7 @@ export function lowerOne(
   irName?: string,
 ): ConstDecl | undefined {
   if (!isIdentifier(decl.name) && !(isPrivateIdentifier(decl.name) && irName !== undefined)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        decl.name,
-        'Module const must be a simple name.',
-        TS_CODES.TOP_LEVEL,
-      ),
-    );
+    if (isVariableDeclaration(decl)) refusePattern(decl, sourceFile, scope, diagnostics);
     return undefined;
   }
   const name = irName ?? (decl.name as Identifier).text;
@@ -211,6 +206,8 @@ export function lowerOne(
     }
     return undefined;
   }
+  if (annotated === undefined || typeKey(annotated) === typeKey(init.type))
+    init = constantPart(init, scope, valueExprs) ?? init;
   if (annotated?.kind === 'array') init = retargetIntLitCtx(init, decl.initializer, annotated);
   const exportedQuotient =
     pendingKindlessRefusal(init) === 'quotient' &&
@@ -253,7 +250,7 @@ export function lowerOne(
       return refuse(
         `Module const "${name}" must be constant: a scalar literal, a whole earlier module ` +
           `const, or supported scalar arithmetic and math builtins over those with a non-zero ` +
-          `divisor. It cannot call a declared function or read a resource, component, field or element.`,
+          `divisor. It cannot call a declared function, read a resource, or take a component, field or element that is not f64 or is inside a larger expression.`,
       );
     }
     if (!fitsF32Range(value)) {

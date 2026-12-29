@@ -4,7 +4,7 @@ import { originOf, type Origin } from './identity/origin.js';
 import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { voidT, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
@@ -14,6 +14,7 @@ import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -21,41 +22,57 @@ import { TS_CODES } from '../codes.js';
 import { methodCalling } from './method-wrapper.js';
 import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
 import { lowerHeldReceiver } from './held-receiver.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
-import { isOptional, mayBeOptional, optionalT } from '../optional.js';
+import { isOptional, mayBeOptional, optionalInner, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
+import { keepsIds, signatureFlow } from '../key-flow.js';
+import { sameButForKeys, staysOneFunction } from './adapts.js';
+import { refusalOfMethod } from './refused-for-now.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { wantedFunctionType } from './wanted.js';
 import { isFieldFunction, ownParameters } from '../structs/field-function.js';
 import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { parametersOf } from '../lower/param-defaults.js';
-import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.js';
+import {
+  genericMemberAt,
+  heldMemberAt,
+  reachesGeneric,
+  reachesHeld,
+} from '../function-constants/static-holders.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = wantedFunctionType(expected);
   const signature = functionValueSignature(contextual);
   if (signature === undefined) return undefined;
   const shape = { ...signature, text: authorTypeText(contextual!) };
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
   const site = isMadeFunction(node) ? node.site : node;
+  const mine = {
+    params: lifted.params.slice(scope.capturesOf(lifted.name).length).map((p) => p.type),
+    ret: lifted.ret ?? voidT,
+  };
+  const direct = sameButForKeys(mine, signature);
   return lowerFunctionValue(
     lifted,
     site,
     sourceFile,
     scope,
     diagnostics,
-    isElastic(signature) ? contextual : undefined,
+    isElastic(signature) || direct ? contextual : undefined,
   );
 }
 
@@ -120,12 +137,11 @@ export function staticMethodOf(
   scope: LoweringScope,
 ): MethodValue | undefined {
   const on = node.expression;
-  if (!isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
-  if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
-    return undefined;
-  }
-  if (scope.declaredName(on.text) !== on.text) return undefined;
-  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
+  const owner = staticOwnerOf(on, scope);
+  if (owner === undefined || node.questionDotToken !== undefined) return undefined;
+  if (scope.structByName(owner) === undefined) return undefined;
+  if (isIdentifier(on) && owner !== on.text) return undefined;
+  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }
@@ -187,12 +203,17 @@ export function lowerMethod(
     if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
     return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
   }
-  if (namespaceMemberCallee(node) !== undefined) {
+  const generic = genericMemberAt(node, sourceFile, scope);
+  if (generic !== undefined && !reachesGeneric(node, generic, sourceFile, scope, diagnostics)) {
+    return undefined;
+  }
+  const isMember = namespaceMemberCallee(node) !== undefined && !readsInheritedAccessor(node);
+  if (generic !== undefined || isMember) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;
     if (
-      scope.declarationRefused(emittedMemberAt(node)!) ||
+      scope.declarationRefused(generic ?? emittedMemberAt(node)!) ||
       saidWhyNoResult(node, sourceFile, scope)
     ) {
       return undefined;
@@ -207,7 +228,8 @@ export function lowerMethod(
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
   const written = writtenOf(method);
-  const signature = functionValueSignature(contextual);
+  const wanted = wantedFunctionType(contextual);
+  const signature = functionValueSignature(wanted);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
@@ -217,6 +239,21 @@ export function lowerMethod(
   const passes = written.some((p) => p?.dotDotDotToken !== undefined)
     ? count
     : Math.min(count, types.length);
+  if (signature !== undefined) {
+    const mine = { params: types, ret: method.decl.ret };
+    if (!keepsIds(signatureFlow(mine, signature))) {
+      if (staysOneFunction(mine, signature)) {
+        return lowerMethod(node, undefined, sourceFile, scope, diagnostics);
+      }
+      const given = functionValueT(mine);
+      const hasDefault = (i: number): boolean => written[i]?.initializer !== undefined;
+      const apart = refusalOfMethod(given, wanted!, hasDefault);
+      const mismatch = `Type mismatch: ${authorTypeText(given)} to ${authorTypeText(wanted!)}.`;
+      const code = apart === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED;
+      diagnostics.push(makeDiagnostic(sourceFile, node, apart ?? mismatch, code));
+      return undefined;
+    }
+  }
   const own = signature === undefined ? omittedParameters(written, types) : undefined;
   if (own === null) {
     diagnostics.push(
@@ -230,8 +267,16 @@ export function lowerMethod(
     );
     return undefined;
   }
-  const type =
-    signature !== undefined ? contextual : functionValueT({ ...own!, ret: method.decl.ret });
+  const lifted =
+    signature !== undefined &&
+    !isElastic(signature) &&
+    optionalInner(signature.ret) !== undefined &&
+    optionalInner(method.decl.ret) === undefined;
+  const type = lifted
+    ? functionValueT({ params: signature.params, ret: method.decl.ret })
+    : signature !== undefined
+      ? wanted
+      : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
