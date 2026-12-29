@@ -98,3 +98,60 @@ describe('a name that one head declares twice (Rule 7.5)', () => {
     expect(editor).toContain(twice);
   });
 });
+
+describe('one name for two functions, each in the head of a for (Rule 8.17)', () => {
+  const A = 'const s = (y: f32): f32 => y * 2.;';
+  const B = 'const s = (y: f32): f32 => y;';
+  it.each([
+    [
+      'in sequence',
+      `for (${A} i < 1; i++) { t += s(1.); } for (${B} i < 2; i++) { t += s(1.); }`,
+      3,
+    ],
+    ['after an outer one', `${A} for (${B} i < 1; i++) { t += s(1.); } t += s(1.);`, 3],
+    [
+      'in a loop of the other',
+      `for (${A} i < 1; i++) { for (${B} t < 1.;) { t += s(1.); } t += s(1.); }`,
+      3,
+    ],
+    ['with one in the body', `for (${A} i < 1; i++) { t += s(1.); { ${B} t += s(1.); } }`, 3],
+    [
+      'over an object',
+      `const q = p; for (const q = (y: f32): f32 => y; i < 1; i++) { t += q(1.); } t += q.k[0];`,
+      2,
+    ],
+    [
+      'over a number',
+      `const q = 5.; for (const q = (y: f32): f32 => y; i < 1; i++) { t += q(1.); } t += q;`,
+      6,
+    ],
+    [
+      'beside an object',
+      `for (const s = (y: f32): f32 => y; i < 1; i++) { t += s(1.); } for (const s = p.k; i < 2; i++) { t += s[1]; }`,
+      3,
+    ],
+  ])('calls each %s', (_place, loops, want) => {
+    takes(loops, want);
+  });
+});
+
+describe('a var of a head, which TypeScript keeps for the whole function', () => {
+  it.each([
+    ['a function', 'for (var s = (y: f32): f32 => y; i < 2; i++) { t += s(1.); }'],
+    [
+      'an object of a name that an outer head declares',
+      'for (var s = p; i < 1; i++) { for (var s = gp; t < 1.;) { t += 1.; } t += s.k[0]; }',
+    ],
+    [
+      'a function after an object',
+      'for (var s = p, s = (y: f32): f32 => y; i < 2; i++) { t += s(1.); }',
+    ],
+    ['an object of the name of a parameter', 'for (var x = p.k; i < 2; i++) { t += x[0]; }'],
+  ])('refuses %s', (_kind, loop) => {
+    const { compiler, editor } = bothHalves(program(loop));
+    const refusal =
+      'typeshade TS8013: `var` is not allowed. Use `let` (mutable) or `const` (immutable).';
+    expect(compiler).toEqual([refusal]);
+    expect(editor).toContain(refusal);
+  });
+});

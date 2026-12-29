@@ -1,9 +1,10 @@
-import type { Node, Statement } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 import {
   isBlock,
   isCaseBlock,
   isCaseClause,
   isDefaultClause,
+  isForStatement,
   isFunctionLike,
   isModuleBlock,
   isSourceFile,
@@ -21,7 +22,7 @@ const BLOCK_NAMES = new WeakMap<LocalNames, Map<Node, Map<string, string>>>();
 function blockOf(decl: Node): Node | undefined {
   for (let at = decl.parent; at !== undefined; at = at.parent) {
     if (isFunctionLike(at) || isSourceFile(at) || isModuleBlock(at)) return undefined;
-    if (isCaseBlock(at)) return at;
+    if (isCaseBlock(at) || isForStatement(at)) return at;
     if (isBlock(at)) return isFunctionLike(at.parent) ? undefined : at;
   }
   return undefined;
@@ -54,9 +55,8 @@ export function aliasAt(alias: Map<string, string>, decl: Node): Map<string, str
 
 export function blockNamesAt(
   base: LocalNames | undefined,
-  statements: readonly Statement[],
+  at: Node | undefined,
 ): LocalNames | undefined {
-  const at = statements[0]?.parent;
   if (base === undefined || at === undefined) return undefined;
   const block = isCaseClause(at) || isDefaultClause(at) ? at.parent : at;
   return BLOCK_NAMES.get(base)?.get(block);
