@@ -161,17 +161,17 @@ The reviewer advised to ship `explain` first.
 
 **Second review**, 2026-12-29 (KST), of the revision with `explain` alone, by another agent that did not write it. It ran the prototype and the command. Verdict: the tool is sound and conflicts with no owner decision, and the text is not ready until findings 1 to 4 are fixed.
 
-| #   | Finding                                                                            | Blocking | Answer                                                      |
-| --- | ---------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------- |
-| 1   | The text hides `hash12`, the number that fact 3 gives, and advises `--format json` | yes      | Fixed: rule 3                                               |
-| 2   | `compile` misses an error that only TypeScript finds                               | yes      | Fixed: rule 5                                               |
-| 3   | A file with two entries gets a warning that `check` does not give                  | yes      | Fixed: rules 2 and 5, and a test                            |
-| 4   | The new place of the modules is not named, and the layers restrict it              | yes      | Fixed: `src/compiler/explain/` <!-- doc-refs: skip -->      |
-| 5   | Input and output are not exact                                                     | no       | Fixed: rules 1, 2 and 5                                     |
-| 6   | The list of documents is not complete                                              | no       | Fixed: What it touches                                      |
-| 7   | "Less than 100 ms" holds only for a running process                                | no       | Fixed: fact 4 gives both                                    |
-| 8   | The example hides a changed threshold and two rows, and nobody can repeat it       | no       | Fixed: the edit is one change, with its diff and the shader |
-| 9   | The review record is stale                                                         | no       | Fixed: this table                                           |
+| #   | Finding                                                                            | Blocking | Answer                                                                                    |
+| --- | ---------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| 1   | The text hides `hash12`, the number that fact 3 gives, and advises `--format json` | yes      | Fixed: rule 3                                                                             |
+| 2   | `compile` misses an error that only TypeScript finds                               | yes      | Fixed: rule 5                                                                             |
+| 3   | A file with two entries gets a warning that `check` does not give                  | yes      | Fixed: rules 2 and 5, and a test                                                          |
+| 4   | The new place of the modules is not named, and the layers restrict it              | yes      | Fixed: `src/compiler/explain/` <!-- doc-refs: skip — a directory this change will add --> |
+| 5   | Input and output are not exact                                                     | no       | Fixed: rules 1, 2 and 5                                                                   |
+| 6   | The list of documents is not complete                                              | no       | Fixed: What it touches                                                                    |
+| 7   | "Less than 100 ms" holds only for a running process                                | no       | Fixed: fact 4 gives both                                                                  |
+| 8   | The example hides a changed threshold and two rows, and nobody can repeat it       | no       | Fixed: the edit is one change, with its diff and the shader                               |
+| 9   | The review record is stale                                                         | no       | Fixed: this table                                                                         |
 
 That reviewer has not read the answers.
 
