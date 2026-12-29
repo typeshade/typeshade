@@ -271,6 +271,20 @@ export function h(x: f32): f32 { return new A().k(x) + A_k(x); }`;
     expect([...frames]).toContain('A_k_f');
   });
 
+  it('gives no number to a frame of a class whose name has a dollar sign', () => {
+    const body = `class A$ { k(x: f32): f32 { const f = (y: f32): f32 => y + 1.; return f(x); } }
+function A$_k(x: f32): f32 { return x; }
+export function h(x: f32): f32 { return new A$().k(x) + A$_k(x); }`;
+    const run = startDebugSession(compile(file(body)).module, 'h', [5]);
+    const frames = new Set<string>();
+    for (let guard = 0; run.pause !== undefined && guard < 100; guard++) {
+      frames.add(run.pause.frames[0]!.fnName);
+      run.stepIn();
+    }
+    expect(run.result).toBe(11);
+    expect([...frames].sort()).toEqual(['A$.k', 'A$_k', 'A$_k_f', 'h']);
+  });
+
   it('keeps a number that the author wrote in a name of their own', () => {
     const body = `class A { k(x: f32): f32 { return x; } }
 function A_k(x: f32): f32 { return x; }

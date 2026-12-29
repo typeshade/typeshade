@@ -24,6 +24,7 @@ import { lowerUserCall } from '../expression-misc.js';
 import { refusedCallsOf } from '../../function-askers.js';
 import { refusalWithin } from '../../semantic.js';
 import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '../../type-map.js';
+import { storedTypeOf, storeKeys } from './inherited-keys.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { classFunctionOf, unparen } from './model.js';
@@ -118,11 +119,16 @@ function paramPropAssigns(
   type: ShaderType,
   scope: LoweringScope,
 ): Stmt[] {
-  return props.map((p) => ({
-    s: 'assign',
-    target: { op: 'member', type: p.type, base: selfRef(type, scope), field: p.name },
-    expr: { op: 'param', type: p.type, name: p.name },
-  }));
+  return props.flatMap((p) => {
+    const stored = storedTypeOf(type, p, scope);
+    const place = (): Expr => ({
+      op: 'member',
+      type: stored,
+      base: selfRef(type, scope),
+      field: p.name,
+    });
+    return storeKeys(place, { op: 'param', type: p.type, name: p.name }, p.type, stored);
+  });
 }
 
 function initAssigns(
@@ -135,6 +141,7 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
+    const stored = storedTypeOf(type, f, scope);
     const lowered = withTypeArguments(f.typeArguments, () =>
       scope.withSite(f.init, () =>
         scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
@@ -171,14 +178,9 @@ function initAssigns(
       );
       continue;
     }
-    out.push({
-      s: 'assign',
-      target: markInitializer(
-        { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
-        f,
-      ),
-      expr: init,
-    });
+    const target = (): Expr =>
+      markInitializer({ op: 'member', type: stored, base: selfRef(type, scope), field: f.name }, f);
+    out.push(...storeKeys(target, init, f.type, stored));
   }
   return out;
 }

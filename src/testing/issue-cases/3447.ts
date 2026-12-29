@@ -15,7 +15,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 5,
-      now: { value: [1] },
     },
     newReceiver: {
       source: `"use typeshade";
@@ -29,7 +28,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 5,
-      now: { throws: 'typeshade/cpu: unbound _chain' },
     },
     argumentThatCounts: {
       source: `"use typeshade";
@@ -45,7 +43,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 11,
-      now: { value: [1] },
     },
     secondCallOfTheChain: {
       source: `"use typeshade";
@@ -61,7 +58,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 11,
-      now: { value: [1] },
     },
     letDeclaration: {
       source: `"use typeshade";
@@ -76,7 +72,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 5,
-      now: { value: [1] },
     },
   },
 } satisfies IssueCase;

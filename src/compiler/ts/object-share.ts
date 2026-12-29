@@ -36,6 +36,7 @@ import { replacedWhileNamed } from './object-share/replaced-while-named.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { namesFieldThroughChain } from './object-share/chain-names.js';
 import { isPlainPlace } from './source-types/members.js';
 
 export interface SharedObject {
@@ -223,7 +224,8 @@ export function sharedObjects(
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (!isPlainPlace(from, sourceFile) || !objectLike(from) || isHeldApart(n)) return;
+    if (isCallExpression(from) || !objectLike(from) || isHeldApart(n)) return;
+    if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const name = n.name.getText(sourceFile);
     for (const { node } of replacedWhileNamed(n, from, body, reader, objectLike)) {
       if (out.some((o) => o.node === node)) continue;

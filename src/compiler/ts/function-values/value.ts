@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import { noteMember } from './identity/members.js';
+import { memberOrigin, noteMember } from './identity/members.js';
 import { originOf } from './identity/origin.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
@@ -13,6 +13,7 @@ import { emittedCallee } from '../emitted-callee.js';
 import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { writesAnObject } from '../lower/expression-misc/taking-all.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
@@ -27,6 +28,7 @@ import { heldCallee } from './held-callee.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { runBeforeChoice } from './before-choice.js';
+import { refusePassedArguments } from './passed-arguments.js';
 import { afterCallee, calledThroughHelper, takenOnce, type HeldBody } from './held-once.js';
 import { noteHeldCall, notedIfRefused } from './held-call-members.js';
 import { callsRefusedHolder } from '../function-constants/held-writes.js';
@@ -160,7 +162,8 @@ export function heldMemberCalls(
   const isDropped =
     written !== undefined &&
     dropsRest(signature, written.arguments.length) &&
-    written.arguments.length > least;
+    written.arguments.length > least &&
+    !decls.some((d, i) => writesAnObject(d, d.params.length - takes[i]!));
   const readsACell = names.some((name) =>
     functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
   );
@@ -176,6 +179,8 @@ export function heldMemberCalls(
       ? valuesAhead(signature, scope, (into) => ahead(0, into))
       : null;
   if (hoisted === undefined) return undefined;
+  const isWrapper = (name: string): boolean =>
+    memberOrigin(sourceFile, structName, name)?.kind === 'held';
   const calls: Arm[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
@@ -200,7 +205,10 @@ export function heldMemberCalls(
       scope,
       i === 0 ? diagnostics : own,
       {
-        shown: decl.name,
+        shown:
+          isCallExpression(node) && isWrapper(names[i]!)
+            ? node.expression.getText(sourceFile)
+            : decl.name,
         shape: signature,
         ...(leading.length > 0 ? { leading } : {}),
         ...(lowered !== undefined
@@ -239,6 +247,8 @@ function heldCall(
 ): Expr | undefined {
   const direct = args === undefined && isCallExpression(node) ? node : undefined;
   noteHeldCall(node, (callee.type as { name: string }).name);
+  if (direct && refusePassedArguments(direct, callee, sourceFile, scope, diagnostics))
+    return undefined;
   const body: HeldBody = (held, passed, into) => {
     const value = lowerHeldCall(node, held, sourceFile, scope, into, passed, direct?.arguments);
     return value && [{ s: 'return', expr: value }];
@@ -283,6 +293,8 @@ export function lowerHeldCallStatement(
     return undefined;
   }
   diagnostics.push(...said);
+  if (refusePassedArguments(node, value, sourceFile, scope, diagnostics))
+    return { stmt: undefined };
   const body: HeldBody = (held, args, into) => {
     const calls = heldMemberCalls(node, held, sourceFile, scope, into, args, node.arguments);
     return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;

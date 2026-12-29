@@ -1446,7 +1446,10 @@ enum Flag {
 ```
 
 emits `const Mode_Flat: i32 = 0;` through `const Mode_Wire: i32 = 2;`, and `const Flag_Both:
-i32 = 3;`. The values are TypeScript's own: a member counts one up from the one before it, an
+i32 = 3;`. A member or a static field (§26) whose joined name a constant or a module variable of
+the module has takes a numbered name: beside `const Mode_Flat`, the member is `Mode_Flat_1` in the
+emitted text, and `Mode.Flat` reads it (Rule 3.2). Between two members or static fields of one
+joined name, an exported one keeps it, then the first in the source. The values are TypeScript's own: a member counts one up from the one before it, an
 explicit initializer sets the count, and a member may name one declared before it. A bare
 member name means nothing outside the enum body, as in TypeScript. `const enum` is the same
 here, since the members are constants either way.
@@ -5310,7 +5313,8 @@ members flatten to `Ns_member`, the joining a method and a static field already 
 0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
 flattens to the name of an exported one, the exported member keeps the name and the private one
 takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
-name before both:
+name before both. A static field (§26) and an enum member (§12) give way to a constant of a
+namespace too:
 
 ```ts
 namespace Palette {
@@ -13780,7 +13784,10 @@ of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
-`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
+`v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
+it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14788,7 +14795,8 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A subclass may declare a key field with fewer keys than
+its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
