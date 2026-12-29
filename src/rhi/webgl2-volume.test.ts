@@ -1,7 +1,7 @@
 // Verifies: Rule 11.11.
 import { describe, expect, it } from 'bun:test';
 import { webgl2Device } from './webgl2.js';
-import { fakeGl } from './webgl2-fake-gl.js';
+import { colourPass, fakeGl, pipelineOf } from './webgl2-fake-gl.js';
 import type { RhiTextureDesc } from './rhi.js';
 
 const setup = (most = 2048) => {
@@ -51,10 +51,34 @@ describe('a 3D texture of the WebGL2 RHI (change 0226)', () => {
   it('holds no depth format and one mip level', () => {
     const { device } = setup();
     expect(() => device.createTexture(volume(2, 2, 2, { format: 'depth32float' }))).toThrow(
-      'A depth32float texture is 2D: no 3D texture holds a depth format.',
+      'texture(): a depth32float texture is 2D: no 3D texture holds a depth format. Give a colour format, or make the texture 2d.',
     );
     expect(() => device.createTexture(volume(4, 4, 4, { mipLevelCount: 2 }))).toThrow(
       'A 3D or layered texture with more than one mip level is not supported yet.',
+    );
+  });
+
+  it('binds a native texture of a 3D slot as TEXTURE_3D', async () => {
+    const { device, gl, of } = setup();
+    const layout = [
+      {
+        binding: 0,
+        visibility: 2,
+        name: 'solid',
+        texture: { sampleType: 'float', viewDimension: '3d', multisampled: false },
+      },
+    ];
+    const pipeline = await pipelineOf(device, { layouts: [layout] });
+    const group = device.createBindGroup(device.createBindGroupLayout(layout), [
+      { binding: 0, resource: { native: gl.createTexture()! } },
+    ]);
+    colourPass(device, {}, (p) => {
+      p.setPipeline(pipeline);
+      p.setBindGroup(0, group);
+      p.draw(3);
+    });
+    expect(of('bindTexture').filter((c) => c.startsWith('bindTexture(TEXTURE_3D,'))).toHaveLength(
+      1,
     );
   });
 

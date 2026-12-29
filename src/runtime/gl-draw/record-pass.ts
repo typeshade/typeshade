@@ -39,7 +39,7 @@ export function recordPass(
         refuseCompressedPassTarget(t.format);
         if (t.viewDimension === '3d')
           throw new TypeError(
-            `pass(): colour target ${i} is a 3D texture; a pass into a slice of one is not supported yet on the WebGL2 tier (Rule 11.11).`,
+            `pass(): colour target ${i} is a 3D texture; a pass into a slice of one is not supported yet on the WebGL2 tier (Rule 11.11). Draw into a 2d texture, or write the 3D one in a compute entry.`,
           );
         if (t.kind === 'depth')
           throw new TypeError(

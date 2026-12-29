@@ -65,7 +65,9 @@ export function createGlTexture(
       `A ${String(w)}x${String(h)}${volume ? `x${String(d)}` : ''} texture has no texels: each side is a whole number of 1 or more.`,
     );
   if (volume && fmt.kind === 'depth')
-    throw new TypeError(`A ${desc.format} texture is 2D: no 3D texture holds a depth format.`);
+    throw new TypeError(
+      `texture(): a ${desc.format} texture is 2D: no 3D texture holds a depth format. Give a colour format, or make the texture 2d.`,
+    );
   if (volume) checkVolumeSize(gl, w, h, d, `A ${desc.format} texture`);
   else checkTextureSize(gl, w, h, `A ${desc.format} texture`);
   const levels = desc.mipLevelCount ?? 1;

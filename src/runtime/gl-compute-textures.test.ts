@@ -308,6 +308,15 @@ describe('a 3D texture of the runtime in a dispatch (change 0226)', () => {
         .frame()
         .dispatch(sampled3.pipeline, { photo: picture, out: new Float32Array(1) } as never, 1),
     ).toThrow('binding "photo" (texture_3d<f32>) takes a 3d texture; this one is 2d.');
+    expect(() =>
+      sampled3.rt
+        .frame()
+        .dispatch(
+          sampled3.pipeline,
+          { photo: picture.view(), out: new Float32Array(1) } as never,
+          1,
+        ),
+    ).toThrow('takes a 3d texture; this one is 2d.');
     const sampled = await setup(LOADED);
     const solid = sampled.rt.texture(VOLUME_SIZE);
     expect(() =>
@@ -315,5 +324,10 @@ describe('a 3D texture of the runtime in a dispatch (change 0226)', () => {
         .frame()
         .dispatch(sampled.pipeline, { photo: solid, out: new Float32Array(1) } as never, 1),
     ).toThrow('binding "photo" (texture_2d<f32>) takes a 2d texture; this one is 3d.');
+    expect(() =>
+      sampled.rt
+        .frame()
+        .dispatch(sampled.pipeline, { photo: solid.view(), out: new Float32Array(1) } as never, 1),
+    ).toThrow('takes a 2d texture; this one is 3d.');
   });
 });

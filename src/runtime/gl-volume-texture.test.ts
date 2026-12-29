@@ -1,10 +1,11 @@
 // Verifies: Rule 11.11.
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createTypeshadeLanguageService } from '../language-service/index.js';
 import { fakeGl, type FakeGlOptions } from '../rhi/webgl2-fake-gl.js';
 import { CPU_MEMORY } from '../core/cpu-texture.js';
+import { kernelQueue } from '../core/submission.js';
 import { GlRuntimeImpl } from './gl.js';
 import type { Texture, TextureOptions } from './resources.js';
 
@@ -93,6 +94,24 @@ describe('a 3D texture of the WebGL2 program runtime (change 0226)', () => {
     );
   });
 
+  it('reads its first slice as numbers', async () => {
+    const { rt, of } = open();
+    const read = await rt.texture({ ...VOLUME, format: 'rgba32float' }).readFloats();
+    expect(read).toBeInstanceOf(Float32Array);
+    expect(read).toHaveLength(5 * 3 * 4);
+    expect(of('framebufferTextureLayer')).toHaveLength(1);
+  });
+
+  it('is deleted by destroy(), once', async () => {
+    const { rt, of } = open();
+    const t = rt.texture(VOLUME);
+    t.destroy();
+    t.destroy();
+    await kernelQueue.idle();
+    expect(of('deleteTexture')).toHaveLength(1);
+    expect((t as unknown as { destroyed: boolean }).destroyed).toBe(true);
+  });
+
   it('is no 2D texture of a kernel call', async () => {
     const { rt } = open();
     const t = rt.texture(VOLUME) as Texture & { [CPU_MEMORY](): Promise<unknown> };
@@ -106,7 +125,7 @@ describe('a 3D texture of the WebGL2 program runtime (change 0226)', () => {
     const target = rt.texture(VOLUME);
     for (const given of [target, target.view()])
       expect(() => rt.frame().pass({ color: [given] }, () => undefined)).toThrow(
-        'pass(): colour target 0 is a 3D texture; a pass into a slice of one is not supported yet on the WebGL2 tier (Rule 11.11).',
+        'pass(): colour target 0 is a 3D texture; a pass into a slice of one is not supported yet on the WebGL2 tier (Rule 11.11). Draw into a 2d texture, or write the 3D one in a compute entry.',
       );
   });
 
@@ -148,12 +167,36 @@ describe('a draw and a 3D texture on the WebGL2 program runtime (change 0226)', 
 
   it('is refused on a 2D binding, and a 2D one is refused on a 3D binding', async () => {
     const volume = await render(DRAW);
-    await expect(
-      volume.draw(volume.rt.texture({ size: [2, 2], format: 'rgba8unorm' })),
-    ).rejects.toThrow('takes a 3d texture; this one is 2d.');
+    const picture = volume.rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+    for (const given of [picture, picture.view()])
+      await expect(volume.draw(given)).rejects.toThrow('takes a 3d texture; this one is 2d.');
     const flat = await render(FLAT_DRAW);
-    await expect(flat.draw(flat.rt.texture(VOLUME))).rejects.toThrow(
-      'takes a 2d texture; this one is 3d.',
+    const solid = flat.rt.texture(VOLUME);
+    for (const given of [solid, solid.view()])
+      await expect(flat.draw(given)).rejects.toThrow('takes a 2d texture; this one is 3d.');
+  });
+
+  it('names the host texture that a 2D array binding takes', async () => {
+    const layered = await render(
+      DRAW.replace('texture_3d<f32>', 'texture_2d_array<f32>').replace('vec3(0.5)', 'vec2(0.5), 0'),
     );
+    await expect(layered.draw(layered.rt.texture(VOLUME))).rejects.toThrow(
+      'takes a WebGLTexture made for TEXTURE_2D_ARRAY: a Texture of the WebGL2 runtime is 2D or 3D.',
+    );
+  });
+
+  it('takes the host own TEXTURE_3D and binds it as one', async () => {
+    class HostTexture {}
+    vi.stubGlobal('WebGLTexture', HostTexture);
+    try {
+      const { calls, draw } = await render(DRAW);
+      calls.length = 0;
+      await draw(new HostTexture());
+      expect(calls.filter((c) => c.startsWith('bindTexture('))).toEqual([
+        expect.stringMatching(/^bindTexture\(TEXTURE_3D,/),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

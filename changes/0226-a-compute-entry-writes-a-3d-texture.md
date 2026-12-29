@@ -406,9 +406,12 @@ Deviations of stage 2:
   does. Disposition: closed.
 - A 3D `Texture` as a kernel function's texture is refused, so the call cannot read the first slice alone.
   Disposition: closed.
-- As before this change, a draw with a `texture_cube` binding has no WebGL2 program. A draw with a
-  `texture_2d_array` binding has one and binds its texture as `TEXTURE_2D`, as the code reads; it was not
-  run. Disposition: open, not in this proposal.
+- A draw with a `texture_cube` binding has no WebGL2 program, as before this change. A draw with a
+  `texture_2d_array` binding has one, and it binds what it is given as `TEXTURE_2D`. It draws black with no
+  exception, for a runtime 2D `Texture` (no GL error) and for a host `WebGLTexture` of `TEXTURE_2D_ARRAY`
+  (`INVALID_OPERATION`). Measured on 2026-12-29 on SwiftShader. It has been so since change 0054
+  (`cc776b9c9`, 2026-10-06). Disposition: open, not in this proposal. Next action: the orchestrating
+  session decides on an issue.
 
 ## What it owes downstream
 
