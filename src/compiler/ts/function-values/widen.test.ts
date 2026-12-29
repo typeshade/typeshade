@@ -79,3 +79,82 @@ it('a member that keeps its index in a wider set has the type of that set', () =
   expect(value).toMatchObject({ op: 'lit', value: 1 });
   expect(keysOf(value?.type)).toEqual(['a', 'b', 'c']);
 });
+
+const WRITES = `"use typeshade";
+interface P { k: f32; }
+type Op = (p: P, i: f32) => f32;
+function nine(p: P): f32 { p.k = 9.; return p.k; }
+function four(p: P): f32 { p.k = 4.; return p.k; }
+function read(p: P): f32 { return p.k; }
+function ap(p: P, g: Op): f32 { return g(p, 1.); }
+`;
+
+const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'return']);
+const TEXT_BUILTINS = new Set(['vec2', 'vec3', 'vec4', 'location', 'layout', 'float', 'uint']);
+
+function undeclaredCalls(text: string): string[] {
+  const declared = new Set(
+    [...text.matchAll(/^\s*(?!return\b)\w+\s+(\w+)\s*[({]/gm)].map((m) => m[1]!),
+  );
+  const called = [...text.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)].map((m) => m[1]!);
+  return [...new Set(called)].filter(
+    (name) => !declared.has(name) && !KEYWORDS.has(name) && !TEXT_BUILTINS.has(name),
+  );
+}
+
+function gives(body: string, value: number): void {
+  const { result } = bothTake(
+    `${WRITES}function f(): f32 { const p: P = { k: 1. }; ${body} }
+@fragment export function fs(): vec4 { return vec4(f(), 0., 0., 1.); }`,
+  );
+  for (const run of [compileModule, compileModuleJs]) {
+    expect(run(result.module).fns.f!(), run.name).toBe(value);
+  }
+  expect(undeclaredCalls(result.wgsl!)).toEqual([]);
+  expect(undeclaredCalls(result.glsl!.fragment!)).toEqual([]);
+}
+
+describe('a held function that takes fewer parameters and writes the object it is given (#3146)', () => {
+  it('finds a call of a function that a text does not declare', () => {
+    expect(undeclaredCalls('fn a() -> f32 {\n  return b(1.0);\n}')).toEqual(['b']);
+  });
+
+  it('is handed over by a second name', () => {
+    gives('const h = nine; return ap(p, h) + p.k * 10.;', 99);
+  });
+
+  it('is held under the wider type', () => {
+    gives('const h = nine; const g: Op = h; return g(p, 1.) + p.k * 10.;', 99);
+  });
+
+  it('is one of two that a variable holds', () => {
+    gives('let h = nine; if (p.k > 0.) { h = four; } return ap(p, h) + p.k * 10.;', 44);
+  });
+
+  it('is held beside one that only reads', () => {
+    gives('let h = read; if (p.k > 5.) { h = nine; } return ap(p, h) + p.k * 10.;', 11);
+  });
+
+  it('is learned through a chain of names', () => {
+    gives('const a = nine; const b = a; const c = b; return ap(p, c) + p.k * 10.;', 99);
+  });
+
+  it('is refused in both halves where a call leaves out an argument of the type', () => {
+    const halves = bothHalves(
+      `${WRITES}export function f(): f32 { const p: P = { k: 1. }; const h = nine; const g: Op = h; return g(p); }`,
+    );
+    expect(halves.compiler).toEqual(['typeshade TS8019: "g" expects 2 argument(s), got 1.']);
+    expect(halves.editor).toHaveLength(1);
+  });
+
+  it.each(['const h = read; const g: Op = h;', 'const g: Op = read;'])(
+    'names the value the author calls, also where the function only reads: %s',
+    (held) => {
+      const halves = bothHalves(
+        `${WRITES}export function f(): f32 { const p: P = { k: 1. }; ${held} return g(p); }`,
+      );
+      expect(halves.compiler).toEqual(['typeshade TS8019: "g" expects 2 argument(s), got 1.']);
+      expect(halves.editor).toEqual(halves.compiler);
+    },
+  );
+});

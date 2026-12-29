@@ -14,7 +14,12 @@ import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import {
+  hoistedArguments,
+  dropsRest,
+  refuseShortHeldCall,
+  refuseShortRestCall,
+} from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { refusesChoice } from './common-type.js';
@@ -126,6 +131,9 @@ export function heldMemberCalls(
       ),
   );
   const written = lowered === undefined && isCallExpression(node) ? node : undefined;
+  if (written !== undefined && names.length > 0) {
+    if (refuseShortHeldCall(written, signature, sourceFile, diagnostics)) return undefined;
+  }
   const passed = lowered?.length ?? written?.arguments.length;
   if (signature.rest !== undefined && passed !== undefined) {
     for (const [i, decl] of decls.entries()) {

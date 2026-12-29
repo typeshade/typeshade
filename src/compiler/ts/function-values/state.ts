@@ -59,12 +59,22 @@ export const isChosenFunction = (sourceFile: SourceFile, type: ShaderType): bool
   isFunctionValue(type) &&
   functionValueMembers(sourceFile, (type as { name: string }).name).length > 1;
 
+const asks = fileRunTable<Set<string>>();
+const dropped = fileRunTable<Set<string>>();
+
+function askedNow(sourceFile: SourceFile): Set<string> {
+  const names = asks.get(sourceFile) ?? new Set<string>();
+  asks.set(sourceFile, names);
+  return names;
+}
+
 export function wantFunctionValue(
   sourceFile: SourceFile,
   structName: string,
   functionName: string,
   captured: readonly CaptureSlot[] = [],
 ): void {
+  askedNow(sourceFile).add(`${structName}/${functionName}`);
   const have = membersIn(known, sourceFile, structName).get(functionName);
   if (have !== undefined && sameShape(have, captured)) return;
   membersIn(wanted, sourceFile, structName).set(functionName, captured);
@@ -100,7 +110,34 @@ export function slotLayoutOf(sourceFile: SourceFile, structName: string): SlotLa
   return { slots, of };
 }
 
-export function settleFunctionValues(sourceFile: SourceFile): boolean {
+export interface PassOutcome {
+  readonly made: ReadonlySet<string>;
+  readonly isRefused: boolean;
+}
+
+function dropMembersLeftBehind(sourceFile: SourceFile, { made, isRefused }: PassOutcome): boolean {
+  const asked = askedNow(sourceFile);
+  const before = dropped.get(sourceFile) ?? new Set<string>();
+  dropped.set(sourceFile, before);
+  let changed = false;
+  for (const [structName, members] of known.get(sourceFile) ?? []) {
+    const idOf = (name: string): string => `${structName}/${name}`;
+    const isLive = (name: string): boolean => made.has(name) || asked.has(idOf(name));
+    const names = [...members.keys()];
+    if (isRefused && !names.some(isLive)) continue;
+    for (const name of names) {
+      if (isLive(name) || before.has(idOf(name))) continue;
+      before.add(idOf(name));
+      members.delete(name);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export const forgetAskedMembers = (sourceFile: SourceFile): void => askedNow(sourceFile).clear();
+
+export function settleFunctionValues(sourceFile: SourceFile, outcome: PassOutcome): boolean {
   const byStruct = wanted.get(sourceFile);
   wanted.delete(sourceFile);
   let changed = false;
@@ -112,6 +149,7 @@ export function settleFunctionValues(sourceFile: SourceFile): boolean {
       members.set(n, shape);
     }
   }
+  if (dropMembersLeftBehind(sourceFile, outcome)) changed = true;
   for (const structName of functionValueNames()) {
     setFunctionValueSlots(structName, slotLayoutOf(sourceFile, structName).slots);
   }
