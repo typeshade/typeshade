@@ -3,6 +3,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,
+  Expression,
   Identifier,
   Node,
   Statement,
@@ -43,8 +44,7 @@ function declaredIn(list: readonly Statement[], name: string): VariableDeclarati
   return undefined;
 }
 
-export function assignedMaskAt(read: ReadAt, name: string): number | undefined {
-  const { node } = read;
+export function assignedMaskAt(node: Expression, name: string, read?: ReadAt): number | undefined {
   const regions: Node[] = [];
   let child: Node = node;
   let up: Node | undefined = node.parent;

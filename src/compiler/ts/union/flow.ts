@@ -41,7 +41,8 @@ import {
   type Reading,
 } from './condition.js';
 import { boundNames } from '../patterns/bound-names.js';
-import { fullMask, hasOneNumber } from './classes.js';
+import { fullMask } from './classes.js';
+import { readAt } from './read-order.js';
 import { assignedMaskAt } from './assigned.js';
 import { writesKey } from './writes.js';
 
@@ -117,8 +118,9 @@ export function tagMaskAt(
 ): number {
   const root = key.split('.')[0]!;
   let mask = fullMask(reading.count);
-  const read = { node, oneNumber: hasOneNumber(reading.members) };
-  if (key === root && !mayWrite([node.getSourceFile()])) mask &= assignedMaskAt(read, root) ?? mask;
+  const read = readAt(node, reading.members);
+  if (key === root && !mayWrite([node.getSourceFile()]))
+    mask &= assignedMaskAt(node, root, read) ?? mask;
   const guard = (cond: Expression, side: 't' | 'f', regions: readonly Node[]): void => {
     const facts = conditionFacts(cond, key, reading);
     if (

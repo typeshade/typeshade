@@ -24,7 +24,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { skip } from './condition.js';
-import { isArithmeticWrite, runsAfter, type ReadAt } from './read-order.js';
+import { dividesInteger, isArithmeticWrite, runsAfter, type ReadAt } from './read-order.js';
 
 interface Path {
   readonly segments: readonly string[];
@@ -130,11 +130,13 @@ export function writesKey(
     const written = pathOf(e);
     if (written === undefined || !startsWith(path, written.segments)) return;
     const isWhole = !written.cut && written.segments.length === path.length;
-    found ||= !(read?.oneNumber === true && isWhole && isArithmeticWrite(write));
+    const keepsTag = read?.oneNumber === true && isWhole && isArithmeticWrite(write);
+    found ||= !keepsTag || dividesInteger(write, read);
   };
   const visit = (n: Node, region: Node): void => {
     if (found) return;
-    const isLater = read !== undefined && runsAfter(n, read.node, region);
+    const isLater =
+      read !== undefined && runsAfter(n, read.node, region) && !dividesInteger(n, read);
     if (
       !isLater &&
       isBinaryExpression(n) &&

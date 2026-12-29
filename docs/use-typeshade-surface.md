@@ -14750,7 +14750,9 @@ through. A loop that a constant leaves with no exit (`while (true) { if (false) 
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
 for such a loop with a `return` after it. A write drops what a test says only for the reads that may
 run after it, so `if (typeof r === 'number') { r = r + 1.; }` is taken. `r += 1.` and `r++` keep `r`
-a number where the union has one number member and no vector or matrix.
+a number where the union has one number member and no vector or matrix. Every read is dropped, as
+before, by a write in a function inside this one, by each write of a union with two number members
+(`i32 | f32`), and by a write that divides where the union has an integer member.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

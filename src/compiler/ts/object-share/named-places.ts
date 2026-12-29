@@ -27,6 +27,7 @@ export interface NamedPlace {
   readonly steps: readonly Step[];
   readonly orDeeper?: true;
   readonly movesElsewhere?: true;
+  readonly inPlace?: true;
 }
 
 type IsObject = (e: Expression) => boolean;
@@ -69,9 +70,12 @@ const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[
 
 export function underneath(
   outer: NamedPlace,
-  inner: Pick<NamedPlace, 'steps' | 'orDeeper' | 'movesElsewhere'>,
+  inner: Pick<NamedPlace, 'steps' | 'orDeeper' | 'movesElsewhere' | 'inPlace'>,
 ): NamedPlace {
-  const moves = inner.movesElsewhere === true ? { movesElsewhere: true as const } : {};
+  const moves = {
+    ...(inner.movesElsewhere === true ? { movesElsewhere: true as const } : {}),
+    ...(inner.inPlace === true ? { inPlace: true as const } : {}),
+  };
   if (outer.orDeeper === true) return { ...outer, ...moves };
   const steps = [...outer.steps, ...inner.steps];
   const cut = steps.length > MAX_STEPS || inner.orDeeper === true;
@@ -159,6 +163,7 @@ function losesBelow(named: NamedPlace, replaced: NamedPlace): boolean {
   const [reach, below] = [replaced.steps.length, named.steps.length];
   if (!replaced.steps.every((step, i) => i >= below || sameStep(step, named.steps[i])))
     return false;
+  if (replaced.inPlace === true && reach > below) return false;
   if (named.orDeeper === true) return true;
   return replaced.orDeeper === true ? reach < below : reach <= below;
 }

@@ -170,15 +170,21 @@ function bodyOf(fn: Runs): Body {
 }
 
 function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
-  if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right)) return [];
+  const isPlain = isBinaryExpression(n) && ASSIGNS.has(n.operatorToken.kind);
+  if (isPlain && isNumber(n.right)) return [];
   const targets = writeTargets(n);
-  const moved: { readonly movesElsewhere?: true } =
-    targets.length > 1 && isArrayLiteralExpression(bare(n.right)) ? { movesElsewhere: true } : {};
+  const moved: { readonly movesElsewhere?: true; readonly inPlace?: true } = {
+    ...(targets.length > 1 && isBinaryExpression(n) && isArrayLiteralExpression(bare(n.right))
+      ? { movesElsewhere: true }
+      : {}),
+    ...(isPlain ? {} : { inPlace: true }),
+  };
   const found = targets.flatMap((t) => {
     const place = bare(t);
     if (isIdentifier(place)) return outerVariable(place, fn, reader);
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
-    return reader.typeOf(place) === undefined || reader.isObject(place) ? placesOf(place) : [];
+    const holds = !isPlain || reader.typeOf(place) === undefined || reader.isObject(place);
+    return holds ? placesOf(place) : [];
   });
   return found.map((p) => ({ ...p, ...moved }));
 }
