@@ -14,9 +14,14 @@ import type { ModuleDecl } from '../../core/ir/index.js';
 import { functionsOf, wgslFunctionsOf } from '../../testing/emitted-functions.js';
 import { readsObserved } from '../../testing/observed-reads.js';
 import { emittedLoops, type EmittedLoop } from '../../testing/emitted-loops.js';
-import { namesFrom } from './names.js';
-import { fileRecord, type LoopRow, type TargetRecord, type TargetTable } from './report.js';
-import { explainText } from './text.js';
+import { namesFrom } from '../../compiler/explain/names.js';
+import {
+  fileRecord,
+  type LoopRow,
+  type TargetRecord,
+  type TargetTable,
+} from '../../compiler/explain/report.js';
+import { explainText } from '../../compiler/explain/text.js';
 
 const EXAMPLES = fileURLToPath(new URL('../../../examples/', import.meta.url));
 
@@ -282,7 +287,7 @@ describe('the report of each example', () => {
         ...[...wgsl.matchAll(declared)].map((m) => m[1]!),
       ];
       const generated = new Set(made.filter((n) => !written.has(n)));
-      const printed = new Set(explainText(record).match(/\w+/g));
+      const printed = new Set(explainText(record, Infinity).match(/\w+/g));
       expect({ file, names: [...printed].filter((w) => generated.has(w)) }).toEqual({
         file,
         names: [],

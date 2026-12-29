@@ -1,3 +1,6 @@
+import { namesFrom } from '../../compiler/explain/names.js';
+import { fileRecord, NOT_LISTED, type FileRecord } from '../../compiler/explain/report.js';
+import { explainText } from '../../compiler/explain/text.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
@@ -13,9 +16,9 @@ import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
 import { driverPlan, type PlannedRow } from './driver-rows.js';
 import type { Driver } from './driver.js';
-import { namesFrom } from './names.js';
-import { explainJson, fileRecord, NOT_LISTED, type FileRecord } from './report.js';
-import { explainText } from './text.js';
+import { explainJson } from './json.js';
+
+const FUNCTIONS_SHOWN = 12;
 
 const sameDiagnostic = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
   a.file === b.file && a.offset === b.offset && a.code === b.code && a.message === b.message;
@@ -77,7 +80,7 @@ export function explain(
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
   if (format === 'json') host.stdout(explainJson({ files: records, diagnostics }));
   else {
-    for (const record of records) host.stdout(explainText(record));
+    for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
     if (records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
     if (diagnostics.length > 0)
       printDiagnostics(host, {

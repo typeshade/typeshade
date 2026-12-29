@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { CliHost } from '../run.js';
-import { compilerDll, deviceOf, edgeVersion, isDirect3D11, profileOf } from './edge.js';
+import { compilerDll, edgeVersion, isDirect3D11, profileOf } from './edge.js';
 import { NVIDIA } from './driver-fixtures.js';
 import type { SystemHost } from './system.js';
 
@@ -20,10 +20,6 @@ describe('what is read about Edge', () => {
   it('reads the renderer', () => {
     expect([NVIDIA, BASIC].map(isDirect3D11)).toEqual([true, true]);
     expect(isDirect3D11('ANGLE (Intel, Mesa, OpenGL 4.6)')).toBe(false);
-    expect([NVIDIA, BASIC].map(deviceOf)).toEqual([
-      'NVIDIA GeForce RTX 2080',
-      'Microsoft Basic Render Driver',
-    ]);
     expect(profileOf(NVIDIA)).toBe('ps_5_0');
   });
 
