@@ -22,6 +22,8 @@ export interface FunctionRuns {
 
 export interface LoopRuns {
   readonly key: string;
+  readonly inFunction: FuncDecl | undefined;
+  readonly depth: number;
   readonly at: readonly Place[];
   readonly byCompiler: boolean;
   readonly turns: Count;
@@ -100,23 +102,24 @@ class Walk {
     const place = cycle.places[0] ?? namePlace(this.entry);
     const members = [...this.reached.values()].filter((f) => this.cycles.get(f.source) === cycle);
     const starts = members.reduce((sum, f) => plus(sum, f.runs, place), exactly(0));
-    this.loop(cycle.loop, cycle.places, place, starts);
+    const first = members.find((f) => f.source.span !== undefined)?.source;
+    this.loop(cycle.loop, cycle.places, place, starts, { inFunction: first, depth: 1 });
     for (const f of members) {
       const at = f.source.span === undefined ? place : namePlace(f.source);
       f.runs = times(starts, notKnown({ ...at, reason: CALLS_ITSELF }), at);
     }
   }
 
-  private body(f: Reached, body: readonly Stmt[], runs: Count): void {
-    for (const s of body) this.stmt(f, s, runs);
+  private body(f: Reached, body: readonly Stmt[], runs: Count, depth = 0): void {
+    for (const s of body) this.stmt(f, s, runs, depth);
   }
 
-  private stmt(f: Reached, s: Stmt, runs: Count): void {
+  private stmt(f: Reached, s: Stmt, runs: Count, depth: number): void {
     if (s.s !== 'for') {
       eachStmtExpr(
         s,
         (e) => this.calls(f, e, runs),
-        (b) => this.stmt(f, b, runs),
+        (b) => this.stmt(f, b, runs, depth),
       );
       return;
     }
@@ -125,14 +128,21 @@ class Walk {
     const at =
       loop.at !== undefined ? [loop.at] : callers.length > 0 ? callers : [namePlace(this.entry)];
     const place = at[0]!;
-    const turned = this.loop(loop, at, place, runs);
-    this.stmt(f, s.init, runs);
+    const inFunction = f.source.span === undefined ? undefined : f.source;
+    const turned = this.loop(loop, at, place, runs, { inFunction, depth: depth + 1 });
+    this.stmt(f, s.init, runs, depth);
     this.calls(f, s.cond, plus(turned, runs, place));
-    this.stmt(f, s.update, turned);
-    this.body(f, s.body, turned);
+    this.stmt(f, s.update, turned, depth + 1);
+    this.body(f, s.body, turned, depth + 1);
   }
 
-  private loop(loop: SourceLoop, at: readonly Place[], place: Place, starts: Count): Count {
+  private loop(
+    loop: SourceLoop,
+    at: readonly Place[],
+    place: Place,
+    starts: Count,
+    within: Pick<LoopRuns, 'inFunction' | 'depth'>,
+  ): Count {
     const turns =
       typeof loop.turns === 'number'
         ? exactly(loop.turns)
@@ -141,6 +151,7 @@ class Walk {
     const before = this.loops.get(loop.key);
     this.loops.set(loop.key, {
       key: loop.key,
+      ...within,
       at,
       byCompiler: loop.byCompiler,
       turns: before === undefined ? turns : larger(before.turns, turns, place),

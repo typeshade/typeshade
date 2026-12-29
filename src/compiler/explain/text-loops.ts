@@ -2,18 +2,15 @@ import { sizeOf } from '../../core/explain/operations.js';
 import type { LoopRow } from './report.js';
 import { table } from './table.js';
 import {
+  formOf,
   largestFirst,
   left,
   linesOf,
   operationCells,
-  plural,
   right,
   shownCount,
   type NamedTable,
 } from './text-cells.js';
-
-const formOf = (l: LoopRow): string =>
-  l.form === 'loop' ? plural(l.copies, 'loop') : l.form.replaceAll('-', ' ');
 
 function whyOf(rows: readonly (readonly [title: string, row: LoopRow])[]): string {
   const given = rows.filter(([, r]) => r.why !== null);

@@ -4,6 +4,7 @@ import type { CheckDiagnostic } from '../../language-service/check.js';
 export const EXPLAIN_JSON_VERSION = 1;
 
 export interface ExplainReport {
+  readonly typeshade: string;
   readonly files: readonly FileRecord[];
   readonly diagnostics: readonly CheckDiagnostic[];
 }
