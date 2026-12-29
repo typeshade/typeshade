@@ -18,6 +18,7 @@ import { readsParameter, refuseReorderedKeys } from '../function-values/passed-k
 import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
+import { isReplacedBeforeTheLoop } from './array-methods/replaced-receiver.js';
 import { runningValue } from './array-methods/running-value.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 import { lengthIsKnown } from '../array-size.js';
@@ -305,16 +306,17 @@ export function lowerArrayMethod(
   let byValue: { name: string; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  if (global) {
+  const isLeft = fixed && isReplacedBeforeTheLoop(node, callee.expression, sourceFile);
+  if (global && !isLeft) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
-  } else if (sharedAt >= 0) {
+  } else if (sharedAt >= 0 && !isLeft) {
     const through = capParams[sharedAt]!;
     arrayIn = rebase(recv, { op: 'param', type: through.type, name: through.name }, fresh, hoisted);
     reading = `shared:${String(sharedAt)}:${pathKey(arrayIn)}`;
   } else {
     const x = bare(callee.expression);
-    const name = fresh(isIdentifier(x) ? x.text : 'xs');
+    const name = fresh(isIdentifier(x) && !isLeft ? x.text : 'xs');
     byValue = { name, arg: receiver.place ?? recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';
