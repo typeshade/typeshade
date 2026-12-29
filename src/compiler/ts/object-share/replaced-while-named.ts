@@ -98,17 +98,13 @@ export function canBeHeldApart(
   const replacing = replacedWhileNamed(decl, from, body, reader, isObject);
   if (replacing.length === 0 || !replacing.every((r) => r.leavesACopy)) return false;
   const places = namedPlaces(from, reader, isObject);
+  if (!places.every(isOfTheModule)) return false;
   const written = objectsWrittenAround(decl, sourceFile);
-  if (!places.every(isOfTheModule))
-    return written.length === 0 && places.every(({ declared }) => isVariableOf(declared, decl));
   return written.every((w) => {
     const into = namedPlaces(w, reader, isObject);
     return into.length > 0 && !into.some((p) => places.some((named) => mayBeInside(named, p)));
   });
 }
-
-const isVariableOf = (declared: Node | undefined, decl: VariableDeclaration): boolean =>
-  declared !== undefined && isVariableDeclaration(declared) && ownerOf(declared) === ownerOf(decl);
 
 const isOfTheModule = ({ declared }: NamedPlace): boolean =>
   declared !== undefined && isVariableDeclaration(declared) && ownerOf(declared) === undefined;

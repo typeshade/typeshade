@@ -57,11 +57,6 @@ describe('a name of an object that a called function replaces', () => {
       11,
     ],
     [
-      'a list, by a local function',
-      'let l: array<f32, 2> = [1., 2.]; const h = (): void => { l = [5., 6.]; }; const p = l; h(); return p[0];',
-      1,
-    ],
-    [
       'a list, for its array methods',
       'const p = ga; re(); return p.map((v) => v * 2.)[0] + p.reduce((s, v) => s + v, 0.) * 10. + f32(p.indexOf(2.)) * 100.;',
       132,
@@ -116,12 +111,21 @@ describe('a name of an object that a called function replaces', () => {
     );
   });
 
-  it('is refused for a variable of an outer function, which another function can write', () => {
-    const body =
-      'let l: P = { a: 1., b: 2. }; const r = (): void => { l = { a: 5., b: 6. }; }; ' +
-      'const w = (): void => { l.a = 9.; }; ' +
-      'const h = (): f32 => { const p = l; w(); r(); return p.a; }; return h();';
-    bothRefuse(program(body), 'TS8099', replaced('p', 'l'));
+  it.each([
+    [
+      'that a local function replaces',
+      'let l: P = { a: 1., b: 2. }; const r = (): void => { l = { a: 5., b: 6. }; }; const p = l; r(); return p.a;',
+      'l',
+    ],
+    [
+      'whose field holds the function that replaces a part of it',
+      'const l = new H(); const p = l.q; l.r(); return p.a;',
+      'l.q',
+    ],
+  ] as const)('is refused for a local variable %s', (_, body, place) => {
+    const holder = `class H { q: P = { a: 1., b: 2. }; r: () => void = () => { this.q = { a: 5., b: 6. }; }; }
+export function t`;
+    bothRefuse(program(body).replace('export function t', holder), 'TS8099', replaced('p', place));
   });
 
   it('is refused for a part of a local object that the call takes', () => {

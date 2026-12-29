@@ -13882,8 +13882,8 @@ export function f(): f32 {
    at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
    with an `f` that does `m = { … }`: `q` keeps the first object. That takes four things. Only
    calls put another object there. No call swaps the object into another place. The object is in a
-   module variable outside storage and workgroup memory, or in a variable of the same function.
-   And nothing writes into the object, or into any part of that local variable, while `q` is read.
+   module variable outside storage and workgroup memory. And nothing writes into the object while
+   `q` is read. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.

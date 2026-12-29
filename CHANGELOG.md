@@ -1725,8 +1725,8 @@ slot is interpolated one way on both sides. Write one interpolation on both, or 
   With `let m = { a: 1., b: 2. }` and an `f` that does `m = { a: 80., b: 1. }`, `const q = m; f(); return q.a;` gave 80 with
   no diagnostic. It is 1: `q` holds a copy from its declaration. Where something may write into the object
   while `q` is read, the program is refused (`TS8099`), as it is with the assignment in place of the call, also in a run
-  that replaces nothing. A field or an element of a module variable that a call replaces, and a local that a function
-  declared beside the name replaces, were refused, and they compile now in the same way. Rule 5 of §70 has the conditions.
+  that replaces nothing. A field or an element of a module variable that a call replaces was refused, and it
+  compiles now in the same way. Rule 5 of §70 has the conditions.
 - **A list that is replaced in the statement that reads it stays the list from before** (#2733, #3164, #3166, #3008; `Change: none, Rule 7.9`, OD-5).
   `ga[f()]`, `ga.fill(f())`, `ga.includes(f())` and `for (const v of ga) { f(); }`, where `f` puts
   another array in `ga`, read the new array with no diagnostic. They work on the array from before now.
