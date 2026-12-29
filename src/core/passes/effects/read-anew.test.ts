@@ -166,3 +166,36 @@ describe('a helper that loads no atomic', () => {
     expect(text).not.toContain('fn pu');
   });
 });
+
+describe('a choice in an arm of a choice', () => {
+  const HEAD = `"use typeshade";
+let wu: workgroup<u32>;
+declare const cnt: storage<atomic<u32>, "read_write">;
+declare const outp: storage<u32[], "read_write">;
+function rf(): u32 { return atomicLoad(cnt); }
+function pu(a: u32): u32 { let s: u32 = 0; for (let i: u32 = 0; i < 3; i++) { if (a > i) { s += a; } } return s; }
+`;
+  const main = (value: string): string =>
+    bothTake(
+      `${HEAD}@compute([1]) export function main(id: builtin<"global_invocation_id">): void { const n = id.x; outp[n] = ${value}; }`,
+    ).result.wgsl!;
+
+  it('runs a workgroupUniformLoad ahead of the test, in uniform control flow', () => {
+    const text = main('n > 2 ? 9 : (workgroupUniformLoad(wu) > 1 ? pu(n) : 0)');
+    expect(text.indexOf('workgroupUniformLoad(&wu)')).toBeLessThan(text.indexOf('(n > 2u)'));
+  });
+
+  it('nests less deep than Tint takes, for 140 arms that load an atomic', () => {
+    const arms = Array.from({ length: 140 }, (_, i) => `n === ${i} ? rf() : `).join('');
+    const text = main(`${arms}0`);
+    let depth = 0;
+    let deepest = 0;
+    let chain = 0;
+    for (const line of text.split('\n')) {
+      chain = line.includes('} else if') ? chain + 1 : line.includes('if (') ? 0 : chain;
+      depth += line.split('{').length - line.split('}').length;
+      deepest = Math.max(deepest, depth + chain);
+    }
+    expect(deepest).toBeLessThan(127);
+  });
+});

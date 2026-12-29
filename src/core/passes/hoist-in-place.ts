@@ -4,7 +4,13 @@ import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
-import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
+import {
+  mapPlace,
+  mustPrecede,
+  operandsOf,
+  effectNames,
+  loadsForTheWorkgroup,
+} from './hoist-in-place/operands.js';
 import { countingLoop, withStep } from './hoist-in-place/step-in-body.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
@@ -224,7 +230,7 @@ class InPlaceHoister {
     if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
     if (isCollective(arm)) return true;
     if (names.has(DISCARD_EFFECT)) return false;
-    return this.depth(arm) >= MAX_NESTED && !exprHasEffect(arm, effects.writes);
+    return this.depth(arm) >= MAX_NESTED || loadsForTheWorkgroup(arm);
   }
 
   private assigned(target: Expr, e: Expr): Stmt[] {
