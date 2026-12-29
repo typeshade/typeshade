@@ -1446,7 +1446,10 @@ enum Flag {
 ```
 
 emits `const Mode_Flat: i32 = 0;` through `const Mode_Wire: i32 = 2;`, and `const Flag_Both:
-i32 = 3;`. The values are TypeScript's own: a member counts one up from the one before it, an
+i32 = 3;`. A member or a static field (§26) whose joined name a constant or a module variable of
+the module has takes a numbered name: beside `const Mode_Flat`, the member is `Mode_Flat_1` in the
+emitted text, and `Mode.Flat` reads it (Rule 3.2). Between two members or static fields of one
+joined name, an exported one keeps it, then the first in the source. The values are TypeScript's own: a member counts one up from the one before it, an
 explicit initializer sets the count, and a member may name one declared before it. A bare
 member name means nothing outside the enum body, as in TypeScript. `const enum` is the same
 here, since the members are constants either way.
@@ -5335,7 +5338,8 @@ members flatten to `Ns_member`, the joining a method and a static field already 
 0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
 flattens to the name of an exported one, the exported member keeps the name and the private one
 takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
-name before both:
+name before both. A static field (§26) and an enum member (§12) give way to a constant of a
+namespace too:
 
 ```ts
 namespace Palette {
@@ -13927,8 +13931,8 @@ export function f(): f32 {
    holds, or a method of an object literal. The program compiles where a copy
    at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
    with an `f` that does `m = { … }`: `q` keeps the first object. The compiler does so
-   only where four things hold. Only calls put another object there. No call swaps the object into another place. The object is in a
-   module variable outside storage and workgroup memory. And nothing may write into the
+   only where four things hold. Only calls, `new` or getters put another object there. None of them swaps the object into another place. The object is in a
+   module variable outside storage and workgroup memory or in a static field. And nothing may write into the
    object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts

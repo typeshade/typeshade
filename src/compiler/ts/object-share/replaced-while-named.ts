@@ -9,6 +9,7 @@ import type {
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isForStatement,
   isIdentifier,
   isOmittedExpression,
   isVariableDeclaration,
@@ -17,9 +18,11 @@ import {
 } from 'typescript/ast/is';
 import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
-import { losesItsObject, mayBeInside, namedPlaces, type NamedPlace } from './named-places.js';
+import { placesThroughChain } from './chain-names.js';
+import { losesItsObject, mayBeInside, namedPlaces, THIS, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
+import { inEachClass, isAClass, staticFieldOf } from './static-places.js';
 import {
   ASSIGNS,
   eachRunBy,
@@ -42,15 +45,22 @@ export function replacedWhileNamed(
   isObject: (e: Expression) => boolean,
 ): readonly Replacing[] {
   const { sourceFile } = reader;
-  const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, isObject);
-  const places = placesOf(from);
+  const places = placesThroughChain(decl, from, (e) => namedPlaces(e, reader, isObject));
+  const placesOf = (e: Expression): readonly NamedPlace[] =>
+    namedPlaces(e, reader, isObject, { declared: decl, places });
   const losing = (replaced: readonly NamedPlace[]): readonly NamedPlace[] =>
     replaced.filter((r) => places.some((named) => losesItsObject(named, r, reader)));
   const uses = places.length === 0 ? [] : usesOfDeclared(decl, regionOf(decl), sourceFile);
   if (uses.length === 0) return [];
-  const loops = (t: Node): Node[] => loopsAround(t, body).filter((l) => !within(decl, l));
+  const list = decl.parent;
+  const isNamedOnce = (l: Node): boolean =>
+    !within(decl, l) || (isForStatement(l) && l.initializer === list);
+  const loops = (t: Node): Node[] => loopsAround(t, body).filter(isNamedOnce);
   const isUsedAfter = (t: Node): boolean =>
-    uses.some((u) => u.getStart(sourceFile) >= t.end || loops(t).some((l) => within(u, l)));
+    uses.some(
+      (u) =>
+        u.getStart(sourceFile) >= t.end || (!within(u, list) && loops(t).some((l) => within(u, l))),
+    );
   const isItself = (x: Expression): boolean => {
     const id = bare(x);
     return isIdentifier(id) && uses.includes(id);
@@ -99,13 +109,20 @@ export function canBeHeldApart(
   const replacing = replacedWhileNamed(decl, from, body, reader, isObject);
   const isLeft = isReplacedByItsIndex(from, sourceFile);
   if ((replacing.length === 0 && !isLeft) || !replacing.every((r) => r.leavesACopy)) return false;
-  const places = namedPlaces(from, reader, isObject);
+  const places = placesThroughChain(decl, from, (e) => namedPlaces(e, reader, isObject));
   const written = objectsWrittenAround(decl, sourceFile);
   if (isLeft && written.length === 0) return true;
-  if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;
+  const isKept = isLeft ? isOfAVariable : isOfTheModule;
+  if (!places.every((p) => isKept(p) || isOfAStaticField(p, sourceFile))) return false;
   return written.every((w) => {
-    const into = namedPlaces(w, reader, isObject);
-    return into.length > 0 && !into.some((p) => places.some((named) => mayBeInside(named, p)));
+    const into = namedPlaces(w, reader, isObject, { declared: decl, places });
+    return (
+      into.length > 0 &&
+      !into.some(
+        (p) =>
+          !isAClass(p, sourceFile) && places.some((named) => mayBeInside(named, p, sourceFile)),
+      )
+    );
   });
 }
 
@@ -114,3 +131,6 @@ const isOfAVariable = ({ declared }: NamedPlace): boolean =>
 
 const isOfTheModule = (place: NamedPlace): boolean =>
   isOfAVariable(place) && ownerOf(place.declared!) === undefined;
+
+const isOfAStaticField = (place: NamedPlace, sourceFile: SourceFile): boolean =>
+  inEachClass(place, THIS, sourceFile).every((p) => staticFieldOf(p, sourceFile) !== undefined);

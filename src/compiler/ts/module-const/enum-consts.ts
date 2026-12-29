@@ -18,13 +18,13 @@ import { foldConstValue } from '../loop-bound/fold-const.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { declaredCallIn } from '../module-names.js';
-import { staticConstName } from '../static-const-name.js';
+import { constantNameOf } from '../joined-names/constants.js';
 
 const memberName = (member: EnumMember): string => (member.name as Identifier).text;
 
 const valueOf = (scope: LoweringScope, member: EnumMember): Binding | undefined => {
   const owner = member.parent as EnumDeclaration;
-  return scope.resolveModuleValue(staticConstName(owner.name.text, memberName(member)));
+  return scope.resolveModuleValue(constantNameOf(owner, memberName(member)));
 };
 
 function membersRead(initializer: Expression): readonly EnumMember[] {
@@ -74,7 +74,7 @@ export function collectEnum(
       continue;
     }
     const shown = `${owner}.${member.name.text}`;
-    const name = staticConstName(owner, member.name.text);
+    const name = constantNameOf(stmt, member.name.text);
     let value = next;
     if (member.initializer !== undefined) {
       const notComputable = makeDiagnostic(
@@ -144,7 +144,9 @@ export function collectEnum(
       );
       continue;
     }
-    const constant = recordModuleConstant(sourceFile, name, { untypedInteger: value });
+    const constant = recordModuleConstant(sourceFile, name, {
+      untypedInteger: value,
+    });
     scope.define({
       kind: 'module',
       name,
@@ -153,7 +155,11 @@ export function collectEnum(
       constValue: value,
       ...constant,
     });
-    scope.recordDeclaration(sourceFile, member.name, { name, kind: 'const', type: i32T });
+    scope.recordDeclaration(sourceFile, member.name, {
+      name,
+      kind: 'const',
+      type: i32T,
+    });
     out.push({ name, type: i32T, wgslValue: value, cpuValue: value });
   }
 }

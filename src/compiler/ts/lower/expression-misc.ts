@@ -40,7 +40,8 @@ import {
 } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
-import { functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
+import { handedShapeOf } from './expression-misc/handed-shape.js';
+import { takingAll, takesAnObject } from './expression-misc/taking-all.js';
 import {
   hoistedArguments,
   dropsRest,
@@ -108,18 +109,31 @@ export function lowerUserCall(
     refuseShortRestCall(node, all.length, decl, leading.length, sourceFile, diagnostics)
   )
     return undefined;
-  const hoisted =
-    opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes
-      ? hoistedArguments(
-          all,
-          takes,
-          (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
-          shown,
-          sourceFile,
-          scope,
-          diagnostics,
-        )
-      : null;
+  const drops = opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes;
+  if (drops && takesAnObject(decl, leading.length)) {
+    const whole = takingAll(
+      decl,
+      all.slice(takes),
+      (i) => handed?.params?.[takes + i] ?? handed?.rest,
+      shown,
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+    if (whole === undefined) return undefined;
+    if (whole !== decl) return lowerUserCall(node, whole, sourceFile, scope, diagnostics, opts);
+  }
+  const hoisted = drops
+    ? hoistedArguments(
+        all,
+        takes,
+        (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
+        shown,
+        sourceFile,
+        scope,
+        diagnostics,
+      )
+    : null;
   if (hoisted === undefined) return undefined;
   const written = takenArguments(all, takes, handed);
   const given = hoisted ?? opts.lowered;
@@ -288,21 +302,6 @@ function wrapHandedResult(
   return settles && typeKey(call.type) !== typeKey(wanted)
     ? asType(call, wanted, { node, sourceFile, scope, diagnostics })
     : call;
-}
-
-function handedShapeOf(
-  node: Expression,
-  scope: LoweringScope,
-  sourceFile: SourceFile,
-): FunctionShape | undefined {
-  if (!isCallOrNew(node)) return undefined;
-  const callee = node.expression;
-  if (!isIdentifier(callee)) return undefined;
-  const owner = scope.ownerNode();
-  const param = owner?.parameters.find((p) => isIdentifier(p.name) && p.name.text === callee.text);
-  const fnType = functionTypeOf(param?.type);
-  if (fnType === undefined) return undefined;
-  return shapeOf(fnType, sourceFile, []);
 }
 
 export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
