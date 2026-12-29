@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { startDebugSession } from '../../debug/session.js';
-import { bothHalves } from '../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModuleJs } from '../cpu-codegen.js';
 import type { CpuValue } from '../cpu-runtime.js';
@@ -129,13 +129,20 @@ const CONSTANT = "typescript 2588: Cannot assign to 'g' because it is a constant
 const storageModule = (source: string) => {
   const halves = bothHalves(`"use typeshade";\n${source}\n`);
   expect(halves.compiler).toEqual([]);
-  expect(new Set(halves.editor)).toEqual(new Set([CONSTANT]));
+  expect(new Set(halves.editor.filter((d) => !d.startsWith('typeshade TS8070')))).toEqual(
+    new Set([CONSTANT]),
+  );
   return halves.result.module;
 };
 
 const SCALAR = `declare const g: storage<f32, 'read_write'>;\n${run(`${LOOP} { g += xs[i]; } out[0] = g;`)}`;
 const VECTOR = `declare const g: storage<vec3f, 'read_write'>;\n${run(`${LOOP} { g += vec3f(xs[i]); } out[0] = g.x; out[1] = g.y; out[2] = g.z;`)}`;
 const SCALED = `declare const s: uniform<f32>;\ndeclare const g: storage<f32, 'read_write'>;\n${run(`${LOOP} { g += s * xs[i]; } out[0] = g;`)}`;
+const SCATTER_SCALED = `"use typeshade";
+declare const s: uniform<f32>;
+${run(`${LOOP} { out[u32(xs[i]) % 2] += 1.; if (i == 2) { out[0] += s; } }`)}
+`;
+const WRITTEN_FIRST = `declare const g: storage<f32, 'read_write'>;\nfunction read(): f32 { return g; }\n${run('g = 7.; out[0] = read();')}`;
 
 const args = (out: number[]) => [out, [1, 2, 3]] as unknown as CpuValue[];
 
@@ -177,6 +184,25 @@ describe('a reduction into a storage binding (Rule 7.2, #3356)', () => {
     oracle.fns['f']!(...args(out));
     expect(out).toEqual([11]);
     expect(() => step(m, [0], { g: 5 })).toThrow("no value supplied for binding 's'");
+  });
+
+  it('an error inside the loop leaves a scattered array as it was before the loop', () => {
+    const m = bothTake(SCATTER_SCALED, { allowedWarnings: ['TS8070'] }).result.module;
+    const oracle = compileModule(m);
+    const out = [100, 200];
+    expect(() => oracle.fns['f']!(...args(out))).toThrow('typeshade/cpu: unbound s');
+    expect(() => step(m, out, {})).toThrow("no value supplied for binding 's'");
+    expect(out).toEqual([100, 200]);
+    oracle.setBinding('s', 1);
+    oracle.fns['f']!(...args(out));
+    expect(out).toEqual([102, 202]);
+  });
+
+  it('a binding written before the host supplies it holds the value', () => {
+    const m = storageModule(WRITTEN_FIRST);
+    const out = [0];
+    compileModule(m).fns['f']!(...args(out));
+    expect(out).toEqual([7]);
   });
 });
 

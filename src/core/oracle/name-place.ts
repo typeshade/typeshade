@@ -9,18 +9,24 @@ const store = (table: NameTable, name: string, value: CpuValue): void => {
   table[name] = value;
 };
 
-export function holderOf(
+function tableOf(
+  name: string,
+  vars: NameTable,
+  bindings: NameTable,
+  privates?: NameTable,
+): NameTable | undefined {
+  if (name in bindings) return bindings;
+  if (privates !== undefined && name in privates) return privates;
+  return name in vars ? vars : undefined;
+}
+
+export const holderOf = (
   name: string,
   env: Env,
   vars: NameTable,
   bindings: NameTable,
   privates?: NameTable,
-): Env | NameTable | undefined {
-  if (env.has(name)) return env;
-  if (privates !== undefined && name in privates) return privates;
-  if (name in vars) return vars;
-  return name in bindings ? bindings : undefined;
-}
+): Env | NameTable | undefined => (env.has(name) ? env : tableOf(name, vars, bindings, privates));
 
 export function readName<C>(
   name: string,
@@ -31,10 +37,11 @@ export function readName<C>(
   context: C,
   privates?: NameTable,
 ): CpuValue {
-  const holder = holderOf(name, env, vars, bindings, privates);
-  if (holder === env) return env.get(name) as CpuValue;
-  if (holder === undefined) throw missing(name, context);
-  return (holder as NameTable)[name] as CpuValue;
+  const local = env.get(name);
+  if (local !== undefined || env.has(name)) return local as CpuValue;
+  const table = tableOf(name, vars, bindings, privates);
+  if (table === undefined) throw missing(name, context);
+  return table[name] as CpuValue;
 }
 
 export function writeName(

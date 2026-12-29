@@ -427,6 +427,11 @@ function execTreeFor(
   const arrays = targets.map((p) => p.get() as number[]);
   const run = targets.length === 0 ? undefined : new ScatterRun(arrays, ctx.f32 ?? false);
   targets.forEach((p, j) => p.set(run!.view(j)));
+  const release = (): void => targets.forEach((p, j) => p.set(run!.real(j)));
+  const leave = (): void => {
+    run?.finish();
+    release();
+  };
   try {
     execBody([s.init], env, ctx);
     while (evalExpr(s.cond, env, ctx)) {
@@ -434,18 +439,18 @@ function execTreeFor(
       const res = execBody(s.body, env, ctx);
       reduced.forEach((p, k) => bags[k]!.push(p.get()));
       run?.end();
-      if (res.kind === 'return' || res.kind === 'discard') return res;
+      if (res.kind === 'return' || res.kind === 'discard') {
+        leave();
+        return res;
+      }
       execBody([s.update], env, ctx);
     }
   } catch (error) {
+    release();
     reduced.forEach((p, k) => p.set(saved[k]!));
     throw error;
-  } finally {
-    if (run !== undefined) {
-      run.finish();
-      targets.forEach((p, j) => p.set(run.real(j)));
-    }
   }
+  leave();
   reductions.forEach((r, k) => {
     const c = combine(r);
     const folded = kernelTree(bags[k]!, c, identity(r));
