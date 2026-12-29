@@ -73,6 +73,21 @@ function withCounterReplaced(s: Stmt, counter: string, value: Expr): Stmt {
   return mapStmt(s, (e) => (e.op === 'varref' && e.name === counter ? value : e));
 }
 
+export function loopToCopy(
+  s: ForStmt,
+  writes: FnWrites,
+  maxNodes = MAX_UNROLLED_NODES,
+  maxTrip = MAX_TRIP,
+  consts: IntConsts = NO_CONSTS,
+): ReturnType<typeof analyzeLoop> {
+  const loop = analyzeLoop(s, maxTrip, consts);
+  if (loop === undefined) return undefined;
+  if (!copiesCanReplaceTheLoop(s.body, loop.name, writes)) return undefined;
+  const oneCopyGrowsNothing = loop.seq.length <= 1;
+  if (!oneCopyGrowsNothing && loop.seq.length * exprNodeCount(s.body) > maxNodes) return undefined;
+  return loop;
+}
+
 export function tryUnroll(
   s: ForStmt,
   nextSuffix: { n: number },
@@ -81,12 +96,10 @@ export function tryUnroll(
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
   reserved: Set<string> = new Set(),
+  keeps: (turns: number) => boolean = () => false,
 ): Stmt[] | undefined {
-  const loop = analyzeLoop(s, maxTrip, consts);
-  if (loop === undefined) return undefined;
-  if (!copiesCanReplaceTheLoop(s.body, loop.name, writes)) return undefined;
-  const oneCopyGrowsNothing = loop.seq.length <= 1;
-  if (!oneCopyGrowsNothing && loop.seq.length * exprNodeCount(s.body) > maxNodes) return undefined;
+  const loop = loopToCopy(s, writes, maxNodes, maxTrip, consts);
+  if (loop === undefined || keeps(loop.seq.length)) return undefined;
 
   const locals = new Set<string>();
   collectLocals(s.body, locals);

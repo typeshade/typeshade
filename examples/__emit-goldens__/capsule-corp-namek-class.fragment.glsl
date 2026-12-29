@@ -158,14 +158,15 @@ float Noise_value(vec2 p) {
 
 float Noise_fbm(vec2 p) {
   mat2 rotation = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6));
-  float sum_1 = (0.5 * Noise_value(p));
-  vec2 q_1 = (rotation * p);
-  float sum_2 = (sum_1 + (0.25 * Noise_value(q_1)));
-  vec2 q_2 = (rotation * q_1);
-  float sum_3 = (sum_2 + (0.125 * Noise_value(q_2)));
-  vec2 q_3 = (rotation * q_2);
-  float sum_4 = (sum_3 + (0.0625 * Noise_value(q_3)));
-  return (sum_4 / 0.9375);
+  vec2 q = p;
+  float sum = 0.0;
+  float amplitude = 0.5;
+  for (int _left0 = 4; (_left0 > 0); _left0 = (_left0 - 1)) {
+    sum += (amplitude * Noise_value(q));
+    q = (rotation * q);
+    amplitude *= 0.5;
+  }
+  return (sum / 0.9375);
 }
 
 float Noise_mod(float x, float y) {
@@ -608,11 +609,11 @@ float Terrain_heightAt(vec2 x) {
 vec3 Terrain_normal(vec2 x, float t) {
   float stepSize = (0.02 + (0.002 * t));
   vec2 gradient = vec2(0.0);
-  vec2 gradient_1 = (gradient - (CROSS[0] * Terrain_heightAt((x + (stepSize * CROSS[0])))));
-  vec2 gradient_2 = (gradient_1 - (CROSS[1] * Terrain_heightAt((x + (stepSize * CROSS[1])))));
-  vec2 gradient_3 = (gradient_2 - (CROSS[2] * Terrain_heightAt((x + (stepSize * CROSS[2])))));
-  vec2 gradient_4 = (gradient_3 - (CROSS[3] * Terrain_heightAt((x + (stepSize * CROSS[3])))));
-  return normalize(vec3(gradient_4.x, (2.0 * stepSize), gradient_4.y));
+  for (int _left0 = 4; (_left0 > 0); _left0 = (_left0 - 1)) {
+    int i = (4 - _left0);
+    gradient -= (CROSS[i] * Terrain_heightAt((x + (stepSize * CROSS[i]))));
+  }
+  return normalize(vec3(gradient.x, (2.0 * stepSize), gradient.y));
 }
 
 float Terrain_march(vec3 ro, vec3 rd, float tmax) {
@@ -839,11 +840,11 @@ vec2 NamekScene_mapCel_main_scene(vec3 p) {
 
 vec3 NamekScene_calcNormal_main_scene(vec3 p) {
   vec3 normal = vec3(0.0);
-  vec3 normal_1 = (normal + (TET[0] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[0]))).x));
-  vec3 normal_2 = (normal_1 + (TET[1] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[1]))).x));
-  vec3 normal_3 = (normal_2 + (TET[2] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[2]))).x));
-  vec3 normal_4 = (normal_3 + (TET[3] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[3]))).x));
-  return normalize(normal_4);
+  for (int _left0 = 4; (_left0 > 0); _left0 = (_left0 - 1)) {
+    int i = (4 - _left0);
+    normal += (TET[i] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[i]))).x);
+  }
+  return normalize(normal);
 }
 
 MarchResult NamekScene_marchCel_main_scene(vec3 ro, vec3 rd, float lineA, float pixA) {

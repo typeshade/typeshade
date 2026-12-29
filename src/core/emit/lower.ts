@@ -75,7 +75,7 @@ function lowerFrom(
   const lowered = be.preOptimize === undefined ? pre : be.preOptimize(pre);
   const optimized = fp64.hoistGuard(
     settleConstExprs(
-      level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
+      level === undefined || level === 'O2' ? be.optimize(lowered) : optimizeAt(lowered, level),
       entries,
     ),
   );

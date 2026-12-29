@@ -3,7 +3,7 @@ import { eachStmtExpr } from '../../../ir/visit.js';
 import type { FnWrites } from '../../effects.js';
 import { collectLocals, collectMutatedRoots, eachExpr } from '../expr-utils.js';
 
-function hasBreakOrContinueOfThisLoop(body: readonly Stmt[]): boolean {
+export function hasBreakOrContinueOfThisLoop(body: readonly Stmt[]): boolean {
   for (const s of body) {
     if (s.s === 'break' || s.s === 'continue') return true;
     if (s.s === 'if') {
@@ -31,12 +31,15 @@ export function copiesCanReplaceTheLoop(
   return !hasBreakOrContinueOfThisLoop(body);
 }
 
-export function exprNodeCount(body: readonly Stmt[]): number {
+export function exprNodeCount(
+  body: readonly Stmt[],
+  sizeOf: (fn: string) => number = () => 0,
+): number {
   let n = 0;
   for (const s of body)
     eachStmtExpr(s, (e) =>
-      eachExpr(e, () => {
-        n++;
+      eachExpr(e, (x) => {
+        n += x.op === 'call' ? 1 + sizeOf(x.fn) : 1;
       }),
     );
   return n;
