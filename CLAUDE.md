@@ -254,6 +254,36 @@ failed on it.
 - The fix of such a test is a pull request of its own. It merges before the pull requests that
   wait on it.
 
+## A bug issue has a reproduction file
+
+The owner asked for this on 2026-12-29: "가능하면 이슈를 추가할 때 에이전트가 이런 방식으로 하도록
+해주실래요?" (English: if possible, make agents work this way when they add an issue). An issue in
+prose does not show when it is fixed, and a test does.
+
+When you file an issue about a wrong value, a false refusal or a missed refusal:
+
+1. Search the open issues and `src/testing/issue-cases/` for the same defect.
+2. File the issue with its program, the right result, the measured result and the commit.
+3. Add `src/testing/issue-cases/<issue number>.ts`. The row `testing/issue-cases/` of
+   `src/AGENTS.md` says how to write one.
+4. Take `want` from TypeScript, a rule or an entry of `docs/owner-decisions.md`. Never take it from
+   what the compiler gives.
+5. Run `bun scripts/run-tests.ts src/testing/issue-cases.test.ts`.
+6. Push the file in the pull request that found the defect, or in one that collects such files.
+   The file does not count as a second change of that pull request. The owner approved this on
+   2026-12-29: "네, 재현 파일은 발견한 PR에 함께 넣어도 됩니다".
+
+An issue needs no file when the test cannot show it: only a GPU target shows it, or it is about host
+code, the words of a diagnostic, several files, time or memory, or an open question of design. Say
+in the issue which of these holds.
+
+- A fix that gives the wanted result removes `now` from the form, in the same pull request. For
+  another wrong result, find out why it changed before you update `now`.
+- Do not close an issue only because its file has no `now`. Read the whole issue and its comments
+  first. The files do not run WGSL or GLSL, so run the shader too when the issue is about generated
+  code: on 2026-12-29 the case of #3146 gave the right value, and its shader did not compile.
+- `bun run issues:status` lists the issues whose file and state on GitHub disagree.
+
 ## Comments
 
 The owner's rule, given on 2026-11-17: "99% 가까운 금지로". A comment cannot be enforced and it

@@ -26,10 +26,11 @@ import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { checkFunctionAccess, memberFunctionOf, visibleField } from '../class-access/checks.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
 import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
-import { methodFnName, isCollidedFunction, classFunctionOf, NO_SUPER, unparen } from './model.js';
+import { isCollidedFunction, classFunctionOf, NO_SUPER, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
 import { emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
-import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
+import { accessorHalf } from '../../class-names/accessor-half.js';
+import { memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
 import { writtenOwner } from '../../class-names/static-fields.js';
 import { unreadStatic } from '../class-access/unread-static.js';
@@ -37,10 +38,17 @@ import { lowerStaticSuperCall } from './static-super-call.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
+import { methodFnName } from '../../joined-names.js';
+import { emittedMemberAt } from '../../file-function.js';
 
-const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
+const refusedMember = (
+  sourceFile: SourceFile,
+  name: string,
+  member: string,
+  scope: LoweringScope,
+): boolean =>
   [name, ...scope.ancestorsOf(name)].some((c) =>
-    scope.declarationRefused(methodFnName(c, emittedMemberName(member))),
+    scope.declarationRefused(methodFnName(sourceFile, c, emittedMemberName(member))),
   );
 
 export const abstractBuilderText = (
@@ -199,7 +207,11 @@ export function lowerClassCall(
       pushDiag(diagnostics, sourceFile, callee, unread);
       return undefined;
     }
-    const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
+    const ofClass = scope.structByName(name) !== undefined;
+    const target =
+      emittedMemberAt(callee) ??
+      (ofClass ? methodFnName(sourceFile, name, emittedMemberName(member)) : undefined);
+    const decl = target === undefined ? undefined : emittedCallee(scope, target);
     const held =
       heldMemberAt(callee, sourceFile, scope) ?? heldStatic(name, member, sourceFile, scope);
     if (held !== undefined) {
@@ -218,11 +230,10 @@ export function lowerClassCall(
       if (scope.isNamespace(name)) {
         if (decl !== undefined)
           return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown });
-        const qualified = methodFnName(name, emittedMemberName(member));
-        if (scope.isGenericDeclaration(qualified)) {
-          return lowerGenericCall(node, qualified, shown, sourceFile, scope, diagnostics);
+        if (target !== undefined && scope.isGenericDeclaration(target)) {
+          return lowerGenericCall(node, target, shown, sourceFile, scope, diagnostics);
         }
-        if (scope.declarationRefused(qualified)) return undefined;
+        if (target !== undefined && scope.declarationRefused(target)) return undefined;
         pushDiag(
           diagnostics,
           sourceFile,
@@ -234,7 +245,7 @@ export function lowerClassCall(
         return undefined;
       }
       if (scope.isWithheld(name, emittedMemberName(member))) return undefined;
-      if (refusedMember(name, member, scope)) return undefined;
+      if (refusedMember(sourceFile, name, member, scope)) return undefined;
       const builder = abstractBuilderSentence(name, member, scope);
       if (builder !== undefined) {
         pushDiag(diagnostics, sourceFile, node, builder);
@@ -293,9 +304,9 @@ export function lowerClassCall(
     if (scope.ancestorsOf(name).some((a) => scope.structByName(a) === undefined)) {
       return undefined;
     }
-    const taken = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
+    const taken = emittedCallee(scope, methodFnName(sourceFile, name, emittedMemberName(member)));
     if (taken !== undefined && isCollidedFunction(taken)) return undefined;
-    if (refusedMember(name, member, scope)) return undefined;
+    if (refusedMember(sourceFile, name, member, scope)) return undefined;
     const accessor =
       memberFunctionOf(name, member, 'get', scope) ?? memberFunctionOf(name, member, 'set', scope);
     const field = visibleField(name, member, callee.name, scope) !== undefined;

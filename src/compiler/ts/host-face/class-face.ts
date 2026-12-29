@@ -14,7 +14,7 @@ import { isReadonlyMember, keywordAccessOf } from '../class-names/member-modifie
 import { authorTypeText } from '../context.js';
 import type { ClassExport, ClassField, FaceExport } from '../host-face-contracts.js';
 import { hostTypeOf } from '../host-types.js';
-import { ctorFnName } from '../lower/class-methods/model.js';
+import { ctorFnName } from '../joined-names.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { classChain, memberCall, classMembers } from './class-members.js';
@@ -62,7 +62,7 @@ export function classFace(
     const written = classChain(decl)
       .flatMap((k) => k.members.filter(isConstructorDeclaration))
       .find((k) => k.body !== undefined);
-    const fn = ctorFnName(local);
+    const fn = ctorFnName(c.sf, local);
     ctor =
       written === undefined && !c.byName.has(fn)
         ? { zero: zeroOf({ kind: 'struct', name: local }, c.cpuStructs) }

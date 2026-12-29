@@ -19,7 +19,7 @@ import { isOwnPart, ownParts } from '../../object-reference.js';
 import { callbackWritesArray } from '../../object-reference/callback-writes.js';
 import type { MemberFunction } from './model.js';
 import { unparen } from './model.js';
-import { accessorHalf } from './member-lookup.js';
+import { accessorHalf } from '../../class-names/accessor-half.js';
 import { superKey, eachSuperRef } from './super-refs.js';
 import type { ClassBody } from './collected-types.js';
 import { memberNameOf } from '../../structs/field-function.js';
