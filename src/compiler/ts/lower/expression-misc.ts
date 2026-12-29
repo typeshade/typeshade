@@ -1,4 +1,4 @@
-import { runningFirst } from '../sequence/moved.js';
+import { forNoArgument, runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
@@ -222,7 +222,7 @@ export function lowerUserCall(
       broken = declaresParamDefault(decl, i);
       break;
     }
-    args.push(filled);
+    args.push(forNoArgument(filled));
     if (owner) noteFilled(filled, owner, node);
   }
   if (broken) {

@@ -6,7 +6,6 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { kernelParams } from './kernel-params.js';
 import { lowerKernelFor, planFlags } from './made.js';
 import { layoutOf } from '../../../core/manifest.js';
-import { ERROR_NAMES } from '../../../core/passes/error-record.js';
 import { projectKernelInputs } from '../../../core/passes/kernel-project.js';
 import { proveKernels } from '../../../core/passes/parallel-loop.js';
 import { kernelGl } from './kernel-gl.js';
@@ -74,7 +73,7 @@ export function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   if ('none' in argsLayout)
     return { kind: 'kernel', name, face: { ...face, noGpu: argsLayout.none }, ranges: [] };
   const partNames = new Set([
-    ERROR_NAMES.binding,
+    ...(plan.errorSlot === undefined ? [] : [plan.errorSlot]),
     ...plan.loops.flatMap((l) => (l.reduce?.vars ?? []).map((v) => v.binding)),
     ...plan.loops.flatMap((l) => (l.push !== undefined ? [l.push.binding] : [])),
     ...(plan.words ?? []).map((w) => w.binding),

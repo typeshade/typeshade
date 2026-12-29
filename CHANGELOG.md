@@ -717,6 +717,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The record of a run-time check takes no name of yours** (issue #3383; `Change: none, Rule 3.2`). A program with an unproved `as` cast, or with a recursion, gets a record: the names `_err`, `_Err`, `_err_stop`, `_err_word`, `_err_out` and `_checked`. Where a parameter or a local of yours had one of these names, the WGSL or the GLSL could read your value as the record's, or declare one name twice. The record now takes a fresh name such as `_err_stop_`, and your names stay. A module-scope function, constant, variable or struct with one of these names was refused, and it now compiles. A binding named `_err` is still refused, because the host passes the record under that name. A kernel function with an array parameter named `_err` and no check now keeps that binding.
 - **A function that the compiler adds no longer takes a name of yours** (issue #3186; `Change: none, Rule 3.2`). The steps after the front end add functions such as `P_new_into` and `df64_add`, and copies of a function for a pointer of another address space. Where such a name met a name of yours, the WGSL or the GLSL could declare one name twice or call a value, and the target refused the shader. The added function now takes a fresh name such as `df64_add_` where it clashes, and your name stays as `reflect()` reports it. A local or a helper parameter of yours that is named like a function that was already there when the writer spells the locals, such as `df64_add`, takes the fresh spelling itself, as before. The function of the `console` record is not part of this change. The name `_fp64`, of the guard binding, is reserved in each module that uses f64, also where no binding is added: in `f32(f64(x))`, with a struct field `d: f64` only, and with `fp64Flavor: 'integer'`. There a function, a module-scope declaration other than a binding, a parameter or a local of yours named `_fp64` takes a fresh spelling. A parameter of an entry that is not a struct, such as a fragment input `c_add_cells_f32_at`, is also a global of the GLSL, and an added function of that name now takes a fresh name there as well.
 - **A recursion keeps the author's names apart from its own** (#2967, #3040; `Change: none, Rule 3.2`). The compiler lowers a call cycle to one function with its own stack variables. A local such as `_rs_v_s` in a recursive function hid the stack of `s`: the program gave `NaN` on the CPU and did not validate as WGSL or GLSL. Two functions of one cycle with a block local of the same name, such as `for (let i …)` in both, were refused with `TS8015`. Both kinds of program now compile and give the value that TypeScript gives.
 
@@ -1811,6 +1812,14 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   stage's entry is named `fs_impl`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
   is unchanged. `typeshade/emit` rises from 128110 to 128215 bytes gzipped (budget `bytes`,
   `split.initial` and `split.total`; the ceiling is 130835).
+- **The arguments of a call run once, in order, and before its defaults** (#2866, #3052, #2796, #2928; `Change: none, Rule 7.9`).
+  In `r3(1., o, bump())`, the default of the second parameter (`b: f32 = n`) read `n` before `bump()`
+  wrote it. A held function's call `h(g(1.), e(5.) ?? 6.)` ran the second argument first where an
+  argument tested a union. Both give the value of JavaScript now. Where a held
+  function reads a captured variable, its numbers and vectors are computed ahead of the choice of the
+  function, so `g(h())` compiles where `h` writes that variable. It was refused before (`TS8099`).
+  The defaults wait only in a call that passes numbers, booleans and vectors alone. A call that passes
+  an array, a struct or a class instance, a method's receiver included, keeps the order it had.
 - **GLSL no longer gets a name that WebGL reserves** (bug fix, Rule 3.2 and Rule 3.4, closes #2094).
   Before, ANGLE refused `let webgl_x: f32 = 2.;` (`'webgl_x' : reserved built-in name`), a vertex
   parameter `_x` (spelled `a__x`: `identifiers containing two consecutive underscores (__) are

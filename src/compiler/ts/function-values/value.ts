@@ -17,6 +17,7 @@ import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
+import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
@@ -152,19 +153,33 @@ export function heldMemberCalls(
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
-  const hoisted =
+  const ahead = (from: number, into: TsCompilerDiagnostic[]): readonly Expr[] | undefined | null =>
+    hoistedArguments(
+      written!.arguments,
+      from,
+      (i) => signature.params[i] ?? signature.rest,
+      written!.expression.getText(sourceFile),
+      sourceFile,
+      scope,
+      into,
+    );
+  const isDropped =
     written !== undefined &&
     dropsRest(signature, written.arguments.length) &&
-    written.arguments.length > least
-      ? hoistedArguments(
-          written.arguments,
-          least,
-          (i) => signature.params[i] ?? signature.rest,
-          written.expression.getText(sourceFile),
-          sourceFile,
-          scope,
-          diagnostics,
-        )
+    written.arguments.length > least;
+  const readsACell = names.some((name) =>
+    functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
+  );
+  const isShared =
+    written !== undefined &&
+    names.length > 1 &&
+    readsACell &&
+    scope.canHoist() &&
+    names.every((name) => takesTheIds(signature, ownTypesOf(sourceFile, name)));
+  const hoisted = isDropped
+    ? ahead(least, diagnostics)
+    : isShared
+      ? valuesAhead(signature, scope, (into) => ahead(0, into))
       : null;
   if (hoisted === undefined) return undefined;
   const calls: Arm[] = [];
