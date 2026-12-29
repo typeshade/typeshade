@@ -207,12 +207,15 @@ describe('a narrowed object, list or vector on the left of ?? is the field itsel
       'const w = new F(); w.o = new V(); const go = (): i32 => { if (w.o !== undefined) { w.o.a[1] = 8.; } return 1; }; return (w.o ?? new V()).a[go()];',
       FIELDS,
     );
+  });
+
+  it('is the vector from before a write that runs after it', () => {
     const { result } = bothTake(
       '"use typeshade";\nclass D { d: vec2 | undefined = vec2(1.); }\n' +
         'export function f(): f32 { const w = new D(); w.d = vec2(1.); ' +
         'const ix = (): i32 => { if (w.d !== undefined) { w.d.y = 9.; } return 1; }; ' +
         'return (w.d ?? vec2(3.))[ix()]; }\n',
     );
-    expect(compileModule(result.module).fns['f']!()).toBe(9);
+    expect(compileModule(result.module).fns['f']!()).toBe(1);
   });
 });

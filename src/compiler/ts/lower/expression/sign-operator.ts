@@ -7,6 +7,7 @@ import { isKindlessBitwise } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { refuseIdentityKind, refuseNegationKind } from '../operator-kinds.js';
 import { pushDiag } from '../push-diag.js';
+import { refuseKeyOperand } from './key-operands.js';
 import { foldKindlessOrRefuse } from './kindless-division.js';
 
 export function lowerNegation(
@@ -15,6 +16,7 @@ export function lowerNegation(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (refuseKeyOperand(operand.type, '-', node, sourceFile, diagnostics)) return undefined;
   if (isKindlessBitwise(operand)) {
     const negated: Expr = { op: 'unop', type: operand.type, a: operand };
     return foldKindlessOrRefuse(negated, node, sourceFile, diagnostics);
@@ -45,6 +47,7 @@ export function lowerIdentity(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const k = operand.type.kind === 'vec' ? operand.type.elem : typeKey(operand.type);
+  if (refuseKeyOperand(operand.type, '+', node, sourceFile, diagnostics)) return undefined;
   if (k === 'bool') {
     pushDiag(
       diagnostics,

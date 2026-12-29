@@ -362,6 +362,8 @@ export function lowerArrayMethod(
         accName,
         fixedLength: fixedLengthOf(arrayType, 'i32', scope),
         kernel: kernelArray,
+        shown,
+        span: spanOf(sourceFile, node),
         through,
       }),
   );

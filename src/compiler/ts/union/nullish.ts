@@ -1,3 +1,4 @@
+import { isKeyBesideNumber } from '../key-flow.js';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -14,6 +15,7 @@ import { absentLiteral } from '../optional.js';
 import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { fullMask } from './classes.js';
 import { withUnionTag } from './coerce.js';
+import { numberKind } from './mix.js';
 import { unionAbsence, unionMembers, unionSlotName, unionT, unionTagCount } from './registry.js';
 import { tagIn } from './test.js';
 
@@ -57,7 +59,8 @@ function narrowedOrRight(
       const right = scope.lower.expression(node.right, sourceFile, scope, said, read.type);
       const setup = scope.takeHoisted(mark);
       if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
-      if (typeKey(right.type) !== typeKey(read.type)) return undefined;
+      if (typeKey(right.type) !== typeKey(read.type) || isKeyBesideNumber(right.type, read.type))
+        return undefined;
       return scope.selectWithSetup(node, isThere(union), read, right, [], setup);
     },
     (made) => made !== undefined,
@@ -67,7 +70,7 @@ function narrowedOrRight(
 
 function integerMemberOf(union: ShaderType): ShaderType | undefined {
   const members = unionMembers(union)!;
-  const named = (key: string): ShaderType | undefined => members.find((m) => typeKey(m) === key);
+  const named = (key: string): ShaderType | undefined => members.find((m) => numberKind(m) === key);
   return named('f32') === undefined ? (named('i32') ?? named('u32')) : undefined;
 }
 

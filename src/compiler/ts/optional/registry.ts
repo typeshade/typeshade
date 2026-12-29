@@ -43,7 +43,7 @@ export function optionalStructName(inner: ShaderType): string {
 function physicalPayload(type: ShaderType): ShaderType {
   if (type.kind === 'array') return { ...type, elem: physicalPayload(type.elem) };
   if (type.kind === 'struct' && isOptional(type)) return { kind: 'struct', name: type.name };
-  return byNameAlone(type);
+  return { ...byNameAlone(type) };
 }
 
 export function optionalT(inner: ShaderType, absence: Absence = 1): ShaderType {

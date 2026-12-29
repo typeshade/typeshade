@@ -39,7 +39,7 @@ interface Since {
   readonly gone: readonly Place[];
 }
 
-type State = ReadonlyMap<string, Since>;
+type State = ReadonlyMap<CopyOfModule, Since>;
 
 const NOTHING_YET: Since = { writes: [], gone: [] };
 
@@ -60,11 +60,11 @@ function joinSince(a: Since, b: Since): Since {
 function join(states: readonly (State | undefined)[]): State | undefined {
   const live = states.filter((s): s is State => s !== undefined);
   if (live.length === 0) return undefined;
-  const out = new Map<string, Since>();
+  const out = new Map<CopyOfModule, Since>();
   for (const state of live) {
-    for (const [name, since] of state) {
-      const known = out.get(name);
-      out.set(name, known === undefined ? since : joinSince(known, since));
+    for (const [copy, since] of state) {
+      const known = out.get(copy);
+      out.set(copy, known === undefined ? since : joinSince(known, since));
     }
   }
   return out;
@@ -72,7 +72,8 @@ function join(states: readonly (State | undefined)[]): State | undefined {
 
 export class StaleReads {
   readonly arguments = new Map<string, StaleArgument>();
-  private readonly copies = new Map<string, CopyOfModule>();
+  private readonly names = new Set<string>();
+  private readonly copies = new Map<Stmt, CopyOfModule>();
   private readonly loops: Loop[] = [];
   private readonly waiting = new Waiting();
 
@@ -87,16 +88,12 @@ export class StaleReads {
       object: Place,
     ) => void,
   ) {
-    const start = new Map<string, Since>();
+    const start = new Map<CopyOfModule, Since>();
     f.params.forEach((p, i) => {
       if (p.mode === 'inout' || !isObject(p.type)) return;
-      this.copies.set(p.name, {
-        statement: undefined,
-        name: p.name,
-        type: p.type,
-        objects: [{ root: i, steps: [] }],
-      });
-      start.set(p.name, NOTHING_YET);
+      this.names.add(p.name);
+      const objects = [{ root: i, steps: [] }];
+      start.set({ statement: undefined, name: p.name, type: p.type, objects }, NOTHING_YET);
     });
     this.block(f.body as readonly Stmt[], start);
   }
@@ -143,7 +140,7 @@ export class StaleReads {
         let state = from;
         for (const i of indexes) state = this.expression(i, state);
         state = this.expression(s.expr, state);
-        if (steps.length === 0 && root.op === 'varref' && this.copies.has(root.name)) {
+        if (steps.length === 0 && root.op === 'varref' && this.names.has(root.name)) {
           return this.declare(s, root.name, s.expr, state);
         }
         state = this.write(this.effects.writesTo(s.target, this.f), undefined, state);
@@ -220,25 +217,25 @@ export class StaleReads {
     const objects =
       value === undefined
         ? []
-        : this.effects.objectsOf(value, this.f).filter((o) => typeof o.root === 'string');
-    const namesModule = objects.some((o) => o.root !== NEW_OBJECT);
-    const state = new Map(from);
-    state.delete(name);
-    this.copies.delete(name);
-    if (namesModule) {
-      this.copies.set(name, { statement: s, name, type: value!.type, objects });
-      state.set(name, NOTHING_YET);
-    }
-    return state;
+        : this.effects
+            .objectsOf(value, this.f)
+            .filter((o) => typeof o.root === 'string' || value.op === 'param');
+    const state = new Map([...from].filter(([copy]) => copy.name !== name));
+    if (!objects.some((o) => o.root !== NEW_OBJECT)) return state;
+    this.names.add(name);
+    const known = this.copies.get(s);
+    const copy = known ?? { statement: s, name, type: value!.type, objects };
+    this.copies.set(s, copy);
+    return state.set(copy, NOTHING_YET);
   }
 
   private write(places: readonly Place[], by: string | undefined, from: State): State {
     const ofModule = places.filter((p) => typeof p.root === 'string');
     if (ofModule.length === 0) return from;
     const state = new Map(from);
-    for (const [name, { writes, gone }] of from) {
+    for (const [copy, { writes, gone }] of from) {
       const reaching = ofModule.filter((place) => !gone.some((whole) => replaces(whole, place)));
-      state.set(name, { writes: [...writes, ...reaching.map((place) => ({ place, by }))], gone });
+      state.set(copy, { writes: [...writes, ...reaching.map((place) => ({ place, by }))], gone });
     }
     return state;
   }
@@ -246,7 +243,7 @@ export class StaleReads {
   private replace(places: readonly Place[], from: State): State {
     if (places.length === 0) return from;
     return new Map(
-      [...from].map(([name, since]) => [name, { ...since, gone: [...since.gone, ...places] }]),
+      [...from].map(([copy, since]) => [copy, { ...since, gone: [...since.gone, ...places] }]),
     );
   }
 
@@ -324,17 +321,20 @@ export class StaleReads {
   }
 
   private readOf(name: string, steps: Place['steps'], state: State): void {
-    const copy = this.copies.get(name);
-    if (copy === undefined) return;
-    for (const write of state.get(name)?.writes ?? []) {
-      for (const object of copy.objects) {
-        if (typeof object.root === 'number') {
-          this.noteArgument({ param: object.root, write, steps });
-          continue;
-        }
-        const inside = stepsInside(object, write.place);
-        if (inside !== undefined && stepsMeet(inside, steps)) this.onStaleCopy(copy, write);
+    for (const [copy, { writes }] of state) {
+      if (copy.name === name) for (const write of writes) this.staleRead(copy, write, steps);
+    }
+  }
+
+  private staleRead(copy: CopyOfModule, write: WriteSeen, steps: Place['steps']): void {
+    for (const object of copy.objects) {
+      if (typeof object.root === 'number') {
+        const inside = within(object, steps);
+        this.noteArgument({ param: object.root, write, steps: inside.steps });
+        continue;
       }
+      const inside = stepsInside(object, write.place);
+      if (inside !== undefined && stepsMeet(inside, steps)) this.onStaleCopy(copy, write);
     }
   }
 

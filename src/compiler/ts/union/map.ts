@@ -7,8 +7,21 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { authorTypeText } from '../context.js';
-import { logicalTypeKey } from '../optional/logical-type.js';
+import { keysOf, keyTypeT } from '../key-types.js';
+import { identityKey } from '../optional/logical-key.js';
 import { mayBeUnionMember, unionT } from './registry.js';
+
+export const isOneType = (a: ShaderType, b: ShaderType): boolean =>
+  identityKey(a) === identityKey(b);
+
+export function withOneKeyMember(
+  members: readonly (ShaderType | undefined)[],
+): readonly (ShaderType | undefined)[] {
+  const sets = members.flatMap((m) => keysOf(m) ?? []);
+  if (sets.length === 0) return members;
+  const joined = keyTypeT(sets);
+  return members.map((m) => (keysOf(m) === undefined ? m : joined));
+}
 
 export function settleUnion(
   typeNode: UnionTypeNode,
@@ -35,7 +48,7 @@ export function settleUnion(
   if (memberCount < 2) return 'refuse';
   if (mapped.some((t) => t === undefined)) return undefined;
   const distinct = new Map<string, ShaderType>();
-  for (const t of mapped) distinct.set(logicalTypeKey(t!), t!);
+  for (const t of mapped) distinct.set(identityKey(t!), t!);
   const held = [...distinct.values()];
   if (distinct.size > 1 && held.every(mayBeUnionMember)) return unionT(held, absence);
   const valueless = held.find((t) => !mayBeUnionMember(t));

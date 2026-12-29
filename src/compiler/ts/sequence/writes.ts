@@ -81,6 +81,16 @@ export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   return out;
 }
 
+export function writesOfUnseen(e: Expr, fn: Fn): ReadonlySet<string> {
+  const out = new Set<string>();
+  eachExpr(e, (x) => {
+    if (x.op !== 'call') return;
+    for (const n of sharedBySync(x, fn.writes)) out.add(n);
+    if (writesOf(x, fn).has(ANYTHING)) out.add(ANYTHING);
+  });
+  return out;
+}
+
 export function stmtWriteNames(s: Stmt, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachStmtExpr(s, (e) => {

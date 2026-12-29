@@ -177,10 +177,15 @@ export function checkModuleCopies(
       const shown = shownOf(call.fn);
       const param = shownParamName(callee.params[stale.param]!);
       const variable = written.get(stale.write.place.root as string)!;
-      const remedy = effects.replacements.isReplaced(object.root)
-        ? `Read the parameter before that.`
-        : `Read "${variable}" by its name inside "${shown}" after the write, or read the ` +
-          `parameter before it.`;
+      const { name } = callee.params[stale.param]!;
+      const mayHoldAnother = callee.body.some(
+        (s) => s.s === 'var' && s.init?.op === 'param' && s.init.name === name,
+      );
+      const remedy =
+        mayHoldAnother || effects.replacements.isReplaced(object.root)
+          ? `Read the parameter before that.`
+          : `Read "${variable}" by its name inside "${shown}" after the write, or read the ` +
+            `parameter before it.`;
       const message =
         callee.span !== undefined
           ? `This call hands "${shownPlace(object)}" to "${shown}", which reads ` +

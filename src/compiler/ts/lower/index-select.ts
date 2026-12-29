@@ -1,5 +1,6 @@
 import { onlyFunctionArm } from './constant-arm.js';
 import { asCommonType } from '../function-values/common-type.js';
+import { isKeyBesideNumber } from '../key-flow.js';
 import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
@@ -247,7 +248,10 @@ export function lowerSelect(
     return undefined;
   }
   [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, node, 'whenTrue');
-  if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
+  if (
+    typeKey(ifTrue.type) !== typeKey(ifFalse.type) ||
+    isKeyBesideNumber(ifTrue.type, ifFalse.type)
+  ) {
     if (
       refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
     )
