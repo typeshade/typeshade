@@ -23,9 +23,15 @@ void main() {
 
 const PREFIX = { float: '', uint: 'u', sint: 'i' } as const;
 
+const IMAGE = {
+  '2d': { sampler: '2D', target: 'TEXTURE_2D', layered: false },
+  '2d-array': { sampler: '2DArray', target: 'TEXTURE_2D_ARRAY', layered: true },
+  '3d': { sampler: '3D', target: 'TEXTURE_3D', layered: true },
+} as const;
+
 function attach(gl: WebGL2RenderingContext, fbo: WebGLFramebuffer, t: Image, layer: number): void {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  if (t.dim === '2d-array')
+  if (IMAGE[t.dim ?? '2d'].layered)
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t.texture, 0, layer);
   else
     gl.framebufferTexture2D(
@@ -68,8 +74,8 @@ export function imageIn(
   mem: Layered,
 ): void {
   const { width: W, layerRows: LH } = p.layout;
-  const arr = t.dim === '2d-array';
-  const sampler = `${PREFIX[t.texel]}sampler2D${arr ? 'Array' : ''}`;
+  const image = IMAGE[t.dim ?? '2d'];
+  const sampler = `${PREFIX[t.texel]}sampler${image.sampler}`;
   const bits =
     t.texel === 'float' ? 'floatBitsToUint(v[c])' : t.texel === 'sint' ? 'uint(v[c])' : 'v[c]';
   const fs = `#version 300 es
@@ -90,7 +96,7 @@ void main() {
   if (texel >= u_w * u_h * u_n) return;
   uint x = texel % u_w;
   uint y = (texel / u_w) % u_h;
-  ${PREFIX[t.texel]}vec4 v = texelFetch(u_src, ${arr ? 'ivec3(int(x), int(y), int(texel / (u_w * u_h)))' : 'ivec2(int(x), int(y))'}, 0);
+  ${PREFIX[t.texel]}vec4 v = texelFetch(u_src, ${image.layered ? 'ivec3(int(x), int(y), int(texel / (u_w * u_h)))' : 'ivec2(int(x), int(y))'}, 0);
   o = uvec4(${bits}, 0u, 0u, 0u);
 }
 `;
@@ -98,7 +104,7 @@ void main() {
   const nearest = gl.createSampler()!;
   gl.samplerParameteri(nearest, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.samplerParameteri(nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const target = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+  const target = gl[image.target];
   const levels = t.levels ?? 1;
   try {
     gl.useProgram(program);

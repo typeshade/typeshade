@@ -1,4 +1,5 @@
 import { NodeFlags } from 'typescript/ast';
+import { walking } from '../../sequence/moved.js';
 import type {
   Expression,
   ForOfStatement,
@@ -250,7 +251,7 @@ function lowerForOfOver(
     withSpan(bind, sourceFile, list);
     const body = lowerBody(node.statement, sourceFile, scope, diagnostics);
     const one = { op: 'lit' as const, type: u32T, value: 1 };
-    return {
+    const loop: Stmt = {
       s: 'for',
       init: { s: 'var', name: i.name, type: u32T, init: { op: 'lit', type: u32T, value: 0 } },
       cond: { op: 'compare', type: boolT, cop: '<', a: i, b: length },
@@ -264,6 +265,7 @@ function lowerForOfOver(
         ...(lengthIsKnown(array.type) ? { bound: array.type.size, trips: array.type.size } : {}),
       },
     };
+    return walking(loop, array);
   } finally {
     scope.exitLoop();
     scope.pop();

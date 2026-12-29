@@ -628,15 +628,8 @@ let acc: C = { x: 10. };
       ),
     ).toBe(`${M} "C.bump" changes its object and returns nothing; call it on its own line.`);
     expect(
-      only(
-        `"use typeshade"\nclass D {\n  x: f32\n  f(self_: f32): void { this.x = self_ }\n}${TAIL}`,
-      ),
-    ).toBe(
-      `${M} "self_" is a name D.f gives its object in the emitted function; rename the parameter.`,
-    );
-    expect(
       errorsOf(
-        `"use typeshade"\nclass D {\n  x: f32\n  f(self_in: f32): void { this.x = self_in }\n}${TAIL}`,
+        `"use typeshade"\nclass D {\n  x: f32\n  f(self_: f32): void { this.x = self_ }\n}${TAIL}`,
       ),
     ).toEqual([]);
   });

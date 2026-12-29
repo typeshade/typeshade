@@ -45,6 +45,15 @@ export const LOAD_STORE_FORM_TEXTS: FormTexts = {
     params: [t.storageArrayRead, t.texel2d, t.layer],
     returns: t.storageTexel,
   },
+  [key('textureLoad', 'texture_storage_3d<F, A>', 'TexelCoord3')]: {
+    typeParams: p.LOAD_TYPE_PARAMS,
+    params: [t.storageRead, t.texel3d],
+    returns: t.storageTexel,
+  },
+  [key('textureStore', 'texture_storage_3d<F, A>', 'TexelCoord3', 'StorageTexel<F>')]: {
+    typeParams: p.STORE_TYPE_PARAMS,
+    params: [t.storageWrite, t.texel3d, t.storedValue],
+  },
   [key('textureStore', 'texture_storage_2d<F, A>', 'TexelCoord2', 'StorageTexel<F>')]: {
     typeParams: p.STORE_TYPE_PARAMS,
     params: [t.storageWrite, t.texel2d, t.storedValue],

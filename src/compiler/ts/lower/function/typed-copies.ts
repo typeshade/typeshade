@@ -51,7 +51,6 @@ export interface CopiedFunction {
   readonly params: FuncDecl['params'];
   readonly ret: ShaderType;
   readonly around: CopyPlace;
-  readonly forbidSelf?: boolean;
 }
 
 export interface CopySite {
@@ -131,7 +130,6 @@ export function typedCopyFor(
       {
         owner: fn.shown,
         references: true,
-        ...(fn.forbidSelf === true ? { forbidSelf: true } : {}),
       },
     );
     const result = writesOwnTypeParameter(node.type, node)

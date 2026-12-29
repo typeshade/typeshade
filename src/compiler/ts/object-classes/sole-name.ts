@@ -1,7 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../core/ir/types.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
-import { SELF } from '../function-values/cells/objects.js';
 import { celledIn } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { keepsAnArgument } from './kept-argument.js';
@@ -13,6 +12,7 @@ import {
   type Named,
   type Use,
 } from './known-uses.js';
+import { SELF } from '../receiver-name.js';
 
 export const cellKey = (f: FuncDecl, name: string): string => `${f.name} ${name}`;
 

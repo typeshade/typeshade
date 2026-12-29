@@ -21,8 +21,10 @@ export function lookup(c: Ctx, name: string): Field | undefined {
   return undefined;
 }
 
-export function rename(e: Expr, c: Ctx, hidden?: ReadonlySet<string>): Expr {
-  if ((e.op === 'param' || e.op === 'varref') && hidden?.has(e.name) !== true) {
+export function rename(e: Expr, c: Ctx, hidden?: ReadonlyMap<string, string>): Expr {
+  if (e.op === 'param' || e.op === 'varref') {
+    const own = hidden?.get(e.name);
+    if (own !== undefined) return own === e.name ? e : { ...e, name: own };
     const field = lookup(c, e.name);
     if (field !== undefined) return c.group.frames.top(field);
   }

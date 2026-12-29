@@ -11,6 +11,7 @@ import { lowerScalarCast } from '../../numeric.js';
 import { retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
+import { SELF } from '../../receiver-name.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
 import { refuseSearchReadings } from './search-readings.js';
@@ -154,19 +155,21 @@ export function lowerValueMethod(
     }
   }
 
-  const fresh = madeNamer([]);
+  const fresh = madeNamer([SELF]);
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  if (global) {
+  const mayBeReplaced = fixed && rootBinding?.kind === 'modvar' && scope.runsCode(value);
+  if (global && !mayBeReplaced) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
   } else {
     const name = fresh(recv.op === 'varref' ? shownName(recv.name) : 'xs');
-    arrayParam = { name, inout: through !== undefined, arg: recv };
+    const isWritten = through !== undefined || (global && method === 'fill');
+    arrayParam = { name, inout: isWritten, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
-    reading = through !== undefined ? 'through' : 'value';
+    reading = isWritten ? 'through' : 'value';
   }
   const valueName = fresh('v');
   const counter = fresh('i');
