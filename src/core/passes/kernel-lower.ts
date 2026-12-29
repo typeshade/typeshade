@@ -35,7 +35,7 @@ import { u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { kernelWorkgroups, u } from '../kernel-workgroup.js';
-import { effectsOf, fnWrites } from './effects.js';
+import { fnEffectsOf, fnWrites } from './effects.js';
 import {
   argsRefusal,
   atomicArray,
@@ -648,7 +648,7 @@ export function lowerKernel(
       ...words.map((w) => ({ name: w.field, type: u32T })),
     ],
   };
-  const writtenParams = effectsOf(f.name, writes).params;
+  const writtenParams = fnEffectsOf(f.name, writes).params;
   const bindings: BindingDecl[] = [
     {
       group: 0,

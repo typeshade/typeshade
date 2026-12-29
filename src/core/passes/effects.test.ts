@@ -16,6 +16,8 @@ import {
   fnReads,
   fnWrites,
   inheritEffects,
+  calleeWritesOf,
+  fnStores,
 } from './effects.js';
 import { fixpoint, optimizeAt } from './opt/optimize.js';
 import { dce } from './opt/dce.js';
@@ -384,17 +386,31 @@ function pure(x: f32): f32 { return x * 2.; }
 describe('a store through a texture parameter is an effect of the call (#3425)', () => {
   const TEXTURE = 'texture_storage_2d<"rgba8unorm", "write">';
 
-  it('keeps a storing call in a loop that may run zero times', () => {
-    const { module } = bothTake(`"use typeshade";
+  const { module } = bothTake(`"use typeshade";
 declare const t: ${TEXTURE};
-function p(q: ${TEXTURE}, i: u32): f32 { textureStore(q, vec2u(i, 0), vec4(1.)); return 1.; }
-@compute([1])
-export function main(id: builtin<"global_invocation_id">) {
-  for (let i: u32 = 0; i < id.x; i++) { const r = p(t, 1); if (r > 3.) { break; } }
-}`).result;
-    expect(fnWrites(module).get('p')).toEqual({ outside: new Set(), params: new Set([0]) });
-    const [before, inside] = emitModuleAt(module, 'O2').split(/for \(/);
-    expect(before!.slice(before!.indexOf('fn main'))).not.toContain('p(t');
-    expect(inside).toContain('p(t, 1u)');
+function top(q: ${TEXTURE}, i: u32): void { middle(q, i); }
+function middle(q: ${TEXTURE}, i: u32): void { low(q, i); }
+function low(q: ${TEXTURE}, i: u32): void { p(i, q); }
+function p(i: u32, q: ${TEXTURE}): void { textureStore(q, vec2u(i, 0), vec4(1.)); }
+@compute([1]) export function main(id: builtin<"global_invocation_id">) { top(t, id.x); }`).result;
+  const writes = fnWrites(module);
+
+  it('at the position of the parameter, through each caller above it', () => {
+    expect(writes.get('p')).toEqual({ outside: new Set(), params: new Set([1]) });
+    for (const name of ['low', 'middle', 'top'])
+      expect(writes.get(name)).toEqual({ outside: new Set(), params: new Set([0]) });
+    expect([...writes.get('main')!.outside]).toEqual(['t']);
+  });
+
+  it('that stores, though it names nothing of the module', () => {
+    for (const name of ['p', 'low', 'middle', 'top']) expect(fnStores(name, writes)).toBe(true);
+  });
+
+  it('also where the module does not know the function', () => {
+    const main = module.funcs.find((f) => f.name === 'main')!;
+    const alone = fnWrites({ ...module, funcs: [main] });
+    const written = new Set<string>();
+    calleeWritesOf(main.body[0]!, alone, written);
+    expect([...written]).toEqual(['t']);
   });
 });

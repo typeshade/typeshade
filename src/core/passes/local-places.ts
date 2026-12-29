@@ -42,7 +42,7 @@ import {
   fnWrites,
   SYNC_WRITE,
   type FnWrites,
-  effectsOf,
+  fnEffectsOf,
 } from './effects.js';
 import { bodyHasRaw } from './opt/dce.js';
 
@@ -171,7 +171,7 @@ function writePathsIn(
   });
   eachBodyExpr(body, (x) => {
     if (x.op === 'call') {
-      const { outside, params } = effectsOf(x.fn, writes);
+      const { outside, params } = fnEffectsOf(x.fn, writes);
       byName.get(x.fn)?.params.forEach((p, i) => {
         const arg = x.args[i];
         const r = arg === undefined ? undefined : targetRoot(arg);
@@ -266,7 +266,7 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
           )
         )
           found = true;
-        if (effectsOf(x.fn, writes).outside.has(SYNC_WRITE)) found = true;
+        if (fnEffectsOf(x.fn, writes).outside.has(SYNC_WRITE)) found = true;
       });
       return found;
     };

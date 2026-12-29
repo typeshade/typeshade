@@ -1,19 +1,26 @@
 import { isSwizzle, fieldLanes } from '../../../core/ir/lanes.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { CHECK_FN } from '../../../core/check-message.js';
 import { isChosenHandle } from './canonical-handles/mark.js';
 import { isMemoryName, namesCallerMemory } from '../../../core/passes/caller-memory.js';
-import { HOST_STATE, storedTarget, SYNC_INTRINSICS } from '../../../core/passes/effects.js';
+import { mayBeOne, memoryOf, type MemoryName } from '../../../core/passes/effects/shared-memory.js';
+import { HOST_STATE, storedTarget } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils/statements.js';
+import { isSeenOutside } from '../sequence/seen-outside.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 type Call = Expr & { op: 'call' };
-export type Place = readonly string[];
+
+export interface Place {
+  readonly root: string;
+  readonly steps: readonly string[];
+  readonly shared?: MemoryName | undefined;
+}
 
 const ANY = '*';
 const OF_MODULE = 'module ';
-const HOST: Place = [OF_MODULE + HOST_STATE];
+const ANYWHERE: Place = { root: ANY, steps: [] };
+const HOST: Place = { root: OF_MODULE + HOST_STATE, steps: [] };
 
 export interface Accesses {
   readonly reads: Place[];
@@ -32,13 +39,19 @@ function stepOf(e: Expr & { op: 'member' | 'index' }): string {
   return `.${e.field}`;
 }
 
+function sharedNameOf(e: Expr & { op: 'varref' | 'param' }): MemoryName | undefined {
+  const memory = memoryOf(e.type);
+  return memory === undefined ? undefined : { name: e.name, memory, isBinding: e.op === 'varref' };
+}
+
 export function placeOf(e: Expr): Place | undefined {
   const isPart = e.op === 'member' || e.op === 'index';
-  if (isMemoryName(e.type) && (isPart || isChosenHandle(e))) return [ANY];
-  if (e.op === 'varref' || e.op === 'param') return [e.name];
-  if (e.op !== 'member' && e.op !== 'index') return undefined;
+  if (isMemoryName(e.type) && (isPart || isChosenHandle(e))) return ANYWHERE;
+  if (e.op === 'varref' || e.op === 'param')
+    return { root: e.name, steps: [], shared: sharedNameOf(e) };
+  if (!isPart) return undefined;
   const base = placeOf(e.base);
-  return base === undefined ? undefined : [...base, stepOf(e)];
+  return base && { ...base, steps: [...base.steps, stepOf(e)] };
 }
 
 export function indicesOf(place: Expr): Expr[] {
@@ -47,26 +60,29 @@ export function indicesOf(place: Expr): Expr[] {
 }
 
 const sameStep = (p: string, q: string): boolean => p === q || p === ANY || q === ANY;
-const sameRoot = (p: string, q: string): boolean =>
+const isSameName = (p: string, q: string): boolean =>
   p === q || p === ANY || q === ANY || p === OF_MODULE + q || q === OF_MODULE + p;
+const sameRoot = (p: Place, q: Place): boolean =>
+  isSameName(p.root, q.root) ||
+  (p.shared !== undefined && q.shared !== undefined && mayBeOne(p.shared, q.shared));
 
 export const meet = (a: readonly Place[], b: readonly Place[]): boolean =>
   a.some((p) =>
     b.some(
       (q) =>
-        sameRoot(p[0]!, q[0]!) &&
-        p.slice(1, q.length).every((step, i) => sameStep(step, q[i + 1]!)),
+        sameRoot(p, q) &&
+        p.steps.slice(0, q.steps.length).every((step, i) => sameStep(step, q.steps[i]!)),
     ),
   );
 
 export const mayHold = (outer: Place, inner: Place): boolean =>
-  outer.length <= inner.length && meet([outer], [inner]);
+  outer.steps.length <= inner.steps.length && meet([outer], [inner]);
 
 function byReference(call: Call, i: number): Place | undefined {
   const param = call.declRef?.params[i];
   if (param === undefined || !namesCallerMemory(param)) return undefined;
   const given = call.args[i]!;
-  return given.op === 'call' && isMemoryName(given.type) ? [ANY] : placeOf(given);
+  return given.op === 'call' && isMemoryName(given.type) ? ANYWHERE : placeOf(given);
 }
 
 export function readPartsAt(call: Call, i: number): Expr[] {
@@ -77,13 +93,8 @@ export function readPartsAt(call: Call, i: number): Expr[] {
 }
 
 function distinct(places: readonly Place[]): Place[] {
-  return [...new Map(places.map((p) => [p.join(' '), p])).values()];
+  return [...new Map(places.map((p) => [[p.root, ...p.steps].join(' '), p])).values()];
 }
-
-const isSeenOutside = (call: Call): boolean =>
-  call.host === true ||
-  (call.declRef === undefined &&
-    (call.fn === CHECK_FN || SYNC_INTRINSICS.has(call.fn) || call.fn.startsWith('console.')));
 
 const sizeOf = ({ reads, writes }: Accesses): number => reads.length + writes.length;
 
@@ -101,18 +112,18 @@ export class KernelAccess {
   ofBody(call: Call): Accesses {
     const out = noAccesses();
     const target = storedTarget(call);
-    const root = target && placeOf(target)?.slice(0, 1);
-    if (target !== undefined) out.writes.push(root ?? [ANY]);
+    const place = target && placeOf(target);
+    if (target !== undefined) out.writes.push(place ? { ...place, steps: [] } : ANYWHERE);
     if (isSeenOutside(call)) out.writes.push(HOST);
     const fn = call.declRef;
     if (fn === undefined) return out;
     const params = new Map(fn.params.map((p, i) => [p.name, i]));
     const here = (places: readonly Place[]): Place[] =>
-      places.flatMap(([name, ...rest]) => {
-        const i = params.get(name!);
-        if (i === undefined) return [[name!, ...rest]];
+      places.flatMap((place) => {
+        const i = params.get(place.root);
+        if (i === undefined) return [place];
         const at = byReference(call, i);
-        return at === undefined ? [] : [[...at, ...rest]];
+        return at === undefined ? [] : [{ ...at, steps: [...at.steps, ...place.steps] }];
       });
     const { reads, writes } = this.summary(fn);
     out.reads.push(...here(reads));
@@ -127,7 +138,7 @@ export class KernelAccess {
   }
 
   writtenBy(fn: FuncDecl): Set<string> {
-    return new Set(this.summary(fn).writes.map(([name]) => name!));
+    return new Set(this.summary(fn).writes.map((place) => place.root));
   }
 
   private summary(fn: FuncDecl): Accesses {
@@ -166,10 +177,10 @@ export class KernelAccess {
     const outside = (places: readonly Place[]): Place[] =>
       distinct(
         places.flatMap((place) => {
-          const [name, ...rest] = place;
-          if (params.has(name!) || name === ANY || name!.startsWith(OF_MODULE)) return [place];
-          if (locals.has(name!)) return [];
-          return KERNEL_LOOPS.has(fn) ? [place] : [[OF_MODULE + name!, ...rest]];
+          const { root, shared } = place;
+          if (params.has(root) || root === ANY || root.startsWith(OF_MODULE)) return [place];
+          if (locals.has(root)) return shared === undefined ? [] : [ANYWHERE];
+          return KERNEL_LOOPS.has(fn) ? [place] : [{ ...place, root: OF_MODULE + root }];
         }),
       );
     return { reads: outside(all.reads), writes: outside(all.writes) };

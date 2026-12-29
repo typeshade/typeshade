@@ -7,10 +7,12 @@ import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import {
   callWrites,
   DISCARD_EFFECT,
+  HOST_STATE,
   sharedBySync,
   type FnWrites,
 } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { isSeenOutside } from './seen-outside.js';
 import { mayWriteAnything } from './unknown-effects.js';
 import type { Moved } from './pending.js';
 import type { ObjectWrites } from './object-writes.js';
@@ -21,6 +23,7 @@ export interface Fn {
   readonly self: FuncDecl;
   readonly writes: FnWrites;
   readonly unknown: ReadonlySet<string>;
+  readonly seen: ReadonlySet<string>;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
   readonly taken: Set<string>;
@@ -95,6 +98,9 @@ export function stmtWriteNames(s: Stmt, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachStmtExpr(s, (e) => {
     for (const n of writesIn(e, fn)) out.add(n);
+    eachExpr(e, (x) => {
+      if (x.op === 'call' && (isSeenOutside(x) || fn.seen.has(x.fn))) out.add(HOST_STATE);
+    });
   });
   return out;
 }

@@ -23,7 +23,7 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js
 import { voidT } from '../ir/types.js';
 import { bodyHasRaw } from '../passes/opt/dce.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
-import { effectsOf, callWrites, fnReads, fnWrites } from '../passes/effects.js';
+import { fnEffectsOf, callWrites, fnReads, fnWrites } from '../passes/effects.js';
 import { markMade } from '../ir/made.js';
 
 /** The root name of a place, `best` for `best.n.x`, when the path is members and indices. */
@@ -242,7 +242,7 @@ export function returnInto(m: ModuleDecl): ModuleDecl {
       !(
         modulePlaces.has(root) &&
         !(reads.get(callee.name)?.has(root) ?? false) &&
-        !effectsOf(callee.name, writes).outside.has(root)
+        !fnEffectsOf(callee.name, writes).outside.has(root)
       )
     )
       return undefined;

@@ -7,7 +7,7 @@ import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
 import {
   changesSomething,
-  effectsOf,
+  fnEffectsOf,
   EFFECTFUL_INTRINSICS,
   SYNC_WRITE,
   fnReads,
@@ -24,7 +24,7 @@ export function factsOf(m: ModuleDecl, unlikeSlots: ReadonlySet<Expr>): ModuleFa
   const externs = new Set(externVarsOf(m).map((x) => x.name));
   const written = new Set<string>();
   for (const f of m.funcs)
-    for (const n of effectsOf(f.name, writes).outside)
+    for (const n of fnEffectsOf(f.name, writes).outside)
       if (n !== SYNC_WRITE && !externs.has(n)) written.add(n);
   return {
     m,

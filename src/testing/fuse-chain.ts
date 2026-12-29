@@ -17,7 +17,7 @@ import type { FuncDecl, ModuleDecl, ShaderType } from '../core/ir/index.js';
 import { toPortable } from '../core/ir/portable.js';
 import { layoutOf, calleesOf, closureOf } from '../core/manifest.js';
 import { compileModule } from '../core/oracle.js';
-import { effectsOf, fnWrites } from '../core/passes/effects.js';
+import { fnEffectsOf, fnWrites } from '../core/passes/effects.js';
 import { lowerKernelPruned as lowerKernel } from '../core/passes/kernel-prune.js';
 import { proveKernels } from '../core/passes/parallel-loop.js';
 import type { OptLevel } from '../core/passes/opt/optimize.js';
@@ -84,7 +84,7 @@ export function lowerFace(m: ModuleDecl, fn: string, origin: string): Lowered | 
   const plan = lowerKernel(f, m, proof);
   if ('noGpu' in plan) return { none: plan.noGpu };
   const structs = new Map(plan.module.structs.map((s) => [s.name, s]));
-  const written = effectsOf(fn, fnWrites(m)).params;
+  const written = fnEffectsOf(fn, fnWrites(m)).params;
   const params: KernelParam[] = [];
   for (const [at, p] of f.params.entries()) {
     if (p.type.kind === 'array' && p.type.size === undefined) {

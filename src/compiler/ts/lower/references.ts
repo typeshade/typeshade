@@ -28,7 +28,7 @@ import type {
 } from '../../../core/ir/nodes.js';
 import { type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-import { effectsOf, fnReads, fnWrites } from '../../../core/passes/effects.js';
+import { fnEffectsOf, fnReads, fnWrites } from '../../../core/passes/effects.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
@@ -253,7 +253,7 @@ export function checkReferenceAliases(
       if (x.op !== 'call') return;
       const callee = byName.get(x.fn);
       if (callee === undefined) return;
-      const { outside: written, params } = effectsOf(callee.name, writes);
+      const { outside: written, params } = fnEffectsOf(callee.name, writes);
       const touched = new Set([...(reads.get(callee.name) ?? []), ...written]);
       const refs: {
         root: string;

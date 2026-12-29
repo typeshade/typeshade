@@ -14,7 +14,7 @@ import { GPU_STUBS, zeroOf } from '../core/cpu-runtime.js';
 import { calleesOf, closureOf, layoutOf } from '../core/manifest.js';
 import { packLayout } from '../core/manifest-types.js';
 import { workgroupVarsOf } from '../core/reflect/workgroup-vars.js';
-import { effectsOf, fnReads, fnWrites } from '../core/passes/effects.js';
+import { fnEffectsOf, fnReads, fnWrites } from '../core/passes/effects.js';
 import { workgroupShapeOf } from '../core/ir/nodes.js';
 import type { CpuBinding, CpuEntry, CpuIo, CpuIoField, CpuProgram } from '../rhi/cpu-program.js';
 
@@ -95,7 +95,7 @@ export function cpuEntriesOf(
   /** Why the CPU cannot run the entry `f`, when it cannot. */
   const noCpu = (f: FuncDecl): string | undefined => {
     for (const g of closureOf(f.name, callees)) {
-      for (const n of [...(reads.get(g) ?? []), ...effectsOf(g, writes).outside]) {
+      for (const n of [...(reads.get(g) ?? []), ...fnEffectsOf(g, writes).outside]) {
         const h = handles.get(n);
         if (h !== undefined)
           return `it reaches the ${h.type.kind} "${h.name}", which is not supported yet on the CPU tier (Rule 8.24, change 0120, O6 (a))`;
@@ -130,7 +130,7 @@ export function cpuEntriesOf(
             workgroupSize: workgroupShapeOf(f) ?? [64, 1, 1],
             workgroupVars: workgroupVarsOf(
               m,
-              new Set([...(reads.get(f.name) ?? []), ...effectsOf(f.name, writes).outside]),
+              new Set([...(reads.get(f.name) ?? []), ...fnEffectsOf(f.name, writes).outside]),
               structs,
             ),
           }

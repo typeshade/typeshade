@@ -1,7 +1,7 @@
 import { stageOf, type ModuleDecl } from '../../core/ir/nodes.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
-import { effectsOf, fnWrites } from '../../core/passes/effects.js';
+import { fnEffectsOf, fnWrites } from '../../core/passes/effects.js';
 
 export function renderPart(m: ModuleDecl): ModuleDecl {
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined);
@@ -9,7 +9,7 @@ export function renderPart(m: ModuleDecl): ModuleDecl {
   if (drawn.length === entries.length) return m;
   const reach = reachFrom(m, drawn);
   const writes = fnWrites(m);
-  const written = new Set(drawn.flatMap((f) => [...effectsOf(f.name, writes).outside]));
+  const written = new Set(drawn.flatMap((f) => [...fnEffectsOf(f.name, writes).outside]));
   return {
     ...m,
     funcs: m.funcs.filter((f) => reach.fns.has(f.name)),

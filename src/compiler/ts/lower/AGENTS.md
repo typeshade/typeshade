@@ -21,20 +21,20 @@ no import from outside except three). It is a distinct domain from the checks th
 
 ## Where to look
 
-| Task                                          | Location                                                                                                                         |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| A new statement form                          | `statement/`, `control/`                                                                                                         |
-| A new operator or literal form                | `expression/`                                                                                                                    |
-| A call to a builtin                           | `expression-call/`, `expression-misc/`, `atomics.ts`, `barriers.ts`                                                              |
-| Class methods, `this`, `new`                  | `class-methods/`, `class-access/`, `new-target/`                                                                                 |
-| Arrays                                        | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/`                                                       |
-| A predicate with an effect, on a kernel array | `array-methods/first-decision.ts` (the loop goes on only until it decides)                                                       |
-| An array method in a kernel's closure         | `kernel-closures.ts`, `kernel-methods.ts`, `kernel-order.ts`, `kernel-waiting.ts`, `kernel-guarded.ts`, `kernel-scoped-names.ts` |
-| A local that names a texture or a sampler     | `kernel-closures.ts` calls `canonical-handles.ts`; `chosen-handles.ts` refuses a name of two                                     |
-| Function signatures, defaults, closures       | `function-signature/`, `function/`, `local-functions/`, `closures.ts`                                                            |
-| Optional values                               | `optional-values/` and `optional-values.ts`                                                                                      |
-| The type of an expression, with no trace      | `peek.ts`                                                                                                                        |
-| Object property forms                         | `expression-prop/`                                                                                                               |
+| Task                                          | Location                                                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A new statement form                          | `statement/`, `control/`                                                                                                                      |
+| A new operator or literal form                | `expression/`                                                                                                                                 |
+| A call to a builtin                           | `expression-call/`, `expression-misc/`, `atomics.ts`, `barriers.ts`                                                                           |
+| Class methods, `this`, `new`                  | `class-methods/`, `class-access/`, `new-target/`                                                                                              |
+| Arrays                                        | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/`                                                                    |
+| A predicate with an effect, on a kernel array | `array-methods/first-decision.ts` (the loop goes on only until it decides)                                                                    |
+| An array method in a kernel's closure         | `kernel-closures.ts`, `kernel-methods.ts`, `kernel-order.ts`, `kernel-waiting.ts`, `kernel-guarded.ts`, `kernel-scoped-names.ts`              |
+| A local that names a texture or a sampler     | `kernel-closures.ts` calls `canonical-handles.ts`; `chosen-handles.ts` and `chosen-handles/chosen.ts` refuse a handle that an entry must hold |
+| Function signatures, defaults, closures       | `function-signature/`, `function/`, `local-functions/`, `closures.ts`                                                                         |
+| Optional values                               | `optional-values/` and `optional-values.ts`                                                                                                   |
+| The type of an expression, with no trace      | `peek.ts`                                                                                                                                     |
+| Object property forms                         | `expression-prop/`                                                                                                                            |
 
 ## Conventions
 

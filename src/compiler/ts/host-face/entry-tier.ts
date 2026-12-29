@@ -1,4 +1,4 @@
-import { effectsOf } from '../../../core/passes/effects.js';
+import { fnEffectsOf } from '../../../core/passes/effects.js';
 import type { DrawBinding } from '../../../core/host-entry.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
@@ -29,7 +29,7 @@ export function noCpuTier(
   if (handle !== undefined)
     return `it reaches the ${handle.s} "${handle.name}", which is not supported yet on the CPU tier (Rule 8.24)`;
   for (const g of closure)
-    for (const n of [...(c.entry.reads.get(g) ?? []), ...effectsOf(g, c.entry.writes).outside]) {
+    for (const n of [...(c.entry.reads.get(g) ?? []), ...fnEffectsOf(g, c.entry.writes).outside]) {
       const b = c.entry.bindings.find((x) => x.name === n);
       if (b !== undefined && CPU_HANDLES.has(b.type.kind))
         return `it reaches the ${spell(b.type)} "${b.name}", which is not supported yet on the CPU tier (Rule 8.24)`;

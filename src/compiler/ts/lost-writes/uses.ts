@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-import { effectsOf, atomicWriteRoot, fnWrites } from '../../../core/passes/effects.js';
+import { fnEffectsOf, atomicWriteRoot, fnWrites } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
 
 interface Argument {
@@ -144,7 +144,7 @@ export function usesOf(
             if (!step.calls.has(callee)) step.calls.set(callee, e.span ?? stmt.span);
             callee.params.forEach((p, i) => {
               if (p.mode === 'inout' || isObject(p)) handOn(e.args[i], callee, p.name);
-              if (p.mode === 'inout' && effectsOf(callee.name, paramWrites).params.has(i))
+              if (p.mode === 'inout' && fnEffectsOf(callee.name, paramWrites).params.has(i))
                 write(e.args[i], e.span ?? stmt.span, { callee, parameter: p.name });
             });
           }),

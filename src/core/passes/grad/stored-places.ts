@@ -8,7 +8,7 @@ import {
   atomicWriteRoot,
   fnWrites,
   targetRoot,
-  effectsOf,
+  fnEffectsOf,
   type FnWrites,
 } from '../effects.js';
 
@@ -74,7 +74,7 @@ export class StoredPlaces {
     eachExpr(e, (x) => {
       if (x.op !== 'call') return;
       const fn = this.originals.get(x.fn) ?? x.fn;
-      const written = effectsOf(fn, this.writes).outside;
+      const written = fnEffectsOf(fn, this.writes).outside;
       if (written.has(SYNC_WRITE)) synchronizes = true;
       const outside = [...written].filter((n) => n !== DISCARD_EFFECT && n !== SYNC_WRITE);
       if (outside.length === 0 && this.targetsOf(x).length === 0) return;

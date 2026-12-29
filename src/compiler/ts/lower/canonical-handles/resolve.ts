@@ -1,107 +1,141 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
-import { isMemoryName } from '../../../../core/passes/caller-memory.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import { HandleFlow, joined, MANY, type HandleName, type Root, type Source } from './flow.js';
+import { type HandleTypes, isUnder, stepOf, type Steps } from './parts.js';
 
-export type HandleName = Expr & { op: 'varref' | 'param' | 'constref' };
-export type FieldsOf = (t: ShaderType) => readonly string[] | undefined;
+export type { HandleName } from './flow.js';
 
-const isName = (e: Expr): e is HandleName =>
-  e.op === 'varref' || e.op === 'param' || e.op === 'constref';
+const RESULT = '';
+const nodeOf = (name: string, steps: Steps): string => name + steps.join('');
 
 const isPart = (e: Expr): e is Expr & { op: 'member' | 'index' } =>
   e.op === 'member' || e.op === 'index';
 
-const holdsCall = (e: Expr): boolean => {
-  let found = false;
-  eachExpr(e, (x) => {
-    found ||= x.op === 'call';
-  });
-  return found;
-};
+export function placeOf(e: Expr): { readonly root: Expr; readonly steps: Steps } {
+  if (!isPart(e)) return { root: e, steps: [] };
+  const { root, steps } = placeOf(e.base);
+  return { root, steps: [...steps, stepOf(e)] };
+}
+
+export interface Callees {
+  readonly of: (x: Expr & { op: 'call' }) => FuncDecl | undefined;
+  readonly resultOf: (f: FuncDecl) => Root;
+}
 
 export class HandleRoots {
-  private readonly values = new Map<string, Expr[]>();
-  private readonly fixed = new Set<string>();
-  private readonly changed = new Set<string>();
+  private readonly flow = new HandleFlow();
+  private readonly parts = new Map<string, readonly Steps[]>();
+  private readonly hidden: ReadonlySet<string>;
 
   constructor(
     f: FuncDecl,
-    private readonly fieldsOf: FieldsOf,
+    private readonly types: HandleTypes,
+    private readonly callees: Callees,
   ) {
+    this.hidden = new Set(f.params.map((p) => p.name));
+    f.body.forEach((s) => this.declare(s));
     f.body.forEach((s) => this.collect(s));
   }
 
   isLocal(name: string): boolean {
-    return this.values.has(name) || this.fixed.has(name);
+    return this.parts.has(name);
   }
 
-  rootOf(e: Expr, open: ReadonlySet<string> = new Set()): HandleName | undefined {
-    if (isPart(e)) {
-      const part = this.partOf(e);
-      return part && this.rootOf(part, open);
-    }
-    if (e.op === 'call') return this.returnedBy(e, open);
-    if (!isName(e)) return undefined;
-    if (!this.isLocal(e.name)) return this.changed.has(e.name) ? undefined : e;
-    if (this.fixed.has(e.name)) return undefined;
-    const inner = new Set(open).add(e.name);
-    const given = this.values.get(e.name)!.filter((v) => !(isName(v) && inner.has(v.name)));
-    const [first, ...rest] = given.map((v) => this.rootOf(v, inner));
-    return rest.every((r) => r?.name === first?.name) ? first : undefined;
+  rootOf(e: Expr): HandleName | undefined {
+    const root = this.sourcesOf(e, [])
+      .map((source) => this.flow.valueOf(source) ?? MANY)
+      .reduce<Root>(joined, undefined);
+    return root === MANY ? undefined : root;
   }
 
-  private collect(s: Stmt, isHeader = false): void {
-    if (s.s === 'let') this.give(s.name, s.expr, isHeader);
-    if (s.s === 'var') this.give(s.name, s.init, isHeader);
-    if (s.s === 'assign' || s.s === 'assignOp') {
-      const root = this.assigned(s.target);
-      if (root !== undefined) this.changed.add(root);
-      if (s.target.op === 'varref' && isMemoryName(s.target.type))
-        this.give(s.target.name, s.expr, isHeader);
+  get result(): Root {
+    return this.flow.valueOf({ at: RESULT }) ?? MANY;
+  }
+
+  private declare(s: Stmt): void {
+    if (s.s === 'let' || s.s === 'var') {
+      const type = s.s === 'let' ? s.expr.type : s.type;
+      if (this.types.holds(type)) this.parts.set(s.name, this.types.partsOf(type));
     }
-    const headers = s.s === 'for' ? [s.init, s.update] : [];
     eachStmtExpr(
       s,
       () => {},
-      (inner) => this.collect(inner, headers.includes(inner)),
+      (inner) => this.declare(inner),
     );
   }
 
-  private give(name: string, value: Expr | undefined, isHeader: boolean): void {
-    if (isHeader) this.fixed.add(name);
-    const values = this.values.get(name) ?? [];
-    this.values.set(name, value === undefined ? values : [...values, value]);
+  private collect(s: Stmt): void {
+    if (s.s === 'let') this.store(s.name, [], s.expr.type, s.expr);
+    if (s.s === 'var' && s.init !== undefined) this.store(s.name, [], s.type, s.init);
+    if (s.s === 'assign') {
+      const { root, steps } = placeOf(s.target);
+      if (root.op === 'varref') this.store(root.name, steps, s.target.type, s.expr);
+    }
+    if (s.s === 'return' && s.expr !== undefined && this.types.holds(s.expr.type))
+      for (const source of this.sourcesOf(s.expr, [])) this.flow.give(RESULT, source);
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op === 'call') this.lendParts(x);
+        }),
+      (inner) => this.collect(inner),
+    );
   }
 
-  private assigned(target: Expr): string | undefined {
-    if (isPart(target)) return this.assigned(target.base);
-    return isName(target) ? target.name : undefined;
+  private store(name: string, steps: Steps, type: ShaderType, value: Expr): void {
+    if (!this.isLocal(name)) return;
+    for (const part of this.types.partsOf(type)) {
+      const sources = this.sourcesOf(value, part);
+      for (const at of this.nodesUnder(name, [...steps, ...part]))
+        for (const source of sources) this.flow.give(at, source);
+    }
   }
 
-  private partOf(e: Expr & { op: 'member' | 'index' }): Expr | undefined {
-    const base = isPart(e.base) ? this.partOf(e.base) : e.base;
-    const holder = base && this.holderOf(base);
-    if (holder?.op !== 'construct') return undefined;
-    if (e.op === 'member') return holder.args[this.fieldsOf(holder.type)?.indexOf(e.field) ?? -1];
-    const isElement = holder.type.kind === 'array' && e.idx.op === 'lit';
-    return isElement ? holder.args[Number(e.idx.value)] : undefined;
+  private lendParts(x: Expr & { op: 'call' }): void {
+    this.callees.of(x)?.params.forEach((p, i) => {
+      const given = x.args[i];
+      if (p.mode === 'inout' && given !== undefined) this.losePlace(given);
+    });
   }
 
-  private holderOf(e: Expr): Expr | undefined {
-    if (e.op !== 'varref') return e;
-    const values = this.values.get(e.name);
-    const isOne = values?.length === 1 && !this.changed.has(e.name) && !this.fixed.has(e.name);
-    return isOne ? this.holderOf(values[0]!) : undefined;
+  private losePlace(place: Expr): void {
+    const { root, steps } = placeOf(place);
+    if (root.op === 'varref') this.loseParts(root.name, steps);
   }
 
-  private returnedBy(x: Expr & { op: 'call' }, open: ReadonlySet<string>): HandleName | undefined {
-    const [only, ...more] = x.declRef?.body ?? [];
-    if (only?.s !== 'return' || more.length > 0 || x.args.some(holdsCall)) return undefined;
-    const given = only.expr;
-    if (given === undefined || !isName(given)) return undefined;
-    const at = x.declRef!.params.findIndex((p) => p.name === given.name);
-    if (at < 0) return given;
-    return x.args[at] && this.rootOf(x.args[at], open);
+  private loseParts(name: string, steps: Steps): void {
+    for (const at of this.nodesUnder(name, steps)) this.flow.give(at, MANY);
+  }
+
+  private nodesUnder(name: string, place: Steps): string[] {
+    return (this.parts.get(name) ?? [])
+      .filter((part) => isUnder(place, part))
+      .map((part) => nodeOf(name, part));
+  }
+
+  private sourcesOf(e: Expr, steps: Steps): readonly Source[] {
+    if (isPart(e)) return this.sourcesOf(e.base, [stepOf(e), ...steps]);
+    if (e.op === 'varref' || e.op === 'param' || e.op === 'constref') {
+      if (e.op === 'param' || !this.isLocal(e.name)) return [steps.length === 0 ? e : MANY];
+      const nodes = this.nodesUnder(e.name, steps);
+      return nodes.length === 0 ? [MANY] : nodes.map((at) => ({ at }));
+    }
+    const [step, ...rest] = steps;
+    if (e.op === 'construct' && step !== undefined) {
+      const given = this.types.givenTo(e, step);
+      return given.flatMap((a) => (a === undefined ? [MANY] : this.sourcesOf(a, rest)));
+    }
+    return e.op === 'call' && step === undefined ? this.returnedBy(e) : [MANY];
+  }
+
+  private returnedBy(x: Expr & { op: 'call' }): readonly Source[] {
+    const callee = this.callees.of(x);
+    const root = callee && this.callees.resultOf(callee);
+    if (callee === undefined || root === undefined || root === MANY) return [MANY];
+    if (root.op !== 'param') return [this.hidden.has(root.name) ? MANY : root];
+    const at = callee.params.findIndex((p) => p.name === root.name);
+    return this.sourcesOf(x.args[at]!, []);
   }
 }

@@ -3,16 +3,18 @@ import { fnWrites } from '../../../core/passes/effects.js';
 import { namesVisibleIn } from '../../../core/passes/fresh-names.js';
 import { ObjectWrites } from './object-writes.js';
 import { namesOfItsOwn } from './own-names.js';
+import { functionsSeenOutside } from './seen-outside.js';
 import { functionsThatMayWriteAnything } from './unknown-effects.js';
 import type { Fn } from './writes.js';
 
-type Facts = Pick<Fn, 'writes' | 'unknown' | 'byName' | 'objects'>;
+type Facts = Pick<Fn, 'writes' | 'unknown' | 'seen' | 'byName' | 'objects'>;
 
 export function factsOf(m: ModuleDecl): Facts {
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   return {
     writes: fnWrites(m),
     unknown: functionsThatMayWriteAnything(byName),
+    seen: functionsSeenOutside(byName),
     byName,
     objects: new ObjectWrites(m.funcs),
   };

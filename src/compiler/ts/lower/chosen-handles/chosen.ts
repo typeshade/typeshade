@@ -1,9 +1,9 @@
-import type { FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
-import { sourceSpanOf, type SourceSpan } from '../ir/span.js';
-import type { ShaderType } from '../ir/types.js';
-import { eachStmtExpr } from '../ir/visit.js';
-import { isMemoryName } from './caller-memory.js';
-import { reachFrom } from './stage-bindings.js';
+import type { FuncDecl, ModuleDecl, Stmt } from '../../../../core/ir/nodes.js';
+import { sourceSpanOf, type SourceSpan } from '../../../../core/ir/span.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import { eachStmtExpr } from '../../../../core/ir/visit.js';
+import { isMemoryName } from '../../../../core/passes/caller-memory.js';
+import { reachFrom } from '../../../../core/passes/stage-bindings.js';
 
 export interface ChosenHandle {
   readonly in: FuncDecl;
@@ -20,8 +20,8 @@ function chosenIn(f: FuncDecl): ChosenHandle | undefined {
       found ??= { in: f, name: s.target.name, type: s.target.type, span: sourceSpanOf(s) };
     if (s.s === 'return' && s.expr !== undefined && isMemoryName(s.expr.type)) {
       const { expr } = s;
-      returned.add(expr.op === 'varref' || expr.op === 'param' ? expr.name : '');
-      if (returned.size > 1)
+      if (expr.op === 'varref' || expr.op === 'param') returned.add(expr.name);
+      if (returned.size > 1 || expr.op === 'index')
         found ??= { in: f, name: undefined, type: expr.type, span: sourceSpanOf(s) };
     }
     eachStmtExpr(s, () => {}, visit);

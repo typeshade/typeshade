@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { f32T, vec4fT, type ShaderType } from '../ir/types.js';
-import { namesCallerMemory } from './caller-memory.js';
+import { namesCallerMemory, structsWithHandles } from './caller-memory.js';
 
 const struct: ShaderType = { kind: 'struct', name: 'S' };
 const fixed: ShaderType = { kind: 'array', elem: f32T, size: 2 };
@@ -27,5 +27,19 @@ describe('namesCallerMemory', () => {
   ])('holds for %s only where the mode is inout', (_name, type) => {
     expect(namesCallerMemory({ name: 'p', type })).toBe(false);
     expect(namesCallerMemory({ name: 'p', type, mode: 'inout' })).toBe(true);
+  });
+});
+
+describe('structsWithHandles', () => {
+  it('finds a struct in a struct, in any order of the declarations', () => {
+    const named = (name: string): ShaderType => ({ kind: 'struct', name });
+    const field = (type: ShaderType) => [{ name: 'f', type }];
+    const structs = [
+      { name: 'Outer', fields: field({ kind: 'array', elem: named('Middle'), size: 2 }) },
+      { name: 'Middle', fields: field(named('Inner')) },
+      { name: 'Inner', fields: field({ kind: 'sampler' }) },
+      { name: 'Plain', fields: field(f32T) },
+    ];
+    expect([...structsWithHandles(structs)].sort()).toEqual(['Inner', 'Middle', 'Outer']);
   });
 });

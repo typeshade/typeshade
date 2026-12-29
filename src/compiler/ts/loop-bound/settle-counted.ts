@@ -6,7 +6,7 @@ import {
   callWrites,
   fnReads,
   fnWrites,
-  effectsOf,
+  fnEffectsOf,
   type FnReads,
   type FnWrites,
 } from '../../../core/passes/effects.js';
@@ -55,7 +55,7 @@ function namesWrittenIn(
     eachExpr(e, (x) => {
       if (x.op !== 'call' || !writes.has(x.fn)) return;
       for (const name of callWrites(x, writes)) byFunctions.add(name);
-      for (const name of effectsOf(x.fn, writes).outside) ofTheModule.add(name);
+      for (const name of fnEffectsOf(x.fn, writes).outside) ofTheModule.add(name);
     });
   for (const st of body) eachStmtExpr(st, visit);
   return { byFunctions, ofTheModule };

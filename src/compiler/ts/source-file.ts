@@ -32,6 +32,7 @@ import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
+import { settleHandles } from './settle-handles.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
@@ -359,6 +360,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = settleModule(sourceFile, shape(), funcs, consts);
   vars = [...lowerCallCycles(sourceFile, funcs, shape(), structs, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
+  settleHandles(sourceFile, shape(), funcs, diagnostics);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;
@@ -371,7 +373,6 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       diagnostics.push(backendDiagnostic(sourceFile, e));
     }
   }
-
   recordAbstractConstTable(sourceFile, abstractConstFacts(sourceFile));
   return {
     result: {

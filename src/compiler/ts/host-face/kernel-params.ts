@@ -1,7 +1,7 @@
 import type { Layout } from '../../../core/host-entry.js';
 import type { KernelParam } from '../../../core/host-kernel.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import { effectsOf, fnWrites } from '../../../core/passes/effects.js';
+import { fnEffectsOf, fnWrites } from '../../../core/passes/effects.js';
 import type { HostExport } from '../host-face-contracts.js';
 import { hostTypeOf, kernelArrayLayout } from '../host-types.js';
 import { collectionKeyOf, keyTypeText, keysOf } from '../key-types.js';
@@ -16,7 +16,7 @@ export function kernelParams(
   c: FaceCtx,
   pushedArrays: ReadonlySet<string>,
 ): KernelParam[] | HostExport {
-  const written = effectsOf(f.name, fnWrites(c.entry.module)).params;
+  const written = fnEffectsOf(f.name, fnWrites(c.entry.module)).params;
   const params: KernelParam[] = [];
   for (const [at, p] of f.params.entries()) {
     if (p.type.kind === 'texture' || p.type.kind === 'storage-texture') {

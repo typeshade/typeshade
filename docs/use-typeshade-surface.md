@@ -1907,7 +1907,22 @@ A local that holds a texture or a sampler is a second name of it, as in JavaScri
 another has no such reading. In code that an entry runs it is `TS8099`:
 `"t" names one texture and then another: a texture is a resource handle, which is not a value, and no variable can hold one. Read each texture where it is used, and select between the results.`
 A function that returns one texture or another gets the same text, which begins with
-`"either" returns one texture or another`. A kernel function on the CPU tier may do both.
+`"either" returns one texture or another`. Three more forms are `TS8099` in code that an entry
+runs:
+
+- A function that has an effect and returns a texture:
+  `"pk" returns a texture: a texture is a resource handle, which is not a value, and only a function that does nothing else can return one. Return nothing, and name the texture where it is used.`
+- An input of a stage with the name of the module texture that a function returns:
+  `"tex" is an input of "fs", and it hides the texture "tex" that "pk" returns. Give the input another name.`
+- An object or a list that holds a texture while the entry runs, where the compiler cannot find the
+  one texture of each use, as with an index that only the run knows:
+  `"s" holds a texture: a texture is a resource handle, which is not a value, and no object or list can hold one. Pass each texture as a parameter of its own.`
+
+`const l = [tex, tex2];` with `l[0]`, and `const s = { t: tex, k: 1. };` with `s.t`, are accepted. A
+kernel function on the CPU tier may do all of this.
+
+Two parameters may be one texture, as in `g(tex, tex)`. A read through one and a store through the
+other keep the order of TypeScript.
 
 An object parameter that a function of the file or of a namespace writes takes no copy: it is
 the caller's object, and the call passes the object itself (§70, change 0142). The author

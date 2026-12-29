@@ -4,7 +4,7 @@ import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { emitModuleAt } from '../../backends/wgsl.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { buildManifest } from '../../manifest.js';
-import { effectsOf, fnWrites } from '../effects.js';
+import { fnEffectsOf, fnWrites } from '../effects.js';
 import { lowerKernel } from '../kernel-lower.js';
 import { collectMutatedRoots } from '../opt/expr-utils/roots.js';
 import { proveKernels } from '../parallel-loop.js';
@@ -16,7 +16,9 @@ const taken = (body: string): ModuleDecl => bothTake(program(body)).result.modul
 const changedBy = (m: ModuleDecl, fn: string): string[] => {
   const out = new Set<string>();
   collectMutatedRoots(m.funcs.find((f) => f.name === fn)!.body, out, fnWrites(m));
-  return [...out].sort();
+  const { params } = m.funcs.find((f) => f.name === fn)!;
+  const known = [...params, ...m.bindings].map((x) => x.name);
+  return known.filter((name) => out.has(name)).sort();
 };
 
 describe('what a function writes through a parameter is told apart from what it writes by name', () => {
@@ -32,7 +34,7 @@ function through(o: ${STORAGE}, i: u32) { put(o, i); }
     const m = taken(CLASH);
     const writes = fnWrites(m);
     for (const fn of ['put', 'through'])
-      expect(effectsOf(fn, writes)).toEqual({ outside: new Set(), params: new Set([0]) });
+      expect(fnEffectsOf(fn, writes)).toEqual({ outside: new Set(), params: new Set([0]) });
     expect(changedBy(m, 'm1')).toEqual(['b', 'u']);
   });
 
@@ -94,7 +96,7 @@ function look(t: texture_2d<f32>, p: vec2i): vec4 {
 
   it('and its caller keeps the texture as unchanged', () => {
     const m = entry('return look(tex, vec2i(p.xy));');
-    expect(effectsOf('look', fnWrites(m))).toEqual({ outside: new Set(), params: new Set() });
+    expect(fnEffectsOf('look', fnWrites(m))).toEqual({ outside: new Set(), params: new Set() });
     expect(changedBy(m, 'fs')).toEqual([]);
   });
 

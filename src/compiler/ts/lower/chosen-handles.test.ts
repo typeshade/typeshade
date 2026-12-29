@@ -194,7 +194,7 @@ ${rest}export function f(t: ${RW}, u: ${RW}, xs: array<f32>, n: u32) {
 }
 `;
     expect(planOf(loop('either(t, u, n, i);', either))).toBe(
-      '"either" chooses between two textures, and no shader variable holds one',
+      '"either" holds a texture as a value, and no shader variable holds one',
     );
   });
 });

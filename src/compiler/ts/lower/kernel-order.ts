@@ -97,7 +97,8 @@ export function orderOfLoops(
 
 export function clash(unit: readonly Stmt[], access: KernelAccess): boolean {
   const temps = new Set(unit.map(movedTempOf));
-  const apart = (places: readonly Place[]): Place[] => places.filter(([root]) => !temps.has(root));
+  const apart = (places: readonly Place[]): Place[] =>
+    places.filter(({ root }) => !temps.has(root));
   const all = unit.map((s) => {
     const { reads, writes } = access.ofStatement(s);
     return { reads: apart(reads), writes: apart(writes) };

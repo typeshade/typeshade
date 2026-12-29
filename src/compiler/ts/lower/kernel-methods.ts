@@ -16,6 +16,8 @@ import { mapInOrder } from '../sequence/ordered-select.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { untilItDecides } from './array-methods/first-decision.js';
 import type { KernelAccess } from './kernel-access.js';
+import { isMemoryName } from '../../../core/passes/caller-memory.js';
+import { isChosenHandle } from './canonical-handles/mark.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
@@ -182,6 +184,8 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
   return waits ? inTheUnit(st, all) : all;
 }
 
+const isSteadyHandle = (e: Expr): boolean => isMemoryName(e.type) && !isChosenHandle(e);
+
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
 
 function callsIn(s: Stmt, callbacks: ReadonlySet<FuncDecl>): boolean {
@@ -246,7 +250,7 @@ function written(
     const arg = call.args[k];
     if (arg === undefined) return;
     const live = isReadAtCall(arg);
-    const steady = arg.op === 'lit' || live || !mayRun.includes(true, k + 1);
+    const steady = arg.op === 'lit' || live || isSteadyHandle(arg) || !mayRun.includes(true, k + 1);
     if (p.mode === 'inout' || (isName(arg) && steady && !assigned.has(p.name))) {
       subst.set(p.name, arg);
       if (arg.op === 'varref' && shownName(arg.name).startsWith('_') && !c.names.has(arg.name))

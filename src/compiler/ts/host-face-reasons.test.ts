@@ -35,6 +35,17 @@ export function readsBinding(x: f32): f32 { return x + frame.x; }
   });
 });
 
+describe('a function that gives a texture back', () => {
+  it('is refused for the texture that it takes', () => {
+    const all = exportsOf(`"use typeshade";
+export function pick(t: texture_2d<f32>): texture_2d<f32> { return t; }
+`);
+    expect(reasonOf(all, 'pick')).toBe(
+      'parameter "t": a texture_2d<f32> has no host value; an entry takes it as a binding instead (Rule 8.24)',
+    );
+  });
+});
+
 describe('a const that holds a function', () => {
   it('is judged as a function and not as a constant', () => {
     const all = exportsOf(`"use typeshade";
