@@ -147,6 +147,65 @@ export function m(x: f32, y: f32, v: vec2): f32 {
   });
 });
 
+describe('an exponent made from an integer vector is an integer exponent (#3429)', () => {
+  const program = (exponent: string, base = '(v - 5.0)'): string => `"use typeshade";
+const N = vec2(vec2i(3, 3));
+const M = vec2i(3, 3);
+export function m(v: vec2): vec2 {
+  const k = vec2(vec2i(3, 3));
+  const e = vec2i(3, 3);
+  return ${base} ** ${exponent} + (k - N) + vec2(e - M);
+}
+`;
+  const CUBES = [
+    'vec2(vec2i(3, 3))',
+    'vec2(vec2i(3))',
+    'vec2(vec2u(3))',
+    'vec2(vec2i(2, 2) + 1)',
+    '(vec2(vec2i(3, 3)) * 1.0)',
+    'vec2(vec2i(2, 3)).yy',
+    'N',
+    'vec2(M)',
+    'k',
+    'vec2(e)',
+  ];
+
+  for (const exponent of CUBES) {
+    it(`writes the sign apart for ${exponent}`, () => {
+      const { wgsl, glsl, read } = emitted(program(exponent));
+      for (const text of [wgsl, glsl]) {
+        expect(text).toContain('(sign(x) * pow(abs(x), n))');
+        expect(text).toContain('_pow_odd_vec2f32((v - 5.0), ');
+      }
+      expect(read.result.eval('m', [[1, 7]])).toEqual([-64, 8]);
+    });
+  }
+
+  it('takes the other kinds of exponent', () => {
+    for (const [n, kind] of [
+      [0, '_pow_zero_vec2f32((v - 5.0), '],
+      [2, 'pow(abs((v - 5.0)), '],
+      [-1, '_pow_reciprocal_vec2f32((v - 5.0), '],
+    ] as const) {
+      const { wgsl, glsl, read } = emitted(program(`vec2(vec2i(${String(n)}, ${String(n)}))`));
+      for (const text of [wgsl, glsl]) expect(text).toContain(kind);
+      expect(read.result.eval('m', [[1, 7]])).toEqual([(-4) ** n, 2 ** n]);
+    }
+  });
+
+  it('keeps the exact value of a base that an integer vector gives', () => {
+    for (const exponent of ['vec2(1.0)', 'vec2(vec2i(1, 1))']) {
+      const { wgsl, glsl } = emitted(program(exponent, 'vec2(vec2i(-31, -16777183))'));
+      for (const text of [wgsl, glsl]) expect(text).not.toContain('pow(');
+    }
+  });
+
+  it('leaves an integer vector of two values as written', () => {
+    const { wgsl } = emitted(program('vec2(vec2i(2, 3))'));
+    expect(wgsl).toContain('pow((v - 5.0), ');
+  });
+});
+
 describe('a base that is never negative keeps pow(a, n)', () => {
   const bases = [
     'f32(2.0)',

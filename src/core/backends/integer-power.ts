@@ -18,6 +18,15 @@ function integerExponent(n: Expr, env: Env): number | undefined {
   return Number.isInteger(first) && lanes!.every((v) => v === first) ? first : undefined;
 }
 
+function remember(
+  locals: Map<string, Components>,
+  name: string,
+  value: Components | undefined,
+): void {
+  if (value === undefined) locals.delete(name);
+  else locals.set(name, value);
+}
+
 const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
   op: 'call',
   type,
@@ -65,6 +74,7 @@ function helperDecl(name: string, kind: Kind, t: ShaderType): FuncDecl {
 
 export function integerPowers(m: ModuleDecl): ModuleDecl {
   const consts = constTable(m, Math.fround);
+  const exponentConsts = constTable(m, Math.fround, true);
   let taken: Set<string> | undefined;
   let changed = false;
   const moduleNames = [
@@ -94,6 +104,13 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
     const nonNegative = new Set<string>();
     const seen = new Set(moduleNames);
     const facts: SignFacts = { env: { consts, locals, round: Math.fround }, nonNegative };
+    const exponentLocals = new Map<string, Components>();
+    const exponents: Env = {
+      consts: exponentConsts,
+      locals: exponentLocals,
+      round: Math.fround,
+      readsIntegerVectors: true,
+    };
     let hidden: boolean | undefined;
     const hidesBuiltin = (): boolean => {
       if (hidden === undefined) {
@@ -105,7 +122,7 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
     const rewrite = (e: Expr): Expr => {
       if (e.op !== 'call' || e.fn !== 'pow' || e.declRef !== undefined) return e;
       const [a, n] = e.args as [Expr, Expr];
-      const exponent = integerExponent(n, facts.env);
+      const exponent = integerExponent(n, exponents);
       if (exponent === undefined || isNonNegative(a, facts)) return e;
       changed = true;
       if (exponent === 1 && constValue(a, facts.env) === undefined) return a;
@@ -122,9 +139,8 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
       if (r.s === 'let' || r.s === 'var') {
         const fixed = r.s === 'let' && !seen.has(r.name) ? r.expr : undefined;
         seen.add(r.name);
-        const value = fixed && constValue(fixed, facts.env);
-        if (value === undefined) locals.delete(r.name);
-        else locals.set(r.name, value);
+        remember(locals, r.name, fixed && constValue(fixed, facts.env));
+        remember(exponentLocals, r.name, fixed && constValue(fixed, exponents));
         if (fixed !== undefined && isNonNegative(fixed, facts)) nonNegative.add(r.name);
         else nonNegative.delete(r.name);
       }
