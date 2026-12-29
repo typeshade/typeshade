@@ -13,6 +13,8 @@ import { authorTypeText, type LoweringScope } from '../../context.js';
 import { retargetLit } from '../../numeric.js';
 import { peeking } from '../peek.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
+import { commonFunctionTypeOf } from '../../function-values/common-type.js';
+import { isFunctionValue } from '../../function-values/registry.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerArrayLiteral } from '../expression-array.js';
@@ -96,9 +98,12 @@ export function lowerUntypedList(
       return lowerArrayLiteral(list, arrayOf(f32T, count), sourceFile, scope, diagnostics);
     return lowerListByUses(list, declared, { sourceFile, scope, diagnostics });
   }
-  const elem = found[typedAt] as ShaderType;
+  const typed = found.filter((f): f is ShaderType => typeof f !== 'string');
+  const elem = commonFunctionTypeOf(typed) ?? typed[0]!;
   const elemText = authorTypeText(elem);
-  const oddAt = found.findIndex((f) => typeof f !== 'string' && typeKey(f) !== typeKey(elem));
+  const oddAt = isFunctionValue(elem)
+    ? found.findIndex((f) => typeof f !== 'string' && commonFunctionTypeOf([elem, f]) === undefined)
+    : found.findIndex((f) => typeof f !== 'string' && typeKey(f) !== typeKey(elem));
   const shared = `${declared.said} takes its type from its list, whose elements must share one type:`;
   if (oddAt >= 0) {
     const odd = authorTypeText(found[oddAt] as ShaderType);

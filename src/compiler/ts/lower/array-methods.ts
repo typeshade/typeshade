@@ -14,6 +14,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
+import { readsParameter, refuseReorderedKeys } from '../function-values/passed-keys.js';
 import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
@@ -236,6 +237,19 @@ export function lowerArrayMethod(
   }
   const keys = scope.capturesOf(f.name);
   const own = f.params.length - keys.length - bound.length;
+  const handed = f.params.slice(keys.length, keys.length + own).map((p) => p.type);
+  if (
+    refuseReorderedKeys(
+      full,
+      { params: handed, ret: f.ret },
+      (i) => readsParameter(f, keys.length + i),
+      ret,
+      args[0]!,
+      sourceFile,
+      diagnostics,
+    )
+  )
+    return undefined;
   if (method === 'map' && f.ret.kind === 'void') {
     if (refusedAsValue(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(

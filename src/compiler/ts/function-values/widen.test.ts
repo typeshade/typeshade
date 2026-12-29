@@ -3,6 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { keysOf, keyTypeT } from '../key-types.js';
+import { asType } from './widen.js';
 
 const head = `"use typeshade";
 type F = (a: f32) => f32;
@@ -69,4 +71,11 @@ describe('a held function of fewer parameters where the type passes more (change
       [7, 0, 0, 1],
     );
   });
+});
+
+it('a member that keeps its index in a wider set has the type of that set', () => {
+  const [narrow, wide] = [keyTypeT(['a', 'b']), keyTypeT(['a', 'b', 'c'])];
+  const value = asType({ op: 'lit', type: narrow, value: 1 }, wide, {} as never);
+  expect(value).toMatchObject({ op: 'lit', value: 1 });
+  expect(keysOf(value?.type)).toEqual(['a', 'b', 'c']);
 });
