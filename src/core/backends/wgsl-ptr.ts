@@ -33,7 +33,7 @@ import { mapStmt } from '../passes/opt/ir-transform.js';
 import { eachStmtExpr } from '../ir/visit.js';
 import { eachExpr } from '../ir/visit.js';
 import { readsInPlace } from '../passes/reads-in-place.js';
-import { fnWrites, SYNC_WRITE, type FnWrites } from '../passes/effects.js';
+import { fnWrites, writesOutside, SYNC_WRITE, type FnWrites } from '../passes/effects.js';
 import { markMade } from '../ir/made.js';
 
 /** A WGSL address space a pointer parameter can point into. `storage_read` is a pointer into a
@@ -161,7 +161,7 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
     if (token === 'value' || (type.kind === 'array' && type.size === undefined)) return token;
     const written = writes.get(call.fn) ?? new Set<string>();
     // 1. The callee, or a function it calls, writes the place by its name.
-    if (held === undefined && written.has(root)) return 'value';
+    if (held === undefined && writesOutside(call.fn, writes).has(root)) return 'value';
     // 2. Another argument of the call that the callee writes through is the same place.
     const callee = byName.get(call.fn)!;
     for (const [j, p] of callee.params.entries()) {
