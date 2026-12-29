@@ -9,7 +9,6 @@ import type {
   Node,
   SignatureDeclaration,
   SourceFile,
-  Statement,
 } from 'typescript/ast';
 import { functionParamsNamed, genericNamed, instanceNamed } from './context/generic-names.js';
 import { MovedStatements } from './context/moved-statements.js';
@@ -643,8 +642,8 @@ export class LoweringScope extends MovedStatements {
     return this.blockFns.namesInside(this.localFns);
   }
 
-  withBlockFunctions<T>(statements: readonly Statement[], lower: () => T): T {
-    return this.blockFns.within(this.localFns, statements, this.frames.length, lower);
+  withBlockFunctions<T>(at: Node | undefined, lower: () => T): T {
+    return this.blockFns.within(this.localFns, at, this.frames.length, lower);
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {

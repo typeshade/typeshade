@@ -9,7 +9,6 @@ export function f(): f32 { return g(1.); }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: [], editor: ['typescript 2322'] },
       wantByReading: 'TypeScript has no WGSL builtin: g(1.) is the builtin of 1, which is 1.',
     },
     resultT: {
@@ -19,7 +18,6 @@ export function f(): f32 { return g(1.); }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: [], editor: ['typescript 2322'] },
       wantByReading: 'TypeScript has no WGSL builtin: g(1.) is the builtin of 1, which is 1.',
     },
     floorResultF32: {
@@ -29,7 +27,6 @@ export function f(): f32 { return g(1.); }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: [], editor: ['typescript 2322'] },
       wantByReading: 'TypeScript has no WGSL builtin: g(1.) is the builtin of 1, which is 1.',
     },
     sqrtResultT: {
@@ -39,7 +36,6 @@ export function f(): f32 { return g(1.); }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: [], editor: ['typescript 2322'] },
       wantByReading: 'TypeScript has no WGSL builtin: g(1.) is the builtin of 1, which is 1.',
     },
     mathAbs: {
@@ -49,7 +45,6 @@ export function f(): f32 { return g(1.); }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: [], editor: ['typescript 2322'] },
     },
     otherBuiltins: {
       source: `"use typeshade";
@@ -62,7 +57,6 @@ export function f(): f32 { return a(0.) + b(1.) + c(0.5) + d(0.) + e(0.); }
 `,
       call: { fn: 'f', args: [] },
       want: 2.5,
-      now: { compiler: [], editor: ['typescript 2322'] },
       wantByReading: 'TypeScript has no WGSL builtin: the sum is 0 + 1 + 0.5 + 1 + 0.',
     },
   },
