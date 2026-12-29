@@ -40,7 +40,7 @@ import {
 } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
-import { functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
+import { handedShapeOf } from './expression-misc/handed-shape.js';
 import {
   hoistedArguments,
   dropsRest,
@@ -288,21 +288,6 @@ function wrapHandedResult(
   return settles && typeKey(call.type) !== typeKey(wanted)
     ? asType(call, wanted, { node, sourceFile, scope, diagnostics })
     : call;
-}
-
-function handedShapeOf(
-  node: Expression,
-  scope: LoweringScope,
-  sourceFile: SourceFile,
-): FunctionShape | undefined {
-  if (!isCallOrNew(node)) return undefined;
-  const callee = node.expression;
-  if (!isIdentifier(callee)) return undefined;
-  const owner = scope.ownerNode();
-  const param = owner?.parameters.find((p) => isIdentifier(p.name) && p.name.text === callee.text);
-  const fnType = functionTypeOf(param?.type);
-  if (fnType === undefined) return undefined;
-  return shapeOf(fnType, sourceFile, []);
 }
 
 export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
