@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { NOT_LISTED } from './report.js';
+import { NOT_LISTED } from '../../compiler/explain/report.js';
 import { runCli, USAGE, type CliHost } from '../run.js';
 
 const REPLICA = `"use typeshade";
