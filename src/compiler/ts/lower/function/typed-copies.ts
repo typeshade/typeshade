@@ -23,6 +23,7 @@ import { currentCopy, inCopy } from '../../use-inference-copies.js';
 import { functionParams } from '../function-types.js';
 import { parseReturnType } from '../function-signature.js';
 import { parseParams } from '../function-signature/parameters.js';
+import { copyKey, typesKey } from './copy-key.js';
 import type { HandedSignature } from './handed-signatures.js';
 import { widthCopyFor, type WidthCopy } from './implicit-copies.js';
 import { typeArgumentsFor } from './type-arguments.js';
@@ -118,7 +119,8 @@ export function typedCopyFor(
   const suffix = [...order.map((n) => typeSuffix(args.get(n)!)), widths?.suffix ?? '']
     .filter((part) => part !== '')
     .join('_');
-  const copy = { bound: widths?.bound ?? new Map(), tag: widths?.tag, suffix };
+  const key = copyKey(typesKey(order.map((n) => args.get(n)!)), widths?.key);
+  const copy = { bound: widths?.bound ?? new Map(), tag: widths?.tag, suffix, key };
   return withTypeArguments(bound, () => {
     const fnAt = functionParams(node);
     const typed = parseParams(

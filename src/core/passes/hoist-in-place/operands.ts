@@ -45,6 +45,14 @@ export function effectNames(e: Expr, { writes }: Effects): ReadonlySet<string> {
   return names;
 }
 
+export function loadsForTheWorkgroup(e: Expr): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    found ||= x.op === 'call' && x.declRef === undefined && x.fn === 'workgroupUniformLoad';
+  });
+  return found;
+}
+
 export const mustPrecede = (earlier: Expr, later: readonly Expr[], effects: Effects): boolean =>
   readsWhatIsWrittenBy(earlier, later, effects) ||
   (exprHasEffect(earlier, effects.writes) &&
