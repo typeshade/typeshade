@@ -22,6 +22,7 @@ import { mayWriteUnseen } from './unseen-writes.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
+import { keysOf } from '../key-types.js';
 import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
 import { heldKeysOf } from '../structs/narrowed-keys.js';
@@ -33,7 +34,13 @@ export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => (
   undefinedTag: absentTagOf(union, 'undefined'),
   nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
-  keysOfField: (struct: string, field: string) => fieldKeysOf(struct, field, scope),
+  keysOfField: (struct: string, field: string) => fieldKeysOf(struct, field, scope, heldKeysOf),
+});
+
+export const storedReadingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
+  ...readingOf(union, scope),
+  keysOfField: (struct: string, field: string) =>
+    fieldKeysOf(struct, field, scope, (stored) => keysOf(stored?.type)),
 });
 
 export const spellingOf = (scope: LoweringScope): Spelling => ({

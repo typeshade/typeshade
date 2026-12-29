@@ -14,7 +14,7 @@ import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
 import { labelsHeld, skip, switchScrutinee } from './condition.js';
 import { either, heldTest } from './key-test.js';
-import { readingOf, refuseUnionUse } from './read.js';
+import { storedReadingOf, refuseUnionUse } from './read.js';
 import { unionMembers } from './registry.js';
 import { isTestable, type Held } from './held.js';
 
@@ -41,7 +41,7 @@ export function lowerUnionSwitch(
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
-  const reading = readingOf(value.type, scope);
+  const reading = storedReadingOf(value.type, scope);
   const settled = once(value, scrutinee.operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   const taken = new Set<number>();
