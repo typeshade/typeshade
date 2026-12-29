@@ -152,7 +152,9 @@ export function genericMemberAt(
   scope: LoweringScope,
 ): string | undefined {
   const member = emittedMemberAt(node);
-  if (member !== undefined) return scope.isGenericDeclaration(member) ? member : undefined;
+  if (member !== undefined && !readsInheritedAccessor(node)) {
+    return scope.isGenericDeclaration(member) ? member : undefined;
+  }
   const owner = staticOwnerOf(node.expression, scope);
   return owner === undefined ? undefined : genericStatic(owner, node.name.text, sourceFile, scope);
 }

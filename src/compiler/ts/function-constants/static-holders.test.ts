@@ -230,4 +230,15 @@ describe('a generic function that a namespace names, read as a value', () => {
       takesAsTypeScript(source, 'f', [2], want);
     });
   });
+
+  it.each([
+    ['a constant', 'export const g = k;'],
+    ['a generic function', 'export function g<T>(a: T): f32 { return 7.; }'],
+  ])('is the getter that the merged class inherits, not %s of its name', (_, member) => {
+    const source =
+      `"use typeshade";\n${HEAD}` +
+      'class A { static get g(): F { return g1; } static set g(v: F) {} }\nclass C extends A {}\n' +
+      `namespace C { ${member} }\nexport function f(x: f32): f32 { return ap(C.g); }\n`;
+    takesAsTypeScript(source, 'f', [2], 3);
+  });
 });
