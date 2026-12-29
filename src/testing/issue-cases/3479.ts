@@ -14,7 +14,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     fieldOfAModuleVariable: {
       source: `"use typeshade";
@@ -29,7 +28,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     object: {
       source: `"use typeshade";
@@ -43,7 +41,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     localList: {
       source: `"use typeshade";
@@ -56,7 +53,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     noStep: {
       source: `"use typeshade";
@@ -70,7 +66,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

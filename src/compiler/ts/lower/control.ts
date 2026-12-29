@@ -38,6 +38,7 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
+import { declaresFunction } from './local-functions/declares-function.js';
 import { lowerBody } from './control/body.js';
 import { lowerLoopTest, testedInBody, type LoopTest } from './loop-test.js';
 import { lowerUpdate } from './control/for-update.js';
@@ -122,16 +123,16 @@ function lowerForLoop(
         ) {
           writtenCounter = decl;
         }
-        const startsObject =
-          isLet &&
-          decl.initializer !== undefined &&
-          ((): boolean => {
-            const t = peek(decl.initializer!, sourceFile, scope)?.type;
-            return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
-          })();
+        const givesNoStatement =
+          declaresFunction(decl) ||
+          (decl.initializer !== undefined &&
+            ((): boolean => {
+              const t = peek(decl.initializer!, sourceFile, scope)?.type;
+              return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
+            })());
         if (
           isLet &&
-          !startsObject &&
+          !givesNoStatement &&
           isHeaderCounter(decl, sourceFile) &&
           !isOpenCounter(sourceFile, decl)
         ) {
@@ -150,7 +151,7 @@ function lowerForLoop(
             diagnostics,
             [decl],
           );
-          if (list === undefined && (startsObject ? diagnostics.length > before : true))
+          if (list === undefined && (givesNoStatement ? diagnostics.length > before : true))
             return undefined;
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
