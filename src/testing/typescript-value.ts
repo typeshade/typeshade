@@ -4,7 +4,7 @@ import { compileModuleJs } from '../core/cpu-codegen.js';
 import { compileModule } from '../core/oracle.js';
 import { optimizeAt } from '../core/passes/opt/optimize.js';
 import { NO_LIBRARY_WARNING, bothTake, type BothHalves } from './both-halves.js';
-import { LEVELS } from './direct-form.js';
+import { LEVELS, type Level } from './direct-form.js';
 import { withSharedApi } from '../compiler/ts/program/session.js';
 
 type HostFunction = (...args: readonly number[]) => number;
@@ -44,6 +44,22 @@ export function typescriptModule(
 export const typescriptValue = (source: string, fn = 'f', args: readonly number[] = []): number =>
   typescriptModule(source)[fn]!(...args) as number;
 
+export function* engineRuns(
+  module: NonNullable<BothHalves['result']['module']>,
+  fn: string,
+  args: readonly number[],
+): Generator<{ level: Level; engine: 'tree' | 'js'; value: number }> {
+  for (const level of LEVELS) {
+    const optimized = optimizeAt(module, level);
+    for (const [engine, compiled] of [
+      ['tree', compileModule(optimized, { precision: 'f32' })],
+      ['js', compileModuleJs(optimized, { precision: 'f32' })],
+    ] as const) {
+      yield { level, engine, value: (compiled.fns[fn] as HostFunction)(...args) };
+    }
+  }
+}
+
 export function takesAsTypeScript(
   source: string,
   fn: string,
@@ -54,15 +70,9 @@ export function takesAsTypeScript(
   const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING, ...allowedWarnings] });
   const host = typescriptValue(source, fn, args);
   if (!Object.is(host, want)) throw new Error(`TypeScript gives ${host}, not ${want}`);
-  for (const level of LEVELS) {
-    const module = optimizeAt(halves.result.module!, level);
-    for (const [engine, run] of [
-      ['tree', compileModule(module, { precision: 'f32' })],
-      ['js', compileModuleJs(module, { precision: 'f32' })],
-    ] as const) {
-      const got = (run.fns[fn] as HostFunction)(...args);
-      if (!Object.is(got, want)) throw new Error(`${level} ${engine} gives ${got}, not ${want}`);
-    }
+  for (const run of engineRuns(halves.result.module!, fn, args)) {
+    if (!Object.is(run.value, want))
+      throw new Error(`${run.level} ${run.engine} gives ${run.value}, not ${want}`);
   }
   return halves;
 }
