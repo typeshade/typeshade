@@ -201,17 +201,16 @@ const holdsAutoVars = (m: ModuleDecl): boolean =>
  *  `opaque: 'keep'`, a helper of the compiler that carries a do-not-optimize flag. Those are the
  *  injected `df64_` emulation library and the function that stands for `x ** 0.` in WGSL.
  *
- *  `opaque` is the one axis, and its three values are a ladder. `'keep'` never touches an
- *  opaque helper, so the emit of a module that has no other helper does not move. `'single-call'` also unlocks an opaque
- *  helper with exactly one call site, where removing the declaration and its one call
- *  duplicates nothing. `'all'` unlocks every one, so the emulation library leaves the output
+ *  `opaque` is the one axis, and its three values are a ladder. `'keep'` never touches an opaque
+ *  helper, so the emit of a module that has no other helper does not move. `'single-call'` also
+ *  unlocks an opaque helper with exactly one call site, where removing the declaration and its one
+ *  call duplicates nothing. `'all'` unlocks every one, so the emulation library leaves the output
  *  entirely and the call graph really does disappear, at five to twenty-seven times the emitted
- *  bytes.
- *  Values are unchanged at every setting. `maxGrowth` caps the module's operation count, as
- *  a multiplier of the count before any inlining, for every helper in every mode. Helpers are
- *  then taken one at a time, fewest call sites first. One with a single call site is inlined
- *  wherever the inliner can, since that makes no second copy of its body. So `0` inlines only
- *  those, and `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
+ *  bytes. Values are unchanged at every setting. `maxGrowth` caps the module's operation count, as
+ *  a multiplier of the count before any inlining, for every helper in every mode. Helpers are then
+ *  taken one at a time, fewest call sites first. One with a single call site is inlined wherever
+ *  the inliner can, since that makes no second copy of its body. So `0` inlines only those, and
+ *  `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
  *
  *  After the inlining it splits an object that only its fields are read from into one local for
  *  each field, and folds the constants that are left. It is not a size win: a helper called from

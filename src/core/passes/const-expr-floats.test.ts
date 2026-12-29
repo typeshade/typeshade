@@ -54,6 +54,16 @@ describe('an integer vector that a float constant gives', () => {
     expect(emitModule(module)).toMatch(IS_READ_FROM_A_LET);
   });
 
+  it('is read from a `let` where a module constant holds it', () => {
+    const consts = 'const Z: f32 = 1.; const K: i32 = i32(Z - 1.);';
+    const source = programOf('vec2i(5, 6) / K').replace(
+      'function ones',
+      `${consts}\nfunction ones`,
+    );
+    const { module } = bothTake(source).result;
+    expect(emitModule(module)).toMatch(IS_READ_FROM_A_LET);
+  });
+
   it('keeps its spelling where WGSL takes it', () => {
     const { module } = bothTake(programOf('vec2i(5, 6) / vec2i(ones(uv) * 2.)')).result;
     expect(emitModule(module)).toContain(
