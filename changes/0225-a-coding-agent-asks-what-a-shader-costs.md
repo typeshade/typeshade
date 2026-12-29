@@ -1,7 +1,7 @@
 ---
 id: '0225'
 title: A coding agent asks the MCP server what a shader costs
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -18,7 +18,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0225, `draft`.                                                                                                                                                                                                  |
+| Identity and status           | Change 0225, `accepted`.                                                                                                                                                                                               |
 | Date and attribution          | 2026-12-28, KST (authorship), brought up to `main` on 2026-12-29. Written by an agent session after the owner asked what an agent that uses TypeShade could do with the cost of a shader. This row is not an approval. |
 | Applicability / Effectivity   | `src/mcp/`, `packages/mcp/` and its skill. No shader output changes. No release version is assigned.                                                                                                                   |
 | Review baseline               | `main` at `108f55b8`.                                                                                                                                                                                                  |
@@ -140,7 +140,7 @@ Not applicable: no language name, rule, diagnostic code or surface form is added
 
 ### Question for the owner
 
-1. **Is the tool worth adding when the command exists?** Recommendation: yes. The work is small, it serves a client with no shell, and one compiler answers every question.
+1. **Is the tool worth adding when the command exists?** Answered: yes, 2026-12-29. The recommendation was yes. The work is small, it serves a client with no shell, and one compiler answers every question.
 
 ### Independent review record
 
@@ -177,7 +177,9 @@ That reviewer has not read the answers.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance needs the owner's answer and the merged revision with `status: accepted`.
+The owner approved this proposal in the project conversation on 2026-12-29 (KST). The agent had shown the exchange of the example, what changes for an agent, the limits, and that the tool lists every function. It asked whether to settle proposal 0225, which adds a new tool named `explain` to the MCP server, and to start the implementation. The owner answered: "네, 0225 확정하고 구현 시작해주세요" (yes, settle 0225 and start the implementation).
+
+The merge of [PR #3335](https://github.com/typeshade/typeshade/pull/3335) records the acceptance.
 
 ### Configuration and validation record
 
