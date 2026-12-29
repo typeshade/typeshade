@@ -7,6 +7,7 @@ import {
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
+  isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
@@ -52,6 +53,7 @@ const armIsAbsent = (x: Expression): boolean => {
 
 export function picksAValue(x: Expression): boolean {
   const inner = skipParens(x);
+  if (isNonNullExpression(inner)) return picksAValue(inner.expression);
   if (isConditionalExpression(inner)) return !armIsAbsent(inner);
   return isBinaryExpression(inner) && inner.operatorToken.kind === SyntaxKind.QuestionQuestionToken;
 }

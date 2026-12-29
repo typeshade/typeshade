@@ -104,28 +104,28 @@ function lowerForOptional(
   const inner = optionalInner(type);
   const said: TsCompilerDiagnostic[] = [];
   if (inner !== undefined) {
-    const attempt = (
-      want: ShaderType,
-      into: TsCompilerDiagnostic[],
-      takes: (own: ShaderType) => boolean,
-    ): Expr | undefined => {
+    const isInner = (own: ShaderType): boolean => logicalTypeKey(own) === logicalTypeKey(inner);
+    const attempt = (want: ShaderType): Expr | undefined => {
+      const into: TsCompilerDiagnostic[] = [];
       const keeps = (value: Expr | undefined): value is Expr =>
-        into.length === 0 && value !== undefined && takes(value.type);
+        into.length === 0 &&
+        value !== undefined &&
+        (isInner(value.type) || (want === type && isOptional(value.type)));
       const lowered = (): Expr | undefined => {
         const value = lowerIntoPlace(written, want, sourceFile, scope, into);
         return value && withoutKnownPresence(value);
       };
       const value = scope.keepingIf(lowered, keeps);
-      return keeps(value) ? value : undefined;
+      if (keeps(value)) return value;
+      if (want === type || holdsRefusedCall(written)) said.splice(0, said.length, ...into);
+      return undefined;
     };
-    const isInner = (own: ShaderType): boolean => logicalTypeKey(own) === logicalTypeKey(inner);
-    const isEither = (own: ShaderType): boolean => isOptional(own) || isInner(own);
-    const mayPick = picksAValue(written);
-    const value =
-      attempt(type!, said, mayPick ? isInner : isEither) ??
-      (holdsRefusedCall(written) ? undefined : attempt(inner, [], isInner)) ??
-      (mayPick && said.length === 0 ? attempt(type!, said, isEither) : undefined);
-    if (value !== undefined) return value;
+    const order = picksAValue(written) ? [inner, type!] : [type!, inner];
+    for (const want of order) {
+      const value = attempt(want);
+      if (value !== undefined) return value;
+      if (holdsRefusedCall(written)) break;
+    }
   }
   if (said.length === 0) return lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
   diagnostics.push(...said);

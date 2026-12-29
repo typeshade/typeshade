@@ -388,14 +388,17 @@ const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B; return ${call} + n;`,
     );
   });
 
-  it.each(['u ?? 5.', 'u !== undefined ? u : 2.', 'x > 1. ? u ?? 1. : 2.', 'u ?? mark(5.)'])(
-    'takes %s, which is never undefined, where a default calls',
-    (arg) => {
-      const held = 'const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B;';
-      const u = 'const u: f32 | undefined = x > 0. ? 20. : undefined;';
-      agrees(`n = 0.; ${u} ${held} return h(mark(2.), ${arg}) + n;`, values);
-    },
-  );
+  it.each([
+    'u ?? 5.',
+    'u !== undefined ? u : 2.',
+    'x > 1. ? u ?? 1. : 2.',
+    'u ?? mark(5.)',
+    '(u ?? 5.)!',
+  ])('takes %s, which is never undefined, where a default calls', (arg) => {
+    const held = 'const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B;';
+    const u = 'const u: f32 | undefined = x > 0. ? 20. : undefined;';
+    agrees(`n = 0.; ${u} ${held} return h(mark(2.), ${arg}) + n;`, values);
+  });
 
   const plain = `${state}type U = f32 | boolean;
 function C(x: f32, y: f32 = 4.): f32 { return x + y; }
