@@ -27,6 +27,7 @@ import { push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
 import { noteCaptureCount } from '../../function-values/cells/requests.js';
+import { SELF } from '../../receiver-name.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
@@ -157,9 +158,9 @@ export function liftCaptures(
     const hidden: FuncDecl['params'][number][] = mine.map((k) => {
       if (k === THIS_CAPTURE) {
         const r = l.self?.receiver;
-        if (r === undefined) return { name: 'self_', type: voidT };
+        if (r === undefined) return { name: SELF, type: voidT };
         return {
-          name: 'self_',
+          name: SELF,
           type: r.type,
           ...(r.mode === 'inout' ? { mode: 'inout' as const } : {}),
         };
@@ -190,7 +191,7 @@ export function captureBindings(
       captures.push({
         key: k,
         byName: false,
-        binding: { kind: 'param', name: 'self_', type: of.type, mutable: true },
+        binding: { kind: 'param', name: SELF, type: of.type, mutable: true },
       });
       continue;
     }
@@ -209,7 +210,7 @@ export function captureBindings(
         captures.push({
           key: k,
           byName: false,
-          binding: { kind: 'param', name: 'self_', type: r.type, mutable: r.mode === 'inout' },
+          binding: { kind: 'param', name: SELF, type: r.type, mutable: r.mode === 'inout' },
         });
       }
       continue;

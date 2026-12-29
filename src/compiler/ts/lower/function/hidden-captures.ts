@@ -5,6 +5,7 @@ import type { CaptureKey } from '../../file-functions.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { shiftParamDefaults } from '../param-defaults.js';
+import { SELF } from '../../receiver-name.js';
 
 export function withHandedCaptures(
   own: readonly CaptureKey[],
@@ -33,7 +34,7 @@ export function takeHiddenCaptures(
     const held =
       scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
     const type = held?.type ?? voidT;
-    const pname = k === THIS_CAPTURE ? 'self_' : hiddenName(capturedName(k));
+    const pname = k === THIS_CAPTURE ? SELF : hiddenName(capturedName(k));
     captures.push({
       key: k,
       byName: false,

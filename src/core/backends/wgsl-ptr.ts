@@ -34,6 +34,7 @@ import { eachStmtExpr } from '../ir/visit.js';
 import { eachExpr } from '../ir/visit.js';
 import { readsInPlace } from '../passes/reads-in-place.js';
 import { fnWrites, SYNC_WRITE, type FnWrites } from '../passes/effects.js';
+import { markMade } from '../ir/made.js';
 
 /** A WGSL address space a pointer parameter can point into. `storage_read` is a pointer into a
  *  `read` storage binding, which a parameter that only reads its argument can be handed;
@@ -251,8 +252,21 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
 
   // One copy per key, named for its tokens when there is more than one.
   const copies = new Map<string, FuncDecl>();
-  const nameFor = (base: string, key: string, only: boolean): string =>
-    only || key === '' ? base : `${base}_${key.split(',').join('_')}`;
+  const taken = new Set(m.funcs.map((f) => f.name));
+  const claimed = new Map<string, string>();
+  const nameFor = (base: string, key: string, only: boolean): string => {
+    if (only || key === '') return base;
+    const id = `${base}|${key}`;
+    let name = claimed.get(id);
+    if (name === undefined) {
+      const wanted = `${base}_${key.split(',').join('_')}`;
+      name = wanted;
+      for (let n = 2; taken.has(name); n++) name = `${wanted}_${String(n)}`;
+      taken.add(name);
+      claimed.set(id, name);
+    }
+    return name;
+  };
   const funcs: FuncDecl[] = [];
   const originOf = new Map<FuncDecl, FuncDecl>();
   for (const f of m.funcs) {
@@ -280,7 +294,7 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         };
         return copy;
       });
-      const copy: FuncDecl = { ...f, name, params };
+      const copy = name === f.name ? { ...f, params } : markMade({ ...f, name, params });
       copies.set(`${f.name}|${key}`, copy);
       funcs.push(copy);
       originOf.set(copy, f);

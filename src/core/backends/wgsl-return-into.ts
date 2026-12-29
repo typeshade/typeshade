@@ -24,6 +24,7 @@ import { voidT } from '../ir/types.js';
 import { bodyHasRaw } from '../passes/opt/dce.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { callWrites, fnReads, fnWrites } from '../passes/effects.js';
+import { markMade } from '../ir/made.js';
 
 /** The root name of a place, `best` for `best.n.x`, when the path is members and indices. */
 function rootName(e: Expr): string | undefined {
@@ -206,13 +207,13 @@ export function returnInto(m: ModuleDecl): ModuleDecl {
       ? freshTemp('_dst', tempCounter(['_dst'], visible, visible))
       : '_dst';
     const dst: Expr = { op: 'param', type: f.ret, name: dstName };
-    const copy: FuncDecl = {
+    const copy = markMade({
       ...f,
       name,
       ret: voidT,
       params: [{ name: dstName, type: f.ret, mode: 'inout' }, ...f.params],
       body: dropTrailingReturn(intoBody(f, dst)),
-    };
+    });
     made.set(f.name, copy);
     return copy;
   };

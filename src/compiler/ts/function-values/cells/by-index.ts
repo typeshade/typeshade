@@ -10,6 +10,7 @@ import { calledFunction } from './called.js';
 import { captureCountOf, type SharedCapture } from './requests.js';
 import { celledIn, noteCelled } from './registry.js';
 import { escapes, isWritten, type Structs } from './objects.js';
+import { SELF } from '../../receiver-name.js';
 
 export interface Program {
   readonly funcs: ReadonlyMap<string, FuncDecl>;
@@ -70,7 +71,7 @@ export function isFresh(program: Program, e: Expr): boolean {
   return callee !== undefined && classFunctionOf(callee)?.kind === 'ctor';
 }
 
-export const writtenName = (name: string): string => (name === 'self_' ? 'this' : name);
+export const writtenName = (name: string): string => (name === SELF ? 'this' : name);
 
 export const sharedElsewhere = (name: string): string =>
   `the object of "${writtenName(name)}" is also stored, returned or given a second name`;

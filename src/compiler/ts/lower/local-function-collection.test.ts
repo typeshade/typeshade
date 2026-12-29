@@ -226,7 +226,7 @@ class A {
   );
 
   it(
-    'a second variable of a taken name gets a numbered name, and a variable named self_ never takes the object name',
+    'a second variable of a taken name gets a numbered name, and the object gives way to a variable named self_',
     keepHelpers(() => {
       const taken = bothTake(
         inFs(
@@ -250,7 +250,7 @@ class A {
 }
 `,
       ).result;
-      expect(signatures(own.wgsl)).toContain('fn A_get_f(self_: A, self__1: f32) -> f32');
+      expect(signatures(own.wgsl)).toContain('fn A_get_f(self__1: A, self_: f32) -> f32');
       expect(own.eval('fs', [])).toEqual([3, 0, 0, 1]);
     }),
   );

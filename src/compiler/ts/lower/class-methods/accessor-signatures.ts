@@ -24,7 +24,6 @@ import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import type { MemberFunction } from './model.js';
-import { pushDiag } from './push-diag.js';
 import { accessorHalf } from './member-lookup.js';
 
 export function callerClassRefusal(
@@ -124,21 +123,11 @@ export function accessorSignature(
   if (value.type !== undefined) {
     const params = parseParams(node.parameters, sourceFile, diagnostics, structs, undefined, {
       owner: shown,
-      forbidSelf: true,
     });
     return params === undefined ? undefined : { params, ret: voidT };
   }
   const inferred = pairType();
   const name = paramNameOf(value, sourceFile);
-  if (name === 'self_') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      value,
-      `"self_" is a name ${shown} gives its object in the emitted function; rename the parameter.`,
-    );
-    return undefined;
-  }
   const param = { name, type: inferred ?? voidT };
   markPatternParam(param, value);
   return inferred === undefined

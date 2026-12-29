@@ -4186,7 +4186,9 @@ with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
 **Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
 naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is); a parameter called `self_` is refused.
+on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
+function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
+its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -4361,7 +4363,7 @@ abstract method or accessor of its base unimplemented (write it there), a call o
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
 one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
-value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
+value that is dropped, and one that returns nothing used as a value.
 A field holding an arrow function was on this list; it is the method it is written as now
 (below). A write to
 `this` in a base's body called through `super` was refused too, since that body read its object
@@ -13584,7 +13586,12 @@ and names each element as the loop finds it. An index in the array's place that 
 or a holder of it (`xs = …`, `h.ps = …` in a loop over `h.ps`) is `TS8099`, not supported yet
 (change 0142, stage 2). Over objects, so is a body that puts another object at an element
 (`xs[k] = new P()`), or that hands the array to a function or a method that writes it. The
-sentence names the loop over the indexes to write in its place. A loop name over objects that
+sentence names the loop over the indexes to write in its place. Where a function that the body
+calls assigns the array, the loop goes on over the array from before. It is refused where the body
+also writes an element and does not leave the loop, or, in a loop over objects, where any path
+of the body writes one. An index that puts
+another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
+writes an element. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 

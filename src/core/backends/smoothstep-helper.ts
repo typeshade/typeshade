@@ -6,6 +6,7 @@ import { mapExpr } from '../passes/opt/ir-transform.js';
 import { constTable } from '../passes/const-expr.js';
 import { constValue, type Components } from '../passes/const-value.js';
 import { namesInModule } from '../passes/fresh-names.js';
+import { markMade } from '../ir/made.js';
 
 const isF32 = (t: ShaderType): boolean =>
   (t.kind === 'scalar' && t.scalar === 'f32') || (t.kind === 'vec' && t.elem === 'f32');
@@ -54,7 +55,7 @@ export function smoothstepEqualEdges(m: ModuleDecl, edges: 'all' | 'constant' = 
       let name = `_smoothstep_${tag}`;
       if (taken.has(name)) name += '_';
       for (let n = 1; taken.has(name); n++) name = `_smoothstep_${tag}_${String(n)}`;
-      h = helperDecl(name, t);
+      h = markMade(helperDecl(name, t));
       helpers.set(tag, h);
     }
     return h;
