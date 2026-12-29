@@ -13439,7 +13439,7 @@ await device.dispose();
 
 - A 2D texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
   tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
-  texture back. A 3D texture serves frames (change 0226).
+  texture back. A 3D texture serves frames: a kernel function refuses it for a 2D parameter (Rule 8.23).
 - `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
   that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
   format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth

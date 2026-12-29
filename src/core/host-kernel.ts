@@ -47,7 +47,7 @@ import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
 import { CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
-import { cpuMemories, cpuReads, destroyedTexture, isCpuMemory, oneMip } from './kernel-texture.js';
+import { cpuMemories, cpuReads, isCpuMemory, refusedTexture, oneMip } from './kernel-texture.js';
 import { fuseSlot } from './fuse-scope.js';
 import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
@@ -474,8 +474,8 @@ export function callKernel(
   reads?: IncomingReads,
   at?: Error,
 ): Promise<unknown> {
-  const destroyed = destroyedTexture(k.name, k.params, args);
-  if (destroyed !== undefined) return Promise.reject(destroyed);
+  const refused = refusedTexture(k.name, k.params, args);
+  if (refused !== undefined) return Promise.reject(refused);
   const scope = fuseSlot.active;
   if (scope !== undefined) {
     // A graph that takes resources is milestone 4's `fuse(fn)` (change 0138, R4).

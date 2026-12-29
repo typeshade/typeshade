@@ -4,10 +4,9 @@ import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createTypeshadeLanguageService } from '../language-service/index.js';
 import { fakeGl, type FakeGlOptions } from '../rhi/webgl2-fake-gl.js';
-import { CPU_MEMORY } from '../core/cpu-texture.js';
 import { kernelQueue } from '../core/submission.js';
 import { GlRuntimeImpl } from './gl.js';
-import type { Texture, TextureOptions } from './resources.js';
+import type { TextureOptions } from './resources.js';
 
 const SIZE = [5, 3, 4] as const;
 const VOLUME: TextureOptions = { size: SIZE, dimension: '3d', format: 'rgba8unorm' };
@@ -110,14 +109,6 @@ describe('a 3D texture of the WebGL2 program runtime (change 0226)', () => {
     await kernelQueue.idle();
     expect(of('deleteTexture')).toHaveLength(1);
     expect((t as unknown as { destroyed: boolean }).destroyed).toBe(true);
-  });
-
-  it('is no 2D texture of a kernel call', async () => {
-    const { rt } = open();
-    const t = rt.texture(VOLUME) as Texture & { [CPU_MEMORY](): Promise<unknown> };
-    await expect(t[CPU_MEMORY]()).rejects.toThrow(
-      "A 3D texture is not supported yet as a kernel function's texture, which is 2D (Rule 8.23).",
-    );
   });
 
   it('is no target of a pass', () => {

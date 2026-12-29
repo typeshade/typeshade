@@ -222,10 +222,6 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
-    if (this.#slices !== undefined)
-      throw new TypeError(
-        "A 3D texture is not supported yet as a kernel function's texture, which is 2D (Rule 8.23).",
-      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];

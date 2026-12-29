@@ -404,8 +404,9 @@ Deviations of stage 2:
   texture of one level, and WebGPU does the same. Disposition: closed.
 - A draw takes a host `WebGLTexture` made for `TEXTURE_3D` on a `texture_3d` binding, as a compute entry
   does. Disposition: closed.
-- A 3D `Texture` as a kernel function's texture is refused, so the call cannot read the first slice alone.
-  Disposition: closed.
+- A 3D `Texture` as a kernel function's 2D texture is refused on every tier. Before, the CPU tier read and
+  wrote its first slice with no error (measured on 2026-12-29), and WebGPU gave a validation error. The fix
+  is a commit of its own, `Change: none, OD-13`. Disposition: closed.
 - A draw with a `texture_cube` binding has no WebGL2 program, as before this change. A draw with a
   `texture_2d_array` binding has one, and it binds what it is given as `TEXTURE_2D`. It draws black with no
   exception, for a runtime 2D `Texture` (no GL error) and for a host `WebGLTexture` of `TEXTURE_2D_ARRAY`
