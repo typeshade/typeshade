@@ -1,6 +1,14 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { isCopy } from '../copied-value.js';
+import {
+  isBuiltAround,
+  isBuiltUnion,
+  isConstant,
+  objectsBuiltIn,
+  objectSlotsOf,
+  valueOfTemp,
+} from './union-slots.js';
 import { isPlace, type Call, type Fn } from './writes.js';
 
 type Member = Extract<Expr, { op: 'member' }>;
@@ -11,6 +19,7 @@ type ModuleName = Extract<Expr, { op: 'varref' }>;
 interface PartGiven {
   readonly root: number | ModuleName;
   readonly path: readonly Member[];
+  readonly isBuiltInto: boolean;
 }
 
 type GivenBack = ReadonlyMap<string, PartGiven | undefined>;
@@ -22,15 +31,20 @@ const NOTHING_KNOWN: GivenBack = new Map([[OTHER, undefined]]);
 const partKey = (g: PartGiven | undefined): string =>
   g === undefined
     ? OTHER
-    : [typeof g.root === 'number' ? g.root : `%${g.root.name}`, ...g.path.map((m) => m.field)].join(
-        '.',
-      );
+    : [
+        g.isBuiltInto ? 'in' : 'is',
+        typeof g.root === 'number' ? g.root : `%${g.root.name}`,
+        ...g.path.map((m) => m.field),
+      ].join('.');
 
 const argumentOf = (call: Call, { root }: PartGiven): Expr =>
   typeof root === 'number' ? call.args[root]! : root;
 
 const partIn = (object: Expr, path: readonly Member[]): Expr =>
   path.reduce<Expr>((base, m) => ({ ...m, base }), object);
+
+const pathThrough = (g: PartGiven, path: readonly Member[]): readonly Member[] =>
+  g.isBuiltInto ? g.path : [...g.path, ...path];
 
 function eachStmt(body: readonly Stmt[], visit: (s: Stmt) => void): void {
   for (const s of body) {
@@ -90,6 +104,7 @@ class GivenBackTable {
           e.args.forEach(see);
         } else if (e.op === 'member') see(e.base);
         else if (e.op === 'select') [e.ifTrue, e.ifFalse].forEach(see);
+        else if (e.op === 'construct') e.args.forEach(see);
       };
       for (const e of [...sources.returned, ...[...sources.values.values()].flat()]) see(e);
     }
@@ -100,33 +115,38 @@ class GivenBackTable {
     const { returned, values, locals } = this.sources.get(f.name)!;
     const out = new Map<string, PartGiven | undefined>();
     const seen = new Set<string>();
-    const follow = (e: Expr, path: readonly Member[]): void => {
+    const add = (g: PartGiven): void => void out.set(partKey(g), g);
+    const follow = (e: Expr, path: readonly Member[], isBuiltInto: boolean): void => {
       if (isCopy(e) || path.length > LONGEST_PATH) out.set(OTHER, undefined);
-      else if (e.op === 'member') follow(e.base, [e, ...path]);
+      else if (e.op === 'member') follow(e.base, [e, ...path], isBuiltInto);
       else if (e.op === 'select') {
-        follow(e.ifTrue, path);
-        follow(e.ifFalse, path);
+        follow(e.ifTrue, path, isBuiltInto);
+        follow(e.ifFalse, path, isBuiltInto);
+      } else if (isBuiltAround(e)) {
+        const { objects, isWhole } = objectsBuiltIn(e, path);
+        for (const o of objects) follow(o.object, o.path, isBuiltInto || isWhole);
+        if (objects.length === 0) out.set(OTHER, undefined);
       } else if (e.op === 'param' || e.op === 'varref') {
-        const place = `${e.name}${path.map((m) => `.${m.field}`).join('')}`;
+        const place = `${isBuiltInto ? 'in ' : ''}${e.name}${path.map((m) => `.${m.field}`).join('')}`;
         if (seen.has(place)) return;
         seen.add(place);
         const param = f.params.findIndex((p) => p.name === e.name);
         const from = values.get(e.name) ?? [];
         if (e.op === 'varref' && !locals.has(e.name)) {
-          out.set(partKey({ root: e, path }), { root: e, path });
+          add({ root: e, path, isBuiltInto });
           return;
         }
-        if (param >= 0) out.set(partKey({ root: param, path }), { root: param, path });
+        if (param >= 0) add({ root: param, path, isBuiltInto });
         else if (from.length === 0) out.set(OTHER, undefined);
-        for (const value of from) follow(value, path);
+        for (const value of from) follow(value, path, isBuiltInto);
       } else if (e.op === 'call' && this.byName.has(e.fn)) {
         for (const g of (this.known.get(e.fn) ?? new Map()).values()) {
           if (g === undefined) out.set(OTHER, undefined);
-          else follow(argumentOf(e, g), [...g.path, ...path]);
+          else follow(argumentOf(e, g), pathThrough(g, path), isBuiltInto || g.isBuiltInto);
         }
       } else out.set(OTHER, undefined);
     };
-    for (const e of returned) follow(e, []);
+    for (const e of returned) follow(e, [], false);
     return out;
   }
 
@@ -170,39 +190,65 @@ function givenBy(call: Call, fn: Fn): GivenBack {
     : given;
 }
 
-export function objectsGivenBy(e: Expr, fn: Fn): readonly Expr[] {
-  if (isCopy(e)) return [];
-  if (isPlace(e)) return [e];
-  if (e.op === 'member') return objectsGivenBy(e.base, fn).map((base) => ({ ...e, base }));
-  if (e.op === 'select') return [e.ifTrue, e.ifFalse].flatMap((arm) => objectsGivenBy(arm, fn));
-  if (e.op !== 'call') return [];
-  return [...givenBy(e, fn).values()].flatMap((g) =>
-    g === undefined ? [] : objectsGivenBy(argumentOf(e, g), fn).map((o) => partIn(o, g.path)),
-  );
+interface Reached {
+  readonly place: Expr;
+  readonly isHidden: boolean;
 }
 
-export function hiddenPlacesGivenBy(e: Expr, fn: Fn): readonly Expr[] {
+function reachedBy(e: Expr, path: readonly Member[], fn: Fn): readonly Reached[] {
   if (isCopy(e)) return [];
-  if (e.op === 'member') return hiddenPlacesGivenBy(e.base, fn).map((base) => ({ ...e, base }));
-  if (e.op === 'select')
-    return [e.ifTrue, e.ifFalse].flatMap((arm) => hiddenPlacesGivenBy(arm, fn));
+  if (isPlace(e)) {
+    const value = valueOfTemp(e, fn);
+    if (value !== undefined) return reachedBy(value, path, fn);
+    return [{ place: partIn(e, path), isHidden: false }];
+  }
+  if (e.op === 'member') return reachedBy(e.base, [e, ...path], fn);
+  if (e.op === 'select') return [e.ifTrue, e.ifFalse].flatMap((arm) => reachedBy(arm, path, fn));
+  if (isBuiltAround(e))
+    return objectsBuiltIn(e, path).objects.flatMap((o) => reachedBy(o.object, o.path, fn));
   if (e.op !== 'call') return [];
   const table = tableOf(fn);
   return [...table.of(e).values()].flatMap((g) => {
     if (g === undefined) return [];
-    if (typeof g.root !== 'number') return hidesRoot(g, table, fn) ? [partIn(g.root, g.path)] : [];
-    return hiddenPlacesGivenBy(e.args[g.root]!, fn).map((o) => partIn(o, g.path));
+    const inside = pathThrough(g, path);
+    if (typeof g.root === 'object' && hidesRoot(g, table, fn))
+      return [{ place: partIn(g.root, inside), isHidden: true }];
+    return reachedBy(argumentOf(e, g), inside, fn);
   });
 }
+
+const placesOf = (e: Expr, fn: Fn, hidden: boolean): readonly Expr[] =>
+  reachedBy(e, [], fn).flatMap(({ place, isHidden }) => (isHidden === hidden ? [place] : []));
+
+export const objectsGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, fn, false);
+
+export const hiddenPlacesGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, fn, true);
 
 export interface OnePlace {
   readonly place: Expr;
   readonly runOn: (object: Expr, run: (call: Expr) => void) => Expr;
 }
 
+function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): OnePlace | undefined {
+  const [slot, ...others] = objectSlotsOf(union).filter((s) => !isConstant(s));
+  if (slot === undefined || others.length > 0) return undefined;
+  if (!union.args.every((arg) => arg === slot || isConstant(arg))) return undefined;
+  const inner = onePlaceGivenBy(slot, fn);
+  return (
+    inner && {
+      place: inner.place,
+      runOn: (object, run) => {
+        const held = inner.runOn(object, run);
+        return { ...union, args: union.args.map((arg) => (arg === slot ? held : arg)) };
+      },
+    }
+  );
+}
+
 export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   if (isCopy(e)) return undefined;
   if (isPlace(e)) return { place: e, runOn: (object) => object };
+  if (isBuiltUnion(e)) return onePlaceInSlots(e, fn);
   if (e.op === 'member') {
     const base = onePlaceGivenBy(e.base, fn);
     return base && { ...base, runOn: (object, run) => ({ ...e, base: base.runOn(object, run) }) };
@@ -210,7 +256,7 @@ export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   if (e.op !== 'call') return undefined;
   const given = [...givenBy(e, fn).values()];
   const [only] = given;
-  if (only === undefined || given.length > 1) return undefined;
+  if (only === undefined || only.isBuiltInto || given.length > 1) return undefined;
   const inner = onePlaceGivenBy(argumentOf(e, only), fn);
   return (
     inner && {

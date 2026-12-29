@@ -2,7 +2,7 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { optionalInner } from '../optional.js';
-import { isUnion } from '../union/registry.js';
+import { unionMembers } from '../union/registry.js';
 import type { ObjectFate } from './object-writes.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { hasWrite, readsAny, writesOfUnseen, type Fn } from './writes.js';
@@ -14,7 +14,9 @@ export function isReference(t: ShaderType): boolean {
   if (t.kind !== 'struct') return false;
   const inner = optionalInner(t);
   if (inner !== undefined) return isReference(inner);
-  return !isUnion(t) && functionValueSignature(t) === undefined;
+  const members = unionMembers(t);
+  if (members !== undefined) return members.some(isReference);
+  return functionValueSignature(t) === undefined;
 }
 
 export const runsAny = (later: readonly Expr[], fn: Fn): boolean =>

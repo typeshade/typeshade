@@ -44,7 +44,6 @@ export function t(x: f32): f32 { let c: C1 | C2 = new C1(); if (c.kind === 'a') 
 `,
       call: { fn: 't', args: [30] },
       want: 42,
-      now: { value: [32] },
     },
     objectReplaced: {
       source: `"use typeshade";
