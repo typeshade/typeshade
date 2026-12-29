@@ -1,24 +1,47 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { Child } from './arguments.js';
-import { isLateDefault } from './moved.js';
+import { isLateDefault, standsForNoArgument } from './moved.js';
 import { pendingIn, writesOfPending } from './pending.js';
 import { writesIn, type Fn } from './writes.js';
 
-type Late = Extract<Expr, { op: 'select' }> & {
-  readonly cond: Extract<Expr, { op: 'member' }>;
-};
+interface Late {
+  readonly given: Expr;
+  readonly fallback: Expr;
+  readonly on: (given: Expr) => Expr;
+}
 
-const isLate = (e: Expr): e is Late =>
-  isLateDefault(e) && e.op === 'select' && e.cond.op === 'member';
+function lateOf(e: Expr): Late | undefined {
+  if (!isLateDefault(e) || standsForNoArgument(e)) return undefined;
+  if (e.op === 'call') {
+    const [given, fallback] = e.args;
+    return { given: given!, fallback: fallback!, on: (v) => ({ ...e, args: [v, fallback!] }) };
+  }
+  if (e.op !== 'select' || e.cond.op !== 'member') return undefined;
+  const { cond, ifTrue, ifFalse } = e;
+  const read = (base: Expr): Expr => (ifTrue.op === 'member' ? { ...ifTrue, base } : ifTrue);
+  return {
+    given: cond.base,
+    fallback: ifFalse,
+    on: (base) => ({ ...e, cond: { ...cond, base }, ifTrue: read(base) }),
+  };
+}
 
 export const hasLateDefault = (children: readonly Child[]): boolean =>
-  children.some((c) => isLate(c.expr));
+  children.some(({ expr }, i) => {
+    const next = children[i + 1]?.expr;
+    if (!standsForNoArgument(expr)) return lateOf(expr) !== undefined;
+    return next !== undefined && !standsForNoArgument(next);
+  });
 
-export const withoutDefaults = (children: readonly Child[]): Child[] =>
-  children.map((c) => (isLate(c.expr) ? { ...c, expr: c.expr.cond.base } : c));
+export const givenOf = (children: readonly Child[]): Child[] =>
+  children.flatMap((c) =>
+    standsForNoArgument(c.expr) ? [] : [{ ...c, expr: lateOf(c.expr)?.given ?? c.expr }],
+  );
 
 export function writtenByDefaults(children: readonly Child[], fn: Fn): ReadonlySet<string> {
-  const defaults = children.flatMap(({ expr }) => (isLate(expr) ? [expr.ifFalse] : []));
+  const defaults = children.flatMap(({ expr }) =>
+    standsForNoArgument(expr) ? [expr] : (lateOf(expr)?.fallback ?? []),
+  );
   return new Set([
     ...defaults.flatMap((d) => [...writesIn(d, fn)]),
     ...writesOfPending(
@@ -28,14 +51,15 @@ export function writtenByDefaults(children: readonly Child[], fn: Fn): ReadonlyS
   ]);
 }
 
-export const withDefaults = (children: readonly Child[], taken: readonly Expr[]): Child[] =>
-  children.map(({ expr, live, place, keptObject, givenBack }, i) => {
-    const base = taken[i]!;
-    if (!isLate(expr)) {
-      const isPlace = place === true || keptObject === true || givenBack !== undefined;
-      return { expr: base, live: live === true, place: isPlace };
-    }
-    const { cond, ifTrue } = expr;
-    const read = ifTrue.op === 'member' ? { ...ifTrue, base } : ifTrue;
-    return { expr: { ...expr, cond: { ...cond, base }, ifTrue: read }, place: place === true };
+export function withDefaults(children: readonly Child[], taken: readonly Expr[]): Child[] {
+  const given = taken.values();
+  return children.map((child) => {
+    const { expr, live, place, keptObject, givenBack } = child;
+    if (standsForNoArgument(expr)) return child;
+    const value = given.next().value!;
+    const late = lateOf(expr);
+    if (late !== undefined) return { expr: late.on(value), place: place === true };
+    const isPlace = place === true || keptObject === true || givenBack !== undefined;
+    return { expr: value, live: live === true, place: isPlace };
   });
+}

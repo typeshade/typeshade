@@ -2,12 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { argumentsOf, type Child } from './arguments.js';
-import {
-  hasLateDefault,
-  withDefaults,
-  withoutDefaults,
-  writtenByDefaults,
-} from './late-defaults.js';
+import { hasLateDefault, withDefaults, givenOf, writtenByDefaults } from './late-defaults.js';
 import { indexParts, readsAnOldObject } from './old-objects.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
@@ -49,7 +44,7 @@ function seqList(
 
 function seqArguments(children: readonly Child[], out: Stmt[], fn: Fn): Expr[] {
   if (!hasLateDefault(children)) return seqList(children, out, fn);
-  const taken = seqList(withoutDefaults(children), out, fn, writtenByDefaults(children, fn));
+  const taken = seqList(givenOf(children), out, fn, writtenByDefaults(children, fn));
   return seqList(withDefaults(children, taken), out, fn);
 }
 

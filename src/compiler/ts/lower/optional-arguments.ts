@@ -11,7 +11,7 @@ import {
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
-import { afterTheArguments } from '../sequence/moved.js';
+import { afterTheArguments, forNoArgument } from '../sequence/moved.js';
 import { peek } from './peek.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
@@ -139,7 +139,7 @@ export function writtenDefault(
   if (filled === undefined) return undefined;
   if (refuseEarlyRead(at, filled)) return null;
   if (owner !== undefined) noteFilled(filled, owner, node);
-  return defaultInScope(at.decl, at.index, at.scope);
+  return forNoArgument(defaultInScope(at.decl, at.index, at.scope)!);
 }
 
 export function noteFilled(filled: Expr, owner: FuncDecl, node: Node): void {
@@ -162,7 +162,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
   const read = defaultInScope(at.decl, at.index, at.scope)!;
   if (isIdentifier(at.arg)) return afterTheArguments(picked(value, read));
   if (refuseEarlyRead(at, fallback)) return null;
-  if (readsOnce(value)) return picked(value, read);
+  if (readsOnce(value)) return afterTheArguments(picked(value, read));
   if (holdsOp(fallback, CALL_OPS)) {
     const written = at.arg.getText(at.sourceFile);
     return refuse(
@@ -172,5 +172,5 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
         `is not a name. Take it in a const first, "const v = ${written};", and pass "v".`,
     );
   }
-  return optionalHelper('or', [value, read], ([v, d]) => picked(v!, d!));
+  return afterTheArguments(optionalHelper('or', [value, read], ([v, d]) => picked(v!, d!)));
 }
