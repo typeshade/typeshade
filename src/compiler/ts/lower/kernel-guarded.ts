@@ -16,9 +16,11 @@ function guardedOf(s: Stmt): Stmt | undefined {
   return others.length === 0 && arm!.body.length === 1 ? arm!.body[0] : undefined;
 }
 
+const isReadAhead = (s: Stmt): boolean => s.s === 'let' && unitOf(s) === undefined;
+
 function startOfUnit(out: readonly Stmt[], unit: string): number {
   let start = out.length;
-  if (start > 1 && unitOf(out[start - 1]!) === undefined) start--;
+  while (start > 1 && isReadAhead(out[start - 1]!)) start--;
   if (start === 0 || unitOf(out[start - 1]!) !== unit) return out.length;
   while (start > 0 && unitOf(out[start - 1]!) === unit) start--;
   return start;
@@ -65,7 +67,7 @@ export function guardUnitsLater(body: readonly Stmt[]): readonly Stmt[] {
 export function guardWaitingUnits(funcs: readonly FuncDecl[]): void {
   for (const f of funcs) {
     if (f.kernel !== true) continue;
-    const guard = kernelGuard(f);
+    const guard = kernelGuard(f, funcs);
     const guarded: Bodies = (body) => {
       const out = body.flatMap((s): Stmt[] => {
         if ((s as Awaiting)[AWAITS] !== true) return [withBodies(s, guarded)];

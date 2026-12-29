@@ -14,6 +14,7 @@ import {
 } from '../sequence/moved.js';
 import { mapInOrder } from '../sequence/ordered-select.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { untilItDecides } from './array-methods/first-decision.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
@@ -217,9 +218,10 @@ function written(
   callbacks: ReadonlySet<FuncDecl>,
   c: Ctx,
 ): { before: Stmt[]; result: Expr | undefined; declared: Map<string, Stmt> } | undefined {
-  const last = fn.body[fn.body.length - 1];
+  const whole = untilItDecides(fn);
+  const last = whole[whole.length - 1];
   const tail = last?.s === 'return' ? last.expr : undefined;
-  const lead = last?.s === 'return' ? fn.body.slice(0, -1) : fn.body;
+  const lead = last?.s === 'return' ? whole.slice(0, -1) : whole;
   const fresh = c.fresh;
   if (lead.some(returns)) {
     c.gaps.push({ fn: fn.name, why: 'return', at: call.span });
