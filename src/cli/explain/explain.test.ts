@@ -789,7 +789,7 @@ export function fs(): vec4 { return vec4(${names.map((n) => `${n}(1.)`).join(' +
   });
 
   it('is in the help text, which says that a driver may still unroll a loop', () => {
-    expect(USAGE).toContain('typeshade explain [--format <text|json>] <paths...>');
+    expect(USAGE).toContain('typeshade explain [--format <text|json>] [--driver fxc] <paths...>');
     expect(USAGE).toContain('a driver may still unroll a loop that TypeShade keeps');
   });
 });

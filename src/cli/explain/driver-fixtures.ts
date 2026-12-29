@@ -1,0 +1,121 @@
+import type { CliHost } from '../run.js';
+import { runCli } from '../run.js';
+import { VERSION_SCRIPT } from './edge.js';
+import { SLOTS_SCRIPT } from './slots.js';
+import type { RunRequest, RunResult, SystemHost } from './system.js';
+
+export const NVIDIA =
+  'ANGLE (NVIDIA, NVIDIA GeForce RTX 2080 (0x00001E87) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+export const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const APPLICATION = EDGE.slice(0, EDGE.lastIndexOf('/'));
+
+export interface Answers {
+  readonly platform?: string;
+  readonly noEdge?: boolean;
+  readonly renderer?: string;
+  readonly linked?: boolean;
+  readonly edge?: RunResult['outcome'];
+  readonly slots?: RunResult;
+  readonly profileUnused?: boolean;
+  readonly translated?: string;
+  readonly log?: string;
+  readonly version?: string;
+  readonly remove?: 'throws' | 'leaves';
+  readonly emptyLog?: boolean;
+  readonly noTemporary?: boolean;
+}
+
+const TRANSLATED =
+  'x\n// COMPILER INPUT HLSL BEGIN\nfloat4 main() : SV_TARGET { return 0; }\n// COMPILER INPUT HLSL END\n';
+
+const dom = (result: object): string =>
+  `<html><body>TYPESHADE-RESULT:${btoa(JSON.stringify(result))}:END</body></html>`;
+
+export function standIn(
+  argv: readonly string[],
+  sources: Readonly<Record<string, string>>,
+  answers: Answers = {},
+) {
+  const files = new Map<string, string>(Object.entries(sources));
+  if (answers.noEdge !== true) files.set(EDGE, '');
+  files.set(`${APPLICATION}/159.0.4402.78/d3dcompiler_47.dll`, '');
+  files.set(`${APPLICATION}/160.0.0.1/d3dcompiler_47.dll`, '');
+  const out: string[] = [];
+  const err: string[] = [];
+  const runs: RunRequest[] = [];
+  const pages: string[] = [];
+  let folders = 0;
+  const under = (path: string): readonly string[] =>
+    [...files.keys()].filter((f) => f.startsWith(`${path}/`));
+  const system: SystemHost = {
+    platform: answers.platform ?? 'win32',
+    env: {
+      'ProgramFiles(x86)': 'C:/Program Files (x86)',
+      SystemRoot: 'C:/Windows',
+    },
+    newTemporaryFolder() {
+      if (answers.noTemporary === true) throw new Error('ENOSPC: no space left on device');
+      return `/temp/${String(++folders)}`;
+    },
+    removeFolder(path) {
+      if (answers.remove === 'leaves') return;
+      if (answers.remove === 'throws') throw new Error('busy');
+      under(path).forEach((f) => files.delete(f));
+    },
+    fileUrl: (path) => `file://${path}`,
+    run(request) {
+      runs.push(request);
+      if (request.args.includes(VERSION_SCRIPT))
+        return { outcome: 'ok', stdout: answers.version ?? '159.0.4402.78\r\n' };
+      if (request.args.includes(SLOTS_SCRIPT))
+        return (
+          answers.slots ?? {
+            outcome: 'ok',
+            stdout: 'version: 10.0.28000.2270\r\n// Approximately 14900 instruction slots used\r\n',
+          }
+        );
+      const profile = request.args
+        .find((a) => a.startsWith('--user-data-dir='))!
+        .slice(16)
+        .replace(/\\/g, '/');
+      if (answers.profileUnused !== true) files.set(`${profile}/Local State`, '');
+      pages.push(files.get(request.args.at(-1)!.slice('file://'.length))!);
+      return {
+        outcome: answers.edge ?? 'ok',
+        stdout:
+          (answers.edge ?? 'ok') === 'ok'
+            ? dom({
+                renderer: answers.renderer ?? NVIDIA,
+                linked: answers.linked ?? true,
+                emptyLog: answers.emptyLog ?? answers.log === undefined,
+                milliseconds: 41800.4,
+                translated: answers.translated ?? TRANSLATED,
+                log: answers.log,
+              })
+            : '',
+      };
+    },
+  };
+  const host: CliHost = {
+    cwd: '/p',
+    readFile: (path) => files.get(path),
+    writeFile: (path, text) => void files.set(path, text),
+    kind: (path) => (files.has(path) ? 'file' : under(path).length > 0 ? 'directory' : undefined),
+    isSymbolicLink: () => false,
+    realPath: (path) => path,
+    list: (path) => [...new Set(under(path).map((f) => f.slice(path.length + 1).split('/')[0]!))],
+    stdout: (text) => void out.push(text),
+    stderr: (text) => void err.push(text),
+    system,
+  };
+  const status = runCli(argv, host, { version: '0.0.0' });
+  return {
+    status,
+    out: out.join(''),
+    err: err.join(''),
+    runs,
+    pages,
+    temporary: under('/temp'),
+    written: (name: string) => files.get(name),
+  };
+}
