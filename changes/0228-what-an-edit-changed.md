@@ -1,7 +1,7 @@
 ---
 id: '0228'
 title: An author sees what an edit changed, with `typeshade explain --against`
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0228, `draft`.                                                                                                                             |
+| Identity and status           | Change 0228, `accepted`.                                                                                                                          |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session after the owner chose the work and answered its questions. This row is not an approval. |
 | Applicability / Effectivity   | `src/cli/` and `src/compiler/explain/`, for every entry that `typeshade explain` reports. No release version is assigned.                         |
 | Review baseline               | `main` at `1d1764b0`.                                                                                                                             |
@@ -60,12 +60,12 @@ fs, @fragment, line 14
   noise               3            18 -> 12    90 -> 60   126 -> 84         361
   fbm                 8                   3           0   111 -> 75         216
 
-A smaller number is not a shorter time on a GPU. Measure the time of the two shaders there.
+A smaller number is not a shorter time on a GPU: measure both versions there. The compiler can share or merge code, so the numbers of a function can move with no edit to it.
 ```
 
 ### Example 2: loops and functions that come and go
 
-The edit replaces a loop with an unknown number of turns by two loops, and `costly` by `cheap`. These are the tables of the loops and the functions:
+The edit puts a loop of 40 turns before a loop with an unknown number of turns, and it replaces `costly` by `cheap`. These are the tables of the loops and the functions:
 
 ```
   loops, WGSL, line  in      turns  at most in one run  math calls in one turn  arithmetic in one turn  in the text
@@ -81,19 +81,20 @@ The edit replaces a loop with an unknown number of turns by two loops, and `cost
 
 ### The rules of the comparison
 
-1. **The input.** `--against` takes the file that `typeshade explain --format json` wrote. The command stops with status 2 and one sentence when it cannot read the file, when the file is no such report, when the report has another `version`, or when it lacks a number that the comparison needs.
-2. **Files.** A file is compared with the record of the same name. When the report and the run each hold exactly one file, these two are compared whatever their names are, so two versions of a shader can stand side by side. A file with no earlier record gets a line that says so. A file of the report that this run did not read is named too.
-3. **Entries and functions.** They are paired by their name, and an entry by its stage too. Several of one name are paired in the order of their lines. A name that is only on one side is shown as `none` there. The line of a function is the line after the edit. A rename is one function that is gone and one that is new: the command does not guess.
-4. **Loops.** A loop has no name. It belongs to the last function that begins at or above its line. The loops of one function are paired in the order of their lines, only when their number did not change and no two are on one line. Otherwise the table shows each loop of that function with `before` or `after` and pairs none.
-5. **Numbers of an entry.** Each number that change 0227 shows for a target is compared for WGSL and for GLSL. The count as written is not shown, because the count of a target is nearer to what runs.
-6. **The percentage.** It is the change of the number, from the number before. A number with `+` counts a loop as one turn, so it gets no percentage. The same holds for `unknown` and for 0 before.
-7. **Loops and functions.** The tables show WGSL. They show GLSL when WGSL refuses the entry, or when only GLSL changed there. The functions stand in the order of the operations that they gained or lost.
-8. **A target that refuses an entry** on one side or on both gets a line that says which side.
-9. **Nothing changed.** The entries with no difference are named on one line: `no number changed: vs, fs`. That line does not say that the picture is the same.
-10. **The last line** says that a smaller number is not a shorter time on a GPU.
-11. **The status** stays the status of `explain`: 0, or 1 when a file has an error. A number that rose does not change it.
-12. **What it does not take.** `--against` with `--format json` or with `--driver` stops with status 2. The two JSON files hold all numbers, and a program can compare them. The tool `explain` of the MCP server does not change.
-13. **What it does not compare.** The reason that a loop stays a loop, the reason of an `unknown`, the lines that call a function and the numbers of FXC.
+1. **The input.** `--against` takes the file that `typeshade explain --format json` wrote, as UTF-8 with or without a byte order mark. The command stops with status 2 and one sentence when it cannot read the file, when the file is no such report, when the report has another `version`, or when it lacks a value that the comparison needs. The `>` of Windows PowerShell 5.1 writes UTF-16, so that case has a sentence of its own, with the remedy.
+2. **Files.** A file is compared with the record of the same name. When the report and the run each hold exactly one file and the report holds no error, these two are compared whatever their names are, so two versions of a shader can stand side by side. The first line then names both. A file that is not compared has a line with its reason: the report does not hold it, it had an error in the report, it or a file that it imports has an error now, or only the report holds it.
+3. **Entries and functions.** An entry is paired by its name, stage and file, and a function by its name and file. The line of a function with no name is no part of its name. When several functions of one file have one name, those with equal numbers are paired first. Two others are paired only when one is left on each side. A function that is only on one side has `none` on the other. An entry that is only on one side is named, without its numbers. A rename is one that is gone and one that is new: the command does not guess.
+4. **Loops.** A loop belongs to the function that holds it. The compiler knows that function and how deep the loop is nested, and the report gains both. Inside one pair of functions, the command pairs loops of one depth in this order: those with all numbers and the form equal; those with equal turns, operations and form; the only one left with equal operations and form; the only one left with a known number of turns; the only one left. It does not pair the rest: each stands there with `before` or `after`.
+5. **Numbers of an entry.** Each number that change 0227 shows for a target is compared for WGSL and for GLSL.
+6. **The column `change`.** It is a percentage of the number before. A number with `+` counts a loop as one turn, so it gets no percentage. When only one side has the `+`, the column says `not comparable`. An unknown number and 0 before give an empty cell.
+7. **Loops and functions.** The tables show WGSL, or GLSL when WGSL refuses the entry or did not change there. A line says when the loops or the functions of GLSL changed in another way, their characters left out. The functions stand in the order of the operations that they gained or lost, with `no source line known` last.
+8. **A target that refuses an entry**, or that is not reported yet, gets a line in an entry that changed, with the state before and after. In the line of rule 9, the name of the entry carries `(GLSL not compared)`.
+9. **Nothing changed.** The entries with no difference stand on one line: `no number of WGSL or GLSL changed: vs, fs`. That line does not say that the picture is the same.
+10. **The last line** says that a smaller number is not a shorter time on a GPU, and that the numbers of a function can move with no edit to it (change 0227, Alternatives).
+11. **The version of the compiler.** The JSON gains `typeshade`, the version of the command that wrote it. When the two differ, a line says that the compiler can be the cause of a change. Two commits of one version look the same to this rule.
+12. **The status** stays the status of `explain`: 0, or 1 when a file has an error. A number that rose does not change it.
+13. **What it does not take.** `--against` with `--format json` or with `--driver` stops with status 2. The two JSON files hold all numbers, and a program can compare them. The tool `explain` of the MCP server does not change.
+14. **What it does not compare.** The numbers as written, the reason that a loop stays a loop, the reason of an `unknown`, the lines that call a function, the number of emitted or inlined copies of a function, what the texture reads include, the functions that no entry reaches, the kernels that a host calls, and the numbers of FXC. The documents say so.
 
 Sections of `docs/language-design.md` and `docs/use-typeshade-surface.md` do not change.
 
@@ -112,7 +113,7 @@ Alternatives that are not taken:
 - OD-3: an author writes nothing new in a shader.
 - OD-4: the owner saw the numbers of example 1 before and after in the conversation.
 - OD-6: nothing is released, so the text can still change.
-- OD-13: what is not compared, not read or refused has its line in the output or in rule 13.
+- OD-13: what is not compared, not read or refused has its line in the output or in rule 14.
 - OD-14: `--against` is a new option. The owner answered the question of its name.
 
 This proposal reverses no entry.
@@ -125,13 +126,14 @@ Not applicable: no language name, rule, diagnostic code or surface form is added
 
 - `src/compiler/explain/compare.ts` (new): the pairs of entries, functions and loops. `src/compiler/explain/text-compare.ts` (new): the text.
 - `src/cli/explain/earlier-report.ts` (new): reads the file and refuses another one. `src/cli/explain/explain.ts`, `src/cli/run.ts` and `src/cli/parse-args.ts`: the option.
+- `src/core/explain/runs.ts` and `src/compiler/explain/report.ts`: the function and the depth of a loop. `src/cli/explain/json.ts`: the version of the command.
 - `src/cli/usage.ts` (new): the help text moves there from `src/cli/run.ts`, which is near its limit of 400 lines, and gains the option.
 - `README.md`, `docs/dx.md`, the skill of `packages/mcp/`, `src/AGENTS.md` and `src/cli/AGENTS.md` where they list these files, `CHANGELOG.md`.
 
 ### Draft impact estimate
 
-- **Tests.** (1) Both examples, as whole texts. (2) Each sentence of rule 1, with its status. (3) A second file, a renamed file, a file that is new and one that was not read. (4) An entry that is new, one that is gone, a target that is refused on one side. (5) A changed loop of GLSL alone. (6) A report compared with itself says that no number changed, for each example of the repository. (7) The options that `--against` does not take.
-- **Compatibility.** No output of an existing command changes, except the help. The JSON does not change. No bundle for a browser holds this code (`src/cli/explain/boundary.test.ts`).
+- **Tests.** (1) Both examples, as whole texts. (2) Each sentence of rule 1, with its status. (3) A second file, a renamed file, a file that is new and one that was not read. (4) An entry that is new, one that is gone, a target that is refused on one side. (5) A changed loop of GLSL alone. (6) A report compared with itself says that no number changed, for each example of the repository. (7) Two loops that changed places, nested loops, loops that cannot be paired, a loop after a nested function, two functions of one name, and a function with no name whose line moved. (8) A bound that became unknown, and a report of another version. (9) The options that `--against` does not take.
+- **Compatibility.** No output of an existing command changes, except the help. The JSON gains three fields: `typeshade`, and `inFunction` and `depth` of a loop. A report of an earlier build lacks them, and `--against` refuses it with a sentence. No bundle for a browser holds this code (`src/cli/explain/boundary.test.ts`).
 - **Time of the command.** One `explain` and the reading of one file.
 
 ### Questions for the owner
@@ -141,13 +143,43 @@ Not applicable: no language name, rule, diagnostic code or surface form is added
 
 ### Independent review record
 
-Not yet run.
+First review, 2026-12-30 (KST), of `84278142`, by an agent that did not write the proposal. It ran the prototype on cases of its own and found no reversed entry and no question for the owner. It would accept the text after findings 1 to 5. Dispositions:
+
+| Finding                                                                                                                      | Disposition                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1. Blocking. Two loops that changed places looked like two loops with other turns.                                           | Fixed: rule 4 pairs equal loops first, and pairs none when it cannot tell. |
+| 2. Blocking. The last function that begins above a loop is not always its function.                                          | Fixed: the compiler gives the function and the depth.                      |
+| 3. Blocking. Two functions of one name were paired by position.                                                              | Fixed: rule 3 has the file, and equal functions first.                     |
+| 4. Blocking. `no number changed` was false for the numbers as written, and hid a refused target.                             | Fixed: the words of rule 9, the note of rule 8, and rule 14.               |
+| 5. Blocking. A change of the compiler looked like a change of the edit.                                                      | Fixed: rule 11. Its limit is in the rule.                                  |
+| 6. A function with no name was keyed by its line.                                                                            | Fixed: rule 3.                                                             |
+| 7. The documented command can write UTF-16 in Windows PowerShell 5.1.                                                        | Fixed: rule 1. PowerShell itself did not run.                              |
+| 8 and 9. Two files of other names, and files with errors, had no true line.                                                  | Fixed: rule 2.                                                             |
+| 10 and 11. The limit of the numbers of a function, and the changes of GLSL, had no line.                                     | Fixed: rules 7 and 10.                                                     |
+| 12. Rule 13 was not complete.                                                                                                | Fixed: rule 14.                                                            |
+| 13. A bound that became unknown looked like a saving, one word for an entry of one side, and a last line with no comparison. | Fixed: rules 3 and 6. The last line stands only after a comparison.        |
+| Prototype: a malformed report stopped the command with an exception.                                                         | Fixed: each value that the comparison reads is checked.                    |
+
+Second review, 2026-12-30 (KST), of the text after these corrections and of the prototype at `c660bb45`, by the same agent. It would accept the text after four corrections, with no third full review. All ten findings are applied:
+
+| Finding                                                                                    | Disposition                                          |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| 1. Blocking. Equal inner loops of two outer loops that changed places were paired by line. | Fixed: the first step of rule 4 has all numbers.     |
+| 2. Blocking. Two functions of one name and one length were confused.                       | Fixed: rule 3 has all numbers.                       |
+| 3. Blocking. Two unknown bounds were an equal number of turns.                             | Fixed: the order of rule 4, and only a known number. |
+| 4. Blocking. A file that had an error was compared with another file.                      | Fixed: rule 2.                                       |
+| 5. The line about GLSL did not see the form of a loop.                                     | Fixed, and rule 7 names what is left out.            |
+| 6. A class with no name kept its line.                                                     | Fixed.                                               |
+| 7. Loops were paired across functions of one name.                                         | Fixed: inside one pair of functions.                 |
+| 8. A file with an error on both sides, or in an import, had no true line.                  | Fixed: rule 2.                                       |
+| 9. The last step of rule 3 could be read in two ways.                                      | Fixed.                                               |
+| 10. Example 1 and its test were two programs.                                              | Fixed: the test holds the program of the example.    |
 
 ### Approval and plan record
 
 The owner approved the order "speed, then the comparison before and after, then the check that the result stayed the same" on 2026-12-29 (KST): "네". The agent then showed the numbers of example 1 in a shorter layout and asked the two questions above, with `--against` and the saved report as the recommendation. It said that it writes the proposal and implements it on that answer. The owner answered on 2026-12-30 (KST): "추천대로". The answer covers the merge of this proposal and of an implementation that adds no other name (OD-14, change 4).
 
-The agent decided rules 2 to 13 after that, from a prototype on the two examples and on the forest engine. The layout above differs from the one that the owner saw: it has both targets, and it uses the columns of the existing report.
+The agent decided rules 2 to 14 after that, from a prototype on the two examples and on the forest engine. The layout above differs from the one that the owner saw: it has both targets, and it uses the columns of the existing report.
 
 ## What it owes downstream
 
