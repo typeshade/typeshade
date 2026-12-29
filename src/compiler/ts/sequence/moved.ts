@@ -57,6 +57,11 @@ export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt
   return all;
 }
 
+export function inTheUnitNamed(unit: string, statements: readonly Stmt[]): Stmt[] {
+  for (const s of statements) marks(s)[UNIT] = unit;
+  return [...statements];
+}
+
 export function heldForOrder(statement: Stmt): Stmt {
   marks(statement)[HELD] = true;
   return statement;
@@ -65,6 +70,11 @@ export function heldForOrder(statement: Stmt): Stmt {
 export function readAtCall(e: Expr): Expr {
   marks(e)[LIVE] = true;
   return e;
+}
+
+export function readAsWritten(read: Expr, value: Expr): Expr {
+  const { [LIVE]: _, ...rest } = value as Expr & Marks;
+  return isReadAtCall(read) ? readAtCall(rest as Expr) : (rest as Expr);
 }
 
 export function readOnReceiver(e: Expr, absent: Expr): Expr {

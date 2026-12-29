@@ -91,10 +91,7 @@ describe('an array method on a captured array in a closure of a kernel function 
   it.each([
     ['a conditional', `const r = i > 1 ? ${sum} : 0.;`],
     ['the right of an &&', `const r = i > 1 && ${sum} > 0. ? 1. : 0.;`],
-    ['an operand before it', `const r = n + ${sum};`],
-    ['a compound assignment', `let r = 0.; n += ${sum};`],
-    ['an index of the target', `let q = [0., 0.]; q[i32(n) % 2] = ${sum}; const r = q[0];`],
-  ])('refuses a callback that writes a local that %s decides or reads', (_name, body) => {
+  ])('refuses a callback that writes a local that %s decides', (_name, body) => {
     bothRefuse(
       program(kernel(`const g = (): f32 => { let n = 0.; ${body} return n + r; }; out[i] = g();`)),
       'TS8099',
@@ -107,8 +104,36 @@ describe('an array method on a captured array in a closure of a kernel function 
     );
   });
 
+  it.each([
+    ['an operand before it', `const r = n + ${sum};`],
+    ['a compound assignment', `let r = 0.; n += ${sum};`],
+    ['an index of the target', `let q = [0., 0.]; q[i32(n) % 2] = ${sum}; const r = q[0];`],
+  ])(
+    'gives the value of TypeScript where the callback writes a local that %s reads',
+    (_name, body) => {
+      agrees(
+        kernel(`const g = (): f32 => { let n = 0.; ${body} return n + r; }; out[i] = g();`),
+        args,
+      );
+      agrees(kernel(`let n = 0.; ${body} out[i] = n + r;`), args);
+    },
+  );
+
   const three = 'out: array<f32>, xs: array<f32>, ys: array<f32>';
   const threeArrays = [...args, ramp(4, 0.25)];
+
+  it.each([
+    [
+      'an element that may be the written one',
+      'let c: array<f32, 2> = [0., 3.]; out[i] = c[i % 2] + xs.reduce((a, x) => { c[0] += 1.; return a + x; }, 0.);',
+    ],
+    [
+      'the start value of the method around it',
+      'let c = 1.; const r = xs.reduce((a, x) => a + x, c + ys.reduce((a, y) => { c += 1.; return a + y; }, 0.)); out[i] = r + c;',
+    ],
+  ])('gives the value of TypeScript for a method on the right of %s', (_name, body) => {
+    agrees(kernel(body, three), threeArrays);
+  });
 
   it.each([
     [
@@ -126,23 +151,18 @@ describe('an array method on a captured array in a closure of a kernel function 
       '',
       'const p = (): f32 => { ys.fill(2.); return 1.; }; out[i] = p() + ys.reduce((a, y) => a + y, 0.);',
     ],
-    [
-      'an element that may be the written one',
-      '',
-      'let c: array<f32, 2> = [0., 3.]; out[i] = c[i % 2] + xs.reduce((a, x) => { c[0] += 1.; return a + x; }, 0.);',
-    ],
-    [
-      'the start value of the method around it',
-      '',
-      'let c = 1.; const r = xs.reduce((a, x) => a + x, c + ys.reduce((a, y) => { c += 1.; return a + y; }, 0.)); out[i] = r + c;',
-    ],
-    [
-      'the choice of a function value',
-      '',
-      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
-    ],
-  ])('refuses a method that would move past %s', (_name, module, body) => {
-    bothRefuse(program(`${module}\n${kernel(body, three)}`), 'TS8099', order('an array of "f"'));
+  ])('gives the value of TypeScript on the CPU tier on the right of %s', (_name, module, body) => {
+    const source = program(`${module}\n${kernel(body, three)}`);
+    const { result, editor } = bothHalves(source);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(['TS8070']);
+    expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
+    expect(cpuArrays(result.module, threeArrays)).toEqual(typescriptArrays(source, threeArrays));
+  });
+
+  it('refuses a method that the choice of a function value may not run', () => {
+    const body =
+      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;';
+    bothRefuse(program(kernel(body, three)), 'TS8099', order('an array of "f"'));
   });
 
   it.each([

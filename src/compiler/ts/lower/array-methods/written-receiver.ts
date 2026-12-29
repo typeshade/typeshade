@@ -19,7 +19,7 @@ import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
 import { push } from './push.js';
 
-const EVERY_ELEMENT = new Set<Method>(['forEach', 'reduce', 'map']);
+export const EVERY_ELEMENT: ReadonlySet<Method> = new Set<Method>(['forEach', 'reduce', 'map']);
 
 export interface CallbackSite {
   readonly receiver: Expression;
