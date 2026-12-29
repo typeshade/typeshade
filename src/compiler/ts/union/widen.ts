@@ -7,10 +7,10 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { once } from '../lower/optional-values/operands.js';
 import { isOptional, optionalAbsence, optionalInner } from '../optional.js';
-import { presentFlagOf, valueOf, zeroOfInner } from '../optional/values.js';
-import { tagOfValue } from './coerce.js';
+import { presentFlagOf, presentOf, valueOf, zeroOfInner } from '../optional/values.js';
+import { tagOfValue, withUnionTag } from './coerce.js';
 import { tagsLeft } from './read.js';
-import { absentTagOf, isUnion, unionMembers, unionSlotName, unionTagCount } from './registry.js';
+import { absentTagOf, isUnion, unionMembers, unionSlotName } from './registry.js';
 
 function tagsIn(from: ShaderType, to: ShaderType, left: number): readonly number[] | undefined {
   const [members, wanted] = [unionMembers(from), unionMembers(to)];
@@ -26,38 +26,65 @@ function tagsIn(from: ShaderType, to: ShaderType, left: number): readonly number
 
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 
+const mapped = (tag: Expr, tags: readonly number[]): Expr => {
+  if (tags.every((to, from) => to === from)) return tag;
+  const cases = tags.slice(0, -1).map((to, from) => [from, lit(Math.max(to, 0))] as const);
+  return {
+    op: 'matchExpr',
+    type: u32T,
+    scrutinee: tag,
+    cases,
+    default: lit(Math.max(tags.at(-1)!, 0)),
+  };
+};
+
+const choose = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
+  op: 'select',
+  type: u32T,
+  cond,
+  ifTrue,
+  ifFalse,
+});
+
+const tagOf = (union: Expr): Expr => ({ op: 'member', type: u32T, base: union, field: 'tag' });
+
+const slotsOf = (union: Expr, wanted: ShaderType, tags: readonly number[], scope: LoweringScope) =>
+  unionMembers(wanted)!.map<Expr>((type, i) => {
+    const from = tags.indexOf(i);
+    return from < 0
+      ? zeroOfInner(type, (name) => scope.structByName(name))
+      : { op: 'member', type, base: union, field: unionSlotName(from) };
+  });
+
 function ofOptional(held: Expr, wanted: ShaderType, scope: LoweringScope): Expr | undefined {
   const inner = optionalInner(held.type)!;
   const absence = optionalAbsence(held.type)!;
-  const at = tagOfValue(unionMembers(wanted)!, inner);
   const [undefinedTag, nullTag] = [absentTagOf(wanted, 'undefined'), absentTagOf(wanted, 'null')];
   const taken = [(absence & 1) === 0 || undefinedTag, (absence & 2) === 0 || nullTag];
-  if (at < 0 || taken.includes(undefined)) return undefined;
-  const choose = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
-    op: 'select',
-    type: u32T,
-    cond,
-    ifTrue,
-    ifFalse,
-  });
+  const value = valueOf(held, inner);
+  const tags = isUnion(inner) ? tagsIn(inner, wanted, ~0) : undefined;
+  const at = tagOfValue(unionMembers(wanted)!, inner);
+  if ((tags === undefined && at < 0) || taken.includes(undefined)) return undefined;
   const isNull: Expr = { op: 'member', type: boolT, base: held, field: 'isNull' };
   const absent =
     absence === 3
       ? choose(isNull, lit(nullTag!), lit(undefinedTag!))
       : lit(absence === 2 ? nullTag! : undefinedTag!);
+  const present = tags === undefined ? lit(at) : mapped(tagOf(value), tags);
+  const slots =
+    tags === undefined
+      ? unionMembers(wanted)!.map((type, i) =>
+          i === at ? value : zeroOfInner(type, (name) => scope.structByName(name)),
+        )
+      : slotsOf(value, wanted, tags, scope);
   return {
     op: 'construct',
     type: wanted,
-    args: [
-      choose(presentFlagOf(held), lit(at), absent),
-      ...unionMembers(wanted)!.map((type, i) =>
-        i === at ? valueOf(held, type) : zeroOfInner(type, (name) => scope.structByName(name)),
-      ),
-    ],
+    args: [choose(presentFlagOf(held), present, absent), ...slots],
   };
 }
 
-export function widenedUnion(
+function widenedUnion(
   value: Expr,
   wanted: ShaderType | undefined,
   node: Expression,
@@ -77,29 +104,42 @@ export function widenedUnion(
   if (tags === undefined) return value;
   const held = once(value, node, sourceFile, scope, diagnostics);
   if (held === undefined) return undefined;
-  const tag: Expr = { op: 'member', type: u32T, base: held, field: 'tag' };
-  const last = unionTagCount(value.type) - 1;
-  const slots = unionMembers(wanted)!.map<Expr>((type, i) => {
-    const from = tags.indexOf(i);
-    return from < 0
-      ? zeroOfInner(type, (name) => scope.structByName(name))
-      : { op: 'member', type, base: held, field: unionSlotName(from) };
-  });
-  const cases = tags.slice(0, last).map((to, from) => [from, lit(Math.max(to, 0))] as const);
   return {
     op: 'construct',
     type: wanted!,
-    args: [
-      tags.every((to, from) => to === from)
-        ? tag
-        : {
-            op: 'matchExpr',
-            type: u32T,
-            scrutinee: tag,
-            cases,
-            default: lit(Math.max(tags[last]!, 0)),
-          },
-      ...slots,
-    ],
+    args: [mapped(tagOf(held), tags), ...slotsOf(held, wanted!, tags, scope)],
   };
 }
+
+export function intoUnion(
+  value: Expr | undefined,
+  wanted: ShaderType | undefined,
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const tagged = withUnionTag(value, wanted, scope);
+  return tagged && widenedUnion(tagged, wanted, node, sourceFile, scope, diagnostics);
+}
+
+export function intoOptionalUnion(
+  value: Expr,
+  wanted: ShaderType,
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const inner = optionalInner(wanted);
+  if (!isUnion(inner)) return value;
+  const held = intoUnion(value, inner, node, sourceFile, scope, diagnostics);
+  return held && typeKey(held.type) === typeKey(inner!) ? presentOf(wanted, held) : held;
+}
+
+export const unionHolds = (
+  wanted: ShaderType | undefined,
+  value: Expr,
+  scope: LoweringScope,
+): boolean =>
+  isUnion(wanted) && isOptional(value.type) && ofOptional(value, wanted!, scope) !== undefined;

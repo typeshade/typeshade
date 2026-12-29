@@ -17,6 +17,8 @@ import {
   isConditionalExpression,
   isContinueStatement,
   isDefaultClause,
+  isForOfStatement,
+  isForStatement,
   isFunctionLike,
   isIfStatement,
   isReturnStatement,
@@ -24,6 +26,8 @@ import {
   isStringLiteralLikeNode,
   isSwitchStatement,
   isThrowStatement,
+  isVariableDeclarationList,
+  isVariableStatement,
 } from 'typescript/ast/is';
 import {
   conditionFacts,
@@ -33,6 +37,7 @@ import {
   switchScrutinee,
   type Reading,
 } from './condition.js';
+import { boundNames } from '../patterns/bound-names.js';
 import { fullMask } from './classes.js';
 import { assignedMaskAt } from './assigned.js';
 import { writesKey } from './writes.js';
@@ -80,20 +85,45 @@ function clauseMask(
   return { mask, regions };
 }
 
-export function tagMaskAt(node: Expression, key: string, reading: Reading): number {
+function declaresIn(at: Node, name: string): boolean {
+  const lists =
+    isBlock(at) || isSourceFile(at) || isCaseClause(at) || isDefaultClause(at)
+      ? at.statements.filter(isVariableStatement).map((s) => s.declarationList)
+      : (isForStatement(at) || isForOfStatement(at)) &&
+          at.initializer !== undefined &&
+          isVariableDeclarationList(at.initializer)
+        ? [at.initializer]
+        : [];
+  return lists.some((l) => l.declarations.some((d) => boundNames(d.name).includes(name)));
+}
+
+type Unseen = (regions: readonly Node[]) => boolean;
+
+export function tagMaskAt(
+  node: Expression,
+  key: string,
+  reading: Reading,
+  mayWrite: Unseen = () => false,
+): number {
   const root = key.split('.')[0]!;
   let mask = fullMask(reading.count);
-  if (key === root) mask &= assignedMaskAt(node, root) ?? mask;
+  if (key === root && !mayWrite([node.getSourceFile()])) mask &= assignedMaskAt(node, root) ?? mask;
   const guard = (cond: Expression, side: 't' | 'f', regions: readonly Node[]): void => {
     const facts = conditionFacts(cond, key, reading);
-    if (facts !== undefined && !writesKey(regions, key)) mask &= facts[side];
+    if (facts !== undefined && !writesKey(regions, key) && !mayWrite([cond, ...regions]))
+      mask &= facts[side];
   };
   let child: Node = node;
   for (let at: Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
     if (isFunctionLike(at)) break;
     if (isCaseClause(at) || isDefaultClause(at)) {
       const held = clauseMask(at, key, reading);
-      if (held !== undefined && !writesKey(held.regions, key)) mask &= held.mask;
+      if (
+        held !== undefined &&
+        !writesKey(held.regions, key) &&
+        !mayWrite([at.parent.parent, ...held.regions])
+      )
+        mask &= held.mask;
     }
     if (isIfStatement(at)) {
       if (child === at.thenStatement) guard(at.expression, 't', [at.thenStatement]);
@@ -116,6 +146,7 @@ export function tagMaskAt(node: Expression, key: string, reading: Reading): numb
           guard(s.expression, 't', region);
       }
     }
+    if (declaresIn(at, root)) break;
   }
   return mask;
 }

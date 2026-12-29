@@ -5,8 +5,8 @@ import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { isOneType, settleUnion, withOneKeyMember } from './union/map.js';
-import { unionAbsence, unionMembers } from './union/registry.js';
+import { heldMembers, isOneType, settleUnion, withOneKeyMember } from './union/map.js';
+import { unionAbsence } from './union/registry.js';
 import { mapFunctionTypeNode } from './function-values/written-type.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -632,7 +632,7 @@ function mapUnion(
   const written = members.flatMap((m): readonly (ShaderType | undefined)[] => {
     const t = literalBase(m) ?? mapType(m, sourceFile, undefined, resolving, sizeOverrides);
     absence |= (optionalAbsence(t) ?? 0) | unionAbsence(t);
-    return unionMembers(t) ?? [optionalInner(t) ?? t];
+    return heldMembers(optionalInner(t) ?? t, members.length === 1);
   });
   const mapped = withOneKeyMember(written);
   const optional = absence !== 0;

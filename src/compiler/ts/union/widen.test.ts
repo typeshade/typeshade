@@ -54,6 +54,11 @@ describe('a value of a union goes into a union that holds its members', () => {
   for (const [name, declared, body] of [
     ['as an argument', '', 'return named(some(x));'],
     [
+      'also an optional that a variable or a parameter holds',
+      'function p(o?: f32): f32 { return named(o); }',
+      'const o: f32 | undefined = x > 1. ? undefined : x; const v: K | f32 | undefined = o; return named(v) + 100. * p(o);',
+    ],
+    [
       'as a result, a field, a list element and an assigned value',
       `interface I { r: A | C }
 function m(x: f32): A | C { return some(x); }`,
@@ -107,6 +112,62 @@ describe('a union that a test left with some members', () => {
     ],
   ] as const)
     it(name, () => runsAsTypeScript(`${made}\n${declared}`, body));
+});
+
+describe('a test holds only where nothing can write the value after it', () => {
+  const made = `type M = i32 | f32 | K;
+function nu(x: f32): M { if (x > 1.) { return key(x); } return x; }
+class H { r: M; constructor(r: M) { this.r = r; } set(): f32 { this.r = key(0.); return 1.; } }
+function run(g: () => f32): f32 { return g(); }`;
+  const local = 'let r: M = nu(0.5); const go = (): f32 => { r = key(0.); return 1.; };';
+  for (const [name, body] of [
+    [
+      'and not for another variable of the same name',
+      `const r = nu(x); let s = 0.; if (typeof r !== 'string') { const l: array<M, 1> = [nu(2.)]; for (const r of l) { s += r === 0. ? 1. : 2.; } const r = nu(2.); s += r === 0. ? 10. : 20.; } return s;`,
+    ],
+    [
+      'and not after a call in the condition',
+      `${local} if (typeof r !== 'string' && go() > 0.) { return r === 0. ? 1. : 2.; } return 0.;`,
+    ],
+    [
+      'and not after a call of a second name or of a passed closure',
+      `${local} const g2 = go; if (typeof r !== 'string') { run(go); return r === 0. ? 1. : 2.; } g2(); return 0.;`,
+    ],
+    [
+      'and not after a write through a second name of the object',
+      `const h = new H(nu(0.5)); const p = h; if (typeof h.r === 'string') { return 7.; } p.r = key(0.); return h.r === 0. ? 1. : 2.;`,
+    ],
+    [
+      'and not after a method of a second name of the object',
+      `const h = new H(nu(0.5)); const p = h; if (typeof h.r !== 'string' && p.set() > 0.) { return h.r === 0. ? 1. : 2.; } return 0.;`,
+    ],
+  ] as const)
+    it(name, () => runsAsTypeScript(made, body));
+});
+
+describe('a named union beside undefined stays an optional of it', () => {
+  const made = `interface I { r?: A }
+function g(x: f32): A | undefined { return x > 1.5 ? undefined : some(x); }
+function own(r?: A): f32 { return named(r); }`;
+  for (const [name, body] of [
+    [
+      'so an omittable field and parameter take it',
+      'const o: I = { r: g(x) }; return named(o.r) + 10. * own(g(x)) + 100. * own();',
+    ],
+    [
+      'so ??= and an assignment narrow it',
+      'let r = g(x); r ??= some(0.5); let s: A | undefined; s = some(x); const q = (r: A): f32 => named(r); return q(r) + q(s);',
+    ],
+    [
+      'and a choice with undefined keeps its state',
+      'const a = x > 1. ? g(x) : undefined; return a === undefined ? 1. : 2.;',
+    ],
+    [
+      'and it goes into a wider union',
+      'const o = g(x); const w: C | A | undefined = o; return named(w);',
+    ],
+  ] as const)
+    it(name, () => runsAsTypeScript(made, body));
 });
 
 describe('a union that the wanted union cannot hold is refused', () => {
