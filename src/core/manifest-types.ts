@@ -104,7 +104,7 @@ export interface PackGlCompute {
     readonly name: string;
     readonly format: string;
     readonly access: 'read' | 'write' | 'read_write';
-    readonly dim?: '2d-array';
+    readonly dim?: '2d-array' | '3d';
     readonly texel: 'float' | 'sint' | 'uint';
     readonly size: string;
   }[];

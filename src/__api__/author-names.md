@@ -8,7 +8,7 @@ the array methods `ArrayOps` picks. `src/author-names.test.ts` fails when this f
 library disagree. `scripts/changes.ts` reads this file on both sides of a diff: a name it
 gains needs an accepted proposal that lists the name under `names:` (changes/README.md).
 
-## Declared names — 287
+## Declared names — 288
 
 ```
 AnyClass
@@ -258,6 +258,7 @@ texture_depth_multisampled_2d
 texture_multisampled_2d
 texture_storage_2d
 texture_storage_2d_array
+texture_storage_3d
 transpose
 trunc
 u32

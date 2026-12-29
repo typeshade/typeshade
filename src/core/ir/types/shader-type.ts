@@ -106,7 +106,7 @@ export type ShaderType =
   // (Rule 10.5), so the GLSL backend fails closed, as it does for storage buffers and atomics.
   | {
       readonly kind: 'storage-texture';
-      readonly dim: '2d' | '2d-array';
+      readonly dim: '2d' | '2d-array' | '3d';
       readonly format: StorageTextureFormat;
       readonly access: StorageTextureAccess;
     }

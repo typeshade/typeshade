@@ -6,6 +6,7 @@ import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
 import { runMoved } from './run-moved.js';
+import { overTheOldList } from './old-objects.js';
 import type { Fn } from './writes.js';
 
 type For = Extract<Stmt, { s: 'for' }>;
@@ -18,11 +19,12 @@ function stepOf(update: Stmt, fn: Fn): Stmt[] {
 }
 
 export function seqLoop(
-  s: For,
+  written: For,
   seqBody: (body: readonly Stmt[]) => readonly Stmt[],
   out: Stmt[],
   fn: Fn,
 ): void {
+  const s = overTheOldList(written, out, fn);
   runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
   const pre: Stmt[] = [];
   fn.runStatement(s.init, pre);

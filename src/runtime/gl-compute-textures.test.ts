@@ -1,3 +1,4 @@
+// Verifies: Rule 11.11.
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mock } from 'bun:test';
 import * as glComputeModule from '../core/gl-compute.js';
@@ -37,6 +38,12 @@ declare const photo: texture_3d<f32>;
 declare const out: storage<array<f32>, "read_write">;
 @compute([1]) export function main(gid: builtin<"global_invocation_id">) {
   out[gid.x] = textureLoad(photo, vec3i(0), 0).x;
+}
+`);
+const STORED_3D = compiled(`"use typeshade";
+declare const img: texture_storage_3d<"r32float", "write">;
+@compute([1]) export function main(gid: builtin<"global_invocation_id">) {
+  textureStore(img, vec3i(0), vec4f(1.));
 }
 `);
 const CUBE = compiled(`"use typeshade";
@@ -115,6 +122,15 @@ describe('a texture of the dispatch that is not sampled', () => {
       width: 3,
       height: 2,
     });
+  });
+
+  it('refuses a texture_storage_3d binding, which the tier does not bind yet', async () => {
+    const { rt, pipeline } = await setup(STORED_3D);
+    const img = rt.texture({ size: [2, 2], format: 'r32float', storage: true });
+    const f = rt.frame();
+    expect(() => f.dispatch(pipeline, { img } as never, 1)).toThrow(
+      'binding "img" (texture_storage_3d<r32float, write>) is 3D, and a Texture of the WebGL2 runtime is 2D: a texture_storage_3d is not supported yet on the WebGL2 tier (Rule 11.11).',
+    );
   });
 
   it('takes the host own texture of a dimension other than 2D as it is', async () => {

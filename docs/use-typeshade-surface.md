@@ -6138,6 +6138,27 @@ export function paint(gid: builtin<"global_invocation_id">): void {
 textureStore(dst, at, vec4<f32>(uv.x, uv.y, 0.5, 1.0));
 ```
 
+**A 3D storage texture** (change 0226) is `texture_storage_3d<F, A>`. `textureStore` and
+`textureLoad` take a `vec3i` or `vec3u` coordinate, and `textureDimensions` gives a `vec3u`, so a
+volume has no layers and no level. The formats and the access modes are those of the 2D form, and
+the host binds a `Texture` or view with `dimension: '3d'` (§69). `texture_storage_1d` is not
+supported yet. The WebGL2 program runtime does not take a 3D one yet (change 0226, stage 2), though
+its pass program and executor do. A kernel function takes no 3D storage texture yet (§65).
+
+```ts
+declare const density: texture_storage_3d<"rgba16float", "write">;
+
+@compute([4, 4, 4])
+export function fill(id: builtin<"global_invocation_id">): void {
+  textureStore(density, id, vec4(1.));
+}
+```
+
+```wgsl
+@group(0) @binding(0) var density: texture_storage_3d<rgba16float, write>;
+textureStore(density, id, vec4<f32>(1.0));
+```
+
 **WGSL only.** GLSL ES 3.00 has no image load/store at all — that is ES 3.10 — so a module
 carrying one emits WGSL alone, as a storage buffer or an atomic does; `compile()` emits no GLSL
 text for it, and a storage texture on the WebGL2 tier is a runtime texture (§69, Rule 11.11). Measured on a driver
@@ -6147,7 +6168,8 @@ layout qualifier: not supported`, and asking for the extension that would bring 
 
 **On WebGL2, a compute entry's storage texture is memory.** A compute entry still runs on
 WebGL2 (change 0054, fifth amendment): its pass program holds each storage texture it reaches
-as a memory root of words, four a texel, the texels in row order and layer after layer. The
+as a memory root of words, four a texel, the texels in row order and layer after layer, or for a
+3D texture slice after slice. The
 executor reads the texture into the root before the first pass and draws the root back into the
 texture after the last, so a store takes the write log and the phased order every other store
 takes (§25). A store outside the texture is dropped, and a load outside it reads the nearest
@@ -6473,9 +6495,9 @@ opaque black, a depth gather the far plane (four 1s — nothing occludes), a gat
 is the gate's evidence on the Tint half.
 
 **Not here, by the audit's word.** The offset variants of every sampling builtin,
-`textureNumLevels`, `textureSampleBaseClampToEdge`, `texture_external`, the storage 1d and 3d
-textures: the spec audit lists each with its portability, and they become their own items
-rather than riding this one. `u32` array indices and levels, where WGSL takes either integer,
+`textureNumLevels`, `textureSampleBaseClampToEdge`, `texture_external`, the storage 1d texture:
+the spec audit lists each with its portability, and they become their own items rather than
+riding this one. `u32` array indices and levels, where WGSL takes either integer,
 were on this list until §42 took them.
 `textureNumSamples` and `texture_depth_multisampled_2d` were on this list until §37 took them.
 
@@ -7175,7 +7197,7 @@ coordinate; got vec2i.`, and `textureLoad(t, vec2(0., 0.), 0)` is `textureLoad o
 texture_2d<f32> takes an integer coordinate, an i32 or a u32; got vec2.` A storage texture
 is checked like every other one, where its coordinate was previously left to nobody:
 `textureStore(dst, vec3i(0, 0, 0), …)` on a `texture_storage_2d` is `takes a vec2 coordinate;
-got vec3i.`
+got vec3i.`, and a `vec2` on a `texture_storage_3d` is `takes a vec3 coordinate; got vec2u.`
 
 A bare number is still retargeted rather than refused, because a literal has no type of its own
 on this surface: `textureSampleLevel(t, s, uv, 0)` emits `0.0`, `textureLoad(t, c, 0)` emits the
@@ -7513,7 +7535,8 @@ is refused like every other texture level.
 
 `textureNumLayers` on a `texture_storage_2d_array` answered `takes a sampled texture; … has no
 sampler`, which is the wrong answer and the wrong reason. It is a `u32` now, and a storage
-texture with no layers is told so in its own words. WGSL-only, like the rest of the storage
+texture with no layers is told so in its own words: for a `texture_storage_3d`, that
+`textureDimensions(t).z` is its slice count. WGSL-only, like the rest of the storage
 family: `compile()` emits no GLSL text for an image load or store (§33).
 
 ### Either integer as a texel coordinate
@@ -10571,7 +10594,10 @@ while the import and a kernel function that reaches no symbol work.
 A function that takes an array with no size, `array<T>`, or a 2D storage texture,
 `texture_storage_2d<F, A>` (change 0077), and is exported is a **kernel function** (Rule 8.22).
 A sampled texture alone makes none: an exported helper that reads one stays a helper an entry
-calls. Its array is the caller's storage, read and written in place (§70, change 0142); each `for` at the
+calls. A `texture_storage_2d_array`, `texture_storage_3d` or `texture_1d` parameter of a kernel
+function is refused as not supported yet (Rule 8.23); use such a texture in a `@compute` entry
+through a `declare const` binding. Its array is the caller's storage, read and written in place
+(§70, change 0142); each `for` at the
 top level of its body is a loop that can run on the GPU, one invocation per iteration, when the
 compiler proves that no iteration touches what another one does. No `compute` call, no binding and no
 `global_invocation_id` is written:
@@ -12488,7 +12514,7 @@ await frame.submit(); // console lines print here
   into nothing, as on WebGPU; a `Buffer` of scalars is the array it holds, and a dispatch that
   writes it writes back into it, which `read()` returns. Overrides are pinned in the pass program, one for
   each set of values. A 2D texture the entry reads is a runtime texture or a `WebGLTexture`, read
-  with the sampler its calls pass it, as a draw reads one. A 2D array, 3D or cube texture is a
+  with the sampler its calls pass it, as a draw reads one. A 2D array, 3D or cube sampled texture is a
   `WebGLTexture` made for `TEXTURE_2D_ARRAY`, `TEXTURE_3D` or `TEXTURE_CUBE_MAP`, since a runtime
   texture is 2D. A depth texture is read through the comparison sampler its calls pass it, the
   shadow sampler GLSL ES 3.00 fuses the two into (a runtime sampler made with `compare`, or a
@@ -12498,7 +12524,8 @@ await frame.submit(); // console lines print here
   texture is a runtime texture of the binding's format, which `device.texture({ storage: true })`
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
-  (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
+  (Rule 11.11), since the runtime has no way to learn its size, and so are a `texture_storage_2d_array` and a
+  `texture_storage_3d`, since a runtime texture is 2D there. The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
   `configure({ runtime })` takes no WebGL2 context.
@@ -12680,6 +12707,9 @@ await frame.submit(); // console lines print here
   one binding each read their own (a camera per layer, say); a `Buffer` is one buffer every
   draw shares. A value that is no array is passed as plain data at each draw (change 0138,
   Amendment A11, Q3). A frame that repeats its shapes creates no GPU object.
+- **A storage binding takes one dimension** (change 0226). On WebGPU a `Texture`, or a view of
+  one, must have the binding's dimension (2D, 2D array or 3D); another is a `TypeError`. A host's
+  own `GPUTexture` keeps WebGPU's validation.
 - **Bindings are typed from the manifest** (change 0030). A module's default export carries the
   bindings each entry reaches (§64), and the runtime carries them through: `device.load(program)` is
   a `Program` of them, `compute(entry)` a pipeline of that entry's bindings, `render(state)` one
@@ -13551,7 +13581,12 @@ and names each element as the loop finds it. An index in the array's place that 
 or a holder of it (`xs = …`, `h.ps = …` in a loop over `h.ps`) is `TS8099`, not supported yet
 (change 0142, stage 2). Over objects, so is a body that puts another object at an element
 (`xs[k] = new P()`), or that hands the array to a function or a method that writes it. The
-sentence names the loop over the indexes to write in its place. A loop name over objects that
+sentence names the loop over the indexes to write in its place. Where a function that the body
+calls assigns the array, the loop goes on over the array from before. It is refused where the body
+also writes an element and does not leave the loop, or, in a loop over objects, where any path
+of the body writes one. An index that puts
+another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
+writes an element. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
