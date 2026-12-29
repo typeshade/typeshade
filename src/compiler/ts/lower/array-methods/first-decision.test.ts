@@ -1,6 +1,10 @@
-// Verifies: Rule 7.9, Rule 8.22
+// Verifies: Rule 7.9, Rule 8.18, Rule 8.22
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse } from '../../../../testing/both-halves.js';
+import { CpuTexture } from '../../../../core/cpu-texture.js';
+import { compileModule } from '../../../../core/oracle.js';
+import { lowerKernel, lowerKernelGl } from '../../../../core/passes/kernel-lower.js';
+import { proveKernels } from '../../../../core/passes/parallel-loop.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import {
   agrees,
   cpuArrays,
@@ -20,6 +24,11 @@ const kernel = (body: string, before = ''): string =>
 
 const NEXT = 'let c = 1.; const next = (d: f32): f32 => { c += d; return c; };';
 const END = 'out[i] = r + c * 100.;';
+
+const MAY_NOT_RUN =
+  'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
+  'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
+  'a const in a statement of its own first.';
 
 describe('a predicate that writes, on an array of a kernel function (issue #3404)', () => {
   it.each([
@@ -131,9 +140,219 @@ describe('a predicate that writes, on an array of a kernel function (issue #3404
     bothRefuse(
       program(kernel(`${NEXT} const r = i > 0 && xs.some((x) => next(x) > 4.) ? 1. : 2.; ${END}`)),
       'TS8099',
-      'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
-        'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
-        'a const in a statement of its own first.',
+      MAY_NOT_RUN,
     );
+  });
+});
+
+const BESIDE =
+  'so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.';
+const withEffect = (line: number, method: string): string =>
+  `This loop runs on the CPU because line ${line} calls "${method}" with a function that has an effect: it writes outside itself, logs, calls the host or has a cast that can fail. So whether an element is read depends on the ones before it. Put the effect in a forEach or a loop of its own.`;
+const over = (body: string, params = 'out: array<f32>, xs: array<f32>', before = ''): string =>
+  program(`${before}export function f(${params}) { ${body} }`);
+const messages = (source: string): readonly string[] =>
+  bothTake(source, { allowedWarnings: ['TS8070'] }).result.diagnostics.map((d) => d.message);
+
+describe('the effects of a callback on an array of a kernel function (issue #3411)', () => {
+  const elements = [0.5, 3, -1, 3];
+
+  const cycle = `let g = 0.;
+function down(n: i32): f32 { if (n > 0) { return up(n - 1); } g += 1.; return g; }
+function up(n: i32): f32 { return down(n - 1); }
+`;
+
+  it('keeps the order of a method whose function writes through a call cycle', () => {
+    const source = over(
+      'g = 1.; out[0] = down(0) * 1000. + g * 100. + xs.reduce((a, x) => a + up(1), 0.); out[1] = g;',
+      undefined,
+      cycle,
+    );
+    const two = [zeros(2), elements] as unknown as Arrays;
+    const { result, compiler } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    expect(cpuArrays(result.module, two)).toEqual(typescriptArrays(source, two));
+    expect(cpuArrays(result.module, two)[0]).toEqual([2218, 6]);
+  });
+
+  it('refuses a method whose function writes through a call cycle where it may not run', () => {
+    bothRefuse(
+      over(
+        'out[0] = xs.reduce((a, x) => a + down(0), 0.) + (xs[0] > 9. ? xs.reduce((a, x) => a + up(1), 0.) : 0.);',
+        undefined,
+        cycle,
+      ),
+      'TS8099',
+      MAY_NOT_RUN,
+    );
+  });
+
+  const T = 't: texture_storage_2d<"r32float", "read_write">';
+  const put = 'textureStore(t, vec2u(k, 0), vec4(7.));';
+  const stored = (source: string): readonly [number, readonly number[]] => {
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    const t = new CpuTexture(4, 1, 'r32float');
+    const out = [0];
+    compileModule(module).fns['f']!(out, t as never, elements);
+    return [out[0]!, [0, 1, 2, 3].map((x) => t.load([x, 0])[0]!)];
+  };
+  const params = `out: array<f32>, ${T}, xs: array<f32>`;
+
+  it.each([
+    ['itself', '', `(x, j) => { const k = u32(j); ${put} return x > 2.; }`, ''],
+    [
+      'through a closure of a closure',
+      `const p = (k: u32): void => { ${put} }; const q = (k: u32): f32 => { p(k); return 1.; };`,
+      '(x, j) => q(u32(j)) * x > 2.',
+      '',
+    ],
+    [
+      'through a function of the module',
+      '',
+      '(x, j) => p(t, u32(j)) * x > 2.',
+      `function p(${T}, k: u32): f32 { ${put} return 1.; }\n`,
+    ],
+  ])('stores no texel after the element that decides, %s', (_form, helper, callback, before) => {
+    const source = over(`${helper} const b = xs.some(${callback});`, params, before);
+    expect(stored(source)[1]).toEqual([7, 7, 0, 0]);
+  });
+
+  it('reads a texel on the left of a method before the method stores it', () => {
+    const source = over(
+      `const k = 0; out[0] = textureLoad(t, vec2u(0, 0)).x * 100. + xs.reduce((a, x) => { ${put} return a + x; }, 0.);`,
+      params,
+    );
+    expect(stored(source)).toEqual([5.5, [7, 0, 0, 0]]);
+  });
+
+  it.each([
+    ['a closure', `const st = (x: f32): f32 => { ${put} return x; };`, 'st(x)', ''],
+    [
+      'a function',
+      '',
+      'st(t, x)',
+      `function st(${T}, x: f32): f32 { const k = 0; ${put} return x; }\n`,
+    ],
+  ])('reads that texel first where %s stores it', (_form, closure, call, before) => {
+    const source = over(
+      `const k = 0; ${closure} out[0] = textureLoad(t, vec2u(0, 0)).x * 100. + xs.reduce((a, x) => a + ${call}, 0.);`,
+      params,
+      before,
+    );
+    expect(stored(source)).toEqual([5.5, [7, 0, 0, 0]]);
+  });
+
+  it.each([
+    ['stores a texel', `const p = (k: u32): f32 => { ${put} return 1.; };`, ''],
+    ['logs', 'const p = (k: u32): f32 => { console.log(k); return 1.; };', ''],
+    ['orders memory', 'const p = (k: u32): f32 => { storageBarrier(); return 1.; };', ''],
+    ['discards', 'const p = (k: u32): f32 => { if (k > 9) { discard; } return 1.; };', ''],
+    [
+      'calls the host',
+      'const p = (k: u32): f32 => h(f32(k));',
+      '/** @pure */\ndeclare function h(x: f32): f32;\n',
+    ],
+    [
+      'has a checked cast',
+      'const p = (k: u32): f32 => { const a = make(k); return (a as D).w; };',
+      'class A { v: f32 = 1.; }\nclass D extends A { w: f32 = 5.; }\nclass E extends A { z: f32 = 6.; }\nfunction make(k: u32): A { if (k > 2) { return new E(); } return new D(); }\n',
+    ],
+  ])('refuses a method whose function %s where it may not run', (_effect, helper, before) => {
+    bothRefuse(
+      over(
+        `${helper} const r = xs[0] > 9. ? xs.reduce((a, x, j) => a + p(u32(j)), 0.) : 0.;`,
+        params,
+        before,
+      ),
+      'TS8099',
+      MAY_NOT_RUN,
+    );
+  });
+
+  it('logs for no element after the one that decides', () => {
+    const source = over('out[0] = xs.some((x) => { console.log(x); return x > 2.; }) ? 1. : 2.;');
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    const logged: unknown[] = [];
+    const { fns } = compileModule(module, { consoleSink: (entry) => logged.push(entry.args) });
+    fns['f']!([0], elements);
+    expect(logged).toEqual([[0.5], [3]]);
+  });
+
+  it.each([
+    ['only up to the element that decides', 'xs.some((x) => h(x) > 2.) ? 1. : 2.', [0.5, 3]],
+    [
+      'in the order of the statement',
+      'h(9.) + xs.reduce((a, x) => a + h(x), 0.)',
+      [9, 0.5, 3, -1, 3],
+    ],
+  ])('calls the host %s', (_how, value, want) => {
+    const source = over(`out[0] = ${value};`, undefined, 'declare function h(x: f32): f32;\n');
+    const { result, compiler } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    const seen: unknown[] = [];
+    const h = (x: unknown): number => (seen.push(x), x as number);
+    compileModule(result.module, { externs: { h } }).fns['f']!([0], elements);
+    expect(seen).toEqual(want);
+  });
+
+  it('keeps a predicate that only reads a set a reduction', () => {
+    const source = over(
+      'out[0] = xs.some((x) => s.has(x)) ? 1. : 2.;',
+      'out: array<f32>, xs: array<u32>, s: Set<u32>',
+    );
+    const { module } = bothTake(source).result;
+    const verdicts = proveKernels(module).find((p) => p.fn === 'f')!.loops;
+    expect(verdicts.map((v) => v.ok && v.reductions.length)).toEqual([1]);
+  });
+});
+
+describe('the sentence of a loop that stops at the element that decides', () => {
+  it.each(['some', 'every', 'findIndex', 'findLastIndex'])('names %s and its effect', (method) => {
+    const source = over(`let c = 1.; const b = xs.${method}((x) => { c += 1.; return x > 2.; });`);
+    expect(messages(source)).toEqual([withEffect(2, method)]);
+  });
+
+  it.each([
+    [
+      'a return of a method',
+      'if (out[i] > 3.) { return ys.some((x) => x > 1.); } out[i] = 1.;',
+      'returns from inside it',
+    ],
+    [
+      'a break beside a method with an effect',
+      'let c = 1.; const b = xs.some((x) => { c += 1.; return x > 1.; }); if (b) { break; } out[i] = c;',
+      'breaks out of it',
+    ],
+  ])('names what the author wrote for %s', (_form, body, how) => {
+    const source = program(
+      `export function f(out: array<f32>, xs: array<f32>): boolean { const ys: array<f32, 2> = [1., 2.]; for (let i: u32 = 0; i < out.length; i++) { ${body} } return false; }`,
+    );
+    expect(messages(source)).toEqual([
+      `This loop runs on the CPU because line 2 ${how}, ${BESIDE}`,
+    ]);
+  });
+
+  it('names each loop for a method and a break of the author on one line', () => {
+    const source = over(
+      'let c = 1.; const b = xs.some((x) => { c += 1.; return x > 2.; }); for (let i: u32 = 0; i < out.length; i++) { if (i > 1) { break; } out[i] = c; }',
+    );
+    expect(messages(source)).toEqual([
+      withEffect(2, 'some'),
+      `This loop runs on the CPU because line 2 breaks out of it, ${BESIDE}`,
+    ]);
+  });
+
+  it('leaves the loop to the CPU on both GPU tiers', () => {
+    const source = over(
+      'let c = 1.; const b = xs.some((x) => { c += 1.; return x > 2.; }); out[0] = c;',
+    );
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    const f = module.funcs.find((x) => x.name === 'f')!;
+    const proof = proveKernels(module).find((p) => p.fn === 'f')!;
+    expect(proof.loops.map((v) => !v.ok && v.refusal)).toMatchObject([
+      { rule: 'R2', why: 'search', method: 'some' },
+    ]);
+    expect(lowerKernel(f, module, proof)).toHaveProperty('noGpu');
+    expect(lowerKernelGl(f, module, proof)).toHaveProperty('noWebgl2');
   });
 });

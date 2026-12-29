@@ -153,6 +153,8 @@ class Wording {
           ? `${why} it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.`
           : `${why} "${this.text(r.at) ?? 'its step'}" does not step through a range of indices. Step by adding a constant.`;
       case 'R2':
+        if (r.why === 'search')
+          return `${why} ${this.line(r.at)} calls "${r.method}" with a function that has an effect: it writes outside itself, logs, calls the host or has a cast that can fail. So whether an element is read depends on the ones before it. Put the effect in a forEach or a loop of its own.`;
         return r.why === 'return'
           ? `${why} ${this.line(r.at)} returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.`
           : `${why} ${this.line(r.at)} breaks out of it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.`;

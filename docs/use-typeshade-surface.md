@@ -11026,6 +11026,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.` |
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
+| R2   | `This loop runs on the CPU because line 5 calls "some" with a function that has an effect: it writes outside itself, logs, calls the host or has a cast that can fail. So whether an element is read depends on the ones before it. Put the effect in a forEach or a loop of its own.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
 | R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
@@ -11209,12 +11210,18 @@ Both loops run on the GPU: the first writes `out` at `i`, and the second reduces
 tree order of a reduction (Rule 7.2). `some`, `every` and `includes` are an `|` and an `&` over
 every element, and `findIndex`, `indexOf` and their `Last` forms a `min` or a `max` of the index,
 which give the answer of the first element that decides. `fill(v)` writes each element at its
-own index. A predicate that writes a variable, itself or through a function that it calls, runs
-in order and only up to the element that decides, as in ECMAScript: with `xs = [4, 2, 3, 1]` and
-`let c = 1.;`, `xs.some((x) => { c += x; return c > 4.; })` leaves `c` at 5. A `reduce` whose function is
-no reduction, `(a, x) => x - a`, runs on the CPU with `TS8070`. A function handed over ends in
-its one `return`: one that returns from inside its body is refused, since it is written into
-the loop.
+own index. A `reduce` whose function is no reduction, `(a, x) => x - a`, runs on the CPU with
+`TS8070`. A function handed over ends in its one `return`: one that returns from inside its body is
+refused, since it is written into the loop.
+
+A predicate that has an effect runs in order and only up to the element that decides, as in
+ECMAScript: with `xs = [4, 2, 3, 1]` and `let c = 1.;`, `xs.some((x) => { c += x; return c > 4.; })`
+leaves `c` at 5, and `findLastIndex` reads from the end. An effect is a write outside the function (a
+variable, a field, an element, a texel or an atomic), a call of `console`, a call of a host
+function, or a checked `as` cast that can fail, in the function itself or in a function it calls.
+Such a loop runs on the CPU with `TS8070`. Inside a loop that runs on the GPU, it runs whole in each
+invocation. A method whose function has an effect is refused with `TS8099` where the expression may
+not run it, `c ? xs.reduce(…) : 0.`.
 
 **A push.** A loop appends to an array parameter with `out.push(v)` (change 0078), as a
 statement, any number of times in an iteration and in any branch, with `v` of the array's

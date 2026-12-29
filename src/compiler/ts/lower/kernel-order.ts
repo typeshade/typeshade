@@ -3,7 +3,7 @@ import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { movedTempOf } from '../sequence/moved.js';
 import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
-  KernelAccess,
+  type KernelAccess,
   mayHold,
   meet,
   noAccesses,
@@ -19,11 +19,14 @@ export interface LoopOrder {
   readonly waits: boolean;
 }
 
-export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): LoopOrder {
+export function orderOfLoops(
+  st: Stmt,
+  loops: (e: Expr) => FuncDecl | undefined,
+  access: KernelAccess,
+): LoopOrder {
   const refused: Call[] = [];
   const objects: Place[] = [];
   let waits = false;
-  const access = new KernelAccess();
   let staying = noAccesses();
   const take = (e: Call, conditional: boolean): void => {
     const { reads, writes } = access.of(e);
@@ -92,8 +95,7 @@ export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined)
   return { refused, waits };
 }
 
-export function clash(unit: readonly Stmt[]): boolean {
-  const access = new KernelAccess();
+export function clash(unit: readonly Stmt[], access: KernelAccess): boolean {
   const temps = new Set(unit.map(movedTempOf));
   const apart = (places: readonly Place[]): Place[] => places.filter(([root]) => !temps.has(root));
   const all = unit.map((s) => {

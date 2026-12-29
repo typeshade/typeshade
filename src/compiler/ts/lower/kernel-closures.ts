@@ -32,12 +32,12 @@ function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
   }
 }
 
-function writeLoops(f: FuncDecl): readonly KernelInlineGap[] {
+function writeLoops(f: FuncDecl, access: KernelAccess): readonly KernelInlineGap[] {
   const gaps: KernelInlineGap[] = [];
   const names = new Map<string, string>();
   const params = f.params.map((p) => p.name);
   const inlining = { frame: sourceSpanOf(f), scopes: [] };
-  const body = inlineKernelMethods(f.body, params, gaps, names, inlining);
+  const body = inlineKernelMethods(f.body, params, gaps, names, inlining, access);
   (f as { body: readonly Stmt[] }).body = body;
   const source = kernelSourceNames.get(f);
   if (source !== undefined)
@@ -71,8 +71,9 @@ export function lowerFunctionsWithKernelLoops(
   );
   const kernels = funcs.filter((f) => f.kernel === true);
   takeWrittenArraysByReference(closures);
+  const access = new KernelAccess();
   for (const f of [...closures, ...kernels])
-    for (const g of writeLoops(f))
+    for (const g of writeLoops(f, access))
       diagnostics.push(
         diagnosticAtSpan(
           sourceFile,

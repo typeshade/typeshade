@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
+import { namesCallerMemory } from './caller-memory.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
@@ -21,7 +22,7 @@ export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   'collectionSize',
 ]);
 
-const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
+export const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...BARRIER_INTRINSICS,
   'workgroupUniformLoad',
 ]);
@@ -74,7 +75,7 @@ function addWrite(name: string, inoutParams: ReadonlySet<string>, out: OwnWrites
 }
 
 const inoutParamsOf = (f: FuncDecl): ReadonlySet<string> =>
-  new Set(f.params.filter((p) => p.mode === 'inout').map((p) => p.name));
+  new Set(f.params.filter(namesCallerMemory).map((p) => p.name));
 
 function directWrites(
   f: FuncDecl,
@@ -128,7 +129,7 @@ export interface WriteFacts {
 }
 
 export function writeFacts(f: FuncDecl): WriteFacts {
-  const owned = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
+  const owned = new Set<string>(f.params.filter((p) => !namesCallerMemory(p)).map((p) => p.name));
   collectLocals(f.body, owned);
   const inoutParams = inoutParamsOf(f);
   const calls: (Expr & { op: 'call' })[] = [];
@@ -149,7 +150,7 @@ function rootsWrittenThrough(
   const roots: string[] = [];
   for (const [i, p] of params.entries()) {
     const arg = call.args[i];
-    if (p.mode !== 'inout' || !throughParams.has(p.name) || arg === undefined) continue;
+    if (!namesCallerMemory(p) || !throughParams.has(p.name) || arg === undefined) continue;
     const root = targetRoot(arg);
     if (root.op === 'varref' || root.op === 'param') roots.push(root.name);
   }
@@ -383,7 +384,7 @@ function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): str
   const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];
   return params.flatMap((p, at) => {
     const arg = x.args[at];
-    const root = p.mode === 'inout' && arg !== undefined ? targetRoot(arg) : undefined;
+    const root = namesCallerMemory(p) && arg !== undefined ? targetRoot(arg) : undefined;
     return root?.op === 'varref' || root?.op === 'param' ? [root.name] : [];
   });
 }

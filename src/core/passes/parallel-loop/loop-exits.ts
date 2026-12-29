@@ -1,5 +1,6 @@
 import type { Stmt } from '../../ir/nodes.js';
 import type { SourceSpan } from '../../ir/span.js';
+import { searchLeftBy } from '../../ir/search-exit.js';
 import { sourceSpanOf } from '../../ir/span.js';
 import { eachExpr } from '../../ir/visit.js';
 import { isBarrierIntrinsic } from '../../intrinsics.js';
@@ -8,6 +9,14 @@ import { isHostCall } from '../../ir/host-functions.js';
 import type { LoopRefusal, Ctx } from './types.js';
 import { walk, exprsOf } from './statement-walk.js';
 
+function breakRefusal(st: Stmt): LoopRefusal {
+  const method = searchLeftBy(st);
+  const at = sourceSpanOf(st);
+  return method === undefined
+    ? { rule: 'R2', why: 'break', at }
+    : { rule: 'R2', why: 'search', method, at };
+}
+
 export function earlyExit(body: readonly Stmt[]): LoopRefusal | undefined {
   const visit = (sts: readonly Stmt[], nested: boolean): LoopRefusal | undefined => {
     for (const st of sts) {
@@ -15,7 +24,7 @@ export function earlyExit(body: readonly Stmt[]): LoopRefusal | undefined {
         case 'return':
           return { rule: 'R2', why: 'return', at: sourceSpanOf(st) };
         case 'break':
-          if (!nested) return { rule: 'R2', why: 'break', at: sourceSpanOf(st) };
+          if (!nested) return breakRefusal(st);
           break;
         case 'if':
           for (const a of st.arms) {

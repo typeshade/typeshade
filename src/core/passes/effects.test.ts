@@ -5,7 +5,9 @@
 // emitted `main_k` body was empty.
 
 import { describe, expect, it } from 'bun:test';
+import { bothTake } from '../../testing/both-halves.js';
 import { compile } from '../../compiler/ts/compile.js';
+import { emitModuleAt } from '../backends/wgsl.js';
 import {
   DISCARD_EFFECT,
   SYNC_WRITE,
@@ -377,5 +379,23 @@ function pure(x: f32): f32 { return x * 2.; }
     inheritEffects(m, view);
     expect(fnWrites(m)).toBe(writes);
     expect(fnWrites(view)).toBe(writes);
+  });
+});
+
+describe('a store through a texture parameter is an effect of the call (#3425)', () => {
+  const TEXTURE = 'texture_storage_2d<"rgba8unorm", "write">';
+
+  it('keeps a storing call in a loop that may run zero times', () => {
+    const { module } = bothTake(`"use typeshade";
+declare const t: ${TEXTURE};
+function p(q: ${TEXTURE}, i: u32): f32 { textureStore(q, vec2u(i, 0), vec4(1.)); return 1.; }
+@compute([1])
+export function main(id: builtin<"global_invocation_id">) {
+  for (let i: u32 = 0; i < id.x; i++) { const r = p(t, 1); if (r > 3.) { break; } }
+}`).result;
+    expect([...fnWrites(module).get('p')!]).toEqual(['q']);
+    const [before, inside] = emitModuleAt(module, 'O2').split(/for \(/);
+    expect(before!.slice(before!.indexOf('fn main'))).not.toContain('p(t');
+    expect(inside).toContain('p(t, 1u)');
   });
 });

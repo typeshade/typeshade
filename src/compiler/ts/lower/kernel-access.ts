@@ -1,6 +1,8 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { atomicWriteRoot } from '../../../core/passes/effects.js';
+import { CHECK_FN } from '../../../core/check-message.js';
+import { namesCallerMemory } from '../../../core/passes/caller-memory.js';
+import { atomicWriteRoot, HOST_STATE, SYNC_INTRINSICS } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils/statements.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
@@ -9,6 +11,7 @@ export type Place = readonly string[];
 
 const ANY = '*';
 const OF_MODULE = 'module ';
+const HOST: Place = [OF_MODULE + HOST_STATE];
 const COMPONENTS = ['xyzw', 'rgba'];
 
 export interface Accesses {
@@ -54,8 +57,10 @@ export const meet = (a: readonly Place[], b: readonly Place[]): boolean =>
 export const mayHold = (outer: Place, inner: Place): boolean =>
   outer.length <= inner.length && meet([outer], [inner]);
 
-const byReference = (call: Call, i: number): Place | undefined =>
-  call.declRef?.params[i]?.mode === 'inout' ? placeOf(call.args[i]!) : undefined;
+function byReference(call: Call, i: number): Place | undefined {
+  const param = call.declRef?.params[i];
+  return param !== undefined && namesCallerMemory(param) ? placeOf(call.args[i]!) : undefined;
+}
 
 export function readPartsAt(call: Call, i: number): Expr[] {
   const a = call.args[i]!;
@@ -68,8 +73,17 @@ function distinct(places: readonly Place[]): Place[] {
   return [...new Map(places.map((p) => [p.join(' '), p])).values()];
 }
 
+const isSeenOutside = (call: Call): boolean =>
+  call.host === true ||
+  (call.declRef === undefined &&
+    (call.fn === CHECK_FN || SYNC_INTRINSICS.has(call.fn) || call.fn.startsWith('console.')));
+
+const sizeOf = ({ reads, writes }: Accesses): number => reads.length + writes.length;
+
 export class KernelAccess {
   private readonly summaries = new Map<FuncDecl, Accesses>();
+  private readonly unsettled = new Set<FuncDecl>();
+  private readsUnsettled = false;
 
   of(call: Call): Accesses {
     const out = this.ofBody(call);
@@ -81,6 +95,7 @@ export class KernelAccess {
     const out = noAccesses();
     const root = atomicWriteRoot(call);
     if (root !== undefined) out.writes.push([root]);
+    if (isSeenOutside(call)) out.writes.push(HOST);
     const fn = call.declRef;
     if (fn === undefined) return out;
     const params = new Map(fn.params.map((p, i) => [p.name, i]));
@@ -109,8 +124,32 @@ export class KernelAccess {
 
   private summary(fn: FuncDecl): Accesses {
     const known = this.summaries.get(fn);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      this.readsUnsettled ||= this.unsettled.has(fn);
+      return known;
+    }
+    const outermost = this.unsettled.size === 0;
+    this.unsettled.add(fn);
     this.summaries.set(fn, noAccesses());
+    this.summaries.set(fn, this.summarize(fn));
+    if (outermost) this.settle();
+    return this.summaries.get(fn)!;
+  }
+
+  private settle(): void {
+    for (let grew = this.readsUnsettled; grew;) {
+      grew = false;
+      for (const fn of this.unsettled) {
+        const next = this.summarize(fn);
+        grew ||= sizeOf(next) > sizeOf(this.summaries.get(fn)!);
+        this.summaries.set(fn, next);
+      }
+    }
+    this.unsettled.clear();
+    this.readsUnsettled = false;
+  }
+
+  private summarize(fn: FuncDecl): Accesses {
     const all = noAccesses();
     for (const s of fn.body) this.gatherStmt(s, all);
     const locals = new Set<string>();
@@ -125,9 +164,7 @@ export class KernelAccess {
           return KERNEL_LOOPS.has(fn) ? [place] : [[OF_MODULE + name!, ...rest]];
         }),
       );
-    const out = { reads: outside(all.reads), writes: outside(all.writes) };
-    this.summaries.set(fn, out);
-    return out;
+    return { reads: outside(all.reads), writes: outside(all.writes) };
   }
 
   private gather(e: Expr, out: Accesses): void {
@@ -152,6 +189,7 @@ export class KernelAccess {
       const place = placeOf(s.target);
       if (place !== undefined) out.writes.push(place);
     }
+    if (s.s === 'discard') out.writes.push(HOST);
     eachStmtExpr(
       s,
       (e) => this.gather(e, out),
