@@ -13748,7 +13748,10 @@ of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
-`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
+`v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
+it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14756,7 +14759,8 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A subclass may declare a key field with fewer keys than
+its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

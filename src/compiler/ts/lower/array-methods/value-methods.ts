@@ -13,6 +13,7 @@ import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
 import { SELF } from '../../receiver-name.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
+import { isReplacedBeforeTheLoop } from './replaced-receiver.js';
 import { push } from './push.js';
 import { isNewObject } from '../../new-object.js';
 import { refuseSearchReadings } from './search-readings.js';
@@ -165,7 +166,12 @@ export function lowerValueMethod(
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  const mayBeReplaced = fixed && rootBinding?.kind === 'modvar' && scope.runsCode(value);
+  const isInMemory = rootBinding?.kind === 'binding' && method !== 'fill';
+  const mayBeReplaced =
+    fixed &&
+    ((rootBinding?.kind === 'modvar' && scope.runsCode(value)) ||
+      ((rootBinding?.kind === 'modvar' || isInMemory) &&
+        isReplacedBeforeTheLoop(node, callee.expression, sourceFile)));
   if (global && !mayBeReplaced) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
