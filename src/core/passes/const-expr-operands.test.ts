@@ -60,8 +60,16 @@ const settleSigned = (e: Expr, consts: ConstDecl[] = []): Expr =>
   (settleBody(e.type, [{ s: 'return', expr: e }], consts, i32T)[0] as { expr: Expr }).expr;
 
 describe('a float operand that is no const-expression the pass evaluates is left as it is', () => {
-  it('a float operation over constants keeps its rounding to the target', () => {
-    const e = bin('/', X, toU(bin('-', f(0), f(1))));
+  it('a float operation over constants keeps its rounding to the target, in a `let` where it is zero', () => {
+    const divisor = toU(bin('-', f(0), f(1)));
+    const [bound, last] = settleBody(u32T, [{ s: 'return', expr: bin('/', X, divisor) }]);
+    expect(bound).toMatchObject({ s: 'let', expr: divisor });
+    const name = (bound as { name: string }).name;
+    expect(last).toMatchObject({ s: 'return', expr: { op: 'binop', b: { op: 'varref', name } } });
+  });
+
+  it('a float operation over constants stays where WGSL takes it', () => {
+    const e = bin('/', X, toU(bin('-', f(3), f(1))));
     expect(settle(e)).toEqual(e);
   });
 

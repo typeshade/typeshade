@@ -26,6 +26,7 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 ## Conventions
 
 - `workflows/ci-unit.yml` takes inputs `documents` and `shards`. `workflows/ci.yml` calls it in the job `unit-pinned`. The package depends on `typescript@7.1.2` (change 0198), so no job swaps the version.
+- `workflows/ci.yml` and `workflows/ci-unit.yml` set `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME`, so a fetch that stalls for 60 s fails and `actions/checkout` tries it again. A called workflow does not get the `env` of its caller, so each file sets both.
 - `workflows/publish.yml` job `verify` calls `workflows/ci.yml` by `workflow_call`. Do not copy the checks into `workflows/publish.yml`.
 - The composite action has inputs `event`, `base` and `title`, and the output `move` (`none`, `comments` or `pure`). `workflows/ci.yml`, `workflows/downstream.yml` and `workflows/package-smoke.yml` call it in a job named `scope`.
 - The job `consumer-types` of `workflows/ci.yml` runs `../scripts/consumer-gate.ts --tsc <tsc>` with TypeScript 5.9.3 and 6.0.3 (7.1.2 runs in `bun run build`), on the source entries and on `dist/` installed under the publish manifest with `skipLibCheck: false`. It is not a required check. The versions are literals of that job.

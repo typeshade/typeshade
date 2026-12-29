@@ -6,6 +6,7 @@
 // const-fold) collapses a whole nested literal tree in a single traversal. The
 // IR is treated as immutable: every helper returns a new node, never mutates.
 
+import { memberOn } from '../../ir/lanes.js';
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { bodyHasRaw } from './dce.js';
@@ -49,7 +50,7 @@ export function mapExpr(e: Expr, f: (e: Expr) => Expr): Expr {
       r = { ...e, args: e.args.map((a) => mapExpr(a, f)) };
       break;
     case 'member':
-      r = { ...e, base: mapExpr(e.base, f) };
+      r = memberOn(e, mapExpr(e.base, f));
       break;
     case 'index':
       r = { ...e, base: mapExpr(e.base, f), idx: mapExpr(e.idx, f) };

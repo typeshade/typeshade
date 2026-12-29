@@ -1,5 +1,6 @@
 // Implements: Rule 4.2 (docs/language-design.md; traced in reqs/).
 
+import { LANE_FAMILIES } from '../../../core/ir/lanes.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ClassDeclaration,
@@ -90,7 +91,7 @@ interface Expected {
 
 function vectorMember(vector: string, member: string): Expected | undefined {
   const [, size, suffix = ''] = VECTOR_NAME.exec(vector)!;
-  const families = ['xyzw', 'rgba'].map((letters) => letters.slice(0, Number(size)));
+  const families = LANE_FAMILIES.map((letters) => letters.slice(0, Number(size)));
   const of = (letters: string): boolean => [...member].every((c) => letters.includes(c));
   if (member.length < 1 || member.length > 4 || !families.some(of)) return undefined;
   const element = { '': 'f32', i: 'i32', u: 'u32', b: 'bool', f64: 'f64' }[suffix]!;

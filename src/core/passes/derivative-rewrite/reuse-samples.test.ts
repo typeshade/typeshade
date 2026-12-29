@@ -305,7 +305,7 @@ describe('a sample that the derivative rewrite reads early is not read again (is
   it('writes the shader of the issue with the early read in the branch', () => {
     const fs = wgslOf(compiled(ISSUE).wgsl);
     const [, name] = /let (\w+) = textureSample\(t, s, uv\);/.exec(fs)!;
-    expect(fs).toContain(`, ${name}.r)`);
+    expect(fs).toContain(`, ${name}.x)`);
     expect(fs.indexOf(`let ${name}`)).toBeLessThan(fs.indexOf('if ('));
   });
 

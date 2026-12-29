@@ -1,3 +1,4 @@
+import { LANE_FAMILIES, SWIZZLE_NAME } from '../../core/ir/lanes.js';
 import type { SourceFile } from 'typescript/ast';
 import { isIdentifierText } from 'typescript/ast/scanner';
 import { SymbolFlags } from 'typescript/sync';
@@ -7,24 +8,14 @@ import type { ProgramView } from '../session/program-view.js';
 import { isPickHelper } from '../swizzle/vector-declarations.js';
 import { receiverAt } from './member-receiver.js';
 
-const LISTED_SWIZZLES: ReadonlySet<string> = new Set([
-  'x',
-  'y',
-  'z',
-  'w',
-  'r',
-  'g',
-  'b',
-  'a',
-  'xy',
-  'xyz',
-  'xyzw',
-  'rg',
-  'rgb',
-  'rgba',
-]);
-
-const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
+const LISTED_SWIZZLES: ReadonlySet<string> = new Set(
+  LANE_FAMILIES.flatMap((letters) => [
+    ...letters,
+    letters.slice(0, 2),
+    letters.slice(0, 3),
+    letters,
+  ]),
+);
 
 // Why: 7.1 adds the names inside computed keys (`[vecTag]`, `[Symbol.iterator]`) to a member list as globals, with this sort text.
 const GLOBALS_OR_KEYWORDS_SORT = '15';
@@ -71,5 +62,5 @@ export function completionEntryFilter(
   return (entry) =>
     entry.sortText !== GLOBALS_OR_KEYWORDS_SORT &&
     isIdentifierText(labelOf(entry).replace(/^#/, '')) &&
-    (!completesVectorMembers || !SWIZZLE.test(entry.name) || LISTED_SWIZZLES.has(entry.name));
+    (!completesVectorMembers || !SWIZZLE_NAME.test(entry.name) || LISTED_SWIZZLES.has(entry.name));
 }

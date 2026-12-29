@@ -23,6 +23,7 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import { isNumericLiteral, isStringLiteral } from 'typescript/ast/is';
+import { isSwizzle, swizzle } from '../../../core/ir/lanes.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f64T, i32T } from '../../../core/ir/types.js';
@@ -165,6 +166,8 @@ function lowerIndexOf(
     return undefined;
   }
   const list = inferredOfExpr(base);
+  if (isSwizzle(base) && idx.op === 'lit')
+    return swizzle(base, [Number(idx.value)], `[${String(idx.value)}]`);
   const read: Expr = { op: 'index', type: elem, base, idx };
   if (list?.list === undefined) return read;
   return markInferredRead(markCarriedRead(read, node, carriedOf(undefined, list)), node, list);

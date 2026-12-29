@@ -13,6 +13,6 @@ in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  vec3 rgb = (u.tint.rgb * uv.y);
-  _ret = vec4(rgb, u.tint.a);
+  vec3 rgb = (u.tint.xyz * uv.y);
+  _ret = vec4(rgb, u.tint.w);
 }

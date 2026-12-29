@@ -1,3 +1,4 @@
+import { fieldLanes } from '../ir/lanes.js';
 import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { BIT_COUNTS, TYPED_BIT_BUILTINS, bitBuiltin } from '../cpu-runtime/bit-builtins.js';
@@ -15,6 +16,7 @@ export interface Env {
   readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
   readonly round?: ((x: number) => number) | undefined;
+  readonly readsIntegerVectors?: boolean;
 }
 
 const SAME =
@@ -38,7 +40,6 @@ const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
   },
 );
 
-const SWIZZLE = 'xyzwrgba';
 export const I32_MIN = -2147483648;
 const I32_MAX = 2147483647;
 const U32_MAX = 4294967295;
@@ -48,6 +49,8 @@ const U32_MAX_F32 = 4294967040;
 function elemOf(t: ShaderType): string | undefined {
   return t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
 }
+
+const lanesOf = (t: ShaderType): number => (t.kind === 'vec' ? t.n : 1);
 
 export function zip(
   a: Components,
@@ -116,6 +119,14 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
         return converted(e.args[0]!, int, env);
+      if (
+        env.readsIntegerVectors &&
+        elemOf(t) === 'f32' &&
+        from &&
+        intElemOf(from) &&
+        lanesOf(from) === n
+      )
+        return env.round && constValue(e.args[0]!, env)?.map(env.round);
       const parts: number[] = [];
       for (const a of e.args) {
         const reinterprets = int !== undefined && intElemOf(a.type) !== undefined;
@@ -151,10 +162,15 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       if (e.base.type.kind !== 'vec') return undefined;
       const base = constValue(e.base, env);
       if (base === undefined) return undefined;
-      const picked = [...e.field].map((ch) => base[SWIZZLE.indexOf(ch) % 4]);
+      const picked = fieldLanes(e.field).map((lane) => base[lane]);
       return picked.every((v) => v !== undefined) ? (picked as number[]) : undefined;
     }
     case 'index': {
+      if (e.base.op === 'construct' && e.base.type.kind === 'array') {
+        const elements = e.base.args.map((a) => constValue(a, env));
+        const at = constValue(e.idx, env)?.[0];
+        return at === undefined || elements.includes(undefined) ? undefined : elements[at];
+      }
       if (e.base.type.kind !== 'vec') return undefined;
       const base = constValue(e.base, env);
       const i = base && constValue(e.idx, env);

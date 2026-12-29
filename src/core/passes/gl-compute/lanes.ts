@@ -1,3 +1,4 @@
+import { laneAt } from '../../ir/lanes.js';
 import type { Expr, StructDecl } from '../../ir/nodes.js';
 import { f32T, f64T, i32T, u32T, vec2fT, type ShaderType } from '../../ir/types.js';
 import { columnTypeOf } from '../../ir/types/column-type.js';
@@ -49,15 +50,10 @@ export class Lanes {
       }
       case 'vec':
         return Array.from({ length: t.n }, (_, k) =>
-          this.words(
-            { kind: 'scalar', scalar: t.elem },
-            member(v, 'xyzw'[k]!, { kind: 'scalar', scalar: t.elem }),
-          ),
+          this.words({ kind: 'scalar', scalar: t.elem }, laneAt(v, k)),
         ).flat();
       case 'vec64':
-        return Array.from({ length: t.n }, (_, k) =>
-          this.words(f64T, member(v, 'xyzw'[k]!, f64T)),
-        ).flat();
+        return Array.from({ length: t.n }, (_, k) => this.words(f64T, laneAt(v, k))).flat();
       case 'mat': {
         const col = columnTypeOf(t);
         return Array.from({ length: t.cols }, (_, c) =>
