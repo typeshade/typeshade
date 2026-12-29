@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
-import type { Expr, ModuleDecl } from '../ir/index.js';
+import { bothTake } from '../../testing/both-halves.js';
+import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { f32T } from '../ir/index.js';
 import { emitGlslModule } from '../backends/glsl.js';
 import { emitFuncs, emitModuleAt, wgslBackend } from '../backends/wgsl.js';
@@ -96,14 +97,45 @@ describe('a constant operation the target refuses is bound on every emit path', 
     ['n.wx[k]', 2],
     ['n.wzyx[k]', 4],
   ])('a write at %s, one past the swizzle, hides the lane from each target', (place, k) => {
-    const { module, diagnostics } = compile(`"use typeshade";
+    const { module } = bothTake(`"use typeshade";
 export function f(p: i32): f32 {
   let n = vec4(1., 2., 3., 4.);
   for (let k = ${k}; k < ${k + 1}; k++) { if (p > 5) { ${place} = 7.; } }
   return n.x + n.w;
-}`);
-    expect(diagnostics).toEqual([]);
+}`).result;
     for (const text of [emitModuleAt(module, 'O2'), emitGlslModule(module)])
       expect(text).toMatch(/_c(\d+) = [^;]*\[[24]\];[^]*n\[_c\1\] = 7\.0;/);
+  });
+
+  it.each([
+    ['x + sqrt(array<f32, 2>(-1., 1.)[0])', 'sqrt(-1'],
+    ['x + array<f32, 2>(1e38, 1.)[0] * 10.', '1e+39'],
+  ])('%s, an element of a list of constants, reaches the target as a name', (expr, folded) => {
+    const { module } = bothTake(`"use typeshade";
+export function f(x: f32): f32 { return ${expr}; }`).result;
+    const text = emitModuleAt(module, 'O2');
+    expect(text).toMatch(/let _c\d+ = /);
+    expect(text).not.toContain(folded);
+  });
+
+  it('divides by a zero of a list as by a written zero', () => {
+    const { module } = bothTake(`"use typeshade";
+export function f(x: i32): i32 { return x / array<i32, 2>(0, 1)[0]; }`).result;
+    expect(emitModuleAt(module, 'O2')).toContain('return x;');
+  });
+
+  it('keeps a call in another element of the list', () => {
+    const i32T: ShaderType = { kind: 'scalar', scalar: 'i32' };
+    const int = (value: number): Expr => ({ op: 'lit', type: i32T, value });
+    const bump: Expr = { op: 'call', type: i32T, fn: 'bump', args: [] };
+    const list: ShaderType = { kind: 'array', elem: i32T, size: 2 };
+    const picked: Expr = {
+      op: 'index',
+      type: i32T,
+      base: { op: 'construct', type: list, args: [int(0), bump] },
+      idx: int(0),
+    };
+    const quotient = handWritten({ op: 'binop', type: i32T, bop: '/', a: int(8), b: picked });
+    for (const [, emit] of paths) expect(emit(quotient)).toContain('bump()');
   });
 });

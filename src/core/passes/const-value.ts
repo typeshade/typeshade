@@ -156,9 +156,9 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     }
     case 'index': {
       if (e.base.op === 'construct' && e.base.type.kind === 'array') {
+        const elements = e.base.args.map((a) => constValue(a, env));
         const at = constValue(e.idx, env)?.[0];
-        const element = at === undefined ? undefined : e.base.args[at];
-        return element && constValue(element, env);
+        return at === undefined || elements.includes(undefined) ? undefined : elements[at];
       }
       if (e.base.type.kind !== 'vec') return undefined;
       const base = constValue(e.base, env);
