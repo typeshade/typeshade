@@ -110,7 +110,7 @@ function guardOne(
   const lead: Stmt[] = [];
   const once = (expr: Expr): Expr => {
     const n = name();
-    lead.push({ s: 'let', name: n, expr, ...span });
+    lead.push({ s: 'let', name: n, expr, ...(mustRunOnce(expr, funcs) ? span : {}) });
     return { op: 'varref', type: expr.type, name: n };
   };
   const valueFirst = mustRunOnce(st.expr, funcs);

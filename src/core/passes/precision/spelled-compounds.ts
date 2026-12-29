@@ -42,7 +42,7 @@ export function compoundsSpelledOut(m: ModuleDecl, f: FuncDecl): readonly Stmt[]
     const target = mapPlace(s.target, (idx) => {
       if (idx.op === 'lit') return idx;
       const name = fresh();
-      held.push({ s: 'let', name, expr: idx, ...(s.span !== undefined ? { span: s.span } : {}) });
+      held.push({ s: 'let', name, expr: idx });
       return { op: 'varref', type: idx.type, name };
     });
     return [...held, spelledOut(s, target)];

@@ -4,6 +4,7 @@ import { compileModuleJs, generateModuleJs } from '../../cpu-codegen.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { boolT, f32T, u32T, vec3fT } from '../../ir/index.js';
 import { compileModule } from '../../oracle.js';
+import { bothTake } from '../../../testing/both-halves.js';
 
 const named = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
 const lit = (type: ShaderType, value: number): Expr => ({ op: 'lit', type, value });
@@ -90,6 +91,20 @@ describe('the index of a compound assignment on the CPU engines (issue #3058)', 
     const asF32 = (e: Expr): ModuleDecl => moduleOf(list, [store], e);
     expect(onEachEngine(asF32(g))).toEqual(each(2));
     expect(onEachEngine(asF32(at(f32T, xs(list), lit(u32T, 1))))).toEqual(each(2));
+  });
+
+  it('prints once in a program that an author writes', () => {
+    const { module } = bothTake(`"use typeshade";
+function say(k: u32): u32 { console.log(k); return k; }
+export function f(x: f32): f32 { const a: array<f32, 3> = [1., 2., 3.]; a[say(1)] += x; return a[1]; }`).result;
+    for (const make of [compileModule, compileModuleJs]) {
+      const printed: unknown[] = [];
+      const consoleSink = (e: { readonly args: readonly unknown[] }): void => {
+        printed.push(...e.args);
+      };
+      const m = make(module, { precision: 'f32', consoleSink });
+      expect([m.fns['f']!(5), printed]).toEqual([7, [1]]);
+    }
   });
 
   it('is read before a value that changes the variable of the index', () => {
