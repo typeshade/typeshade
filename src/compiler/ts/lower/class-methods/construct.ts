@@ -126,12 +126,7 @@ function paramPropAssigns(
       base: selfRef(type, scope),
       field: p.name,
     });
-    return storeKeys(
-      place,
-      { op: 'param', type: p.type, name: p.name },
-      { from: p.type, to: stored },
-      scope,
-    );
+    return storeKeys(place, { op: 'param', type: p.type, name: p.name }, p.type, stored);
   });
 }
 
@@ -184,7 +179,7 @@ function initAssigns(
     }
     const target = (): Expr =>
       markInitializer({ op: 'member', type: stored, base: selfRef(type, scope), field: f.name }, f);
-    out.push(...storeKeys(target, init, { from: f.type, to: stored }, scope));
+    out.push(...storeKeys(target, init, f.type, stored));
   }
   return out;
 }

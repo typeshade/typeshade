@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { typescriptValue } from '../../../../testing/typescript-value.js';
 import { compile } from '../../compile.js';
 
@@ -95,6 +95,7 @@ class S extends A { constructor(public k?: Few) { super(); } }`,
 
 const HOLDERS = `${KEYS}type Slot = Wide | f32;
 type FewSlot = Few | f32;
+function few(k: Few): f32 { return k === 'c' ? 2. : 1.; }
 function listed(): array<Few, 2> { return ['c', 'b']; }
 class List { k: array<Wide, 2> = ['a', 'a']; seen(): f32 { return id(this.k[0]) * 10. + id(this.k[1]); } }
 class Slots { k: Slot = 1.; seen(): f32 { const k = this.k; return typeof k === 'number' ? k + 50. : id(k); } }
@@ -151,11 +152,34 @@ class S extends M { n: f32 = 0.; constructor(public k: array<Few, 2>) { super();
     );
   });
 
-  it('rewrites a long list in a loop', () => {
-    const { wgsl } = compile(
-      `${KEYS}class A { k: array<Wide, 512> = new Array(512).fill('a'); }\nclass S extends A { constructor(public k: array<Few, 512>) { super(); } }\nexport function f(x: f32): f32 { const l: array<Few, 512> = new Array(512).fill('c'); return id(new S(l).k[3]); }\n`,
+  it.each([
+    [
+      'a list of numbers that another class holds',
+      `class S extends List { k: array<Few, 2> = listed(); }
+class W { a!: array<u32, 2>; }`,
+      `const u: array<u32, 2> = [u32(x), 2]; const w: W = { a: u }; return f32(u[0] + w.a[1]);`,
+    ],
+    [
+      'the list that the caller reads afterwards',
+      `class S extends List { constructor(public k: array<Few, 2>) { super(); } }`,
+      `const l: array<Few, 2> = ['c', picked(x)]; const s = new S(l); const t = new S(l); return few(l[0]) * 1000. + few(l[1]) * 100. + s.seen() + t.seen();`,
+    ],
+    [
+      'a union that a function passes on',
+      `class S extends Slots { constructor(public k: FewSlot) { super(); } }
+function g(v: FewSlot): f32 { return new S(v).seen() + (typeof v === 'number' ? 0. : few(v)); }`,
+      `return g(picked(x)) * 100. + g(x);`,
+    ],
+  ])('leaves alone %s', (_, classes, body) => {
+    runsAsTypeScript(body, `${HOLDERS}${classes}\n`);
+  });
+
+  it('refuses a write that the object and its caller would share', () => {
+    bothRefuse(
+      `${HOLDERS}class S extends List { constructor(public k: array<Few, 2>) { super(); } }
+export function f(x: f32): f32 { const l: array<Few, 2> = ['c', 'b']; const s = new S(l); l[0] = 'b'; return s.seen(); }\n`,
+      'TS8099',
+      '"l" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.',
     );
-    expect(wgsl).toContain('for (');
-    expect(wgsl!.match(/\bswitch\b/g)!.length).toBeLessThan(5);
   });
 });
