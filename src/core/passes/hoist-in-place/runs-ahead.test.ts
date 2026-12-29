@@ -28,6 +28,7 @@ const rules = conditionalRules({
       { s: 'assign', target: n, expr: x },
       { s: 'return', expr: call('dpdx') },
     ]),
+    fn('loads', [{ s: 'return', expr: call('atomicLoad') }]),
     fn('plain', [{ s: 'return', expr: x }]),
   ],
 } as unknown as ModuleDecl);
@@ -44,6 +45,12 @@ describe('an arm that runs ahead of its switch (Rule 8.5)', () => {
   it('is no arm that changes a variable or only discards', () => {
     expect(ahead('writes')).toBe(false);
     expect(ahead('gone', true)).toBe(false);
+  });
+
+  it('is one that calls workgroupUniformLoad, and none that only loads an atomic', () => {
+    expect(ahead('workgroupUniformLoad')).toBe(true);
+    expect(ahead('atomicLoad')).toBe(false);
+    expect(ahead('loads')).toBe(false);
   });
 
   it('is a plain arm only where the nest is too deep', () => {
