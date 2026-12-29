@@ -285,12 +285,14 @@ export function lowerHeldCallStatement(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
-  const found = scope.tentatively(() => heldCallee(node.expression, sourceFile, scope, []));
+  const said: TsCompilerDiagnostic[] = [];
+  const found = scope.tentatively(() => heldCallee(node.expression, sourceFile, scope, said));
   const { value } = found;
   if (value === undefined) {
     found.drop();
     return undefined;
   }
+  diagnostics.push(...said);
   if (refusePassedArguments(node, value, sourceFile, scope, diagnostics))
     return { stmt: undefined };
   const body: HeldBody = (held, args, into) => {

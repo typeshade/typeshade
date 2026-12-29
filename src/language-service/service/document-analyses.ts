@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type { ProjectedAnnotations } from '../../compiler/ts/source-file/program-types.js';
 import { lastRunOf } from '../../compiler/ts/source-file/begin-run.js';
 import type { LanguageSession } from '../session/language-session.js';
 import type { ProgramPlan } from '../session/program-plan.js';
@@ -46,6 +47,14 @@ export class DocumentAnalyses {
     const entry = { key, analysis: analyzed.result, tree: analyzed.sourceFile };
     this.entries.set(uri, entry);
     return entry;
+  }
+
+  trialOf(
+    uri: string,
+    text: string,
+    projected: ProjectedAnnotations | undefined,
+  ): CompileTsSourceResult {
+    return this.analyze(text, uri, projected, this.session.importHooks()).result;
   }
 
   forgetClosed(): void {
