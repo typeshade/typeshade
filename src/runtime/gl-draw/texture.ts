@@ -63,15 +63,15 @@ export class GlTextureImpl implements Texture {
     this.#w = o.size[0];
     this.#h = o.size[1];
     this.#slices = volume ? (o.size[2] ?? 1) : undefined;
-    this.#tex = this.#make();
+    this.#tex = this.#make(this.#w, this.#h);
     this.track?.(this, true);
   }
 
   readonly format: string;
 
-  #make(): RhiTexture {
+  #make(width: number, height: number): RhiTexture {
     return this.d.rhi.createTexture({
-      size: [this.#w, this.#h, this.#slices ?? 1],
+      size: [width, height, this.#slices ?? 1],
       format: this.format,
       dimension: this.viewDimension,
       mipLevelCount: this.#levels,
@@ -127,9 +127,9 @@ export class GlTextureImpl implements Texture {
     if (width === this.#w && height === this.#h) return;
     checkResize(width, height, this.#levels);
     const old = this.#tex;
+    this.#tex = this.#make(width, height);
     this.#w = width;
     this.#h = height;
-    this.#tex = this.#make();
     if (this.#destroyed) {
       this.#destroyed = false;
       this.track?.(this, true);

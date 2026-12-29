@@ -53,6 +53,20 @@ describe('a 3D texture of the WebGL2 program runtime (change 0226)', () => {
     expect([t.width, t.height, t.mipLevelCount]).toEqual([7, 6, 1]);
   });
 
+  it.each([
+    ['2d', 8192, { size: [5, 3], format: 'rgba8unorm' } as TextureOptions],
+    ['3d', 257, VOLUME],
+  ])('keeps the size of a %s texture when resize() is refused', (_kind, over, options) => {
+    const { rt } = open({ parameters: { MAX_TEXTURE_SIZE: 4096, MAX_3D_TEXTURE_SIZE: 256 } });
+    const t = rt.texture(options);
+    const made = t.texture;
+    expect(() => t.resize(over, 3)).toThrow('at most');
+    expect([t.width, t.height]).toEqual([5, 3]);
+    expect(t.texture).toBe(made);
+    t.resize(8, 3);
+    expect([t.width, t.height]).toEqual([8, 3]);
+  });
+
   it('has a depth of 1 where the size gives two sides', () => {
     const { rt, of } = open();
     rt.texture({ size: [2, 2], dimension: '3d', format: 'rgba8unorm' });
