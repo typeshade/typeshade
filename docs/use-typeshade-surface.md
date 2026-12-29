@@ -13741,8 +13741,8 @@ another array in place, `xs[f()]`, reads the array from before too, and is `TS80
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
 `v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
-the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it and only
-one path of `f` replaces `xs`, it is `TS8099`. `xs.reduce(g, f())` walks the array from before where `f` replaces
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
 it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.

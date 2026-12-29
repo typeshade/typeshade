@@ -66,6 +66,11 @@ const readsBefore =
   `object, take the later argument in a const on a line of its own first. To read the object ` +
   `as it was, pass a copy of it.`;
 
+const readsLeft =
+  `an index that finds it may put another one in its place, and a later argument may write into ` +
+  `it. The function then reads the object from before, with what was written into it, which is ` +
+  `not supported yet. To read the new object, take the index in a const on a line of its own first.`;
+
 const readsUnsure =
   `a later argument may write into it. Which object it is depends on the run, so the function reads a copy from ` +
   `before that write, which is not supported yet. To read what the later argument wrote, take ` +
@@ -141,7 +146,8 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
   if (!byName && readsAnOldObject(expr, fn)) {
     const isLeft = !mayGiveBack(call, i, fn) && isOfAReplacedObject(expr, fn);
-    if (!isLeft) refuseLostObject(call, fn, writesUnsure);
+    if (!isLeft && writtenAfterIt(expr, [], fn) === undefined)
+      refuseLostObject(call, fn, writesUnsure);
     return { expr, keptObject: true };
   }
   if (byName || !runsAny(later, fn)) return { expr, place: true };
@@ -152,6 +158,9 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
   return { expr, place: true };
 }
 
+const heldIn = (e: Expr): Expr =>
+  e.op === 'construct' && optionalInner(e.type) !== undefined ? heldIn(e.args[0]!) : e;
+
 export function objectBefore(
   expr: Expr,
   later: readonly Expr[],
@@ -160,8 +169,10 @@ export function objectBefore(
 ): Child {
   if (!isReference(expr.type)) return { expr };
   const runs = runsAny(later, fn);
-  if (isPlace(expr) && readsAnOldObject(expr, fn)) {
-    if (runs && writtenAfterIt(expr, later, fn) !== undefined) refuse(readsBefore);
+  const place = heldIn(expr);
+  if (isPlace(place) && readsAnOldObject(place, fn)) {
+    const isSaid = writtenAfterIt(place, [], fn) !== undefined;
+    if (runs && !isSaid && writtenAfterIt(place, later, fn) !== undefined) refuse(readsLeft);
     return { expr };
   }
   const { places, settled, fromCall } = objectsIn(expr, fn, runs);

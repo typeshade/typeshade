@@ -253,8 +253,8 @@ function canHoldACopy(
 const leftByItsIndex = (name: string, place: string): string =>
   `"${name}" would name "${place}", and an index in it may put another object there. ` +
   `TypeScript names the object from before the index, which is not supported yet where the ` +
-  `function writes an object after that (change 0142, stage 2). To name the new object, take the ` +
-  `index in a const on a line of its own first.`;
+  `function writes an object after that or where the list is in storage (change 0142, stage 2). ` +
+  `To name the new object, take the index in a const on a line of its own first.`;
 
 function capturedSecondName(name: string): string {
   return (

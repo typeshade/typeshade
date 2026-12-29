@@ -1,6 +1,6 @@
 // Verifies: Rule 7.9, Rule 8.8 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
@@ -24,6 +24,7 @@ function ws(): f32 { gs[1].v = 9.; return 0.; }
 function takes(s: S): f32 { return s.v; }
 function two(s: S, x: f32): f32 { return s.v + x; }
 function inc(s: S): f32 { s.v += 1.; return s.v; }
+function maybe(s: S | undefined, x: f32): f32 { return (s?.v ?? 0.) + x; }
 function sum(a: array<f32, 2>): f32 { return a[0] + a[1]; }
 `;
 const program = (body: string): string =>
@@ -42,6 +43,8 @@ describe('an argument at an index that replaces its list', () => {
     ['beside a later write', 'return two(gs[rep(1)], ws()) + gs[1].v * 10.;', 92],
     ['that the function writes', 'return inc(gs[rep(1)]) + gs[1].v * 10.;', 63],
     ['that a method writes', 'return gc[rc(1)].add(1.) + gc[1].v * 10.;', 63],
+    ['of an optional parameter', 'return maybe(gs[rep(1)], ws());', 2],
+    ['written twice', 'return inc(gs[rep(1)]) + inc(gs[rep(1)]);', 10],
     [
       'of a local list',
       'let l: array<S, 2> = [{ v: 1. }, { v: 2. }]; const h = (): i32 => { l = [{ v: 5. }, { v: 6. }]; return 1; }; return takes(l[h()]);',
@@ -58,6 +61,37 @@ describe('an argument at an index that replaces its list', () => {
       '"inc(gs[may(1, x)])" passes an object, and an index that finds it may put another one in ' +
         'its place. The function writes into the object from before, which is not supported yet ' +
         'here. To write into the new object, take the index in a const on a line of its own first.',
+    );
+  });
+});
+
+describe('a write into the object of a list that its own index replaces', () => {
+  it.each([
+    ['an argument', 'return two(gs[1], inc(gs[rep(1)]));', 'two(gs[1], inc(gs[rep(1)]))'],
+    [
+      'the start value of an array method',
+      'return gs.reduce((s, e) => s + e.v, inc(gs[rep(1)]));',
+      'gs.reduce((s, e) => s + e.v, inc(gs[rep(1)]))',
+    ],
+  ] as const)('is refused in %s where an earlier one holds that object', (_, body, call) => {
+    bothRefuse(
+      program(body),
+      'TS8099',
+      `"${call}" passes an object, and a later argument may write into it and also put another ` +
+        'one in its place. The function then reads the object from before, with what was written ' +
+        'into it, which is not supported yet. To read the new object, take the later argument in ' +
+        'a const on a line of its own first. To read the object as it was, pass a copy of it.',
+    );
+  });
+
+  it('is refused beside a write of a later argument, which names the index', () => {
+    bothRefuse(
+      program('return two(gs[may(1, x)], ws());'),
+      'TS8099',
+      '"two(gs[may(1, x)], ws())" passes an object, and an index that finds it may put another ' +
+        'one in its place, and a later argument may write into it. The function then reads the ' +
+        'object from before, with what was written into it, which is not supported yet. To read ' +
+        'the new object, take the index in a const on a line of its own first.',
     );
   });
 });
@@ -95,8 +129,8 @@ describe('a name of an element at an index that replaces its list', () => {
         'TS8099',
         '"q" would name "gc[rc(1)]", and an index in it may put another object there. TypeScript ' +
           'names the object from before the index, which is not supported yet where the function ' +
-          'writes an object after that (change 0142, stage 2). To name the new object, take the ' +
-          'index in a const on a line of its own first.',
+          'writes an object after that or where the list is in storage (change 0142, stage 2). To ' +
+          'name the new object, take the index in a const on a line of its own first.',
       );
     },
   );
@@ -138,5 +172,17 @@ describe('an array method whose list is replaced before the loop', () => {
         'under two names, which is not supported yet (change 0142, stage 2). Put another "ga" in ' +
         'place on a line of its own, before the call or after it.',
     );
+  });
+
+  it('walks the list of a storage binding from before', () => {
+    const { result } = bothTake(`"use typeshade";
+interface B { a: array<f32, 2>; }
+declare const buf: storage<B, "read_write">;
+function rb(i: i32): i32 { buf.a = [5., 6.]; return i; }
+@compute([1]) export function main(): void { const r = buf.a.indexOf(f32(rb(2))); buf.a[0] = f32(r); }
+`);
+    const main = result.wgsl!.slice(result.wgsl!.indexOf('fn main'));
+    expect(main.indexOf('= buf.a;')).toBeGreaterThan(0);
+    expect(main.indexOf('= buf.a;')).toBeLessThan(main.indexOf('= rb('));
   });
 });
