@@ -86,10 +86,11 @@ export function createServer(options: ServerOptions): McpServer {
       description:
         'Report where the entry points of one shader spend their work, for WGSL and GLSL: how ' +
         'often each loop and function runs at most in one run (one pixel, vertex or ' +
-        'invocation), who calls it, the characters it adds to the emitted text, and the texture ' +
-        'reads. Call it before and after an edit to compare the counts. The counts are not a ' +
-        'time: they do not say what one operation costs, and not whether the result of the ' +
-        'shader stayed the same. A shader with errors gets its errors and no report.',
+        'invocation), who calls it, its math calls and arithmetic as written and as emitted, the ' +
+        'characters it adds to the emitted text, and the texture reads. Call it before and after ' +
+        'an edit to compare the counts. The counts are not a time: they do not say what one ' +
+        'operation costs, and not whether the result of the shader stayed the same. A shader ' +
+        'with errors gets its errors and no report.',
       inputSchema: z.object(source),
       annotations: readOnly,
     },
