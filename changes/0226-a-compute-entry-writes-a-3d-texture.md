@@ -406,8 +406,9 @@ Deviations of stage 2:
   does. Disposition: closed.
 - A 3D `Texture` as a kernel function's texture is refused, so the call cannot read the first slice alone.
   Disposition: closed.
-- A draw with a `texture_2d_array` or `texture_cube` binding still has no WebGL2 program, as before this
-  change. Disposition: open, not in this proposal.
+- As before this change, a draw with a `texture_cube` binding has no WebGL2 program. A draw with a
+  `texture_2d_array` binding has one and binds its texture as `TEXTURE_2D`, as the code reads; it was not
+  run. Disposition: open, not in this proposal.
 
 ## What it owes downstream
 
