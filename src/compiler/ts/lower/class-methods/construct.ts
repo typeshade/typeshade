@@ -6,6 +6,8 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { writtenOwner } from '../../class-names/static-fields.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { isUnion, startTagOf } from '../../union/registry.js';
+import { zeroOfInner } from '../../optional/values.js';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
@@ -59,7 +61,7 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
       if (!decl) return undefined;
       const args: Expr[] = [];
       for (const f of decl.fields) {
-        const z = zeroExprOf(f.type, scope);
+        const z = (args.length === 0 ? startTagOf(type) : undefined) ?? zeroExprOf(f.type, scope);
         if (!z) return undefined;
         args.push(z);
       }
@@ -68,6 +70,13 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
     default:
       return undefined;
   }
+}
+
+function startsUndefined(type: ShaderType, scope: LoweringScope): boolean {
+  if (type.kind === 'array') return startsUndefined(type.elem, scope);
+  if (type.kind !== 'struct') return false;
+  const held = isUnion(type) ? [] : (scope.structByName(type.name)?.fields ?? []);
+  return startTagOf(type) !== undefined || held.some((f) => startsUndefined(f.type, scope));
 }
 
 export function ctorPrologue(
@@ -185,7 +194,11 @@ function ctorStart(
     receiver.mode === 'inout',
   );
   if (receiver.mode === 'inout') return [];
-  const zero = zeroExprOf(receiver.type, scope);
+  const zero =
+    zeroExprOf(receiver.type, scope) ??
+    (startsUndefined(receiver.type, scope)
+      ? zeroOfInner(receiver.type, (n) => scope.structByName(n))
+      : undefined);
   const out: Stmt[] = [
     zero
       ? { s: 'var', name: irNameOf(self), type: receiver.type, init: zero }

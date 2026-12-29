@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import type { StructDecl } from '../../../core/ir/nodes.js';
+import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
@@ -86,6 +86,11 @@ export function absentTagOf(union: ShaderType, kind: 'undefined' | 'null'): numb
   if ((absence & bit) === 0) return undefined;
   const base = unionMembers(union)!.length;
   return kind === 'undefined' ? base : base + (absence & 1);
+}
+
+export function startTagOf(union: ShaderType): Expr | undefined {
+  const tag = absentTagOf(union, 'undefined');
+  return tag === undefined ? undefined : { op: 'lit', type: u32T, value: tag };
 }
 
 export const isUnion = (t: ShaderType | undefined): boolean => unionMembers(t) !== undefined;
