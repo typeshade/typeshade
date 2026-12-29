@@ -81,3 +81,17 @@ describe('the wrapper of an early-return entry (#612)', () => {
     }),
   );
 });
+
+describe('a local named like the output of a fragment entry', () => {
+  it('moves the output, and the entry needs no wrapper', () => {
+    const glsl = bothHalves(`"use typeshade";
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  const _ret = uv.x * 2.;
+  return vec4(_ret, 0., 0., 1.);
+}
+`);
+    expect(glsl).toContain('layout(location = 0) out vec4 _ret0;');
+    expect(glsl).toContain('_ret0 = vec4(_ret, 0.0, 0.0, 1.0);');
+    expect(glsl).not.toContain('fs_impl');
+  });
+});
