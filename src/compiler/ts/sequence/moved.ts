@@ -57,6 +57,11 @@ export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt
   return all;
 }
 
+export function inTheUnitNamed(unit: string, statements: readonly Stmt[]): Stmt[] {
+  for (const s of statements) marks(s)[UNIT] = unit;
+  return [...statements];
+}
+
 export function heldForOrder(statement: Stmt): Stmt {
   marks(statement)[HELD] = true;
   return statement;

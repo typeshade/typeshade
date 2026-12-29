@@ -5,7 +5,7 @@ import { collectLocals } from '../../../core/passes/opt/expr-utils/statements.js
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 type Call = Expr & { op: 'call' };
-type Place = readonly string[];
+export type Place = readonly string[];
 
 const ANY = '*';
 const OF_MODULE = 'module ';
@@ -50,6 +50,9 @@ export const meet = (a: readonly Place[], b: readonly Place[]): boolean =>
         p.slice(1, q.length).every((step, i) => sameStep(step, q[i + 1]!)),
     ),
   );
+
+export const mayHold = (outer: Place, inner: Place): boolean =>
+  outer.length <= inner.length && meet([outer], [inner]);
 
 const byReference = (call: Call, i: number): Place | undefined =>
   call.declRef?.params[i]?.mode === 'inout' ? placeOf(call.args[i]!) : undefined;

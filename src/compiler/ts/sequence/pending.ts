@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { targetRoot } from '../../../core/passes/effects.js';
 import { holdsUnit, movedTempOf, runsFirst, unitOf } from './moved.js';
 import { stmtWriteNames, stmtWrites, writesIn, type Fn } from './writes.js';
 import { holdsLateStep } from './late-step.js';
@@ -35,6 +36,18 @@ function namesOfStmt(s: Stmt): Set<string> {
   return names;
 }
 
+function storedIn(s: Stmt, names: Set<string>): void {
+  if (s.s === 'assign' || s.s === 'assignOp') {
+    const root = targetRoot(s.target);
+    if (root.op === 'varref' || root.op === 'param') names.add(root.name);
+  }
+  eachStmtExpr(
+    s,
+    () => {},
+    (b) => storedIn(b, names),
+  );
+}
+
 export function groupMoved(
   run: readonly Stmt[],
   fn: Fn,
@@ -49,6 +62,8 @@ export function groupMoved(
     const reads = new Set(statements.flatMap((s) => [...namesOfStmt(s)]));
     reads.delete(name);
     const writes = new Set(statements.flatMap((s) => [...stmtWriteNames(s, fn)]));
+    for (const s of statements) storedIn(s, writes);
+    writes.delete(name);
     return {
       name,
       unit: unitOf(statements[0]!),

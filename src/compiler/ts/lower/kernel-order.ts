@@ -1,24 +1,43 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { indicesOf, KernelAccess, meet, noAccesses, placeOf, readParts } from './kernel-access.js';
+import { unitOf } from '../sequence/moved.js';
+import {
+  indicesOf,
+  KernelAccess,
+  mayHold,
+  meet,
+  noAccesses,
+  placeOf,
+  readParts,
+  type Place,
+} from './kernel-access.js';
 
 type Call = Expr & { op: 'call' };
 
-export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): Call[] {
-  const out: Call[] = [];
+const writtenObject = (target: Expr): Place | undefined =>
+  target.op === 'member' || target.op === 'index' ? placeOf(target.base) : undefined;
+
+export interface LoopOrder {
+  readonly refused: readonly Call[];
+  readonly waits: boolean;
+}
+
+export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): LoopOrder {
+  const refused: Call[] = [];
+  const object = st.s === 'assign' || st.s === 'assignOp' ? writtenObject(st.target) : undefined;
+  let waits = unitOf(st) !== undefined;
   const access = new KernelAccess();
   let staying = noAccesses();
-  const moves = (e: Call, conditional: boolean): boolean => {
+  const take = (e: Call, conditional: boolean): void => {
     const { reads, writes } = access.of(e);
-    return (
-      (conditional && writes.length > 0) ||
-      meet(staying.reads, writes) ||
-      meet(staying.writes, [...reads, ...writes])
-    );
+    const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
+    const replaces = object !== undefined && writes.some((w) => mayHold(w, object));
+    if (conditional && (passes || writes.length > 0)) refused.push(e);
+    else if (passes || replaces) waits = true;
   };
   const visit = (e: Expr, conditional: boolean): void => {
     if (e.op === 'call' && loops(e) !== undefined) {
-      if (moves(e, conditional)) out.push(e);
+      take(e, conditional);
       const before = staying;
       staying = { reads: [...before.reads], writes: [...before.writes] };
       for (const a of e.args) visit(a, conditional);
@@ -57,5 +76,5 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
       (e) => visit(e, false),
       () => {},
     );
-  return out;
+  return { refused, waits };
 }

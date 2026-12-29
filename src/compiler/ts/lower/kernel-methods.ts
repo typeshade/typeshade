@@ -5,9 +5,10 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { withRenamedTemps } from '../sequence/moved.js';
+import { besideInUnit, isReadAtCall, unitOf, withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
-import { movesPastItsOperands } from './kernel-order.js';
+import { asWaitingLoop, inTheUnit } from './kernel-waiting.js';
+import { orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
@@ -123,7 +124,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
     const value = s.s === 'let' ? s.expr : s.init!;
     const fn = inlined(value, callbacks);
     const alone = value.op === 'call' && !value.args.some((a) => hasCall(a, callbacks));
-    if (fn !== undefined && alone) {
+    if (fn !== undefined && alone && unitOf(st) === undefined) {
       const w = written(value, fn, callbacks, c);
       if (w === undefined) return [s];
       const result = w.result;
@@ -142,21 +143,26 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
-  const moved = callsIn(s, callbacks) ? movesPastItsOperands(s, (x) => inlined(x, callbacks)) : [];
-  for (const e of moved) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  const order = callsIn(s, callbacks) ? orderOfLoops(s, (x) => inlined(x, callbacks)) : undefined;
+  for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  const waits = order?.waits === true;
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);
     if (fn === undefined) return x;
     const w = written(x as Expr & { op: 'call' }, fn, callbacks, c);
     if (w === undefined) return x;
+    if (waits && w.result !== undefined) {
+      const waiting = asWaitingLoop(c.fresh('_m'), w.before, w.result);
+      before.push(...waiting.statements);
+      return waiting.value;
+    }
     before.push(...w.before);
-    if (w.result === undefined) return VOID;
-    return w.result;
+    return w.result ?? VOID;
   };
   const shallow = mapStmtExpr(s, rewrite, (b) => b);
-  if (shallow.s === 'call' && shallow.expr === VOID) return before;
-  return [...before, shallow];
+  const all = shallow.s === 'call' && shallow.expr === VOID ? before : [...before, shallow];
+  return waits ? inTheUnit(st, all) : all;
 }
 
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
@@ -212,13 +218,17 @@ function written(
   const assigned = assignedNames(fn.body);
   const subst = new Map<string, Expr>();
   const before: Stmt[] = [];
+  const atCall: Stmt[] = [];
   const passed: string[] = [];
+  const isName = (e: Expr): boolean =>
+    e.op === 'varref' || e.op === 'param' || e.op === 'lit' || e.op === 'constref';
+  const runs = call.args.map((a) => !isName(a) && !isReadAtCall(a));
   fn.params.forEach((p, k) => {
     const arg = call.args[k];
     if (arg === undefined) return;
-    const name =
-      arg.op === 'varref' || arg.op === 'param' || arg.op === 'lit' || arg.op === 'constref';
-    if (p.mode === 'inout' || (name && !assigned.has(p.name))) {
+    const live = isReadAtCall(arg);
+    const steady = arg.op === 'lit' || live || !runs.includes(true, k + 1);
+    if (p.mode === 'inout' || (isName(arg) && steady && !assigned.has(p.name))) {
       subst.set(p.name, arg);
       if (arg.op === 'varref' && shownName(arg.name).startsWith('_') && !c.names.has(arg.name))
         c.names.set(arg.name, p.name);
@@ -230,9 +240,10 @@ function written(
     const held: Stmt = assigned.has(p.name)
       ? { s: 'var', name: local, type: p.type, init: arg }
       : { s: 'let', name: local, expr: arg };
-    before.push(inScope(held, c.scope));
+    (live ? atCall : before).push(inScope(held, c.scope));
     subst.set(p.name, { op: 'varref', type: p.type, name: local });
   });
+  before.push(...atCall);
   const made = KERNEL_LOOPS.has(fn);
   const locals = new Map<string, string>();
   const declared = new Map<string, Stmt>();
@@ -287,13 +298,18 @@ function written(
     }
   before.push(...block(body, handed, within));
   let result = tail === undefined ? undefined : expr(tail);
-  if (result !== undefined && hasCall(result, handed)) {
-    const held = inScope({ s: 'let', name: fresh('_r'), expr: result }, within.scope);
+  if (result !== undefined && (unitOf(last!) !== undefined || hasCall(result, handed))) {
+    const own: Stmt = { s: 'let', name: fresh('_r'), expr: result };
+    const held = inScope(besideInUnit(stmt(last!), own), within.scope);
     const st = statement(held, handed, within);
     const lastSt = st[st.length - 1]!;
-    before.push(...st.slice(0, -1));
-    if (lastSt.s === 'let') result = lastSt.expr;
-    else before.push(lastSt);
+    if (lastSt.s === 'let' && unitOf(lastSt) === undefined) {
+      before.push(...st.slice(0, -1));
+      result = lastSt.expr;
+    } else {
+      before.push(...st);
+      result = { op: 'varref', type: result.type, name: own.name };
+    }
   }
   const declaredOut = new Map<string, Stmt>();
   for (const [name, s] of declared) declaredOut.set(name, s);
