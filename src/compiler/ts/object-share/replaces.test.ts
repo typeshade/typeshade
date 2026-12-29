@@ -156,3 +156,37 @@ describe('a call that replaces an object below the one that a name holds', () =>
       bothRefuse(fragmentProgram(ARRAY + body, RESET), TS_CODES.UNSUPPORTED, [sentence]);
     });
 });
+
+const HALVES = `class In { w: f32 = 1.; }
+class W {
+  a: In = new In();
+  q: f32 = 5.;
+  get p(): f32 { return this.q; }
+  set p(v: f32) { const t = new In(); t.w = v; this.a = t; }
+  get y(): f32 { const t = new In(); t.w = 8.; this.a = t; return 1.; }
+  set y(v: f32) { this.q = v; }
+}
+`;
+
+describe('an accessor pair of which one half replaces an object', () => {
+  for (const [half, use] of [
+    ['a read beside a setter that replaces', 'const z = w.p; return n.w * 10. + z;'],
+    ['a write beside a getter that replaces', 'w.y = 3.; return n.w * 10. + w.q;'],
+  ] as const)
+    it(`keeps the name: ${half}`, () => {
+      agreesWithTypeScript(`const w = new W(); const n = w.a; ${use}`, HALVES);
+    });
+
+  for (const [half, use] of [
+    ['the setter', 'w.p = 3.;'],
+    ['the getter', 'const z = w.y;'],
+    ['both, in a compound write', 'w.y += 3.;'],
+  ] as const)
+    it(`is refused where the half that runs replaces it: ${half}`, () => {
+      const source = fragmentProgram(
+        `const w = new W(); const n = w.a; ${use} return n.w;`,
+        HALVES,
+      );
+      bothRefuse(source, TS_CODES.UNSUPPORTED, [replaced('n', 'w.a')]);
+    });
+});

@@ -2,10 +2,15 @@
 
 import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
+  isBlock,
+  isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
+  isIfStatement,
   isIterationStatement,
   isPropertyAccessExpression,
+  isReturnStatement,
+  isThrowStatement,
 } from 'typescript/ast/is';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { calledWrites } from '../object-share/called-writes.js';
@@ -69,7 +74,9 @@ export function changesBefore(read: Expression, sourceFile: SourceFile): Changes
           [...assigned(n, placesOf, variable), ...calledAssignments(n, placesOf, reader)].some(
             changes,
           )) ||
-        n.forEachChild((child) => visit(child, again)) === true
+        n.forEachChild(
+          (child) => (again || !isArmThatMissesTheRead(child, n, read)) && visit(child, again),
+        ) === true
       );
     };
     return regions.some((region) => visit(region, false));
@@ -78,3 +85,20 @@ export function changesBefore(read: Expression, sourceFile: SourceFile): Changes
 
 const encloses = (outer: Node, inner: Node): boolean =>
   outer.pos <= inner.pos && inner.end <= outer.end;
+
+function isArmThatMissesTheRead(child: Node, n: Node, read: Node): boolean {
+  const arms = armsOf(n);
+  if (!arms.includes(child) || encloses(child, read)) return false;
+  return leaves(child) || arms.some((arm) => encloses(arm, read));
+}
+
+function armsOf(n: Node): readonly Node[] {
+  if (isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
+  if (!isIfStatement(n)) return [];
+  return n.elseStatement === undefined ? [n.thenStatement] : [n.thenStatement, n.elseStatement];
+}
+
+function leaves(arm: Node): boolean {
+  const last = isBlock(arm) ? arm.statements.at(-1) : arm;
+  return last !== undefined && (isReturnStatement(last) || isThrowStatement(last));
+}

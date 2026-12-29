@@ -280,6 +280,38 @@ function sameName(p: f32): f32 { let r = p; for (let i = 0; i < 3; i++) { r = r 
       ),
     );
 
+  for (const [form, body] of [
+    [
+      'an else-if that returns',
+      `${H} if (typeof h.r !== 'number') { return 7.; } else if (x > 1.) { h.kill(); return 2.; } return h.r;`,
+    ],
+    [
+      'an arm that returns before the read',
+      `${H} if (typeof h.r === 'number') { if (x > 1.) { const y = h.g; return y; } return h.r; } return 9.;`,
+    ],
+    [
+      'the arm beside the read',
+      `${H} const g = h; let s = 0.; if (typeof h.r === 'number') { if (x > 1.) { g.r = true; } else { s = h.r; } } return s;`,
+    ],
+    [
+      'the other arm of a conditional',
+      `${H} if (typeof h.r === 'number') { return x > 1. ? h.g : h.r; } return 9.;`,
+    ],
+  ] as const)
+    it(`a write on a path that misses the read: ${form}`, () => takes(body));
+
+  it('an arm that goes on, and the arm beside the read in a loop, still count', () => {
+    refusesRead(
+      'h.r',
+      `${H} if (typeof h.r === 'number') { if (x > 1.) { const y = h.g; } return h.r; } return 9.;`,
+    );
+    refusesRead(
+      'h.r',
+      `${H} const g = h; if (typeof h.r === 'number') {
+       for (let i = 0; i < 2; i++) { if (i === 0) { g.r = true; } else { return h.r; } } } return 9.;`,
+    );
+  });
+
   it('a read that no run reaches is read by its nearest test', () => {
     takes(
       `${R} if (typeof r === 'number') { if (typeof r === 'number') { return r; }
