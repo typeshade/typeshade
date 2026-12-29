@@ -161,13 +161,13 @@ Not applicable: the proposal adds no author-facing name of the language, no rule
 ### Milestones, one pull request each
 
 1. **M1** ([PR #3329](https://github.com/typeshade/typeshade/pull/3329), merged on 2026-12-28 as `ed20acac`). The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
-2. **M2.** `--driver radv` and `--driver fxc`, with the counts and the compile time.
+2. **M2.** `--driver fxc`, with the counts and the compile time, on Windows. On another system it names what is missing and exits with 2. `--driver radv` waits for an answer to the point on RADV below.
 3. **M3.** A cost for each function of the author, as an option of its own. A prototype of 2026-12-28 compiled each function alone, behind a compute entry that reads its arguments from a buffer. For `capsule-corp-namek-class` it took 3.9 s with `radv`, and each row had the author's name and line. It gave a number for 46 of the 73 functions that the fragment entry reaches: a function that takes a pointer was skipped. A number includes the functions it calls and the cost of the buffer, and counts a loop body once. It is an alternative to the experiment that empties functions, which took about 10 minutes. The two answer different questions, and M3 chooses between them. The example above still shows the experiment.
 4. **M4.** `--driver dxc`.
 
 Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-class` link faster (below), and a look at the 11 entries that `O2` makes worse.
 
-**The slow link is not explained.** On 2026-12-28 a Windows runner linked the example with one pass left out of the final fixpoint, twice for each variant. No variant was faster in both runs, and one variant differs by up to 1.8 times between its two runs. In seconds: all passes 34.5 and 22.5, no unrolling 48.0 and 27.2, no CSE 35.5 and 21.8, no LICM 42.7 and 41.5, no if-conversion 41.9 and 32.9, none of the final passes 45.9 and 42.4. So unrolling is not shown to be the cause. A pass that earlier lowerings also run was not removed there.
+**The cause of the slow link was found on 2026-12-29.** FXC's time grows about with the square of the instructions, and TypeShade copied a loop of 4 turns around a large callee. With one such loop kept as a loop that counts down, which FXC does not unroll, the link of the example fell from 45.0 to 21.8 s on the PC above (one link each), and the frame took about 3% longer. An earlier test with no unrolling showed no gain, because FXC unrolls a loop that counts up by itself. The fix is a pull request of its own.
 
 ### Tests
 
@@ -179,7 +179,7 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 
 ### Draft impact estimate
 
-- **Dependencies.** The prototype took the driver's input from Chromium (Dawn's `dump_shaders`, and `WEBGL_debug_shaders`). A published command cannot ask every author for Playwright. M2 must find another way to run Tint and ANGLE, or name a browser as a requirement. This is **not resolved**.
+- **Dependencies.** None to install for `fxc`. Windows has Microsoft Edge and `d3dcompiler_47.dll`. A check of 2026-12-29 (KST) on one PC (RTX 2080, Edge 159.0.4402.78, DLL 10.0.26100.10248) ran `msedge --headless --dump-dom` on a page that links the program. In about 2 s it gave the link time on Direct3D 11 and the HLSL that ANGLE hands to FXC. The DLL, called from Windows PowerShell, then gave the instruction count. A PC with no GPU or with a policy that blocks Edge was not tried, so the command names what is missing (rule 5). For `dxc`, a WebGPU pipeline needs the debugging port of Edge, and the `WebSocket` of Node speaks to it. That run gave a creation time and no instruction count.
 - **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and Mesa 26 removed it: the driver of 26.2.4 says "Please use AMDGPU drm-shim now", and it gave no device on a GitHub runner. The gate therefore stays on Ubuntu 24.04 with Mesa 25.2. An author with Mesa 26 and no AMD GPU cannot use `--driver radv` in the form that was measured. The drm-shim was not tried, so M2 needs that answer first.
 - **The experiment of M3.** About 10 minutes for the example above. It needs a choice of functions or a limit.
 - **Bundle size.** None expected: only `src/cli/` and `scripts/` change.
@@ -190,7 +190,7 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 
 1. **Is `--driver radv|fxc|dxc` the name?** Recommendation: yes. The other choice is a subcommand of its own, and an author then learns a second word for one report.
 2. **May the report show a compile time when the author asks for a driver?** Recommendation: yes, with "on this machine". Without it, the 22 s of the example above cannot be shown. There is a tension with principle 2 of `docs/dx.md`: "The generated code is never the explanation." A driver's count measures generated code. Change 0211 settled the same tension for characters: the report uses the count as a measure, and shows no generated text or name.
-3. **Is M1 the start, before any author-facing work?** Recommendation: yes. It serves the optimizer at once, and the open question on dependencies does not hold it. Questions 1 and 2 can wait until that question has an answer.
+3. **Is M1 the start, before any author-facing work?** Done: M1 merged on 2026-12-28. The question on dependencies has an answer for `fxc`, so questions 1 and 2 are open now.
 
 ### Independent review record
 
