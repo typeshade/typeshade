@@ -14544,9 +14544,11 @@ are one type and give the same ids. One string literal type, `"r"`, is a key typ
 
 **The operators.** A key type takes `===` and `!==` (and `==`, `!=`) against a value of the same
 key type, and `switch` over its members. Every other operator is refused, since an id is no
-number an author computes with. A value of another key type, and a number, are no values of it,
-in either direction: `const c: Channel = x` with `x: u32` is refused, and so is
-`const n: u32 = c`.
+number an author computes with. A number is no value of it, in either direction:
+`const c: Channel = x` with `x: u32` is refused, and so is `const n: u32 = c`. A value of a smaller
+key type is a value of a larger one where its ids are the same in both: a value of type `"b"` or
+`"b" | "g"` goes into `"b" | "g" | "r"`, and one of type `"r"` does not yet. A union of key types is
+one key type of all their literals.
 
 **A string literal where a key type is expected.** It is a member of the key type, and the
 compiler writes its id: an initializer, an assignment, an argument, a `return`, an operand of
@@ -14632,18 +14634,22 @@ A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, 
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
 read by a narrowing test. `typeof` gives the word that JavaScript gives: `"string"` for a key type
 (§75) and `"function"` for a function value, so `typeof r === "string"` reads the `K` of `K | f32`.
-In an operator the key case is no number, so `r === 0.` and `r + 1.` on a `K | f32` that nothing
-narrowed are refused with that case named. A union of an optional member takes one more tag value for the absent
-state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet. A function whose result type does not
-include `undefined` and that has a path to the end of its body without a `return` is refused with
-`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
+A key is a member of its own beside a number, `K | u32` too, and several key types are one member of
+all their literals. `===` and `!==` compare two such values as JavaScript does: a key, a number, a
+`bool`, `undefined` and `null` are never equal to one another, so `r === 0.` is `false` where `r` is
+a key. Every other operator needs a test first: `r + 1.`, `+r` and `~r` on a `K | f32` that nothing
+narrowed are refused with the key case named. A union of an optional member takes one more tag value
+for the absent state. A union in a binding, a module variable, an override or an entry's or a kernel
+function's parameter or result is refused as not supported yet. A function whose result type does
+not include `undefined` and that has a path to the end of its body without a `return` is refused
+with `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
 path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
-no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
-reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
-no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
-"Infinite loop detected", as it did before for such a loop with a `return` after it.
+(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) {
+return x; }` needs no `return` after it. The lowering ends such a function with a `return` of the
+zero value of the result, because Tint reads `for (…; true; …)` at the end of a function as a loop
+that can fall through. A loop that a constant leaves with no exit (`while (true) { if (false) {
+return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected",
+as it did before for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

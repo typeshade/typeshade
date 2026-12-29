@@ -2,6 +2,7 @@
 
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -11,6 +12,8 @@ import { pushDiag } from '../lower/push-diag.js';
 import { binaryPartsOf, type BinaryParts } from '../lower/expression/binary-parts.js';
 import { dispatchOnTags, type CaseOperand, type TaggedOperand } from './dispatch.js';
 import { isLiteralOne, type LiteralOne } from '../abstract-const/literal-one.js';
+import { comparesAbsent, unequalKinds, withAbsentStates } from './equality.js';
+import { once } from '../lower/optional-values/operands.js';
 import { converted, isInteger, numberKind } from './mix.js';
 import { unionMembers } from './registry.js';
 import { writtenNumber, type Written } from './written.js';
@@ -59,6 +62,25 @@ export function lowerUnionBinaryOf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-union-op' {
+  if (isLiteralOne(parts.right) || !comparesAbsent(parts.operator, left.type, right.type))
+    return lowerPresent(parts, left, right, sourceFile, scope, diagnostics);
+  const a = once(left, parts.left, sourceFile, scope, diagnostics);
+  const b = once(right, parts.right, sourceFile, scope, diagnostics);
+  if (a === undefined || b === undefined) return undefined;
+  const compared = lowerPresent(parts, a, b, sourceFile, scope, diagnostics);
+  return compared === undefined || compared === 'not-a-union-op'
+    ? compared
+    : withAbsentStates(parts.operator, a, b, compared);
+}
+
+function lowerPresent(
+  parts: UnionBinaryParts,
+  left: Expr,
+  right: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined | 'not-a-union-op' {
   const arith = arithOperator(parts.operator);
   if (arith === undefined && compareOperator(parts.operator) === undefined) {
     return 'not-a-union-op';
@@ -83,6 +105,14 @@ export function lowerUnionBinaryOf(
     pushDiag(out, sourceFile, parts.site, message, TS_CODES.TYPE_MISMATCH);
     return undefined;
   };
+  const typeOf = (e: Expression | LiteralOne, type: ShaderType): ShaderType | 'number' =>
+    writtenOf(e) === undefined ? type : 'number';
+  const unequal = unequalKinds(
+    parts.operator,
+    typeOf(parts.left, left.type),
+    typeOf(parts.right, right.type),
+  );
+  let never: Expr | undefined;
   return dispatchOnTags(
     parts.site,
     operands,
@@ -95,6 +125,8 @@ export function lowerUnionBinaryOf(
         });
         const [a, b] = [side(parts.left), side(parts.right)];
         const [ka, kb] = [kindOf(a), kindOf(b)];
+        never = unequal(a.case?.value.type ?? 'number', b.case?.value.type ?? 'number');
+        if (never !== undefined) return cases;
         const text = parts.site.getText(sourceFile).replace(/\s+/g, ' ');
         if ((ka === 'i32' && kb === 'u32') || (ka === 'u32' && kb === 'i32'))
           return refuse(
@@ -120,7 +152,7 @@ export function lowerUnionBinaryOf(
         });
         return adjusted;
       },
-      lower: parts.lowerCase,
+      lower: (out) => never ?? parts.lowerCase(out),
     },
     scope,
     sourceFile,

@@ -87,25 +87,118 @@ describe('an integer-written literal is the number of a union that has a key', (
   });
 });
 
-describe('a key case is no number to an operator', () => {
-  const where = 'This is the case where "r" is';
-  for (const [body, message] of [
-    [
-      'return r === 0. ? 1. : 2.;',
-      `"===" compares "a" | "b" with f32, and the two have no value in common. Compare a key with a member of its own union. ${where} a "a" | "b".`,
-    ],
-    [
-      'const k = pick(x); return r === k ? 1. : 2.;',
-      `"===" compares f32 with "a" | "b", and the two have no value in common. Compare a key with a member of its own union. ${where} an f32.`,
-    ],
-    [
-      'return r + 1.;',
-      `A value of "a" | "b" is one of its members, and "+" has nothing to do with one: compare it with === or !==, or switch over it. ${where} a "a" | "b".`,
-    ],
+describe('a strict comparison of two kinds of value is never equal', () => {
+  for (const [union, above, below, body] of [
+    ['K | f32', 'pick(x)', 'x', 'return r === 0. ? 1. : 2.;'],
+    ['K | f32', 'pick(x)', 'x', 'return r !== 0.75 ? 1. : 2.;'],
+    ['K | f32', 'pick(x)', 'x', 'return 0. === r ? 1. : 2.;'],
+    ['K | f32', 'pick(x)', 'x', 'const k = pick(x); return r === k ? 1. : 2.;'],
+    ['K | f32', 'pick(x)', 'x', 'const s = mk(x * 1.5); return r === s ? 1. : 2.;'],
+    ['K | f32', 'pick(x)', 'x', 'return r === mk(x) ? 1. : 2.;'],
+    ['boolean | f32', 'true', 'x', 'const s = mk(1.2); return r === s ? 1. : 2.;'],
+    ['K | f32 | undefined', 'pick(x)', 'undefined', 'return r === 0. ? 1. : 2.;'],
+    ['K | f32 | null', 'pick(x)', 'null', 'return r === mk(0.) ? 1. : 2.;'],
+    ['i32 | f32 | undefined', 'x', 'undefined', 'return r === 0. ? 1. : 2.;'],
+    ['i32 | f32 | null', 'x', 'null', 'return 0. != r ? 1. : 2.;'],
+    ['f32 | C', 'x', 'new C()', 'return r === 1.2 ? 1. : 2.;'],
+    ['K | f32 | undefined', 'pick(x)', 'undefined', 'return r !== mk(2.) ? 1. : 2.;'],
   ] as const)
-    it(body, () => {
-      bothRefuse(program('K | f32', 'pick(x)', 'x', body), 'TS8003', message);
+    it(`${union}: ${body}`, () => {
+      runsAtEachLevel(program(union, above, below, body));
     });
+
+  it('null and undefined are two values to === and one to ==', () => {
+    for (const operator of ['===', '!==', '==', '!='])
+      runsAtEachLevel(`${DECLARED}function mk(x: f32): f32 | K | null | undefined {
+  if (x > 1.5) { return null; }
+  if (x > 1.) { return undefined; }
+  return x;
+}
+export function f(x: f32): f32 {
+  const a = mk(x) ${operator} mk(1.2);
+  const b = mk(x) ${operator} mk(2.);
+  return (a ? 1. : 2.) + (b ? 10. : 20.);
+}
+`);
+  });
+
+  it('each side runs once', () => {
+    runsAtEachLevel(`${DECLARED}let n: f32 = 0.;
+function mk(x: f32): K | f32 | undefined { n += 1.; if (x > 1.) { return pick(x); } return undefined; }
+export function f(x: f32): f32 { const e = mk(x) === mk(2.); return e ? n + 10. : n; }
+`);
+  });
+});
+
+describe('a key case is no number to an operator', () => {
+  const said = (keys: string, op: string): string =>
+    `A value of ${keys} is one of its members, and "${op}" has nothing to do with one: compare it with === or !==, or switch over it.`;
+  const where = 'This is the case where "r" is a "a" | "b".';
+  it('in a union the case is named', () => {
+    bothRefuse(
+      program('K | f32', 'pick(x)', 'x', 'return r + 1.;'),
+      'TS8003',
+      `${said('"a" | "b"', '+')} ${where}`,
+    );
+  });
+  for (const op of ['+', '-', '~'])
+    it(`the unary ${op}`, () => {
+      const body = `const n = ${op}r; return 1.;`;
+      expect(bothHalves(program('K | i32', 'pick(x)', '3', body)).compiler).toEqual([
+        `typeshade TS8003: ${said('"a" | "b"', op)} ${where}`,
+      ]);
+      const plain = `${DECLARED}export function f(x: f32): f32 { const k = pick(x); const n = ${op}k; return 1.; }\n`;
+      const { compiler, editor } = bothHalves(plain);
+      expect(compiler).toEqual([`typeshade TS8003: ${said('"a" | "b"', op)}`]);
+      expect(editor).toEqual(compiler);
+    });
+  it('a builtin', () => {
+    const { compiler } = bothHalves(
+      program('K | f32', 'pick(x)', 'x', 'return max(r, 1.) > 0. ? 1. : 2.;'),
+    );
+    expect(compiler).toEqual([
+      `typeshade TS8036: max takes arguments of one type; the first is "a" | "b", this one f32. Cast one side: u32(x) or f32(x). ${where}`,
+    ]);
+  });
+});
+
+describe('a union tells its members apart by their literals', () => {
+  const TYPES = `${DECLARED}type Z = 'c' | 'd';
+type S = 'b';
+function one(x: f32): S { return 'b'; }
+function first(x: f32): 'a' { return 'a'; }
+`;
+  it('a u32 and a key are two members', () => {
+    for (const union of ['u32 | K | f32', 'K | u32', 'u32 | K | C'])
+      for (const test of [
+        `typeof r === 'number' ? 1. : 2.`,
+        `typeof r === 'string' ? (r === 'b' ? 1. : 2.) : 3.`,
+      ])
+        runsAsTypeScript(program(union, 'pick(x)', 'u32(1)', `return ${test};`));
+  });
+  it('two key types are one key of all their literals', () => {
+    runsAsTypeScript(`${TYPES}function show(r: K | Z): f32 { return r === 'b' ? 1. : r === 'd' ? 2. : 3.; }
+export function f(x: f32): f32 { const r: K | Z = pick(x); return show(r) + show('d') * 10.; }
+`);
+    for (const union of ['K | Z | f32', 'K | Z | boolean'])
+      runsAsTypeScript(`${TYPES}function mk(x: f32): ${union} { return pick(x); }
+function show(r: K | Z): f32 { switch (r) { case 'a': { return 1.; } case 'b': { return 2.; } case 'c': { return 3.; } case 'd': { return 4.; } } return 5.; }
+export function f(x: f32): f32 { const r = mk(x); return typeof r === 'string' ? show(r) + show('c') * 10. : 9.; }
+`);
+  });
+  it('a key whose ids agree enters a larger key type', () => {
+    runsAsTypeScript(`${TYPES}function show(r: K | f32): f32 { return typeof r === 'string' ? (r === 'a' ? 1. : 2.) : r; }
+export function f(x: f32): f32 { const k: K = first(x); return show(first(x)) + (k === 'a' ? 10. : 20.); }
+`);
+  });
+  it('a key whose ids differ is refused', () => {
+    for (const union of ['K | f32', 'K | boolean', 'K | C'])
+      bothRefuse(
+        `${TYPES}export function f(x: f32): f32 { const r: ${union} = one(x); return 1.; }\n`,
+        'TS8099',
+        'A value of type "b" as "a" | "b" is not supported yet: write the same string literals in both types.',
+      );
+  });
 });
 
 describe('a read of an untested member names its typeof test', () => {

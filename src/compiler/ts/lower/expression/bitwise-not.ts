@@ -21,6 +21,7 @@ import {
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { noteDemand, softDemands } from '../../use-inference.js';
 import { pushDiag } from '../push-diag.js';
+import { refuseKeyOperand } from './key-operands.js';
 import { foldKindlessOrRefuse } from './kindless-division.js';
 import { skipParens } from './parentheses.js';
 import { bitOperandLeaf, integerOperand, noKindOperand } from './operand-reads.js';
@@ -93,6 +94,7 @@ export function lowerBitwiseNot(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (refuseKeyOperand(operand.type, '~', node, sourceFile, diagnostics)) return undefined;
   noteDemand(operand, 'int');
   operand = bitOperandLeaf(integerOperand(operand, node.operand), node.operand, scope);
   let written: Expr | undefined;

@@ -4,7 +4,6 @@ import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
-import { logicalTypeKey } from '../optional/logical-type.js';
 import { runTable } from '../type-names/run-table.js';
 import { identityKey, LOGICAL_UNION, type UnionType } from '../optional/logical-key.js';
 import { byNameAlone } from '../function-values/registry.js';
@@ -82,10 +81,6 @@ export const isUnion = (t: ShaderType | undefined): boolean => unionMembers(t) !
 
 export function unionDeclOf(name: string): StructDecl | undefined {
   return UNIONS.get(name)?.decl;
-}
-
-export function unionTagOf(union: ShaderType, member: ShaderType): number {
-  return (unionMembers(union) ?? []).findIndex((m) => logicalTypeKey(m) === logicalTypeKey(member));
 }
 
 export function mayBeUnionMember(t: ShaderType): boolean {

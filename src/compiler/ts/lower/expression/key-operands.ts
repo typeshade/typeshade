@@ -10,8 +10,9 @@ import type { BinaryParts } from './binary-parts.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { otherKeysSentence } from '../../function-values/refused-for-now.js';
-import { keepsIds, keyFlowOfValue } from '../../key-flow.js';
-import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
+import { keepsIds, keyFlow, keyFlowOfValue } from '../../key-flow.js';
+import { unionMembers } from '../../union/registry.js';
+import { type KeySet, keyTypeText, keysOf, sameKeys } from '../../key-types.js';
 import { skipParens } from './parentheses.js';
 import { isEqualityOperator } from './operators.js';
 
@@ -40,6 +41,23 @@ export function keyLiteral(
   return { op: 'lit', type: t, value: id };
 }
 
+const noOperatorSentence = (keys: KeySet, op: string): string =>
+  `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
+  `with one: compare it with === or !==, or switch over it.`;
+
+export function refuseKeyOperand(
+  type: ShaderType,
+  op: string,
+  node: Expression,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const keys = keysOf(type);
+  if (keys === undefined) return false;
+  pushDiag(diagnostics, sourceFile, node, noOperatorSentence(keys, op), TS_CODES.TYPE_MISMATCH);
+  return true;
+}
+
 export function refuseKeyOperands(
   parts: BinaryParts,
   a: ShaderType,
@@ -57,8 +75,7 @@ export function refuseKeyOperands(
       diagnostics,
       sourceFile,
       parts.site,
-      `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
-        `with one: compare it with === or !==, or switch over it.`,
+      noOperatorSentence(keys, op),
       TS_CODES.TYPE_MISMATCH,
     );
     return true;
@@ -87,7 +104,7 @@ export function keysDisagree(want: ShaderType | undefined, got: ShaderType): boo
   const kw = keysOf(want);
   const kg = keysOf(got);
   if (kw === undefined && kg === undefined) return false;
-  return kw === undefined || kg === undefined || !sameKeys(kw, kg);
+  return kw === undefined || kg === undefined || !keepsIds(keyFlow(got, want));
 }
 
 export function keyMismatchSentence(
@@ -121,6 +138,14 @@ export function refuseOtherKeys(
   if (want === undefined) return false;
   const present = optionalInner(want);
   const place = optionalInner(value.type) === undefined && present !== undefined ? present : want;
+  const member = unionMembers(place)?.find(
+    (m) => keysOf(value.type) !== undefined && keyFlow(value.type, m) === 'other-ids',
+  );
+  if (member !== undefined) {
+    const sentence = otherKeysSentence(value.type, member);
+    pushDiag(diagnostics, sourceFile, placeOf(node), sentence, TS_CODES.UNSUPPORTED);
+    return true;
+  }
   if (typeKey(value.type) !== typeKey(place)) return false;
   const flow = keyFlowOfValue(value.type, place);
   if (keepsIds(flow)) return false;
