@@ -10,14 +10,13 @@ import {
   openWidthName,
   widthsOfImplicitParameters,
 } from '../../implicit-parameters.js';
-import { typesKey } from './copy-key.js';
 import { markBodyDecided } from '../function-signature/body-decided.js';
 
 export interface WidthCopy {
   readonly bound: ReadonlyMap<string, ShaderType>;
   readonly tag: string | undefined;
   readonly suffix: string;
-  readonly key: string;
+  readonly types: readonly ShaderType[];
 }
 
 export function widthCopyFor(
@@ -32,7 +31,7 @@ export function widthCopyFor(
     bound,
     tag: copyTagOf(bound),
     suffix: types.map(typeSuffix).join('_'),
-    key: typesKey(types),
+    types,
   };
 }
 
