@@ -1,46 +1,39 @@
 export const SLOTS_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
-[Environment]::CurrentDirectory = [System.IO.Path]::GetDirectoryName($env:TYPESHADE_HLSL)
-$relative = New-Object System.CodeDom.Compiler.CompilerParameters
-$relative.GenerateInMemory = $true
-$relative.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection '.'
-Add-Type -CompilerParameters $relative -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class TypeShadeFxc {
-  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string path);
-  [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module, string name);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-  delegate int Compile(byte[] source, IntPtr length, string name, IntPtr defines, IntPtr include,
-    string entry, string target, uint flags, uint effect, out IntPtr code, out IntPtr errors);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-  delegate int Disassemble(IntPtr code, IntPtr length, uint flags, string comments, out IntPtr text);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr Read(IntPtr blob);
-  static Delegate Bind(IntPtr module, string name, Type type) {
-    return Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, name), type);
-  }
-  static IntPtr Call(IntPtr blob, int slot) {
-    IntPtr method = Marshal.ReadIntPtr(Marshal.ReadIntPtr(blob), slot * IntPtr.Size);
-    return ((Read)Marshal.GetDelegateForFunctionPointer(method, typeof(Read)))(blob);
-  }
-  public static string Slots(string dll, byte[] source, string profile, uint flags) {
-    IntPtr module = LoadLibrary(dll);
-    if (module == IntPtr.Zero) throw new Exception("not loaded");
-    Compile compile = (Compile)Bind(module, "D3DCompile", typeof(Compile));
-    Disassemble disassemble = (Disassemble)Bind(module, "D3DDisassemble", typeof(Disassemble));
-    IntPtr code, errors, text;
-    if (compile(source, (IntPtr)source.Length, null, IntPtr.Zero, IntPtr.Zero, "main", profile,
-      flags, 0, out code, out errors) < 0) return "refused";
-    if (disassemble(Call(code, 3), Call(code, 4), 0, null, out text) < 0) return "refused";
-    foreach (string line in Marshal.PtrToStringAnsi(Call(text, 3)).Split('\n'))
-      if (line.Contains("instruction slots used")) return line;
-    return "";
-  }
-}
-'@
 $dll = $env:TYPESHADE_DLL.Replace('/', '\')
+$hlsl = $env:TYPESHADE_HLSL
+$name = New-Object System.Reflection.AssemblyName 'TypeShadeFxc'
+$assembly = [AppDomain]::CurrentDomain.DefineDynamicAssembly($name, 'Run')
+$type = $assembly.DefineDynamicModule('TypeShadeFxc').DefineType('TypeShadeFxc', 'Public')
+function Bind([string]$function, [string]$charSet, [Type[]]$parameters) {
+  $method = $type.DefinePInvokeMethod($function, $dll, 'Public, Static, PinvokeImpl', 'Standard',
+    [int], $parameters, 'Winapi', $charSet)
+  $method.SetImplementationFlags('PreserveSig')
+}
+$pointer = [IntPtr]
+$out = $pointer.MakeByRefType()
+Bind 'D3DCompile' 'Ansi' @([byte[]], $pointer, $pointer, $pointer, $pointer, [string], [string],
+  [uint32], [uint32], $out, $out)
+Bind 'D3DDisassemble' 'Ansi' @([byte[]], $pointer, [uint32], $pointer, $out)
+Bind 'D3DWriteBlobToFile' 'Unicode' @($pointer, [string], [int])
+$fxc = $type.CreateType()
+$none = [IntPtr]::Zero
+function Save([IntPtr]$blob, [string]$path) {
+  if ($fxc::D3DWriteBlobToFile($blob, $path, 1) -lt 0) { throw 'not written' }
+}
 $v = (Get-Item -LiteralPath $dll).VersionInfo
 'version: {0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart
-[TypeShadeFxc]::Slots($dll, [System.IO.File]::ReadAllBytes($env:TYPESHADE_HLSL), $env:TYPESHADE_PROFILE, [uint32]$env:TYPESHADE_FLAGS)
+$source = [System.IO.File]::ReadAllBytes($hlsl)
+$code = $errors = $text = $none
+$compiled = $fxc::D3DCompile($source, [IntPtr]$source.Length, $none, $none, $none, 'main',
+  $env:TYPESHADE_PROFILE, [uint32]$env:TYPESHADE_FLAGS, 0, [ref]$code, [ref]$errors)
+if ($compiled -lt 0) { 'refused'; exit }
+Save $code "$hlsl.dxbc"
+$binary = [System.IO.File]::ReadAllBytes("$hlsl.dxbc")
+if ($fxc::D3DDisassemble($binary, [IntPtr]$binary.Length, 0, $none, [ref]$text) -lt 0) { 'refused'; exit }
+Save $text "$hlsl.asm"
+foreach ($line in [System.IO.File]::ReadLines("$hlsl.asm")) {
+  if ($line.Contains('instruction slots used')) { $line }
+}
 `;
 
 const OPTIMIZATION_LEVEL2 = 0xc000;

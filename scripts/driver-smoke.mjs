@@ -41,8 +41,9 @@ const compiled = (file) =>
 async function sayWhyNotCounted(temp) {
   const { SLOTS_SCRIPT } = await compiled('slots.js');
   const windows = process.env.SystemRoot;
-  for (const folder of [temp, process.env.TEMP]) {
-    const hlsl = join(folder, 'typeshade-why.hlsl');
+  for (const parent of [temp, process.env.TEMP]) {
+    const folder = mkdtempSync(join(parent, 'why-'));
+    const hlsl = join(folder, 'fragment.hlsl');
     writeFileSync(hlsl, 'float4 main() : SV_Target { return 1; }');
     const env = {
       ...process.env,
@@ -58,7 +59,7 @@ async function sayWhyNotCounted(temp) {
     const args = ['-NoProfile', '-NonInteractive', '-Command', SLOTS_SCRIPT];
     const run = spawnSync(shell, args, { env, encoding: 'utf8', timeout: 120_000 });
     console.log(`the count with TEMP=${folder}: exit ${run.status}`, run.stdout, run.stderr);
-    rmSync(hlsl);
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
