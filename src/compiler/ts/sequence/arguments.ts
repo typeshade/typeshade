@@ -2,7 +2,6 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
-import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
 import { isCopy } from '../copied-value.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
@@ -79,39 +78,12 @@ const writesBefore =
   `not supported yet here. To write into the new object, take the later argument in a const on a line of its own ` +
   `first. To write into an object that nothing else reads, pass a copy that a let holds.`;
 
-export interface Defaults {
-  readonly at: readonly number[];
-  readonly replacing: number;
-}
-
-const parameterName = (call: Call, i: number, fn: Fn): string =>
-  `"${shownParamName(fn.byName.get(call.fn)!.params[i]!)}"`;
-
-function saidOfDefaults(call: Call, reason: string, { at, replacing }: Defaults, fn: Fn): string {
-  const value = `take the value of ${parameterName(call, replacing, fn)}`;
-  const names = at.map((i) => parameterName(call, i, fn)).join(' and ');
-  const who = at.length === 1 ? `the default of ${names}` : `the defaults of ${names}`;
-  const said = reason
-    .replace('what the later argument wrote, take that argument', `what it wrote, ${value}`)
-    .replace('take the later argument', value);
-  return `${who} ${said}`;
-}
-
-function refuseLostObject(
-  call: Call,
-  i: number,
-  fn: Fn,
-  reason: string,
-  defaults: Defaults | undefined,
-): void {
+function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
-  const shown = text === undefined ? 'A call' : `"${text}"`;
   const message =
-    defaults === undefined
-      ? `${shown} passes an object, and a later argument ${reason}`
-      : `${shown} passes an object as ${parameterName(call, i, fn)}, and ` +
-        saidOfDefaults(call, reason, defaults, fn);
+    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument ` +
+    reason;
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(
@@ -165,20 +137,14 @@ const writesHidden = (expr: Expr, later: readonly Expr[], fn: Fn): boolean =>
     fn.objects.fateOf(place, later, fn.self, waitingStatements(fn), true).startsWith('changed'),
   );
 
-function writtenArgument(
-  call: Call,
-  i: number,
-  expr: Expr,
-  later: readonly Expr[],
-  fn: Fn,
-  defaults: Defaults | undefined,
-): Child {
-  const byName = isReadAtCall(call.args[i]!) || !fn.byName.has(call.fn) || !isReference(expr.type);
+function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
+  const expr = call.args[i]!;
+  const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
   if (byName || !runsAny(later, fn)) return { expr, place: true };
   const fate = fn.objects.fateOf(expr, later, fn.self, waitingStatements(fn));
   const isApart = !mayGiveBack(call, i, fn) && !isOfTheCaller(expr, fn);
   if (fate === 'surely replaced' && isApart) return { expr, keptObject: true };
-  if (fate.endsWith('replaced')) refuseLostObject(call, i, fn, writesBefore, defaults);
+  if (fate.endsWith('replaced')) refuseLostObject(call, fn, writesBefore);
   return { expr, place: true };
 }
 
@@ -203,26 +169,12 @@ export function objectBefore(
   return { expr, place: settled && !replaced };
 }
 
-export function fatesBy(parts: readonly Expr[], object: Expr, fn: Fn): string[] {
-  if (!isReference(object.type)) return [];
-  const waiting = waitingStatements(fn);
-  const { places } = objectsIn(object, fn, true);
-  return places.map((place) => fn.objects.fateOf(place, parts, fn.self, waiting));
+export function argumentsOf(call: Call, fn: Fn): Child[] {
+  return call.args.map((expr, i) => {
+    const later = call.args.slice(i + 1);
+    if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
+    if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
+    if (!fn.byName.has(call.fn)) return { expr };
+    return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
+  });
 }
-
-export function childOf(
-  call: Call,
-  i: number,
-  expr: Expr,
-  later: readonly Expr[],
-  fn: Fn,
-  defaults?: Defaults,
-): Child {
-  if (placeArg(call, i, fn)) return writtenArgument(call, i, expr, later, fn, defaults);
-  if (isReadAtCall(call.args[i]!)) return { expr, live: true, place: isPlace(expr) };
-  if (!fn.byName.has(call.fn)) return { expr };
-  return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, i, fn, reason, defaults));
-}
-
-export const argumentsOf = (call: Call, fn: Fn): Child[] =>
-  call.args.map((expr, i) => childOf(call, i, expr, call.args.slice(i + 1), fn));

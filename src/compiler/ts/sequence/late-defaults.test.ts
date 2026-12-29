@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
 let n: f32 = 0.;
 let ga: array<f32, 2> = [1., 2.];
 function g(z: f32): f32 { n = n * 7. + z; return z; }
-function rep(z: f32): f32 { ga = [z, 9.]; return z; }
 function mb(c: f32): f32 | undefined { return c > 0. ? c : undefined; }
 function reads(a: f32, b: f32 = n, c: f32): f32 { return a + b * 10. + c * 100.; }
 function writes(a: f32, b: f32 = g(3.), c: f32): f32 { return a + b * 10. + c * 100.; }
 function all(a: f32 = n + 1., b: f32 = g(3.), c: f32 = n * 2.): f32 { return a + b * 10. + c * 100.; }
 function sum(a: array<f32, 2> = [1., 1.], c: f32 = 0.): f32 { return a[0] + a[1] + c; }
 function two(a: array<f32, 2> = [1., 1.], b: f32 = g(3.), c: f32 = 0.): f32 { return a[0] + a[1] + b * 100. + c; }
-function replaces(b: f32 = rep(3.), a: array<f32, 2>): f32 { return a[0] + b * 10.; }
 `;
 
 const agrees = (body: string, want: number, x = 3): void => {
@@ -28,7 +25,6 @@ describe('a default that an absent value takes', () => {
     ['writes after a later argument is read', 'return writes(1., o, n) + n * 1000.;', 3031],
     ['writes after an earlier argument is read', 'return writes(n, o, 4.);', 430],
     ['runs in the order of the parameters', 'return all(o, o, o);', 631],
-    ['replaces an object that a later argument passes', 'return replaces(o, ga) + ga[0];', 34],
     ['does not run for a value that is there', 'return writes(1., p, n) + n;', 31],
     [
       'runs in two calls of a statement',
@@ -108,6 +104,7 @@ describe('every default of a call runs after every argument, from left to right'
 const OBJECTS = `"use typeshade";
 interface S { v: f32; w: f32; }
 let ga: array<f32, 2> = [1., 2.];
+let gb: array<f32, 2> = [8., 9.];
 let gs: S = { v: 1., w: 2. };
 function wr(k: f32): f32 { ga[0] = ga[0] + k; return k; }
 function rep(k: f32): f32 { ga = [k, 9.]; return k; }
@@ -120,6 +117,11 @@ function ts(a: f32 = ws(3.), l: S, c: f32 = rs(7.)): f32 { return l.v; }
 function dl(a: f32 = wr(3.), l: array<f32, 2> = gv()): f32 { return l[0]; }
 function de(a: f32 = wr(3.), c: f32 = rep(7.), l: array<f32, 2> = ga): f32 { return l[0]; }
 function th(a: f32 = rep(3.), l: array<f32, 2>, c: f32 = wr(1.)): f32 { return l[0] + a * 10. + c * 100.; }
+function same(l: array<f32, 2>, a: f32): array<f32, 2> { return l; }
+function pick(k: f32): array<f32, 2> { return k > 0. ? ga : gb; }
+function wb(k: f32): f32 { ga[1] = ga[1] + k; return k; }
+function tb(a: f32 = wb(3.), l: array<f32, 2>): f32 { return l[0] * 10. + a; }
+function tg(a: f32 = wr(3.), l: array<f32, 2>): f32 { return l[0] * 10. + a; }
 function iw(l: array<f32, 2>, a: f32, c: f32 = rep(3.)): f32 { l[0] = l[0] * 2.; return l[0] + a * 10.; }
 function io(a: f32 = rep(3.), l: array<f32, 2>): f32 { l[0] = l[0] * 2.; return l[0] + a * 10.; }
 `;
@@ -148,23 +150,11 @@ describe('an object beside the defaults of a call', () => {
     ['is the new one for a write too', 'const a = o ?? rep(3.); return io(a, ga);', 36],
     ['is live beside a value that is always there', 'return th(2., ga);', 122],
     ['is written beside a value that is always there', 'return io(2., ga);', 22],
-    ['is read as it was from a copy', 'return th(o, ga.slice());', 131],
+    ['keeps the object that a call gives back', 'return tb(o, same(ga, rep(5.)));', 13],
+    ['sees a write into one of two objects', 'return tg(o, pick(x));', 43],
   ] as const)('%s', (_, body, want) => {
     const source = onObjects(body);
     expect(typescriptValue(source, 't', [3])).toBe(want);
     takesAsTypeScript(source, 't', [3], want);
-  });
-
-  it.each([
-    [
-      'th(o, ga)',
-      '"l", and the defaults of "a" and "c" may write into it and also put another one in its place. The function then reads the object from before, with what was written into it, which is not supported yet. To read the new object, take the value of "a" in a const on a line of its own first. To read the object as it was, pass a copy of it.',
-    ],
-    [
-      'io(o, ga)',
-      '"l", and the default of "a" may put another one in its place. The function writes into the object from before, which is not supported yet here. To write into the new object, take the value of "a" in a const on a line of its own first. To write into an object that nothing else reads, pass a copy that a let holds.',
-    ],
-  ])('is refused where a default replaces it only on some runs: %s', (call, reason) => {
-    bothRefuse(onObjects(`return ${call};`), 'TS8099', `"${call}" passes an object as ${reason}`);
   });
 });
