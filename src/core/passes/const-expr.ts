@@ -10,7 +10,7 @@ folding` and a value of its own choosing, so both targets get the WGSL answer. A
 converted to an integer saturates, and Tint saturates a literal at the ends of the integer range
 but a named `f32` at the largest `f32` inside it (#578). Tint also evaluates a float operation
 and an element of a constant array, so `x / u32(f32(0u) - 1.0)` and `x / u32(A[0])` for
-`const A = array(-1., 2.)` are refused, and this pass does not settle them. */
+`const A = array(-1., 2.)` are refused: the first is read from a `let`, and this pass does not settle the second. */
 
 import type { BinOp, Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
@@ -36,8 +36,18 @@ const liftFloating = (
   floating: readonly Env[],
   entries: EntryOwner,
   settle?: (initializer: Expr) => Expr,
-): ModuleDecl =>
-  liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined, settle, entries);
+): ModuleDecl => {
+  const envs = {
+    integers: { consts: constTable(m) },
+    floating: throughIntegerVectors(floating),
+  };
+  return liftRunTimeConstants(
+    m,
+    (e) => checkedOperand(e, floating) !== undefined || isRefusedThroughFloats(e, envs),
+    settle,
+    entries,
+  );
+};
 
 export function spellConstant(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -91,6 +101,35 @@ function refusedOverConstants(
     return exact < lo || exact > hi ? 1 : 0;
   });
   return refused !== undefined && refused.includes(1);
+}
+
+const throughIntegerVectors = (floating: readonly Env[]): Env[] =>
+  floating.map((env) => ({ ...env, memo: new WeakMap(), readsIntegerVectors: true }));
+
+interface Envs {
+  readonly integers: Env;
+  readonly floating: readonly Env[];
+}
+
+function isRefusedDivisor(bop: BinOp, b: Expr, { integers, floating }: Envs): boolean {
+  if (intElemOf(b.type) === undefined || constValue(b, integers) !== undefined) return false;
+  const refused = (x: number): boolean =>
+    bop === '<<' || bop === '>>' ? x < 0 || x > 31 : x === 0;
+  return floating.some((env) => constValue(b, env)?.some(refused) === true);
+}
+
+function isRefusedThroughFloats(e: Expr, envs: Envs): boolean {
+  const int = intElemOf(e.type);
+  if (e.op !== 'binop' || int === undefined || !checksRightOperand(e.bop)) return false;
+  if (isRefusedDivisor(e.bop, e.b, envs)) return true;
+  const { integers, floating } = envs;
+  if (constValue(e.a, integers) !== undefined && constValue(e.b, integers) !== undefined)
+    return false;
+  return floating.some((env) => {
+    const a = constValue(e.a, env);
+    const b = a && constValue(e.b, env);
+    return a !== undefined && b !== undefined && refusedOverConstants(e, a, b, int);
+  });
 }
 
 function settleRight(bop: BinOp, b: Expr, env: Env): Expr {
@@ -239,6 +278,7 @@ export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'):
   const env: Env = { consts, memo: new WeakMap() };
   const settled = { ...m, consts: settledConsts };
   const floating = floatingEnvs(settled);
+  const envs = { integers: env, floating: throughIntegerVectors(floating) };
   const lifted = liftFloating(settled, floating, entries);
   const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
@@ -266,13 +306,16 @@ export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'):
         const e = f(x);
         const checked = checkedOperand(e, floating);
         if (checked !== undefined) return mapChildren(e, (c) => (c === checked ? bind(c) : c));
+        if (e.op === 'binop' && isRefusedThroughFloats(e, envs)) return { ...e, b: bind(e.b) };
         const reads = overrideOperands(e, (x) => constValue(x, env));
         return reads.length === 0
           ? e
           : mapChildren(e, (c) => (reads.includes(c) ? bindOverride(c) : c));
       };
       const divisor = (bop: BinOp, e: Expr): Expr =>
-        checksRightOperand(bop) && readsOverride(e) ? bindOverride(e) : e;
+        checksRightOperand(bop) && (readsOverride(e) || isRefusedDivisor(bop, e, envs))
+          ? bindOverride(e)
+          : e;
       const body = fn.body.map((s) => settleStmt(s, g, env, divisor));
       return { ...fn, body: [...lets, ...body] };
     }),
