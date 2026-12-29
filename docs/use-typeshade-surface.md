@@ -6145,8 +6145,8 @@ textureStore(dst, at, vec4<f32>(uv.x, uv.y, 0.5, 1.0));
 `textureLoad` take a `vec3i` or `vec3u` coordinate, and `textureDimensions` gives a `vec3u`, so a
 volume has no layers and no level. The formats and the access modes are those of the 2D form, and
 the host binds a `Texture` or view with `dimension: '3d'` (§69). `texture_storage_1d` is not
-supported yet. The WebGL2 program runtime does not take a 3D one yet (change 0226, stage 2), though
-its pass program and executor do. A kernel function takes no 3D storage texture yet (§65).
+supported yet. The WebGL2 program runtime binds a 3D `Texture` to it too (§69). A kernel function
+takes no 3D storage texture yet (§65).
 
 ```ts
 declare const density: texture_storage_3d<"rgba16float", "write">;
@@ -12517,9 +12517,10 @@ await frame.submit(); // console lines print here
   into nothing, as on WebGPU; a `Buffer` of scalars is the array it holds, and a dispatch that
   writes it writes back into it, which `read()` returns. Overrides are pinned in the pass program, one for
   each set of values. A 2D texture the entry reads is a runtime texture or a `WebGLTexture`, read
-  with the sampler its calls pass it, as a draw reads one. A 2D array, 3D or cube sampled texture is a
-  `WebGLTexture` made for `TEXTURE_2D_ARRAY`, `TEXTURE_3D` or `TEXTURE_CUBE_MAP`, since a runtime
-  texture is 2D. A depth texture is read through the comparison sampler its calls pass it, the
+  with the sampler its calls pass it, as a draw reads one. A 3D one is a runtime texture of
+  `dimension: '3d'` or a `WebGLTexture` made for `TEXTURE_3D`. A 2D array or cube sampled texture is
+  a `WebGLTexture` made for `TEXTURE_2D_ARRAY` or `TEXTURE_CUBE_MAP`, since a runtime texture is 2D
+  or 3D. A depth texture is read through the comparison sampler its calls pass it, the
   shadow sampler GLSL ES 3.00 fuses the two into (a runtime sampler made with `compare`, or a
   `WebGLSampler` whose compare mode is set). An entry with no pass program is refused with a
   `TypeError` that gives its reason (a 1D, cube array or multisampled texture has no GLSL ES
@@ -12527,8 +12528,9 @@ await frame.submit(); // console lines print here
   texture is a runtime texture of the binding's format, which `device.texture({ storage: true })`
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
-  (Rule 11.11), since the runtime has no way to learn its size, and so are a `texture_storage_2d_array` and a
-  `texture_storage_3d`, since a runtime texture is 2D there. The
+  (Rule 11.11), since the runtime has no way to learn its size, and so is a
+  `texture_storage_2d_array`, since the tier makes no array texture. A runtime texture on a binding
+  of the other dimension, 2D or 3D, is a `TypeError` that names both (change 0226). The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
   `configure({ runtime })` takes no WebGL2 context.
@@ -12536,8 +12538,11 @@ await frame.submit(); // console lines print here
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
   fragment's `position` is WebGPU's, a stored depth is the value WebGPU stores, and
-  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer in
-  any format WebGL2 has (a float target needs `EXT_color_buffer_float`, which the runtime turns on
+  `frontFace: 'ccw'` culls what WebGPU culls. `device.texture()` makes a 2D texture of one layer, or
+  a 3D texture of one mip level (`dimension: '3d'`), in any format WebGL2 has. A 3D one takes no
+  depth format, and a draw and a compute entry sample it on a `texture_3d` binding, also linearly
+  between two slices (change 0226). A draw also takes a `WebGLTexture` made for `TEXTURE_3D` there.
+  A float target needs `EXT_color_buffer_float`, which the runtime turns on
   where the context has it), `write()` writes a region of it as `texSubImage2D`, and `read()` and
   `readFloats()` read it back as on WebGPU, depth32float included. A colour target is a runtime texture, or the runtime's context for its canvas: the
   pass draws into a texture of the drawing buffer's size and turns it over onto the screen, and
@@ -12550,7 +12555,7 @@ await frame.submit(); // console lines print here
   selected stages that sample one texture binding with different samplers. A load-only stage
   adds no sampler requirement and keeps the other stage's sampler. For different sampler
   states, declare two texture bindings and bind the same host texture to both.
-  It refuses a multisampled, layered or 3D texture.
+  It refuses a multisampled or array texture, and a 3D texture as a colour target.
   It refuses targets that blend or mask apart: that is not supported yet on the WebGL2 tier (Rule 11.11). It refuses a
   depth range other than 0 to 1 under a fragment that writes `frag_depth`. It refuses a depth bias
   on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8`. It refuses a
@@ -12908,7 +12913,7 @@ await frame.submit(); // console lines print here
   layer 0 when it is omitted, and level 0 unless `mipLevel` says another (change 0050). A 3D texture
   gives its first slice, and a `layer` past 0 of a 3D texture rejects with a `TypeError`. A texture
   that `device.texture()` makes has `mipLevelCount` levels, so a `mipLevel` past the last rejects; a
-  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes a texture of one layer,
+  texture that wraps the host's own `GPUTexture` has the levels of that object. The WebGL2 tier makes no array texture,
   so a `layer` past 0 rejects there.
 
   A read reads what was submitted before the call. Its copy is recorded and submitted before the
@@ -12962,7 +12967,7 @@ await frame.submit(); // console lines print here
   these two reach the texture's failure slot and not `write()`: the next `read()` or `readFloats()`
   rejects with them, as the next paragraph says.
 
-  The WebGL2 tier makes a texture of one layer, so a `layer` past 0 is refused there with the layer
+  The WebGL2 tier makes no array texture, so a `layer` past 0 of a 2D texture is refused there with the layer
   text, and a `mipLevel` past the `mipLevelCount` of the texture is refused on every tier with the
   level text. The words of each refusal are
   pinned by `src/runtime/host-texture-write.test.ts`.
@@ -13437,9 +13442,9 @@ await frame.submit();
 await device.dispose();
 ```
 
-- A texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
+- A 2D texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
   tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
-  texture back.
+  texture back. A 3D texture serves frames: a kernel function refuses it for a 2D parameter (Rule 8.23).
 - `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
   that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
   format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth

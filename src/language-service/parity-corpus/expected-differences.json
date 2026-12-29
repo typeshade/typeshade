@@ -8627,7 +8627,7 @@
     "answers": {
       "textureLoad": "3f8153549af4",
       "textureStore": "caafee71c408",
-      "texture_storage_3d": "c445f59e605a"
+      "texture_storage_3d": "b734892a020c"
     },
     "cause": "`texture_storage_3d` (change 0226) is a type of the ambient library, and `textureLoad`, `textureStore` and `textureDimensions` have one more overload for it; 5.6.3 knew no 3D storage texture"
   },

@@ -36,6 +36,7 @@ export function drawPass(s: RunState, passFlags: number): void {
   try {
     s.sampled.forEach((t, k) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(t.target, null);
       gl.bindTexture(t.target, t.texture);
       gl.bindSampler(unit, t.sampler ?? null);
       if (t.range !== undefined) {

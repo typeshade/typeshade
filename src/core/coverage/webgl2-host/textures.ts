@@ -95,8 +95,8 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.texSubImage3D',
     ],
     evidence:
-      'docs/use-typeshade-surface.md:7939-7941 (a 2D array, 3D or cube texture is a host WebGLTexture on the WebGL2 tier); src/runtime/gl.ts#GlComputePipelineImpl~"textureOf(rhi, v, where)"|GL_TARGET (a host texture of another dimension is bound for the target its pass program names); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
-    note: "the runtime's texture is 2D on WebGL2; a 2D array, 3D or cube texture is a host WebGLTexture on WebGL2 (surface §69); a layered colour target is the row below",
+      'docs/use-typeshade-surface.md:7939-7941 (a 2D array or cube texture is a host WebGLTexture on the WebGL2 tier); src/rhi/webgl2/texture-ops.ts#createGlTexture~"texStorage3D" (a runtime 3D texture); src/runtime/gl.ts#GlComputePipelineImpl~"textureOf(rhi, v, where)"|GL_TARGET (a host texture of another dimension is bound for the target its pass program names); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
+    note: 'a runtime texture on WebGL2 is 2D or 3D; a 2D array or cube texture is a host WebGLTexture (surface §69); a layered colour target is the row below',
     webgpu: andGap(
       typed(
         'src/runtime/host-texture-write.test.ts',
@@ -107,9 +107,9 @@ export const TEXTURES_ROWS: readonly Row[] = [
       637,
     ),
     webgl2: andGap(
-      raw(
-        'WebGLTexture',
-        'a host WebGLTexture of TEXTURE_2D_ARRAY, TEXTURE_3D or TEXTURE_CUBE_MAP; only a compute entry binds it, since a draw binds TEXTURE_2D (`bindTexture` of `src/rhi/webgl2.ts`)',
+      typed(
+        'src/runtime/gl-volume-texture.test.ts',
+        'texStorage3D: device.texture({ dimension: "3d" }); a 2D array is a host WebGLTexture of TEXTURE_2D_ARRAY, which only a compute entry binds; texSubImage3D, texImage3D and copyTexSubImage3D are reached through device.native',
       ),
       6,
       'no pass takes a layer: a colour target on WebGL2 is a runtime Texture or the canvas context (`recordPass` of `src/runtime/gl-draw/record-pass.ts`); roadmap row 12 names texture_cube_array and texture_3d (docs/roadmap.md:225)',
@@ -122,8 +122,8 @@ export const TEXTURES_ROWS: readonly Row[] = [
     name: '`framebufferTextureLayer` (a layer of a 3D or array texture as a colour target)',
     covers: ['webgl:WebGL2RenderingContextBase.framebufferTextureLayer'],
     evidence:
-      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor (the WebGL2 tier makes 2D textures of one layer); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
-    note: 'the runtime binds each colour target as a 2D texture; on WebGPU a layer is the depthSlice member of table A',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor (the WebGL2 tier makes no array texture); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
+    note: 'the runtime binds each colour target as a 2D texture and refuses a 3D one; on WebGPU a layer is the depthSlice member of table A',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
@@ -136,7 +136,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'use a 2D texture; omit depthSlice',
-      'a layer of a 3D or array texture as a colour target; the `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts` refuses a dimension other than 2d',
+      'a layer of a 3D or array texture as a colour target; `recordPass` of `src/runtime/gl-draw/record-pass.ts` refuses a 3D one, and the tier makes no array texture',
     ),
   },
   {

@@ -22,6 +22,7 @@ export type Given =
       readonly texture: object;
       readonly width: number;
       readonly height: number;
+      readonly layers: number;
       readonly level: number;
       readonly levels: number;
     }
@@ -50,8 +51,8 @@ const UNBOUND_STORAGE: Readonly<
 > = {
   '2d': undefined,
   '2d-array':
-    'is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.',
-  '3d': 'is 3D, and a Texture of the WebGL2 runtime is 2D: a texture_storage_3d is not supported yet on the WebGL2 tier (Rule 11.11).',
+    'is an array, and a Texture of the WebGL2 runtime is 2D or 3D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.',
+  '3d': undefined,
   '2d-ms': undefined,
   cube: undefined,
   '1d': undefined,
@@ -64,7 +65,8 @@ export function storageOf(
   where: string,
   rhi?: RhiDevice,
 ): Extract<Given, { kind: 'storage' }> {
-  const unbound = UNBOUND_STORAGE[b.resource.textureDim ?? '2d'];
+  const wanted = b.resource.textureDim ?? '2d';
+  const unbound = UNBOUND_STORAGE[wanted];
   if (unbound !== undefined) throw new TypeError(`${where} ${unbound}`);
   foreignView(v, (t) => t instanceof GlTextureImpl && (rhi === undefined || t.rhi === rhi), where);
   const view = v instanceof TextureViewImpl ? v : undefined;
@@ -72,6 +74,10 @@ export function storageOf(
   if (!(texture instanceof GlTextureImpl))
     throw new TypeError(
       `${where} takes a Texture of the runtime, made with { format: '${b.resource.storageFormat ?? '?'}' }; got ${describe(v)}. A host's own texture is not supported yet on the WebGL2 tier (Rule 11.8); the dispatch needs the size that a Texture of the runtime carries.`,
+    );
+  if (texture.viewDimension !== wanted)
+    throw new TypeError(
+      `${where} takes a ${wanted} texture; this one is ${texture.viewDimension}.`,
     );
   if (texture.format !== b.resource.storageFormat)
     throw new TypeError(
@@ -83,6 +89,7 @@ export function storageOf(
     texture: texture.texture,
     width: levelSize(texture.width, level),
     height: levelSize(texture.height, level),
+    layers: texture.depth,
     level,
     levels: texture.mipLevelCount,
   });
