@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `typeshade` command, which `@typeshade/cli` installs. Score 9: 54 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 51 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 

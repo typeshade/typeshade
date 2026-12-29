@@ -19,8 +19,13 @@ export function explainShader(context: ToolContext, input: SourceInput): string 
   }
   const readDocument = (uri: string): string | undefined =>
     uri === entry.fileName ? entry.text : workspace.read(uri);
-  const shown = (uri: string): string =>
-    uri === entry.fileName ? entry.display : workspace.display(uri);
+  const holders = new Map([[entry.display, entry.fileName]]);
+  const shown = (uri: string): string => {
+    if (uri === entry.fileName) return entry.display;
+    const name = workspace.display(uri);
+    if (!holders.has(name)) holders.set(name, uri);
+    return holders.get(name) === uri ? name : uri;
+  };
   const problems = (found: readonly CheckDiagnostic[]): string[] =>
     [...new Set(found.map((d) => d.file))].map((uri) =>
       formatProblems(

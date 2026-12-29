@@ -156,6 +156,8 @@ the file's current text, read at most once per request. The test
 
 One service lives as long as the server, because the ambient lib is most of the cost of a
 program (the editor design §1.3) and a long-lived service parses it once.
+`explain` is the exception: it checks the shader and each file that it imports as `typeshade explain`
+does, in a service of its own for each call. That costs about 0.2 s on a small shader.
 
 ### 3.3 Which files it may read
 

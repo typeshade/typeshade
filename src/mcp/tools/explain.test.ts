@@ -120,6 +120,26 @@ export function twice(): f32 { return fs() * 2.; }
     );
   });
 
+  it('gives the whole path of a file that has the name of another in a second root', () => {
+    const lib = `"use typeshade";
+export function lib(x: f32): f32 { return x * 3.; }
+`;
+    const { root } = setup({
+      'one/same.shade.ts': lib,
+      'two/same.shade.ts': `"use typeshade";
+import { lib } from '../one/same.shade';
+@fragment
+export function main(): vec4 { return vec4(lib(1.)); }
+`,
+    });
+    const tools = new TypeshadeTools(
+      new Workspace(nodeFileSystem, [join(root, 'one'), join(root, 'two')]),
+    );
+    const text = tools.explain({ file: join(root, 'two/same.shade.ts') });
+    expect(text).toStartWith('same.shade.ts\n\nmain, @fragment, line 4\n');
+    expect(text).toMatch(/lib +2 of \S+one\/same\.shade\.ts/);
+  });
+
   it('sees an edit of the file between two calls', () => {
     const { root, tools } = setup({ 'two.shade.ts': TWO });
     expect(tools.explain({ file: 'two.shade.ts' })).toMatch(/line 4 +20 +20 /);
