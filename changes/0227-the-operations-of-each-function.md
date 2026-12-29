@@ -30,7 +30,7 @@ downstream:
 
 ## What changes
 
-The report of change 0211 gains the operations that the emitted shader computes, `math calls` and `arithmetic`, in three places: for the entry, for each function and for one turn of each loop. For the entry, the count of the source stands beside the count of the emitted shader.
+The report of change 0211 gains two counts, `math calls` and `arithmetic`, of the compiler's last program before it is written as WGSL or GLSL. They stand in three places: for the entry, for each function and for one turn of each loop. For the entry, the count of the source stands beside the count of the emitted shader.
 
 |        | An author asks "is my code wasteful, or did the compiler miss something?"                                               |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
@@ -84,7 +84,7 @@ After (excerpt):
 
 ```text
                                   as written  WGSL
-  math calls, unknown loops once        267+  265+
+  math calls, unknown loops once        266+  265+
   arithmetic, unknown loops once        948+  916+
 
   loops     turns    math calls in one turn  arithmetic in one turn
@@ -99,9 +99,11 @@ After (excerpt):
   Quat.rotate         36+         72+
 ```
 
+The command cannot print this at `00c1dfd4`: `typeshade check` wrongly refuses a generic function of `noise.shade.ts` (Rule 12.7), and the prototype skips that check. The repair is a pull request of its own, and it merges first.
+
 The report answers three questions that the owner and the author of that kernel had:
 
-- The compiler removes 34 of 1215 operations (3%). What is left is in the code.
+- The compiler removes 33 of 1214 operations (3%). What is left is in the code.
 - One turn of the loop of line 759 holds almost all of the work, and its number of turns is not known.
 - By characters, `consider` and `chooseInst` stand first today, and `inView` and `throws` are not in the first five.
 
@@ -112,24 +114,27 @@ A second file shows the other case. In `capsule-corp-namek-class` the arithmetic
 - **Math calls.** Calls of a built-in function that computes a value from its arguments, such as `sin`, `mix`, `dot`, `normalize`, `dpdx` and `unpack4x8unorm`.
 - **Arithmetic.** `+ - * / %`, the bit operations, the comparisons, `&&`, `||`, `!`, a minus sign before a value, and an assignment such as `+=`. The counter of a loop counts too.
 - **An operation on a vector or a matrix counts as one.**
-- **Not counted**: a conversion such as `f32(i)`, a constructor, a read of a field, an element or a buffer, a choice between two values, atomic and subgroup operations, barriers, and the texture reads, which have their own two rows. The documents list them.
+- **Not counted**: a conversion such as `f32(i)`, a constructor, a read of a field, an element or a buffer, a choice between two values, atomic and subgroup operations, barriers, and the texture reads, which have their own two rows. The minus sign of a literal (`-1.`), the comparisons of a `switch` and the value of a module constant do not count either. The documents list them.
+- **A call of a function that the author wrote** is no math call, also when it has the name of a built-in function, such as `step`.
 
 ### Rules of the report
 
-1. **The count of a target reads the program that the target's text is written from**, after the compiler has merged, removed, inlined and added code. It is the program that the characters and the texture reads of change 0211 come from. The count `as written` reads the source.
-2. **The function of an operation** is found as for the characters: an operation that the compiler inlined or moved belongs to the function that the author wrote it in. Some operations have no function, or move to a neighbour when the compiler merges the code of two. So the report compares source and target for the entry alone, and the row `no source line known` has operations too. The rows add up to the totals.
-3. **Every branch counts as taken**, as for `at most in one run`.
-4. **A loop with unknown turns counts as one turn, and the number says so.** So does a recursion. The number then has a `+`, as in `86+`, and the text explains the sign once. Such a number is neither a maximum nor a minimum. The columns of today do not change: the turns and the runs stay `unknown`, with the line and the reason.
-5. **One turn of a loop** holds its condition, its step, its body and the functions that the body calls. A loop that the target does not hold, because the compiler unrolled or removed it, has a `-`.
-6. **No score, no weight and no time.** The report does not print the two numbers as one, and it gives no operation a cost. The help, `README.md` and the skill say that the order is not the order of the time on a GPU: a driver compiles the text again, and a branch that a uniform turns off counts too.
-7. **The order.** The table of functions puts the function with the most operations first, the two numbers taken together. The sum only sorts. Where two are equal, the longer text is first. The table of loops keeps its order.
-8. **Which functions the command shows.** Today it shows the 12 with the most characters. It will show the 8 with the most operations and the 8 with the most characters, so at most 16, and the entry. The second group keeps the use of issue #2638: the text that makes a driver's compiler slow. The tool of the MCP server lists every function, as today.
-9. **Which target.** The rows of the entry have a column for each target. The columns of the functions and the loops are those of WGSL, or of GLSL when WGSL cannot hold the entry. The JSON gives each target its own numbers.
-10. **JSON.** Each target gains `operations` and `noSourceLineOperations`, each of its functions `operations`, and each of its loops `operationsInOneTurn`. Each entry gains `writtenOperations`. The shape is `mathCalls`, `arithmetic` and `countedOnce`, the list of the loops and the recursions that rule 4 counts once, with line and reason. No field goes away and no order changes, so `version` stays 1.
+1. **The count of a target reads the compiler's last program before the text**, after the compiler has merged, removed, inlined and added code. A built-in call or an operator counts once, also where the text of the target spells it with several operations: `mod` in WGSL, and `%`, an integer `/`, `fma`, the bit functions and a conversion to an integer in GLSL. The documents name them.
+2. **The count `as written`** reads the program before the optimizer. A constant that the compiler computes while it reads the file, such as `2. * 3.`, is in neither count.
+3. **The function of an operation** is found as for the characters: an operation that the compiler inlined or moved belongs to the function that the author wrote it in. When the compiler merges the code of two functions, some operations move to a neighbour. So the report compares source and target for the entry alone. The row `no source line known` has operations too, and the rows add up to the totals. That row is large for `f64`, whose arithmetic the compiler writes. When it is the largest, a line above the table says so.
+4. **Every branch counts as taken**, as for `at most in one run`.
+5. **A loop with unknown turns counts as one turn, and the number says so.** The number then has a `+`, as in `86+`, and the text explains the sign once. Such a number is neither a maximum nor a minimum. The columns of today do not change: the turns and the runs stay `unknown`, with the line and the reason.
+6. **A recursion.** Each function of it counts for one call, with a `+`. The compiler turns the functions into one loop of steps, so source and target do not compare: `as written` is then `unknown`, with the recursion as the reason.
+7. **One turn of a loop** holds one test of the condition, the step, the body and the functions that the body calls. The last test, which ends the loop, is in the totals and not in the turn. A loop in the body counts with all of its turns, or with one turn and a `+` when they are unknown. When the target holds several copies of a loop, the number is that of the largest. A loop that the target holds as no loop of its own (unrolled, removed or in a recursion) has a `-`, and `null` in the JSON.
+8. **No score, no weight and no time.** The report does not print the two numbers as one, and it gives no operation a cost. The help, `README.md` and the skill say that the order is not the order of the time on a GPU: a driver compiles the text again, and a branch that a uniform turns off counts too.
+9. **The order in the text.** The functions and the loops with the most operations stand first, the two numbers taken together. A loop goes by its one turn, and a loop with a `-` stands last. The sum only sorts. Where two are equal, the order of today holds.
+10. **Which functions the command shows.** Today it shows 12: those with the most characters, and the entry. It will show the 8 with the most operations, the 8 with the most characters and the entry, so at most 17, in the order of rule 9. The second group keeps the use of issue #2638: the text that makes a driver's compiler slow. The list of functions that no entry reaches keeps its limit of 12. The tool of the MCP server lists every function, as today.
+11. **Which target.** The rows of the entry have a column `as written` and one for each target that has a report. The characters and the texture reads have no value under `as written`. The columns of the functions and the loops are those of WGSL, or of GLSL when WGSL cannot hold the entry. The JSON gives each target its own numbers.
+12. **JSON.** Each target gains `operations` and `noSourceLineOperations`, each of its functions `operations`, and each of its loops `operationsInOneTurn`. Each entry gains `writtenOperations`, also when both targets refuse it. The shape is `mathCalls`, `arithmetic`, `countedOnce` and `unknown`. `countedOnce` lists the loops and the recursions that made the number a `+`, around the operation or inside the function, with line and reason. A number above the safe integers is `null`, and `unknown` gives the reason, as for the counts of today. No field goes away and no order of the JSON changes, so `version` stays 1.
 
 ### Not in this change
 
-- **The machine code of a driver.** Tools such as Radeon GPU Analyzer and Mali Offline Compiler give it for their own GPUs. Each needs a program to install and a new name after `--driver`.
+- **The machine code of a driver.** Tools such as Radeon GPU Analyzer and Mali Offline Compiler give it for their own GPUs. Each needs a program to install and a new name after `--driver`. On Windows WGSL becomes HLSL, which DXC compiles for WebGPU and FXC for WebGL2. `--driver fxc` (change 0224) gives FXC's instruction slots, for a fragment entry on Windows and with no number for each function. The owner asked whether HLSL is the better base, as for FXC. The agent answered that WGSL stays the base, because it is the same on every system and needs no program, and that `--driver dxc` can follow as a proposal of its own.
 - **A value that a turn computes and does not use**, and a computation that two functions repeat. In `chooseInst` the lines 762 and 764 compute for a loop that can have no turn. The count shows the operations and not that waste.
 - **The reads of buffers and the atomic operations**, one line for each entry, a choice of one entry, a number of turns that the author gives, and a comparison of two versions. The session that works on the engine asked for each. Each is a change of its own.
 - **The kernel functions that a host calls.** The report names them as `not reported yet`. They belong to X4 of `docs/roadmap.md`.
@@ -140,14 +145,14 @@ A second file shows the other case. In `capsule-corp-namek-class` the arithmetic
 
 1. Change 0225 (rule 4 of the tool) and the skill of the server say that the counts do not measure the cost of an operation. This change closes part of that gap.
 2. The first version of this proposal counted the source only, and gave `unknown` for whatever stands in a loop with unknown turns. On `clusters.shade.ts` 88 of the 114 rows of functions in 15 entries were unknown, so the table had no order.
-3. The prototype gave a function to every operation in the WGSL of `chooseInst` and of the 7 entries of `vis.shade.ts` that were read. In `fsRock` of `mesh.shade.ts` 6 of 1390 had none, and in the fragment entry of `capsule-corp-namek-class` 120 of 622392.
+3. The prototype gave a function to every operation in the WGSL of `chooseInst` and of the 8 entries of `vis.shade.ts`. In `fsRock` of `mesh.shade.ts` 6 of 1392 had none, and in the fragment entry of `capsule-corp-namek-class` 120 of 622392. In a small shader with `f64`, 4037 of 4364 had none.
 4. The author of the kernel reports GPU times for each kernel and none for each function. So no measurement says that the order of the functions is the order of the time.
 
 ### Alternatives
 
 - **Count the source only.** It is one number that does not change with the compiler. It cannot say what the compiler removed, which the owner asked. The owner chose the emitted code on 2026-12-29.
 - **Show source and target for each function.** The numbers of two functions whose code the compiler merges shift between them: `SDF.trapezoid` seems to gain 1128 math calls while `NamekTree.map` loses 752. An author would read that as work the compiler added.
-- **Leave the numbers of rule 4 `unknown`.** See fact 2.
+- **Leave the numbers of rule 5 `unknown`.** See fact 2.
 - **One score, with a weight for each function.** The weights are not measured, and `docs/computing-platform-plan.md` says that a number with no measurement behind it is not reported.
 - **Count each component of a vector.** `dot(vec3, vec3)` and `sin(vec3)` have no agreed number of steps, so this is a weight again.
 - **`countOps` of `src/core/measure.ts`.** It counts every call, conversions and calls of the author's functions included, for a whole module and with no runs.
@@ -155,7 +160,7 @@ A second file shows the other case. In `capsule-corp-namek-class` the arithmetic
 ## Owner's decisions
 
 - OD-3: an author writes nothing new in a shader.
-- OD-4: example 1 was shown to the owner before the decision.
+- OD-4: `costly` and `cheap` of example 1, and the numbers of example 2, were shown to the owner. The layout of example 2 is shown before the merge.
 - OD-6: nothing is released, so the report can still change.
 - OD-13: nothing is left out with no word: the documents name what is not counted, and a number that counts a loop once has its sign and its reason.
 - OD-14: `math calls` and `arithmetic` are new words of the report. The owner saw them first.
@@ -175,7 +180,7 @@ Not applicable: no language name, rule, diagnostic code or surface form is added
 
 ### Draft impact estimate
 
-- **Tests.** (1) Each kind of operation, and each thing that is not counted. (2) Every built-in function of the compiler's tables is a math call or stands on the list of what is not counted, so a new one cannot be missed. (3) Loops, nested calls, branches, unknown turns, a recursion and array methods. (4) The rows and `no source line known` add up to the totals of each target in every example. (5) A second count agrees with the report: a small walk of the test that runs each loop turn by turn. (6) An unrolled loop, a merged computation and a helper that the compiler inlines or adds. (7) The text and the JSON of the command, and the text of the tool. (8) The fields that exist today keep their values.
+- **Tests.** (1) Each kind of operation, and each thing that is not counted. (2) Every built-in function of the compiler's tables is a math call or stands on the list of what is not counted, so a new one cannot be missed. (3) Loops, nested calls, branches, unknown turns, a recursion and array methods. (4) The rows and `no source line known` add up to the totals of each target in every example. (5) A second count agrees with the report: a small walk of the test that runs each loop turn by turn. (6) An unrolled loop, two copies of a loop with different costs, a loop with no turn, a loop inside a recursion, a merged computation, a helper that the compiler inlines or adds, and `f64`. (6a) Each spelling of rule 1 with several operations, `mod` with a plain operand and with a call among them. (6b) A function of the author with the name of a built-in. (6c) A number that is too large, a compute entry with no GLSL report and an entry that WGSL refuses. (7) The text and the JSON of the command, and the text of the tool. (8) The fields that exist today keep their values, and the JSON its order.
 - **Compatibility.** The text changes. The JSON gains fields. No bundle for a browser holds this code (`src/cli/explain/boundary.test.ts`).
 - **Time of the command.** Not measured. The report walks each emitted program one time more.
 
@@ -185,15 +190,25 @@ Not applicable: no language name, rule, diagnostic code or surface form is added
 
 ### Independent review record
 
-Pending.
+First review, 2026-12-29 (KST), of `e47eccd1`, by an agent that did not write the proposal. It ran the prototype again and found no reversed entry. Dispositions:
+
+| Finding                                                                                         | Disposition                                                                    |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. Blocking. The text of a target spells one node with several operations.                      | Fixed: rule 1 says what is counted, and test 6a.                               |
+| 2. Blocking. `267+` counted a function of the author named `step` as a math call. It is `266+`. | Fixed: the number, the definition, and test 6b.                                |
+| 3. Blocking. A recursion makes source and target incomparable.                                  | Fixed: rule 6.                                                                 |
+| 4 and 5. Blocking. One turn of a copied loop, the last test and the other forms were open.      | Fixed: rule 7.                                                                 |
+| 6. Blocking. Example 2 did not show the order of the loops that the rule gave.                  | Fixed: rule 9 sorts the loops by one turn.                                     |
+| 7. Blocking. The command refuses the file of example 2.                                         | Fixed: the text says so. The repair of Rule 12.7 is a pull request of its own. |
+| 8 to 16. Minor: `f64`, constants, JSON, limits, targets, definitions, facts, FXC and tests.     | Fixed in rules 2, 3, 10, 11 and 12, the definitions, fact 3 and the test list. |
 
 ### Approval and plan record
 
 The owner approved the direction in the conversation on 2026-12-29 (KST). The agent had shown `costly` and `cheap` of example 1 before and after with these numbers, the two column names, that no single score is made and that the table is sorted by the operations. It asked whether to write the proposal, to merge it after the review and the required checks, and to go on to the implementation. The owner answered: "네, 연산 수 제안서 쓰고 구현까지 진행해주세요" (yes, write the proposal on the number of operations and go on to the implementation).
 
-The owner then asked to try `explain` on the forest engine and on work that is really needed ("실제 제품인 숲 엔진쪽 부분에서 사용해보면서 실제로 필요한 작업에서 한번 봐줘야할 것 같아요"), and to work together with the session that uses it there. That session answered that one number for a loop with unknown turns hides the cost of a turn, so rule 5 exists. The owner found the compiled shader the better base ("컴파일된 셰이더 기반으로 보는게 더 좋은것 같기도 해서"). The agent recommended the emitted WGSL beside the source, sorted by the WGSL. The owner answered: "네, WGSL 기준으로 진행해주세요" (yes, go on with WGSL as the base).
+The owner then asked to try `explain` on the forest engine and on work that is really needed ("실제 제품인 숲 엔진쪽 부분에서 사용해보면서 실제로 필요한 작업에서 한번 봐줘야할 것 같아요"), and to work together with the session that uses it there. That session answered that one number for a loop with unknown turns hides the cost of a turn, so rule 7 exists. The owner found the compiled shader the better base ("컴파일된 셰이더 기반으로 보는게 더 좋은것 같기도 해서"). The agent recommended the emitted WGSL beside the source, sorted by the WGSL. The owner answered: "네, WGSL 기준으로 진행해주세요" (yes, go on with WGSL as the base).
 
-The agent decided these points after that, and shows them to the owner before the merge: the sign `+`, the numbers of one turn, the comparison for the entry alone, and the 8 and 8 functions of rule 8.
+The agent decided these points after that, and shows them to the owner before the merge: the sign `+`, the numbers of one turn, the comparison for the entry alone, and the order of the loops, and the 8 and 8 functions of rule 10.
 
 ### Configuration and validation record
 
