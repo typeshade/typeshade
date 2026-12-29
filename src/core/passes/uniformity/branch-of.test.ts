@@ -285,6 +285,18 @@ function step1(x: f32): f32 { n += 1.; return x; }
     }
   });
 
+  it('runs a condition that writes once, where both arms hold a derivative', () => {
+    const write = `let n: f32 = 0.;
+function bump(y: f32): f32 { n += y; return y; }
+`;
+    const body = `${chosen} const r = bump(q.y) > 0. ? g(dpdx(q.x)) : g(dpdx(q.y)); return vec4(n + r * 0., n, n, n);`;
+    const { result } = bothTake(fragment(body, write));
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module, { gpuStubs: true }).fns.fs!([1, 5]), run.name).toEqual([
+        5, 5, 5, 5,
+      ]);
+  });
+
   it('calls the function that the variable held before an argument replaced it', () => {
     const body = `const c = q.x * 10.; let g: (x: f32) => f32 = (x: f32): f32 => x + c;
       const swap = (): f32 => { g = (x: f32): f32 => x * 100.; return 2.; };
