@@ -224,7 +224,7 @@ class InPlaceHoister {
     if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
     if (isCollective(arm)) return true;
     if (names.has(DISCARD_EFFECT)) return false;
-    return this.depth(arm) >= MAX_NESTED || exprHasEffect(arm, effects.writes);
+    return this.depth(arm) >= MAX_NESTED && !exprHasEffect(arm, effects.writes);
   }
 
   private assigned(target: Expr, e: Expr): Stmt[] {

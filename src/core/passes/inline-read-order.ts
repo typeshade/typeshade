@@ -47,18 +47,25 @@ function expressionsOfEachStatement(m: ModuleDecl): StatementExprs[] {
   return out;
 }
 
-function returnReadsOnce(f: FuncDecl, call: Call, writes: FnWrites): boolean {
+function readsParam(body: readonly Stmt[], name: string): boolean {
+  let found = false;
+  for (const s of body)
+    eachStmtExpr(s, (e) =>
+      eachExpr(e, (x) => {
+        found ||= (x.op === 'param' || x.op === 'varref') && x.name === name;
+      }),
+    );
+  return found;
+}
+
+function returnReadsOnce(f: FuncDecl, acting: FuncDecl['params'], writes: FnWrites): boolean {
   const last = f.body[0];
   if (last?.s !== 'return' || last.expr === undefined) return false;
   const ret = last.expr;
-  const moved = f.params.filter((_, i) => {
-    const arg = call.args[i];
-    return arg !== undefined && exprHasEffect(arg, writes);
-  });
-  if (moved.length !== 1 || exprHasEffect(ret, writes)) return false;
+  if (acting.length !== 1 || exprHasEffect(ret, writes)) return false;
   const reads: Expr[] = [];
   eachExpr(ret, (x) => {
-    if ((x.op === 'param' || x.op === 'varref') && x.name === moved[0]!.name) reads.push(x);
+    if ((x.op === 'param' || x.op === 'varref') && x.name === acting[0]!.name) reads.push(x);
   });
   return reads.length === 1 && alwaysRuns(ret, reads[0]!);
 }
@@ -71,9 +78,13 @@ function inliningKeepsReadOrder(m: ModuleDecl, f: FuncDecl, writes: FnWrites): b
     return calls
       .filter((x) => x.fn === f.name)
       .every((call) => {
-        const argsAct = call.args.some((arg) => exprHasEffect(arg, writes));
-        if (!acts && !argsAct) return true;
-        if (!lifts) return returnReadsOnce(f, call, writes);
+        const acting = f.params.filter((_, i) => {
+          const arg = call.args[i];
+          return arg !== undefined && exprHasEffect(arg, writes);
+        });
+        if (!acts && acting.length === 0) return true;
+        if (!lifts) return returnReadsOnce(f, acting, writes);
+        if (!acting.every((p) => readsParam(f.body, p.name))) return false;
         const inside = callsIn([call]).filter((x) => callHasEffect(x, writes)).length;
         const total = calls.filter((x) => callHasEffect(x, writes)).length;
         return inside === total && alwaysRun.some((e) => alwaysRuns(e, call));

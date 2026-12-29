@@ -56,6 +56,7 @@ function valueOf(m: ModuleDecl): number {
 }
 
 const READS: Readonly<Record<string, string>> = {
+  'a direct load': '',
   'a storage atomic': 'function rf(): u32 { return atomicLoad(cnt); }',
   'a storage atomic, two calls deep':
     'function r0(): u32 { return atomicLoad(cnt); } function rf(): u32 { return r0(); }',
@@ -93,25 +94,41 @@ const FORMS: Readonly<Record<string, readonly [body: string, value: number]>> = 
   'an argument that the callee reads twice': ['let o = sq(rf()) + sq(rf());', 2],
   'two arguments that the callee reads in another order': ['let o = swapped(rf(), rf());', 10],
   'an argument between two reads': ['let o = rf() * 10 + twice(rf()) + rf() * 100;', 206],
+  'an argument that the callee does not read': [
+    'let o = ignoring(rf(), 4); o = o * 100 + rf();',
+    2401,
+  ],
+  'an arm of a choice in an arm that is not taken': [
+    'const a = n > 2 ? 9 : (rf() < n ? rf() : n); let o = a * 10 + rf();',
+    90,
+  ],
+  'a choice on the right of an && that is not taken': [
+    'let o: u32 = 0; if (n > 5 && (n > 1 ? rf() : 0) > 0) { o = 1; } o = o * 10 + rf();',
+    0,
+  ],
   'an argument of a call that a guard skips': [
     'let o: u32 = 0; if (n > 5 && twice(rf()) > 0) { o = 1; } o += rf();',
     0,
   ],
 };
 
-const program = (read: string, body: string): string => `"use typeshade";
+const program = (read: string, form: string): string => {
+  const body = read === '' ? form.replaceAll('rf()', 'atomicLoad(cnt)') : form;
+  return `"use typeshade";
 declare const cnt: storage<atomic<u32>, "read_write">;
 declare const outp: storage<u32[], "read_write">;
 let w: workgroup<atomic<u32>>;
 interface P { a: u32; b: u32 }
 function sq(x: u32): u32 { return x * x + x; }
 function swapped(a: u32, b: u32): u32 { return b * 10 + a; }
+function ignoring(a: u32, b: u32): u32 { const y = b * 3; return y + y; }
 function twice(x: u32): u32 { const y = x * 3; return y + y; }
 function pu(a: u32): u32 { let s: u32 = 0; for (let i: u32 = 0; i < 3; i++) { if (a > i) { s += a; } } return s; }
 ${read}
 export function f(n: u32): u32 { ${body} return o; }
 @compute([1]) export function main(id: builtin<"global_invocation_id">): void { outp[id.x] = f(id.x + 3); }
 `;
+};
 
 const loweredAt = (m: ModuleDecl, how: string): ModuleDecl =>
   how.startsWith('inline')
