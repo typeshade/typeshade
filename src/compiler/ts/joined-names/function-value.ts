@@ -1,4 +1,4 @@
-import type { Expression, Node } from 'typescript/ast';
+import type { Expression, Node, PropertyDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
   isClassDeclaration,
@@ -29,6 +29,12 @@ export function holdsFunctionValue(decl: Node, seen = new Set<Node>()): boolean 
   return givesFunction(decl.initializer, seen);
 }
 
+function isHolder(field: PropertyDeclaration, seen: Set<Node>): boolean {
+  if (field.initializer === undefined || seen.has(field)) return false;
+  seen.add(field);
+  return givesFunction(field.initializer, seen);
+}
+
 export function givesFunction(expression: Expression, seen = new Set<Node>()): boolean {
   const at = writtenUnder(expression);
   if (isArrowFunction(at) || isFunctionExpression(at)) return true;
@@ -41,8 +47,9 @@ export function givesFunction(expression: Expression, seen = new Set<Node>()): b
   if (root !== undefined && isClassDeclaration(root)) {
     return root.members.some(
       (m) =>
-        (isMethodDeclaration(m) || (isPropertyDeclaration(m) && holdsFunction(m))) &&
-        writtenMemberName(m.name) === at.name.text,
+        (isMethodDeclaration(m) || isPropertyDeclaration(m)) &&
+        writtenMemberName(m.name) === at.name.text &&
+        (isMethodDeclaration(m) || holdsFunction(m) || isHolder(m, seen)),
     );
   }
   const member = fileValueNamed(at);

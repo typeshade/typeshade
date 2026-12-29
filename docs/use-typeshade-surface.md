@@ -5313,8 +5313,8 @@ members flatten to `Ns_member`, the joining a method and a static field already 
 0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
 flattens to the name of an exported one, the exported member keeps the name and the private one
 takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
-name before both. A constant of a namespace, a static field and an enum member follow this rule
-(below):
+name before both. A static field (§26) and an enum member (§12) give way to a constant of a
+namespace too:
 
 ```ts
 namespace Palette {

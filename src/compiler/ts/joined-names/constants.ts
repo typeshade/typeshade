@@ -1,6 +1,7 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind, canHaveModifiers } from 'typescript/ast';
 import type {
+  ClassDeclaration,
   ClassLikeDeclaration,
   EnumDeclaration,
   Node,
@@ -13,6 +14,7 @@ import {
   isIdentifier,
   isModuleDeclaration,
   isPrivateIdentifier,
+  isSourceFile,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
@@ -24,6 +26,7 @@ import { freeName } from '../lower/function/taken-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
 import { boundNames } from '../patterns/bound-names.js';
 import { fileRunTable } from '../source-file/run-state.js';
+import { exportsDeclaration } from '../syntax/exports-declaration.js';
 import { literally } from '../syntax/literal-pattern.js';
 import { staticConstName } from '../static-const-name.js';
 import { givesFunction, holdsFunctionValue } from './function-value.js';
@@ -37,6 +40,7 @@ interface Claim {
   readonly isExported: boolean;
   readonly isValue: boolean;
   readonly isTwice: boolean;
+  readonly place: string;
 }
 
 interface Constants {
@@ -48,11 +52,18 @@ interface Constants {
 
 const CONSTANTS = fileRunTable<Constants>();
 
+const isOwner = (node: Node): node is ClassDeclaration | EnumDeclaration =>
+  isClassDeclaration(node) || isEnumDeclaration(node);
+
 const hasExport = (node: Node): boolean =>
   canHaveModifiers(node) &&
   (node.getModifiers()?.some((m) => m.kind === SyntaxKind.ExportKeyword) ?? false);
 
 function isReachable(statement: Statement): boolean {
+  const file = statement.parent;
+  if (isSourceFile(file) && isOwner(statement) && statement.name !== undefined) {
+    return exportsDeclaration(file, statement, statement.name.text);
+  }
   if (!hasExport(statement)) return false;
   for (let at: Node | undefined = statement.parent; at !== undefined; at = at.parent) {
     if (isModuleDeclaration(at) && !hasExport(at) && !isModuleDeclaration(at.parent)) return false;
@@ -60,9 +71,9 @@ function isReachable(statement: Statement): boolean {
   return true;
 }
 
-function claimsOf(statement: Statement): Claim[] {
+function claimsOf(statement: Statement, place: string): Claim[] {
+  if (!isOwner(statement)) return [];
   const isExported = isReachable(statement);
-  if (!isClassDeclaration(statement) && !isEnumDeclaration(statement)) return [];
   if (statement.name === undefined) return [];
   const merged = namespaceBeside(statement);
   const isTwice = (name: string): boolean =>
@@ -71,7 +82,7 @@ function claimsOf(statement: Statement): Claim[] {
     return statement.members.flatMap(({ name }) => {
       if (!isIdentifier(name)) return [];
       const member = name.text;
-      const rest = { isExported, isValue: true, isTwice: isTwice(member) };
+      const rest = { isExported, isValue: true, isTwice: isTwice(member), place };
       return [{ owner: statement, member, written: member, ...rest }];
     });
   }
@@ -85,6 +96,7 @@ function claimsOf(statement: Statement): Claim[] {
       isExported: isExported && !isPrivateIdentifier(field.name),
       isValue: field.initializer === undefined || !givesFunction(field.initializer),
       isTwice: isTwice(written),
+      place,
     };
   });
 }
@@ -113,10 +125,20 @@ function tableOf(sourceFile: SourceFile): Constants {
   const claims: Claim[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (statement, prefix) => {
     for (const name of declaredValues(statement, prefix)) made.occupied.add(name);
-    claims.push(...claimsOf(statement));
+    claims.push(...claimsOf(statement, prefix));
   });
   claims.sort((a, b) => Number(b.isExported) - Number(a.isExported));
-  for (const claim of claims) give(sourceFile, made, claim);
+  const declaredIn = new Map<string, Set<Owner>>();
+  const keyOf = ({ place, owner, member }: Claim): string =>
+    JSON.stringify([place, owner.name!.text, member]);
+  for (const claim of claims) {
+    const owners = declaredIn.get(keyOf(claim)) ?? new Set();
+    declaredIn.set(keyOf(claim), owners.add(claim.owner));
+  }
+  for (const claim of claims) {
+    const isTwice = claim.isTwice || declaredIn.get(keyOf(claim))!.size > 1;
+    give(sourceFile, made, { ...claim, isTwice });
+  }
   return made;
 }
 

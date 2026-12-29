@@ -204,10 +204,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const keep = keptFunctions(exports, callees, declared, cpuTier);
   const ranges = exports.flatMap((e) => (e.kind === 'kernel' ? e.ranges : []));
   const gen = generateModuleJs(
-    {
-      ...m,
-      funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked),
-    },
+    { ...m, funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked) },
     { precision: 'f32' },
   );
   const fallbacks = new Set(gen.fallbacks);
@@ -223,10 +220,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     if (e.entry.noCpu !== undefined) return e;
     for (const g of closureOf(e.entry.fn, callees))
       if (fallbacks.has(g))
-        return {
-          ...e,
-          entry: { ...e.entry, noCpu: REASON.fallback },
-        } as FaceExport;
+        return { ...e, entry: { ...e.entry, noCpu: REASON.fallback } } as FaceExport;
     return e;
   });
 

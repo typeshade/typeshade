@@ -1,5 +1,6 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
+import { resolve } from 'node:path';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
 import { autoVars } from '../../../core/passes/opt/index.js';
@@ -7,10 +8,27 @@ import { optimize } from '../../../core/passes/opt/optimize.js';
 import { createTypeshadeLanguageService } from '../../../language-service/service.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compile } from '../compile.js';
+import { hostFace } from '../host-face.js';
 
 const file = (body: string): string => `"use typeshade";\n${body}`;
 
 const PROGRAMS: readonly (readonly [string, string, number])[] = [
+  [
+    'a chain of statics that hold a function, beside a constant',
+    `function g(x: f32): f32 { return x; }
+class A { static q = g; static r = A.q; }
+const A_r = 50.;
+export function h(x: f32): f32 { return A.r(x) + A_r; }`,
+    55,
+  ],
+  [
+    'two enums of one name with different members, beside a constant',
+    `enum E { X = 2 }
+enum E { Y = 3 }
+const E_Y = 100;
+export function h(x: i32): i32 { return E.X * x + E.Y + E_Y; }`,
+    113,
+  ],
   [
     'a static field and a constant of the file',
     `class A { static S: f32 = 2.; }
@@ -250,6 +268,53 @@ export function h(): f32 { return f32(N.q); }`),
       expect(compiler.join()).toContain('TS8023');
       expect(editor).toContain(compiler[0]!);
     }
+  });
+
+  it('still refuses a member that two declarations of one name declare', () => {
+    const twice = [
+      'enum A { S = 2 }\nenum A { S = 3 }',
+      'class A { static S = 2.; }\nenum A { S = 3 }',
+      'enum A { S = 3 }\nclass A { static S = 2.; }',
+    ];
+    for (const declared of twice) {
+      const body = `${declared}\nexport function h(): f32 { return f32(A.S); }`;
+      expect(bothHalves(file(body)).compiler.join()).toContain('TS8023');
+    }
+    expect(
+      bothHalves(
+        file(`namespace N { export enum A { S = 2 } }
+namespace N { export enum A { S = 3 } }
+export function h(): f32 { return f32(N.A.S); }`),
+      ).compiler.join(),
+    ).toContain('TS8023');
+  });
+
+  it('keeps the joined name for a class that an export list names', () => {
+    expect(
+      namesOf(`class A_b { static c = 2.; }
+class A { static b_c = 100.; }
+export { A };
+export function h(x: f32): f32 { return A_b.c * x + A.b_c; }`),
+    ).toEqual(['A_b_c_1', 'A_b_c']);
+  });
+
+  it('gives the host the values of an enum whose member has a numbered name', () => {
+    const source = file(`export enum E { X = 2, Y }
+export const E_X: f32 = 100.;`);
+    const runtime = resolve(__dirname, '../../../runtime/host/runtime.ts');
+    const { code } = hostFace(source, { fileName: '/app/m.shade.ts', runtime });
+    expect(code).toContain('"X": 2, "Y": 3');
+  });
+
+  it('refuses a write of a numbered static that holds a function', () => {
+    bothRefuse(
+      file(`function g(x: f32): f32 { return x; }
+class A { static q = g; }
+const A_q = 5.;
+export function h(x: f32): f32 { A.q = g; return A.q(x) + A_q; }`),
+      'TS8035',
+      'Static field "A.q" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.',
+    );
   });
 
   it('reads two files that join to one name', () => {
