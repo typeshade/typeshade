@@ -3,6 +3,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type {
   BindingPattern,
   Expression,
+  Identifier,
   Node,
   ParameterDeclaration,
   SourceFile,
@@ -19,6 +20,7 @@ import {
 } from 'typescript/ast/is';
 import { copyOfObject } from '../second-name.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { placedReadOf } from '../../written-context.js';
 import { u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf } from '../../context.js';
@@ -37,6 +39,16 @@ import { TS_CODES } from '../../codes.js';
 import { unknownNameSentence } from '../../unknown-names.js';
 import { publicFieldNames } from '../expression-prop.js';
 import { pushDiag } from '../push-diag.js';
+import {
+  annotationRefusal,
+  elementRefusal,
+  notAListRefusal,
+  positionsRefusal,
+  refusalDiagnostic,
+} from '../../patterns/element-refusal.js';
+import { patternRefusal } from '../../patterns/pattern-refusal.js';
+import { computedParts, partsOf } from '../../patterns/written-parts.js';
+import { noteNoValueBuilt } from '../../patterns/by-parts.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
 import { markUntypedBinding } from '../../chosen-f32/declared.js';
@@ -65,15 +77,10 @@ export function lowerBindingPattern(
     );
     return undefined;
   }
-  if (decl.type && isObjectBindingPattern(pattern)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      decl.type,
-      'A destructuring declaration takes no type annotation; each name takes the type of the ' +
-        'field it reads.',
-      TS_CODES.UNSUPPORTED,
-    );
+  const refusal =
+    decl.type && isObjectBindingPattern(pattern) ? annotationRefusal(decl.type) : undefined;
+  if (refusal !== undefined) {
+    pushDiag(diagnostics, sourceFile, refusal.at, refusal.message, refusal.code);
     return undefined;
   }
   const annotated = decl.type
@@ -81,13 +88,26 @@ export function lowerBindingPattern(
     : undefined;
   if (decl.type && !annotated) return undefined;
   const init = unwrapParens(decl.initializer) as Expression;
+  const before = diagnostics.length;
   const value =
     isArrayLiteralExpression(init) && isArrayBindingPattern(pattern)
       ? annotated
         ? lowerArrayLiteral(init, annotated, sourceFile, scope, diagnostics)
         : lowerInferredBindingArray(init, sourceFile, scope, diagnostics)
       : lowerExpression(init, sourceFile, scope, diagnostics, annotated);
-  if (!value) return undefined;
+  if (!value) {
+    const isWritten = partsOf([pattern], init) !== undefined;
+    if (annotated !== undefined || !(isWritten || readsPlaced(init))) return undefined;
+    const mistake = isWritten ? patternRefusal(decl) : undefined;
+    if (mistake === undefined) {
+      noteNoValueBuilt(decl);
+      return undefined;
+    }
+    diagnostics.length = before;
+    for (const part of computedParts(init)) lowerExpression(part, sourceFile, scope, diagnostics);
+    diagnostics.push(refusalDiagnostic(sourceFile, mistake));
+    return undefined;
+  }
   if (annotated && typeKey(annotated) !== typeKey(value.type)) {
     pushDiag(
       diagnostics,
@@ -121,6 +141,9 @@ export function lowerBindingPattern(
     ? out
     : undefined;
 }
+
+const readsPlaced = (source: Expression): boolean =>
+  isIdentifier(source) && placedReadOf(source.getSourceFile(), source.text) !== undefined;
 
 export function lowerParameterPattern(
   pattern: BindingPattern,
@@ -161,57 +184,24 @@ function lowerPatternInto(
   list: Expression | undefined,
 ): boolean {
   const array = isArrayBindingPattern(pattern);
-  if (
-    array &&
-    (base.type.kind !== 'array' ||
-      base.type.size === undefined ||
-      base.type.sizeOverride !== undefined)
-  ) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      pattern,
-      'An array pattern needs a fixed-length array. Read a vector by component, e.g. const x = v.x.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return false;
-  }
-  if (array && base.type.kind === 'array' && pattern.elements.length > base.type.size!) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      pattern,
-      `An array pattern takes ${pattern.elements.length} positions, but its source has ${base.type.size} elements. Omitted positions also count.`,
-      TS_CODES.ARITY_MISMATCH,
-    );
+  const isList =
+    base.type.kind === 'array' &&
+    base.type.size !== undefined &&
+    base.type.sizeOverride === undefined;
+  const held = isList && base.type.kind === 'array' ? base.type.size! : undefined;
+  if (array && (held === undefined || pattern.elements.length > held)) {
+    const refusal =
+      held === undefined
+        ? notAListRefusal(pattern)
+        : positionsRefusal(pattern, pattern.elements.length, held);
+    pushDiag(diagnostics, sourceFile, refusal.at, refusal.message, refusal.code);
     return false;
   }
   for (const [index, element] of pattern.elements.entries()) {
     if (element.name === undefined) continue;
-    if (element.dotDotDotToken) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        element,
-        array
-          ? 'An array binding rest is not supported. Read the elements you need by index.'
-          : 'A rest element has no shader form: a struct is exactly its fields, so there is no ' +
-              'remainder to name. Read the fields you need.',
-        TS_CODES.UNSUPPORTED,
-      );
-      return false;
-    }
-    if (element.initializer) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        element,
-        array
-          ? 'An array binding default is not supported: every element of a fixed-length array is present.'
-          : 'A default in a pattern has no shader form: every field of a struct is present, so ' +
-              'there is nothing for it to stand in for.',
-        TS_CODES.UNSUPPORTED,
-      );
+    const refusal = elementRefusal(element, array);
+    if (refusal !== undefined) {
+      pushDiag(diagnostics, sourceFile, refusal.at, refusal.message, refusal.code);
       return false;
     }
     const source = array ? writtenElement(list, index) : undefined;
@@ -224,19 +214,8 @@ function lowerPatternInto(
         idx: { op: 'lit', type: u32T, value: index },
       };
     } else {
-      const fieldNode = element.propertyName ?? element.name;
-      if (!isIdentifier(fieldNode)) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          fieldNode,
-          'A field is named by a plain identifier here; a computed name would choose a field at ' +
-            'run time, which no shader type does.',
-          TS_CODES.UNSUPPORTED,
-        );
-        return false;
-      }
-      read = readField(base, fieldNode.text, element, sourceFile, scope, diagnostics);
+      const { text } = (element.propertyName ?? element.name) as Identifier;
+      read = readField(base, text, element, sourceFile, scope, diagnostics);
     }
     if (!read) return false;
     if (isObjectBindingPattern(element.name) || isArrayBindingPattern(element.name)) {

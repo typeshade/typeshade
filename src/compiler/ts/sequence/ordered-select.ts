@@ -1,5 +1,5 @@
 import type { Expr, ModuleDecl } from '../../../core/ir/nodes.js';
-import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 
 const ORDERED = '__orderedSelect';
 type Marked = Expr & { [ORDERED]?: true };
@@ -11,6 +11,18 @@ export function markOrderedSelect(node: Expr): Expr {
 
 export function isOrderedSelect(e: Expr): boolean {
   return (e as Marked)[ORDERED] === true;
+}
+
+export const runsAllThree = (e: Expr & { op: 'select' }): boolean =>
+  isOrderedSelect(e) || e.cond.type.kind === 'vec';
+
+export function mapInOrder(e: Expr, visit: (c: Expr) => Expr): Expr {
+  if (e.op !== 'select' || !runsAllThree(e)) return mapChildren(e, visit);
+  const ifFalse = visit(e.ifFalse);
+  const ifTrue = visit(e.ifTrue);
+  const cond = visit(e.cond);
+  const isSame = ifFalse === e.ifFalse && ifTrue === e.ifTrue && cond === e.cond;
+  return isSame ? e : { ...e, ifFalse, ifTrue, cond };
 }
 
 export function stripOrdered(m: ModuleDecl): void {

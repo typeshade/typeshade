@@ -81,12 +81,15 @@ interface Stored {
 export class Temporaries {
   private readonly byName = new Map<string, Stored>();
   private readonly patterns = new Map<string, Pattern>();
+  private readonly moved = new Map<string, Stmt[]>();
   private readonly dropped: Stored[];
   private readonly ordered = new Set<string>();
 
   constructor(body: readonly Stmt[]) {
     const read = new Set<string>();
     eachSpanned(body, (s, span, { conditions, unit }) => {
+      const into = movedTempOf(s);
+      if (into !== undefined) this.moved.set(into, [...(this.moved.get(into) ?? []), s]);
       eachStmtExpr(
         s,
         (e) => namesIn(e).forEach((name) => read.add(name)),
@@ -105,6 +108,22 @@ export class Temporaries {
     this.dropped = [...this.byName]
       .filter(([name]) => ARGUMENT.test(name) && !read.has(name))
       .map(([, stored]) => stored);
+  }
+
+  statementsBehind(values: readonly Expr[]): Stmt[] {
+    const found: Stmt[] = [];
+    const seen = new Set<string>();
+    const follow = (e: Expr): void =>
+      namesIn(e).forEach((name) => {
+        if (seen.has(name)) return;
+        seen.add(name);
+        for (const s of this.moved.get(name) ?? []) {
+          found.push(s);
+          eachStmtExpr(s, follow);
+        }
+      });
+    values.forEach(follow);
+    return found;
   }
 
   movedAheadOf(s: Write, span: SourceSpan | undefined): Expr[] {

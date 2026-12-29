@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIntoPlace } from '../lower/counter-reading.js';
+import { absentLiteral, isOptional, logicalTypeKey, optionalInner } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
@@ -70,6 +71,29 @@ export interface HeldArguments {
   readonly params: FuncDecl['params'];
 }
 
+function lowerForOptional(
+  written: Expression,
+  type: ShaderType | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const inner = absentLiteral(written) === undefined ? optionalInner(type) : undefined;
+  if (inner !== undefined) {
+    const found: TsCompilerDiagnostic[] = [];
+    const keeps = (value: Expr | undefined): boolean =>
+      found.length === 0 &&
+      value !== undefined &&
+      (isOptional(value.type) || logicalTypeKey(value.type) === logicalTypeKey(inner));
+    const value = scope.keepingIf(
+      () => lowerIntoPlace(written, inner, sourceFile, scope, found),
+      keeps,
+    );
+    if (keeps(value)) return value;
+  }
+  return lowerIntoPlace(written, type, sourceFile, scope, diagnostics);
+}
+
 export function argumentsFor(
   node: CallExpression,
   held: Expr,
@@ -93,7 +117,7 @@ export function argumentsFor(
     const by = writer?.decl!.params[writer.leading + i];
     const lowered =
       by === undefined
-        ? lowerIntoPlace(written, type, sourceFile, scope, diagnostics)
+        ? lowerForOptional(written, type, sourceFile, scope, diagnostics)
         : lowerReferenceArgument(written, by, writer!.name, sourceFile, scope, diagnostics);
     if (lowered === undefined) return undefined;
     const arg = type === undefined ? lowered : retargetIntLitCtx(lowered, written, type);

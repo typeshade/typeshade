@@ -125,11 +125,8 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
         const old = bind(target, out, fn);
         const expr = seqExpr(s.expr, out, true, fn);
         const value: Expr = { op: 'binop', type: target.type, bop: s.bop, a: old, b: expr };
-        out.push(
-          s.span !== undefined
-            ? { s: 'assign', target, expr: value, span: s.span }
-            : { s: 'assign', target, expr: value },
-        );
+        const { bop: _, ...rest } = s;
+        out.push({ ...rest, s: 'assign', target, expr: value });
         return;
       }
       const expr = seqExpr(s.expr, out, true, fn);

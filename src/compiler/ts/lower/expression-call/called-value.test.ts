@@ -87,14 +87,6 @@ describe('a call of a name that holds a value', () => {
   });
 });
 
-describe('a function that the compiler cannot call through its name yet', () => {
-  const five = 'function five(x: f32): f32 { return x * 5.; }';
-
-  it('is refused with no claim that the name holds a number, and the builtin does not run', () => {
-    refuses(`${five}\nconst { five: sin } = { five };\n${f('return sin(x);')}`, hides('sin'));
-  });
-});
-
 describe('a call that still finds its function', () => {
   const five = 'function five(x: f32): f32 { return x * 5.; }';
   it.each([
@@ -105,6 +97,10 @@ describe('a call that still finds its function', () => {
     [
       'a constant that holds a function of the file',
       `${five}\nconst sin = five;\n${f('return sin(x);')}`,
+    ],
+    [
+      'a constant that a pattern binds to a function of the file (issue #3337)',
+      `${five}\nconst { five: sin } = { five };\n${f('return sin(x);')}`,
     ],
     [
       'a local constant that holds a function of the file',

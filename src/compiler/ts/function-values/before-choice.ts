@@ -47,10 +47,6 @@ export function runBeforeChoice(
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),
   );
-  if (passed === undefined && found.length > 0) {
-    diagnostics.push(...found);
-    return { call: undefined };
-  }
   if (
     passed === undefined ||
     !argumentsRunFirst(passed.args, scope) ||

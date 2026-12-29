@@ -2,16 +2,18 @@ import { forNoArgument, runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
-import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
-import { stageOf } from '../../../core/ir/nodes.js';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import { stageOf, type Expr, type FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
+import {
+  functionContextOf,
+  wantsContext,
+  withoutValueArguments,
+} from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
 import { asType } from '../function-values/widen.js';
 import { passedType, resultOf } from '../function-values/passed-keys.js';
@@ -28,11 +30,16 @@ import { TS_CODES } from '../codes.js';
 import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
-import { absentLiteral, absentOf, isOptional, optionalInner } from '../optional.js';
+import {
+  absentLiteral,
+  absentOf,
+  isOptional,
+  logicalTypeKey as typeKey,
+  optionalInner,
+} from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
-import { functionTypeOf, shapeOf } from './function-types.js';
-import type { FunctionShape } from './function-types.js';
+import { functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
   dropsRest,
@@ -52,15 +59,6 @@ import {
 
 const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
   isCallExpression(node) || isNewExpression(node);
-
-function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
-  return (
-    want !== undefined &&
-    isFunctionValue(value.type) &&
-    isFunctionValue(optionalInner(want) ?? want) &&
-    typeKey(value.type) !== typeKey(want)
-  );
-}
 
 export function lowerUserCall(
   node: Expression,
@@ -145,6 +143,8 @@ export function lowerUserCall(
     sourceFile,
     diagnostics,
   });
+  const filledAt = (arg: Expression, at: number): Expr | null | undefined =>
+    mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
   const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
     (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
       ? valueOrDefault(value, filling(arg, at))
@@ -164,13 +164,16 @@ export function lowerUserCall(
     )
       return undefined;
     for (const [i, value] of preLowered.entries()) {
-      const want = decl.params[leading.length + i]?.type;
+      const at = leading.length + i;
+      const want = decl.params[at]?.type;
       if (refuseOtherKeys(value, written[i]!, want, sourceFile, diagnostics)) return undefined;
-      const inner = optionalInner(want);
+      const filled = filledAt(written[i]!, at);
       const fitted =
-        inner === undefined
-          ? orDefault(value, written[i]!, leading.length + i)
-          : asType(value, want!, { node: written[i]!, sourceFile, scope, diagnostics });
+        filled !== undefined
+          ? filled
+          : isOptional(want)
+            ? asType(value, want!, { node: written[i]!, sourceFile, scope, diagnostics })
+            : orDefault(value, written[i]!, at);
       if (!fitted) return undefined;
       args.push(fitted);
     }
@@ -184,7 +187,7 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
-      const filled = mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
+      const filled = filledAt(arg, at);
       if (filled === null) return undefined;
       if (filled !== undefined) {
         args.push(filled);

@@ -10,7 +10,9 @@ import {
   isParenthesizedExpression,
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { logicalTypeKey as typeKey, optionalInner } from '../optional.js';
 import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
@@ -64,5 +66,14 @@ export function withoutValueArguments(
         !holdsAValue(arg, functionContextOf(functionParams, i, sourceFile), sourceFile, scope)
       );
     }),
+  );
+}
+
+export function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
+  return (
+    want !== undefined &&
+    isFunctionValue(value.type) &&
+    isFunctionValue(optionalInner(want) ?? want) &&
+    typeKey(value.type) !== typeKey(want)
   );
 }

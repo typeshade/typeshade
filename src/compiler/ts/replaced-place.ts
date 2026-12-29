@@ -127,20 +127,27 @@ class Replacements {
     return made;
   }
 
-  private follow(f: FuncDecl): boolean {
-    const scope = this.scopeOf(f);
-    let grew = false;
-    const add = (p: Path | undefined): void => {
-      if (p !== undefined && p.kind !== 'own' && this.add(f.name, p)) grew = true;
-    };
-    eachStatement(f.body, (s) => {
-      if (isWrite(s) && holdsParts(s.target.type)) add(scope.pathOf(s.target));
+  madeBy(body: readonly Stmt[], scope: Scope): Path[] {
+    const made: Path[] = [];
+    eachStatement(body, (s) => {
+      const path = isWrite(s) && holdsParts(s.target.type) ? scope.pathOf(s.target) : undefined;
+      if (path !== undefined) made.push(path);
       eachStmtExpr(
         s,
-        (e) => this.madeIn(e, scope).forEach(add),
+        (e) => made.push(...this.madeIn(e, scope)),
         () => undefined,
       );
     });
+    return made;
+  }
+
+  private follow(f: FuncDecl): boolean {
+    const scope = this.scopeOf(f);
+    let grew = false;
+    const add = (p: Path): void => {
+      if (p.kind !== 'own' && this.add(f.name, p)) grew = true;
+    };
+    this.madeBy(f.body, scope).forEach(add);
     return grew;
   }
 
@@ -182,7 +189,11 @@ export function refuseReplacedPlaces(
       const replaces = (values: readonly Expr[], held: Expr): boolean => {
         const path = scope.pathOf(held);
         if (path === undefined) return false;
-        return values.some((v) => replacements.madeIn(v, scope).some((p) => holds(p, path)));
+        const made = [
+          ...values.flatMap((v) => replacements.madeIn(v, scope)),
+          ...replacements.madeBy(temporaries.statementsBehind(values), scope),
+        ];
+        return made.some((p) => holds(p, path));
       };
       const indexReplaces = (e: Expr): boolean =>
         (e.op === 'index' && replaces(temporaries.indexValuesOf(s, e.idx, span), e.base)) ||

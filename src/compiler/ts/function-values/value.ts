@@ -119,6 +119,7 @@ export function heldMemberCalls(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   lowered?: readonly Expr[],
+  nodes: readonly Expression[] = lowered?.map(() => node) ?? [],
 ): Arm[] | undefined {
   const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
@@ -212,7 +213,7 @@ export function heldMemberCalls(
         shape: signature,
         ...(leading.length > 0 ? { leading } : {}),
         ...(lowered !== undefined
-          ? { lowered: lowered.slice(0, takes[i]), written: lowered.map(() => node) }
+          ? { lowered: lowered.slice(0, takes[i]), written: nodes }
           : hoisted === null
             ? {}
             : {
@@ -240,13 +241,14 @@ export function lowerHeldCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   args?: readonly Expr[],
+  nodes?: readonly Expression[],
 ): Expr | undefined {
+  const direct = args === undefined && isCallExpression(node) ? node : undefined;
   noteHeldCall(node, (callee.type as { name: string }).name);
   const body: HeldBody = (held, passed, into) => {
-    const value = lowerHeldCall(node, held, sourceFile, scope, into, passed);
+    const value = lowerHeldCall(node, held, sourceFile, scope, into, passed, direct?.arguments);
     return value && [{ s: 'return', expr: value }];
   };
-  const direct = args === undefined && isCallExpression(node) ? node : undefined;
   const helped =
     direct && calledThroughHelper(direct, callee, body, sourceFile, scope, diagnostics);
   if (helped !== undefined) return helped.call;
@@ -254,8 +256,9 @@ export function lowerHeldCall(
   const before = direct && runBeforeChoice(direct, taken, body, sourceFile, scope, diagnostics);
   if (before !== undefined && 'call' in before) return before.call;
   const { held, given } = before ?? { held: taken, given: args };
+  const written = before === undefined ? nodes : direct?.arguments;
   const signature = functionValueSignature(held.type)!;
-  const arms = heldMemberCalls(node, held, sourceFile, scope, diagnostics, given);
+  const arms = heldMemberCalls(node, held, sourceFile, scope, diagnostics, given, written);
   if (arms === undefined) return undefined;
   const calls = withOneResult(arms, signature.ret, node, sourceFile, scope, diagnostics);
   if (calls === undefined) return undefined;
@@ -285,7 +288,7 @@ export function lowerHeldCallStatement(
     return undefined;
   }
   const body: HeldBody = (held, args, into) => {
-    const calls = heldMemberCalls(node, held, sourceFile, scope, into, args);
+    const calls = heldMemberCalls(node, held, sourceFile, scope, into, args, node.arguments);
     return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;
   };
   const statement = (call: Expr | undefined): { readonly stmt: Stmt | undefined } => ({
@@ -297,7 +300,15 @@ export function lowerHeldCallStatement(
   const before = runBeforeChoice(node, taken, body, sourceFile, scope, diagnostics);
   if (before !== undefined && 'call' in before) return statement(before.call);
   const { held, given } = before ?? { held: taken };
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, given);
+  const calls = heldMemberCalls(
+    node,
+    held,
+    sourceFile,
+    scope,
+    diagnostics,
+    given,
+    given && node.arguments,
+  );
   if (calls === undefined) return { stmt: undefined };
   if (calls.length === 0 || calls.some(({ call }) => call.op !== 'call')) {
     found.drop();

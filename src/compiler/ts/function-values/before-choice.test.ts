@@ -338,3 +338,57 @@ const s: (k: K2, y: f32) => f32 = x > 0. ? p : q;`;
     agrees(`${held} ${use}`, types);
   });
 });
+
+describe('an argument for an optional parameter of a held function (Rule 7.9, Rule 8.18)', () => {
+  const state = `let n: f32 = 0.;
+function mark(d: f32): f32 { n = n * 7. + d; return d; }
+function maybe(x: f32): f32 | undefined { return x > 2. ? undefined : x; }
+`;
+  const strings = `${state}function sa(x: f32, s: 'a' | 'b' = 'b'): f32 { return s === 'a' ? x : x * 2.; }
+function sb(x: f32, s: 'a' | 'b' = 'a'): f32 { return s === 'a' ? x * 3. : x * 4.; }
+`;
+  const values = `${state}function A(x: f32, y: f32 = mark(4.)): f32 { return x - y; }
+function B(x: f32, y: f32 = 5.): f32 { return x * y; }
+`;
+
+  it.each([
+    ['a string', "return h(x, 'a');"],
+    ['a string that a ?: picks', "return h(x, x > 1. ? 'b' : 'a');"],
+    ['a string beside an argument that writes', "return h(mark(3.), 'a') + n;"],
+    ['a string in a nest', "return h(h(h(x, 'a'), 'b'), 'a');"],
+    [
+      'a string in the test of a while',
+      "let i = 0.; while (h(mark(1.), 'a') + i < 5.) { i += 1.; } return i + n;",
+    ],
+  ] as const)('takes %s', (_name, use) => {
+    agrees(`n = 0.; const h: (x: f32, s?: 'a' | 'b') => f32 = x > 0. ? sa : sb; ${use}`, strings);
+  });
+
+  it.each([
+    ['a number', 'h(mark(2.), 3.)'],
+    ['a sum of a local', 'h(mark(2.), k + 1.)'],
+    ['a ?: of numbers', 'h(mark(2.), x > 1. ? k : 3.)'],
+    ['undefined', 'h(mark(2.), undefined)'],
+    ['nothing', 'h(mark(2.))'],
+    ['a value that may be undefined', 'h(mark(2.), maybe(x))'],
+    ['an argument that writes', 'h(mark(2.), mark(3.))'],
+  ] as const)('takes %s after an argument that writes, where a default calls', (_name, call) => {
+    agrees(
+      `n = 0.; const k = 2.; const h: (x: f32, y?: f32) => f32 = x > 0. ? A : B; return ${call} + n;`,
+      values,
+    );
+  });
+
+  it('names the arguments in a refusal, not the call', () => {
+    bothRefuse(
+      `"use typeshade"\n${state}function A(y: f32 = n, z: f32 = 1.): f32 { return y - z; }
+function B(y: f32 = 5., z: f32 = 2.): f32 { return y * z; }
+export function f(x: f32): f32 {
+  const h: (y?: f32, z?: f32) => f32 = x > 0. ? A : B; return h(maybe(x), mark(2.)); }`,
+      'TS8099',
+      'The default of "y" of "A" reads a value that a later argument may change, and it would be ' +
+        'read before that argument runs: that is not supported yet (change 0162). Take "maybe(x)" ' +
+        'and "mark(2.)" in a const first, in the written order.',
+    );
+  });
+});
