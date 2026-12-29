@@ -10,6 +10,7 @@ import { FALLBACK_NAMES } from './atomic-fallback/names.js';
 import { pushFn, resolveEntry, resolveName } from './atomic-fallback/resolve.js';
 import { refusalFor, requestsOf, rewriteSites } from './atomic-fallback/sites.js';
 import { retypeType } from './atomic-fallback/builders.js';
+import { markMade } from '../ir/made.js';
 
 export {
   FALLBACK_NAMES,
@@ -94,7 +95,7 @@ export function atomicFallback(m: ModuleDecl): AtomicFallbackResult {
         type: { kind: 'struct', name: FALLBACK_NAMES.struct },
       },
     ],
-    funcs: [pushFn(), ...rewritten.funcs, ...resolves],
+    funcs: [markMade(pushFn()), ...rewritten.funcs, ...resolves],
   };
   return { module, log: { group: 0, binding, entries } };
 }

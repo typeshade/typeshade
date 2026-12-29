@@ -14,6 +14,7 @@ import { fetchesGuard, withGuardParam, withoutGuard } from './guard.js';
 import { mapType } from './mapping.js';
 import { lowerStmt } from './stmt.js';
 import { helperCallees } from './usage.js';
+import { markMade } from '../../ir/made.js';
 
 const inHelper = (joinsProducts: boolean): LowerCtx => ({
   used: new Set(),
@@ -76,7 +77,7 @@ class HelperLibrary {
     for (const [callee, decl] of callees) guarded = this.#helper(callee, decl).guarded || guarded;
     const decl = guarded ? withGuardParam(plain, this.guarded) : plain;
     const helper = {
-      decl: { ...decl, opaque: true },
+      decl: markMade({ ...decl, opaque: true }),
       guarded,
       callees: [...callees.keys()],
     };
