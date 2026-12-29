@@ -97,7 +97,7 @@ function reserveFn(): FuncDecl {
   };
 }
 
-const isConsoleCall = (e: Expr): e is Extract<Expr, { op: 'call' }> =>
+export const isConsoleCall = (e: Expr): e is Extract<Expr, { op: 'call' }> =>
   e.op === 'call' && e.declRef === undefined && e.fn.startsWith('console.');
 
 export function hasConsoleCall(m: ModuleDecl): boolean {
