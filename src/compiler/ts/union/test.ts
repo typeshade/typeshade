@@ -13,7 +13,7 @@ import { heldTest, tagIn } from './key-test.js';
 import { peek } from '../lower/peek.js';
 import { noteGetterTest } from './getter-tests.js';
 import { discriminantTest, tagTest, isEquality, typeofWord } from './condition.js';
-import { storedReadingOf, refuseUnionUse } from './read.js';
+import { refuseAbsentTest, refuseUnionUse, storedReadingOf } from './read.js';
 import { unionMembers, unionTagCount } from './registry.js';
 
 export function lowerUnionTest(
@@ -43,6 +43,7 @@ export function lowerUnionTest(
   }
   const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
+  if (field && refuseAbsentTest(value, operand, sourceFile, scope, diagnostics)) return undefined;
   const test = tagTest(node, storedReadingOf(value.type, scope));
   if (test === undefined) {
     refuseUnionUse(value, operand, sourceFile, scope, diagnostics);

@@ -6,6 +6,7 @@ import {
   isBinaryExpression,
   isIdentifier,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isTypeOfExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -20,8 +21,14 @@ import { pathKey } from './condition.js';
 import { fullMask } from './classes.js';
 import { mayWriteUnseen } from './unseen-writes.js';
 import { singleTag, tagMaskAt } from './flow.js';
-import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
-import { unnarrowedUnionSentence } from './sentence.js';
+import {
+  absentTagOf,
+  unionAbsence,
+  unionMembers,
+  unionSlotName,
+  unionTagCount,
+} from './registry.js';
+import { absentUnionSentence, unnarrowedUnionSentence } from './sentence.js';
 import { keysOf } from '../key-types.js';
 import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
@@ -122,6 +129,22 @@ export function settleUnionRead(
     TS_CODES.TYPE_MISMATCH,
   );
   return undefined;
+}
+
+export function refuseAbsentTest(
+  value: Expr,
+  operand: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const access = operand.parent;
+  if (isPropertyAccessExpression(access) && access.questionDotToken !== undefined) return false;
+  const mayBeAbsent = unionMembers(value.type) !== undefined && unionAbsence(value.type) !== 0;
+  if (!mayBeAbsent || tagsLeft(value.type, operand, scope) !== undefined) return false;
+  const sentence = absentUnionSentence(operand, value.type, sourceFile);
+  pushDiag(diagnostics, sourceFile, operand, sentence, TS_CODES.TYPE_MISMATCH);
+  return true;
 }
 
 export function refuseUnionUse(

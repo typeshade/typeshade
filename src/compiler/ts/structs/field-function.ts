@@ -10,21 +10,12 @@ import {
   isArrowFunction,
   isFunctionExpression,
   isIdentifier,
-  isParenthesizedExpression,
   isPropertyDeclaration,
-  isSatisfiesExpression,
 } from 'typescript/ast/is';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { ClassMethod, FieldFunction } from '../struct-model.js';
+import { holderOfValue } from '../syntax/holder-of-value.js';
 import { functionParams } from '../lower/function-types.js';
-
-export function holderOfValue(node: Node): Node {
-  let at = node.parent;
-  while (at !== undefined && (isParenthesizedExpression(at) || isSatisfiesExpression(at))) {
-    at = at.parent;
-  }
-  return at;
-}
 
 export const isFieldFunction = (node: Node | undefined): node is FieldFunction =>
   node !== undefined &&

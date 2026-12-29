@@ -140,20 +140,15 @@ describe('two declarations of one class or namespace', () => {
 });
 
 describe('two statics of two classes beside a namespace', () => {
-  it('stay refused, since no class of the file takes another name', () => {
-    const { compiler, editor } = bothHalves(
-      fragmentProgram(
-        'return A.b_c() + A_b.c();',
-        'class A { static b_c(): f32 { return 1.; } }\n' +
-          'class A_b { static c(): f32 { return 2.; } }\nnamespace Z { export const k = 1.; }\n',
-      ),
-    );
-    expect(compiler[0]).toBe(
-      'typeshade TS8023: "A_b_c" is both the function "A_b_c" and the emitted name of "A_b.c"; ' +
-        'rename one of them.',
-    );
-    expect(editor).toEqual([...compiler]);
-  });
+  takes([
+    [
+      'are both read, since one of them takes a numbered name',
+      'class A { static b_c(): f32 { return 1.; } }\n' +
+        'class A_b { static c(): f32 { return 2.; } }\nnamespace Z { export const k = 1.; }\n',
+      'A.b_c() * 10. + A_b.c()',
+      12,
+    ],
+  ]);
 });
 
 describe('a function that a destructuring names', () => {

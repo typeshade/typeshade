@@ -366,9 +366,7 @@ namespace N {
             `  const c = new P(${ctor === '' ? '' : '1.'})\n  return vec4(P_new(1.))`,
           ),
         ),
-      ).toEqual([
-        `${TS_CODES.DUPLICATE_SYMBOL} "P_new" is both the function "P_new" and the emitted name of "new P"; rename one of them.`,
-      ]);
+      ).toEqual([]);
     }
   });
 });

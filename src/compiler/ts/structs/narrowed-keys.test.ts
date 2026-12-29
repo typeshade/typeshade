@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../core/oracle.js';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { typescriptValue } from '../../../testing/typescript-value.js';
 import { compile } from '../compile.js';
 
 const DECLARED = `"use typeshade";
-class Base { kind: 'a' | 'b' | 'c' = 'a'; set(k: 'a' | 'b' | 'c'): void { this.kind = k; } }
+class Base { kind: 'a' | 'b' | 'c' = 'a'; }
+class Settable { kind: 'a' | 'b' | 'c' = 'a'; set(k: 'a' | 'b' | 'c'): void { this.kind = k; } }
 class Sub extends Base { kind: 'b' = 'b'; e: f32 = 7.; }
-class Changed extends Base { kind: 'b' = 'b'; e: f32 = 7.; }
+class Changed extends Settable { kind: 'b' = 'b'; e: f32 = 7.; }
 class Two extends Base { kind: 'b' | 'c' = 'c'; e: f32 = 4.; }
 abstract class Shape { abstract readonly kind: 'a' | 'b'; }
 class First extends Shape { readonly kind: 'a' = 'a'; p: f32 = 5.; }
@@ -56,5 +57,165 @@ describe('a key field that members of a union narrow tells them apart', () => {
     ],
   ])('%s', (_, body) => {
     runsAsTypeScript(body);
+  });
+});
+
+const STORED = `"use typeshade";
+type AB = 'a' | 'b';
+function k(x: f32): AB { return x > 1. ? 'b' : 'a'; }
+class Ba { kind: AB = 'a'; v: f32 = 3.; reset(): void { this.kind = 'a'; } }
+class Bp { v: f32 = 3.; constructor(public kind: AB) {} }
+class OA { kind: 'a' = 'a'; v: f32 = 7.; }
+interface T { kind: AB; v: f32 }
+interface W extends T { kind: 'b'; z: f32 }
+interface Q { kind: 'a'; v: f32 }
+`;
+
+const beside = (declared: string, body: string): string => `${STORED}${declared}
+function g(x: f32): S | OA { if (x > 1.) { return new OA(); } return new S(); }
+export function f(x: f32): f32 { const u = g(x); ${body} }
+`;
+
+const unread = (union: string, test: string): string =>
+  `"u" is "${union}" here, and ".v" needs one of its members. Test it first, ${test}.`;
+
+describe('a narrowed key field that can hold another key is read by the stored key', () => {
+  it.each([
+    ['a declare field', `class S extends Ba { declare kind: 'b'; }`],
+    [
+      'a key the constructor passes on',
+      `class S extends Bp { declare kind: 'b'; constructor() { super('a'); } }`,
+    ],
+    ['a method of the base that writes the field', `class S extends Ba { kind: 'b' = 'b'; }`],
+  ])('%s', (_, declared) => {
+    for (const body of [
+      `return u.kind === 'a' ? u.v : 100.;`,
+      `return u.kind === 'b' ? 100. : u.v;`,
+      `if (u.kind === 'b') { return 100.; } return u.v;`,
+      `switch (u.kind) { case 'a': return u.v; default: return 100.; }`,
+    ])
+      bothRefuse(
+        beside(declared, body),
+        'TS8003',
+        unread('S | OA', '"if (u instanceof S)" or "if (u instanceof OA)"'),
+      );
+  });
+
+  const literal = (made: string): string => `${STORED}
+function g(x: f32): W | Q { if (x > 2.) { return { kind: 'a', v: 7. }; } ${made} }
+export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }
+`;
+
+  it('an object literal that the union it is returned as takes with another key', () => {
+    bothRefuse(
+      literal(`return { kind: k(x), v: 3., z: 1. };`),
+      'TS8003',
+      unread('W | Q', '"if (u.kind === "a")"'),
+    );
+  });
+});
+
+const LIBRARY = `"use typeshade";
+export class Ba { kind: 'a' | 'b' = 'a'; v: f32 = 3.; }
+`;
+
+const OA = `class OA { kind: 'a' = 'a'; v: f32 = 7.; }
+class SB extends Ba { kind: 'b' = 'b'; }`;
+
+const BASE = `class Ba { kind: 'a' | 'b' = 'a'; v: f32 = 3.; }`;
+
+const written = (base: string, statement: string, extra = ''): string => `"use typeshade";
+${base}
+${OA}
+${extra}
+function g(x: f32): SB | OA { if (x > 1.) { return new OA(); } const s = new SB(); if (x > 0.6) { ${statement} } return s; }
+export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }
+`;
+
+const based = (members: string): string =>
+  `class Ba { kind: 'a' | 'b' = 'a'; v: f32 = 3.; ${members} }`;
+
+const ofUnion = (union: string): string =>
+  unread(
+    union,
+    union
+      .split(' | ')
+      .map((m) => `"if (u instanceof ${m})"`)
+      .join(' or '),
+  );
+
+describe('the writes that reach a narrowed key field', () => {
+  it.each([
+    ['an alias of this', based(`go(): void { const t = this; t.kind = 'a'; }`), 's.go();'],
+    [
+      'an arrow function',
+      based(`go(): void { const c = () => { this.kind = 'a'; }; c(); }`),
+      's.go();',
+    ],
+    ['a setter', based(`set z(n: f32) { this.kind = 'a'; }`), 's.z = 1.;'],
+  ])('refuses the read after %s of the base', (_, base, statement) => {
+    bothRefuse(written(base, statement), 'TS8003', ofUnion('SB | OA'));
+  });
+
+  it.each([
+    [
+      'a function writes a parameter of the base',
+      'const q = new Ba(); rs(q);',
+      `function rs(b: Ba): void { b.kind = 'b'; }`,
+    ],
+    [
+      'an unrelated class writes its field',
+      `const q = new Q(); q.kind = 'b';`,
+      `class Q { kind: 'a' | 'b' = 'a'; flip(): void { this.kind = 'b'; } }`,
+    ],
+    ['an instance of the base is written', `const q = new Ba(); q.kind = 'b';`, ''],
+  ])('takes the read where %s', (_, statement, extra) => {
+    const source = written(BASE, statement, extra);
+    bothTake(source);
+    const f = compileModule(compile(source).module!).fns['f']!;
+    for (const x of [0.5, 0.8, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+  });
+
+  it('takes the read with a base that another file declares', () => {
+    const source = `"use typeshade";\nimport { Ba } from './lib.shade';\n${written('', '').slice('"use typeshade";\n'.length)}`;
+    const halves = bothHalves(source, {
+      fileName: '/a.shade.ts',
+      compile: { readDocument: (path) => (path === '/lib.shade.ts' ? LIBRARY : undefined) },
+    });
+    expect(halves.compiler).toEqual([]);
+    const f = compileModule(halves.result.module!).fns['f']!;
+    for (const x of [0.5, 0.8, 2]) expect(f(x)).toBe(x > 1 ? 7 : 100);
+  });
+
+  it('refuses the read where a mixin over the narrow class writes the field', () => {
+    const mixin = `type Ctor<T> = new (...args: any[]) => T;
+function M<T extends Ctor<Ba>>(Held: T) { return class extends Held { poke(): void { this.kind = 'a'; } }; }
+class D extends M(SB) {}`;
+    bothRefuse(
+      `"use typeshade";
+${BASE}
+${OA}
+${mixin}
+function g(x: f32): D | OA { if (x > 1.) { return new OA(); } const s = new D(); s.poke(); return s; }
+export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }
+`,
+      'TS8003',
+      ofUnion('D | OA'),
+    );
+  });
+
+  it('refuses the read where an object literal gives a class another key', () => {
+    bothRefuse(
+      `"use typeshade";
+${BASE}
+class OA { kind: 'a' = 'a'; v: f32 = 7.; }
+class SB extends Ba { kind: 'b' = 'b'; z: f32 = 1.; }
+function k(x: f32): 'a' | 'b' { return x > 1. ? 'b' : 'a'; }
+function g(x: f32): SB | OA { if (x > 2.) { return new OA(); } return { kind: k(x), v: 3., z: 1. }; }
+export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 100.; }
+`,
+      'TS8003',
+      ofUnion('SB | OA'),
+    );
   });
 });
