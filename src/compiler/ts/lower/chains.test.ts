@@ -1,5 +1,6 @@
 // Verifies: Rule 7.9, Rule 8.8 (docs/language-design.md; traced in reqs/).
 import { describe, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const program = (body: string): string => `"use typeshade";
@@ -70,12 +71,38 @@ describe('a declaration from a call chain on one object (Rule 8.8)', () => {
     runsOnce(`${declarations} return s[0] + a + b * 2. + ${STATE};`);
   });
 
-  it('runs the calls once in the head of a for', () => {
-    const loop = 'for (let s = gp.set(mark(2.)).k, i = 0; i < 2; i++) { t += s[0]; }';
-    runsOnce(`let t = 0.; ${loop} return t + ${STATE};`);
+  it.each([
+    'let t = 0.; for (let s = gp.set(mark(2.)).k, i = 0; i < 2; i++) { t += s[0]; }',
+    'let t = 0.; let i = 0; for (const s = gp.set(mark(2.)).k; i < 2; i++) { t += s[0]; }',
+  ])('runs the calls once in the head of a for: %s', (loop) => {
+    runsOnce(`${loop} return t + ${STATE};`);
   });
 
   it('computes an argument of the last call after the calls before it', () => {
     runsOnce(`const s = gp.set(1.).pair(maybe(gp.v) ?? 7.); return s[0] + s[1] + ${STATE};`);
+    runsOnce(`const s = gp.set(1.).set(maybe(gp.v) ?? 7.).k; return s[0] + ${STATE};`);
+  });
+
+  it.each([
+    ['gp.set(5.).k', 'gp = new P();'],
+    ['gp.set(5.).k', 'gp.k = [8., 9.];'],
+    ['gp.set(1.).set(5.).k', 'if (x > 0.) { gp.k = [8., 9.]; }'],
+    ['ps[h].set(5.).k', 'ps[1] = new P();'],
+  ])('refuses the name of %s where its object is replaced later: %s', (chain, replace) => {
+    bothRefuse(
+      program(`const s = ${chain}; ${replace} return s[0];`),
+      'TS8099',
+      `"s" names "${chain}", and this statement puts another object there while "s" is still ` +
+        'used. That is not supported yet (change 0142, stage 2). Read what you need from "s" ' +
+        'before this statement.',
+    );
+  });
+
+  it.each([
+    'const s = gp.set(5.).k; const y = s[0]; gp.k = [8., 9.]; return y;',
+    'const s = gp.set(5.).k; ps[0] = new P(); return s[0];',
+    'const s = gp.set(5.); gp = new P(); return s.v;',
+  ])('takes a replaced object that the name does not read after: %s', (body) => {
+    runsOnce(body);
   });
 });

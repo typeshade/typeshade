@@ -37,6 +37,7 @@ import { placesReplacedBy } from './object-share/replaces.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { sameObjectOf } from './object-reference/origins.js';
 import { isPlainPlace } from './source-types/members.js';
 
 export interface SharedObject {
@@ -220,12 +221,17 @@ export function sharedObjects(
   });
 
   const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, objectLike);
+  const objectOfMethodCall = (e: Expression): Expression | undefined =>
+    isCallExpression(e) && isPropertyAccessExpression(e.expression)
+      ? sameObjectOf(e, sourceFile)
+      : undefined;
   eachOwn(body, (n) => {
     if (!isVariableDeclaration(n) || !isIdentifier(n.name) || n.initializer === undefined) return;
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
+    if (isCallExpression(from) || !objectLike(from)) return;
+    if (!isPlainPlace(from, sourceFile, objectOfMethodCall)) return;
     const places = placesOf(from);
     const loses = (replaced: readonly NamedPlace[]): boolean =>
       replaced.some((r) => places.some((named) => losesItsObject(named, r, reader)));

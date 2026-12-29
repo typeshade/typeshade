@@ -65,7 +65,11 @@ function isField(name: string, sourceFile: SourceFile): boolean {
   );
 }
 
-export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
+export function isPlainPlace(
+  e: Expression,
+  sourceFile: SourceFile,
+  objectOfCall: (e: Expression) => Expression | undefined = () => undefined,
+): boolean {
   let at = bare(e);
   for (;;) {
     if (isIdentifier(at) || at.kind === SyntaxKind.ThisKeyword) return true;
@@ -73,7 +77,11 @@ export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
       if (!isField(at.name.text, sourceFile)) return false;
       at = bare(at.expression);
     } else if (isElementAccessExpression(at)) at = bare(at.expression);
-    else return false;
+    else {
+      const object = objectOfCall(at);
+      if (object === undefined) return false;
+      at = bare(object);
+    }
   }
 }
 
