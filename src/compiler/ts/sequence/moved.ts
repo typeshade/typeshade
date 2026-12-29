@@ -13,6 +13,7 @@ const CHOICE = '__onReceiver';
 const LOGICAL = '__shortCircuit';
 const AHEAD = '__beforeChoice';
 const WALKS = '__walks';
+const METHOD = '__walkedByMethod';
 const LATE = '__runsLate';
 
 const MARKS = [
@@ -27,11 +28,17 @@ const MARKS = [
   LOGICAL,
   AHEAD,
   WALKS,
+  METHOD,
   LATE,
   COPIED,
 ] as const;
 
 type LateKind = 'instead of the argument' | 'for no argument';
+
+export interface MethodWalk {
+  readonly shown: string;
+  readonly captured: number;
+}
 
 interface Marks {
   [INTO]?: string;
@@ -44,6 +51,7 @@ interface Marks {
   [LOGICAL]?: true;
   [AHEAD]?: true;
   [WALKS]?: Expr;
+  [METHOD]?: MethodWalk;
   [LATE]?: LateKind;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
@@ -66,6 +74,7 @@ export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true
 export const isShortCircuit = (s: Stmt): boolean => marks(s)[LOGICAL] === true;
 export const isBeforeChoice = (s: Stmt): boolean => marks(s)[AHEAD] === true;
 export const listWalkedBy = (loop: Stmt): Expr | undefined => marks(loop)[WALKS];
+export const methodWalking = (loop: Stmt): MethodWalk | undefined => marks(loop)[METHOD];
 export const isLateDefault = (e: Expr): boolean => marks(e)[LATE] !== undefined;
 export const standsForNoArgument = (e: Expr): boolean => marks(e)[LATE] === 'for no argument';
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
@@ -131,6 +140,11 @@ export function forNoArgument(e: Expr): Expr {
 export function walking<S extends Stmt>(loop: S, list: Expr): S {
   marks(loop)[WALKS] = list;
   return loop;
+}
+
+export function walkingByMethod<S extends Stmt>(loop: S, list: Expr, by: MethodWalk): S {
+  marks(loop)[METHOD] = by;
+  return walking(loop, list);
 }
 
 export function besideInUnit(original: Stmt, statement: Stmt): Stmt {

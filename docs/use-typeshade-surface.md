@@ -9524,6 +9524,10 @@ the loop reaches it is read with the write:
   array itself, and the function writes its elements (§70). The name may be a parameter of function
   type, and the function that has it may be of any kind but a setter.
 
+A callback that puts another array in place, `xs = […]` or a call of a function that does so, does
+not change the walk: the method goes on over the array from before. Where the callback also writes
+an element of the array, the call is `TS8099`, not supported yet.
+
 An index on the way to the array, `cells[k].xs.some(…)`, is read once before the loop, as
 TypeScript reads the receiver once.
 
@@ -13732,7 +13736,8 @@ calls assigns the array, the loop goes on over the array from before. It is refu
 also writes an element and does not leave the loop, or, in a loop over objects, where any path
 of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
-writes an element. A loop name over objects that
+writes an element. The same holds for a vector or a matrix that the index replaces, `v[f()]`, and
+for an array method whose callback replaces the array, `xs.forEach((x) => { xs = […]; })` (§63). A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 

@@ -5,8 +5,8 @@ level: 70
 links:
 - RULE-0702: wlmpRhtlud3YE9W4fihhtnK2P-1wjbRTHmdDN2Jvvdw=
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
-- RULE-0709: ujDy8u8VTWwlsBb5IQfGXTwNZPVZP7uUx0iF2X_JBBU=
-- RULE-0808: -FCTGNxdTIkvg5IYKk6WHWH-kfGm4LuyI7P6Y8l55xo=
+- RULE-0709: 5RrYz93Vr6MJlhZs0i5-uE2wgc5jZpqq0mSKvOWYaKQ=
+- RULE-0808: BkIXsBsEJqzRaKD-48HglFC04GB-lkxU9pc8aOWE82A=
 - RULE-0810: Y3gqnNIrdugAfBX5VSWV1JtT0TpUZb_lRoPzqnj_rdY=
 normative: true
 ref: ''
