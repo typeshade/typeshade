@@ -51,6 +51,16 @@ describe('a union field with no initializer starts as undefined', () => {
   ] as const)
     it(name, () => runsAsTypeScript(declared, body));
 
+  it('in a module array on each side of the large-zero limit', () => {
+    for (const size of [13000, 14000]) {
+      const source = `${DECLARED}class U { r: i32 | f32 | undefined; }
+let g = array<U, ${size}>();
+export function f(x: f32): f32 { return g[2].r === undefined ? 1. : 2.; }
+`;
+      expect(run(source, 0.5)).toBe(1);
+    }
+  });
+
   it('beside a matrix or a double, which the zero of a class does not spell', () => {
     for (const other of ['m: mat2x2 = mat2x2(vec2(1., 0.), vec2(0., 1.));', 'd: f64 = f64(1.);']) {
       const source = `${DECLARED}class M { ${other} r: i32 | f32 | undefined; }

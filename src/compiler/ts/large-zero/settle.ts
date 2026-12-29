@@ -4,7 +4,7 @@ import { expandLargeZeros } from './expand.js';
 import { assertNoLargeZero } from './guard.js';
 import { ZeroHoist } from './hoist.js';
 import { holdsRaw } from './names.js';
-import { isLargeZero } from './marker.js';
+import { isLargeZero, isZeroValue } from './marker.js';
 
 function holdsLargeZero(e: Expr): boolean {
   let found = false;
@@ -41,7 +41,7 @@ function settledFunc(f: FuncDecl): FuncDecl {
 
 function settledVar(v: ModuleVarDecl): ModuleVarDecl {
   if (v.init === undefined || !holdsLargeZero(v.init)) return v;
-  if (isLargeZero(v.init)) {
+  if (isLargeZero(v.init) && isZeroValue(v.init)) {
     const { init: _init, ...rest } = v;
     return rest;
   }
