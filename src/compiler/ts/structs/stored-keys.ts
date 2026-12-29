@@ -85,6 +85,13 @@ function writesInCode(cls: ClassDeclaration, field: string): boolean {
   return visit(cls, false) === true;
 }
 
+function writesThroughATypeParameter(n: Node, field: string, isGeneric = false): boolean {
+  if (isGeneric && targetsOf(n).some((t) => namesProperty(t, field))) return true;
+  const { typeParameters } = n as { readonly typeParameters?: readonly Node[] };
+  const within = isGeneric || (typeParameters?.length ?? 0) > 0;
+  return n.forEachChild((c) => writesThroughATypeParameter(c, field, within) || undefined) ?? false;
+}
+
 export interface Sought {
   readonly field: string;
   readonly keys: KeySet;
@@ -119,7 +126,7 @@ export function mayStoreOtherKey(
   file: SourceFile,
 ): boolean {
   const { field } = sought;
-  if (literalMayGive(file, sought)) return true;
+  if (literalMayGive(file, sought) || writesThroughATypeParameter(file, field)) return true;
   if (declarer.spelling !== 'class') return false;
   if (declarer.classNode === undefined || !storesItsOwn(declarer.classNode, field)) return true;
   const chain = new Set([declarer]);
