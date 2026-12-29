@@ -242,7 +242,9 @@ export function sharedObjects(
     const put = (t: Node): void => {
       if (t.getStart(sourceFile) < n.end || out.some((o) => o.node === t)) return;
       const later = uses.some(
-        (u) => u.getStart(sourceFile) >= t.end || loops(t).some((l) => within(u, l)),
+        (u) =>
+          u.getStart(sourceFile) >= t.end ||
+          (!within(u, list) && loops(t).some((l) => within(u, l))),
       );
       if (!later) return;
       out.push({

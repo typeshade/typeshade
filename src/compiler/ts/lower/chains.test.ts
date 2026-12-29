@@ -112,12 +112,25 @@ describe('a declaration from a call chain on one object (Rule 8.8)', () => {
     );
   });
 
+  it('refuses a second name in the head of a for whose body replaces its object', () => {
+    bothRefuse(
+      program(
+        'let t = 0.; for (let s = gp.k, u = s, i = 0; i < 2; i++) ' +
+          '{ t += u[0]; gp.k = [8., 9.]; } return t;',
+      ),
+      'TS8099',
+      '"u" names "s", and this statement puts another object there while "u" is still ' +
+        'used. That is not supported yet (change 0142, stage 2). Read what you need from "u" ' +
+        'before this statement.',
+    );
+  });
+
   it.each([
     'const s = gp.set(5.); gp = new P(); return s.v;',
     'let g = new H(); const s = g.me().p.k; g = new H(); return s[0];',
     'let z = x > 0. ? new Z(1.) : new Z(2.); const s = z.set(4.).k; z = new Z(9.); return s[0];',
     'const f = new F(); const s = f.set(5.).k; f.k[0] = 9.; return s[0];',
-  ])('takes a name that is a copy where the object is replaced later: %s', (body) => {
+  ])('takes a later write that puts no other object behind the name: %s', (body) => {
     const held =
       'class H { p: P = new P(); me(): H { return this; } }\n' +
       'class Z { k: array<f32, 2>; constructor(v: f32) { this.k = [v, v]; } ' +
@@ -131,6 +144,8 @@ describe('a declaration from a call chain on one object (Rule 8.8)', () => {
   it.each([
     'const s = gp.set(5.).k; const y = s[0]; gp.k = [8., 9.]; return y;',
     'const s = gp.set(5.).k; ps[0] = new P(); return s[0];',
+    'let t = 0.; for (let s = gp.k, m = s[0], i = 0; i < 2; i++) { t += m; gp.k = [8., 9.]; } return t;',
+    'let t = 0.; for (let s = gp.set(5.).k, m = s[0], i = 0; i < 2; i++) { t += m; gp = new P(); } return t;',
   ])('takes a replaced object that the name does not read after: %s', (body) => {
     runsOnce(body);
   });
