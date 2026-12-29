@@ -14,7 +14,6 @@ export function b(x: f32): f32 { return gw[rw(1)].a.map((x) => x)[0]; }
 `,
       call: { fn: 'a', args: [0] },
       want: 3,
-      now: { value: [72] },
     },
     receiverIndexReplacesArray: {
       source: `"use typeshade";
@@ -28,7 +27,6 @@ export function b(x: f32): f32 { return gw[rw(1)].a.map((x) => x)[0]; }
 `,
       call: { fn: 'b', args: [0] },
       want: 3,
-      now: { value: [7] },
     },
   },
 } satisfies IssueCase;

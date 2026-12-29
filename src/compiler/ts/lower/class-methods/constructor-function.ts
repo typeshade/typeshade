@@ -18,14 +18,10 @@ import { parseParams } from '../function-signature/parameters.js';
 import { functionParams } from '../function-types.js';
 import { recordParamDefaults } from '../param-defaults.js';
 import type { BaseConstructors } from './base-constructors.js';
-import {
-  baseCtorFnName,
-  callsSuper,
-  ctorSuperMethods,
-  superCtorOf,
-} from './constructor-analysis.js';
+import { callsSuper, ctorSuperMethods, superCtorOf } from './constructor-analysis.js';
 import { effectiveCtor } from './constructor-owner.js';
-import { ctorFnName, registry, type ClassFunction } from './model.js';
+import { registry, type ClassFunction } from './model.js';
+import { baseCtorFnName, ctorFnName } from '../../joined-names.js';
 import { ancestorsOf } from './super-refs.js';
 
 export interface ConstructorSite {
@@ -51,9 +47,10 @@ export function constructorFunction(
   const name = struct.decl.name;
   const targetName = target.decl.name;
   const selfT = structT(targetName);
-  const fnName = target === struct ? ctorFnName(name) : baseCtorFnName(targetName, name);
+  const fnName =
+    target === struct ? ctorFnName(sourceFile, name) : baseCtorFnName(sourceFile, targetName, name);
   const found =
-    struct.abstract && target === struct && !site.superTargets.has(ctorFnName(name))
+    struct.abstract && target === struct && !site.superTargets.has(ctorFnName(sourceFile, name))
       ? struct.members?.ctor
         ? { node: struct.members.ctor, owner: struct }
         : undefined
@@ -96,7 +93,10 @@ export function constructorFunction(
   const at = ctor ?? struct.members?.node;
   if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
   const superCtor = found
-    ? superCtorOf(found.owner, byName, { name: targetName, specialized: site.bases.specialized })
+    ? superCtorOf(sourceFile, found.owner, byName, {
+        name: targetName,
+        specialized: site.bases.specialized,
+      })
     : undefined;
   const chain = [struct, ...ancestorsOf(name, byName)];
   const ownerAt = levelOfBody(chain, found?.owner.classNode);

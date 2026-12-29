@@ -434,17 +434,15 @@ export function g(a: P<f32>): f32 { return a.m() + P.m() }${TAIL}`),
     );
   });
 
-  it('the emitted name clashes with a function the file declares', () => {
-    expect(
-      only(
-        C('  f(): f32 { return this.x }').replace(
-          TAIL,
-          `\nfunction C_f(c: C): f32 { return c.x }${TAIL}`,
-        ),
+  it('a function of the file keeps its name, and the method takes a numbered one', () => {
+    const r = compile(
+      C('  f(): f32 { return this.x }').replace(
+        TAIL,
+        `\nfunction C_f(c: C): f32 { return c.x }${TAIL}`,
       ),
-    ).toBe(
-      `${TS_CODES.DUPLICATE_SYMBOL} "C_f" is both the function "C_f" and the emitted name of "C.f"; rename one of them.`,
     );
+    expect(r.diagnostics).toEqual([]);
+    expect(r.module.funcs.map((fn) => fn.name)).toContain('C_f_1');
   });
 
   it('new on anything but a class the file declares', () => {

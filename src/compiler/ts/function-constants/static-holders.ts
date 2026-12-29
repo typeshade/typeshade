@@ -22,7 +22,7 @@ import { isAccessorKind } from '../class-names/static-member.js';
 import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { writtenUnder } from '../syntax/written-under.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
@@ -55,12 +55,9 @@ export function reachesHeld(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const emitted = emittedMemberName(node.name.text);
   const at = [...(holders.get(sourceFile) ?? [])].find(
     ([name, noted]) =>
-      noted.some((h) => h.field !== undefined) &&
-      scope.calleeTable().get(name) === held &&
-      name.endsWith(`_${emitted}`),
+      fieldNamed(node, noted) !== undefined && scope.calleeTable().get(name) === held,
   )?.[1];
   return reachesField(node, fieldNamed(node, at), sourceFile, scope, diagnostics);
 }
@@ -179,7 +176,7 @@ function heldNameOf(
   if (isAccessorKind(nearest?.kind)) return undefined;
   if (nearest?.kind === 'merged') return emittedNameOf(nearest.declared[0]!, member);
   for (const at of [owner, scope.staticHolderOf(nearest?.owner ?? owner)]) {
-    const name = methodFnName(at, emittedMemberName(member));
+    const name = methodFnName(sourceFile, at, emittedMemberName(member));
     if (
       holders
         .get(sourceFile)

@@ -11,7 +11,8 @@ import { liftWritten } from '../lower/function-args.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from '../lower/receiver.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
-import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
+import { classFunctionOf } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { readsInheritedAccessor } from '../class-names/static-chain.js';
@@ -141,7 +142,10 @@ export function staticMethodOf(
   if (owner === undefined || node.questionDotToken !== undefined) return undefined;
   if (scope.structByName(owner) === undefined) return undefined;
   if (isIdentifier(on) && owner !== on.text) return undefined;
-  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
+  const decl = emittedCallee(
+    scope,
+    methodFnName(node.getSourceFile(), owner, emittedMemberName(node.name.text)),
+  );
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }

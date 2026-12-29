@@ -193,8 +193,10 @@ export function checkModuleCopies(
             `${writer(stale.write, variable)} by its name: one object under two names inside ` +
             `"${shown}", ${NOT_YET}. ${remedy}`
           : `"${shown}" walks "${shownPlace(object)}", and the function it is handed writes ` +
-            `"${variable}" by its name: one object under two names, ${NOT_YET}. Call the ` +
-            `method on "${shownPlace(object)}" by its name.`;
+            `"${variable}" by its name: one object under two names, ${NOT_YET}. ` +
+            (shown.startsWith(`${variable}.`) || shown.startsWith(`${variable}[`)
+              ? `Put another "${variable}" in place on a line of its own, before the call or after it.`
+              : `Call the method on "${shownPlace(object)}" by its name.`);
       once(
         diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),
       );
