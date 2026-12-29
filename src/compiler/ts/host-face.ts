@@ -54,7 +54,7 @@ import { hostTypeOf } from './host-types.js';
 import { viewText, type Naming, type ViewTypes } from './host-view.js';
 import { structNames } from './host-view/struct-names.js';
 import { classFace } from './host-face/class-face.js';
-import { staticConstName } from './static-const-name.js';
+import { constantNameOf } from './joined-names/constants.js';
 import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
 import type { FaceCtx } from './host-face/context.js';
@@ -204,7 +204,10 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const keep = keptFunctions(exports, callees, declared, cpuTier);
   const ranges = exports.flatMap((e) => (e.kind === 'kernel' ? e.ranges : []));
   const gen = generateModuleJs(
-    { ...m, funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked) },
+    {
+      ...m,
+      funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked),
+    },
     { precision: 'f32' },
   );
   const fallbacks = new Set(gen.fallbacks);
@@ -220,7 +223,10 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     if (e.entry.noCpu !== undefined) return e;
     for (const g of closureOf(e.entry.fn, callees))
       if (fallbacks.has(g))
-        return { ...e, entry: { ...e.entry, noCpu: REASON.fallback } } as FaceExport;
+        return {
+          ...e,
+          entry: { ...e.entry, noCpu: REASON.fallback },
+        } as FaceExport;
     return e;
   });
 
@@ -356,7 +362,7 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     const members: [string, number][] = [];
     for (const mem of decl.members) {
       if (!isIdentifier(mem.name)) return never(name, REASON.unknown);
-      const k = c.constsByName.get(staticConstName(decl.name.text, mem.name.text));
+      const k = c.constsByName.get(constantNameOf(decl, mem.name.text));
       if (k === undefined || typeof k.cpuValue !== 'number') return never(name, REASON.unknown);
       members.push([mem.name.text, k.cpuValue]);
     }

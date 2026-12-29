@@ -1446,7 +1446,10 @@ enum Flag {
 ```
 
 emits `const Mode_Flat: i32 = 0;` through `const Mode_Wire: i32 = 2;`, and `const Flag_Both:
-i32 = 3;`. The values are TypeScript's own: a member counts one up from the one before it, an
+i32 = 3;`. A member or a static field (§26) whose joined name a constant or a module variable of
+the module has takes a numbered name: beside `const Mode_Flat`, the member is `Mode_Flat_1` in the
+emitted text, and `Mode.Flat` reads it (Rule 3.2). Between two members or static fields of one
+joined name, an exported one keeps it, then the first in the source. The values are TypeScript's own: a member counts one up from the one before it, an
 explicit initializer sets the count, and a member may name one declared before it. A bare
 member name means nothing outside the enum body, as in TypeScript. `const enum` is the same
 here, since the members are constants either way.
@@ -5310,7 +5313,8 @@ members flatten to `Ns_member`, the joining a method and a static field already 
 0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
 flattens to the name of an exported one, the exported member keeps the name and the private one
 takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
-name before both:
+name before both. A constant of a namespace, a static field and an enum member follow this rule
+(below):
 
 ```ts
 namespace Palette {

@@ -2,7 +2,6 @@
 import type {
   ClassElement,
   ClassLikeDeclaration,
-  Node,
   SourceFile,
   Statement,
   VariableDeclaration,
@@ -17,29 +16,25 @@ import {
   isMethodDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isArrowFunction,
-  isFunctionExpression,
-  isPropertyAccessExpression,
-  isVariableDeclaration,
   isPropertyDeclaration,
   isTypeAliasDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
-import { fileValueNamed } from './file-value.js';
-import { declarationOf } from './lower/closures.js';
-import { stageCallOf } from './stage-call.js';
-import { writtenUnder } from './syntax/written-under.js';
 import { freeName } from './lower/function/taken-names.js';
 import { accessorHalf } from './class-names/accessor-half.js';
 import { NAMES, type Joined } from './joined-names/table.js';
+import { givesFunction, holdsFunctionValue } from './joined-names/function-value.js';
+import { isConstantName } from './joined-names/constants.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
 
 interface Claim {
   readonly owner: string;
   readonly role: string;
   readonly member: string;
   readonly base: string;
+  readonly besideConstants?: boolean;
 }
 
 const FILES = new WeakMap<ReadonlyMap<string, unknown>, SourceFile>();
@@ -61,13 +56,25 @@ function memberClaim(struct: string, member: ClassElement): Claim | undefined {
   if (isConstructorDeclaration(member)) return ctorClaim(struct);
   const half = isMethodDeclaration(member) ? undefined : accessorHalf(member);
   const isHeld = isPropertyDeclaration(member) && holdsFunction(member);
-  if (!isMethodDeclaration(member) && half === undefined && !isHeld) return undefined;
+  const isHolder =
+    !isHeld &&
+    isPropertyDeclaration(member) &&
+    isStaticMember(member) &&
+    member.initializer !== undefined &&
+    givesFunction(member.initializer);
+  if (!isMethodDeclaration(member) && half === undefined && !isHeld && !isHolder) return undefined;
   const name = (member as { readonly name?: Parameters<typeof writtenMemberName>[0] }).name;
   const written = name === undefined ? undefined : writtenMemberName(name);
   if (written === undefined) return undefined;
   const bare = emittedMemberName(written);
   const base = half === undefined ? `${struct}_${bare}` : `${struct}_${half}_${bare}`;
-  return { owner: struct, role: half ?? 'm', member: bare, base };
+  return {
+    owner: struct,
+    role: half ?? 'm',
+    member: bare,
+    base,
+    besideConstants: isHolder,
+  };
 }
 
 const ctorClaim = (struct: string): Claim => ({
@@ -98,33 +105,6 @@ function declaredBy(statement: Statement): readonly string[] {
     isTypeAliasDeclaration(statement) ||
     isEnumDeclaration(statement);
   return named && statement.name !== undefined ? [statement.name.text] : [];
-}
-
-function holdsFunctionValue(decl: Node, seen = new Set<Node>()): boolean {
-  if (isFunctionDeclaration(decl)) return true;
-  if (!isVariableDeclaration(decl) || decl.initializer === undefined || seen.has(decl)) {
-    return false;
-  }
-  seen.add(decl);
-  const statement = decl.parent.parent;
-  if (isVariableStatement(statement) && stageCallOf(statement) !== undefined) return true;
-  const at = writtenUnder(decl.initializer);
-  if (isArrowFunction(at) || isFunctionExpression(at)) return true;
-  if (isIdentifier(at)) {
-    const of = declarationOf(at);
-    return of !== undefined && holdsFunctionValue(of, seen);
-  }
-  if (!isPropertyAccessExpression(at)) return false;
-  const root = isIdentifier(at.expression) ? declarationOf(at.expression) : undefined;
-  if (root !== undefined && isClassDeclaration(root)) {
-    return root.members.some(
-      (m) =>
-        (isMethodDeclaration(m) || (isPropertyDeclaration(m) && holdsFunction(m))) &&
-        writtenMemberName(m.name) === at.name.text,
-    );
-  }
-  const member = fileValueNamed(at);
-  return member !== undefined && holdsFunctionValue(member, seen);
 }
 
 function noteTopLevel(statement: Statement, into: Joined): void {
@@ -163,14 +143,17 @@ function walk(
   }
 }
 
-function claim(into: Joined, { owner, role, member, base }: Claim): string {
+function claim(into: Joined, of: Claim, sourceFile: SourceFile): string {
+  const { owner, role, member, base, besideConstants } = of;
   const key = JSON.stringify([owner, role, member]);
   const had = into.given.get(key);
   if (had !== undefined) return had;
   const isHeld = (name: string): boolean => into.functions.has(name) || into.taken.has(name);
   const isWritten = (name: string): boolean =>
     into.written.has(name) || into.inNamespaces.has(name);
-  const name = isHeld(base) ? freeName(base, (next) => isHeld(next) || isWritten(next)) : base;
+  const isShared = (name: string): boolean =>
+    isHeld(name) || (besideConstants === true && isConstantName(sourceFile, name));
+  const name = isShared(base) ? freeName(base, (next) => isShared(next) || isWritten(next)) : base;
   if (name !== base) into.renamed.set(name, base);
   into.given.set(key, name);
   into.taken.add(name);
@@ -192,11 +175,12 @@ function tableOf(sourceFile: SourceFile): Joined {
   NAMES.set(sourceFile, made);
   const claims: Claim[] = [];
   walk(sourceFile.statements, [], made, claims);
-  for (const c of claims) claim(made, c);
+  for (const c of claims) claim(made, c, sourceFile);
   return made;
 }
 
-const joined = (sourceFile: SourceFile, of: Claim): string => claim(tableOf(sourceFile), of);
+const joined = (sourceFile: SourceFile, of: Claim): string =>
+  claim(tableOf(sourceFile), of, sourceFile);
 
 export const methodFnName = (sourceFile: SourceFile, struct: string, member: string): string =>
   joined(sourceFile, {
