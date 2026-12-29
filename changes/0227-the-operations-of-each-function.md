@@ -1,7 +1,7 @@
 ---
 id: "0227"
 title: An author sees which function of a shader computes most, in the report of `typeshade explain`
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0227, `draft`.                                                                                                                                                               |
+| Identity and status           | Change 0227, `accepted`.                                                                                                                                                            |
 | Date and attribution          | 2026-12-29, KST (authorship). Written by an agent session after the owner asked to improve `explain`. This row is not an approval.                                                  |
 | Applicability / Effectivity   | `src/core/explain/`, `src/compiler/explain/`, the command `typeshade explain` and the tool `explain` of `@typeshade/mcp`. No shader output changes. No release version is assigned. |
 | Review baseline               | `main` at `00c1dfd4`.                                                                                                                                                               |
