@@ -95,4 +95,22 @@ f({ q: 1 }, { q: 1 });
 `;
     expect(errors(VECTOR, app)).toEqual(['3 TS2353']);
   });
+
+  it('keeps the runtime types apart from exported types of their names', () => {
+    const source = `${U}class S { a: f32 = 1.; }
+export type Uniform = S;
+export class Buffer { b: f32 = 0.; }
+export interface Texture { c: f32 }
+export declare const u: uniform<Buffer>;
+export declare const s: storage<array<Buffer>>;
+@compute([1]) export function step(id: builtin<"global_invocation_id">) { s[0].b = u.b; }
+export function f(x: Uniform, y: Buffer, z: Texture): f32 { return x.a + y.b + z.c; }
+`;
+    const app = `import { Buffer, f, type Uniform } from './s.shade.ts';
+const x: Uniform = { a: 1 };
+f(x, new Buffer(), { c: 1 });
+f({ q: 1 }, new Buffer(), { c: 1 });
+`;
+    expect(errors(source, app)).toEqual(['4 TS2353']);
+  });
 });
