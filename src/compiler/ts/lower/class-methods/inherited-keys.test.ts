@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { typescriptValue } from '../../../../testing/typescript-value.js';
 import { compile } from '../../compile.js';
 
@@ -90,5 +90,96 @@ class S extends A { constructor(public k?: Few) { super(); } }`,
     ],
   ])('%s', (_, classes, body) => {
     runsAsTypeScript(body, `${KEYS}${classes}\n`);
+  });
+});
+
+const HOLDERS = `${KEYS}type Slot = Wide | f32;
+type FewSlot = Few | f32;
+function few(k: Few): f32 { return k === 'c' ? 2. : 1.; }
+function listed(): array<Few, 2> { return ['c', 'b']; }
+class List { k: array<Wide, 2> = ['a', 'a']; seen(): f32 { return id(this.k[0]) * 10. + id(this.k[1]); } }
+class Slots { k: Slot = 1.; seen(): f32 { const k = this.k; return typeof k === 'number' ? k + 50. : id(k); } }
+class Maybe { k: Wide | null = null; seen(): f32 { const k = this.k; return k === null ? 9. : id(k); } }
+class SlotList { k: array<Slot, 2> = [1., 1.]; seen(): f32 { const k = this.k[1]; return typeof k === 'number' ? k + 50. : id(k); } }
+`;
+
+describe('the keys inside a value that is no literal', () => {
+  it.each([
+    [
+      'a list from a call',
+      `class S extends List { k: array<Few, 2> = listed(); }`,
+      `return new S().seen();`,
+    ],
+    [
+      'a list that calls',
+      `class S extends List { k: array<Few, 2> = [picked(1.5), 'b']; }`,
+      `return new S().seen();`,
+    ],
+    [
+      'an optional from a call',
+      `class S extends Maybe { k: Few | null = picked(1.5); }`,
+      `return new S().seen();`,
+    ],
+    [
+      'a union that holds a key or a number',
+      `class S extends Slots { constructor(public k: FewSlot) { super(); } }`,
+      `const v: FewSlot = picked(x); return new S(v).seen() * 100. + new S(5.).seen();`,
+    ],
+    [
+      'a union in an initializer',
+      `class S extends Slots { k: FewSlot = picked(1.5); }
+class N extends Slots { k: FewSlot = 3.; }`,
+      `return new S().seen() * 100. + new N().seen();`,
+    ],
+    [
+      'a list of unions',
+      `class S extends SlotList { constructor(public k: array<FewSlot, 2>) { super(); } }`,
+      `return new S([1., picked(x)]).seen();`,
+    ],
+    [
+      'two lists beside a loop of the author',
+      `class M extends List { k: array<Few, 2> = ['c', 'b']; }
+class S extends M { n: f32 = 0.; constructor(public k: array<Few, 2>) { super(); for (let i = 0; i < 2; i++) { this.n += 1.; } } }`,
+      `return new S(['b', picked(x)]).seen() * 100. + new M().seen();`,
+    ],
+  ])('%s', (_, classes, body) => {
+    runsAsTypeScript(body, `${HOLDERS}${classes}\n`);
+  });
+
+  it('is taken where no code makes the class', () => {
+    bothTake(
+      `${HOLDERS}class S extends Slots { constructor(public k: FewSlot) { super(); } }\nexport function f(x: f32): f32 { return x; }\n`,
+    );
+  });
+
+  it.each([
+    [
+      'a list of numbers that another class holds',
+      `class S extends List { k: array<Few, 2> = listed(); }
+class W { a!: array<u32, 2>; }`,
+      `const u: array<u32, 2> = [u32(x), 2]; const w: W = { a: u }; return f32(u[0] + w.a[1]);`,
+    ],
+    [
+      'the list that the caller reads afterwards',
+      `class S extends List { constructor(public k: array<Few, 2>) { super(); } }`,
+      `const l: array<Few, 2> = ['c', picked(x)]; const s = new S(l); const t = new S(l); return few(l[0]) * 1000. + few(l[1]) * 100. + s.seen() + t.seen();`,
+    ],
+    [
+      'a union that a function passes on',
+      `class S extends Slots { constructor(public k: FewSlot) { super(); } }
+function g(v: FewSlot): f32 { return new S(v).seen() + (typeof v === 'number' ? 0. : few(v)); }`,
+      `return g(picked(x)) * 100. + g(x);`,
+    ],
+  ])('leaves alone %s', (_, classes, body) => {
+    runsAsTypeScript(body, `${HOLDERS}${classes}\n`);
+  });
+
+  it('refuses a write that the object and its caller would share', () => {
+    bothRefuse(
+      `${HOLDERS}class S extends List { constructor(public k: array<Few, 2>) { super(); } }
+export function f(x: f32): f32 { const l: array<Few, 2> = ['c', 'b']; const s = new S(l); l[0] = 'b'; return s.seen(); }\n`,
+      'TS8099',
+      '"l" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.',
+    );
   });
 });
