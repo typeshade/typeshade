@@ -3,7 +3,7 @@ import type { ConsoleLog } from '../../../core/console.js';
 import type { ModuleDecl } from '../../../core/ir/nodes.js';
 import { calleesOf, closureOf } from '../../../core/manifest/reach.js';
 import { CONSOLE_NAMES, consoleBuffer } from '../../../core/passes/console-buffer.js';
-import { ERROR_NAMES, errorRecord } from '../../../core/passes/error-record.js';
+import { errorRecord } from '../../../core/passes/error-record.js';
 import { fnReads, fnWrites } from '../../../core/passes/effects.js';
 import { inheritSpellings } from '../../../core/spelling-plan.js';
 import type { FaceExport } from '../host-face-contracts.js';
@@ -65,7 +65,7 @@ export function recordedEntries(
   const checked = errorRecord(emitted);
   if (checked.record !== undefined) {
     const table = checked.record;
-    logged = reachingEntries(checked.module, ERROR_NAMES.binding, logged, (e) =>
+    logged = reachingEntries(checked.module, checked.slot!, logged, (e) =>
       e.kind === 'compute' || e.kind === 'fragment'
         ? ({ ...e, entry: { ...e.entry, errors: table } } as unknown as FaceExport)
         : e,
