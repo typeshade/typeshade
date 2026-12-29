@@ -43,6 +43,18 @@ export interface PlacedConstant {
   readonly value: Value;
 }
 
+export interface MadeName {
+  readonly text: string;
+  readonly value: string;
+  readonly positions: number | undefined;
+}
+
+export interface MadeNames {
+  readonly names: ReadonlyMap<string, MadeName>;
+  covers(start: number, end: number): boolean;
+  textOf(start: number, end: number): string | undefined;
+}
+
 export interface LinkedProgram {
   readonly fatal: boolean;
   readonly diagnostics: readonly TsCompilerDiagnostic[];
@@ -58,6 +70,8 @@ export interface LinkedProgram {
   readonly hostNames: readonly string[];
   readonly refusedNames: ReadonlySet<string>;
   readonly reserved: readonly SlotReservation[];
+  readonly made: MadeNames;
+  readonly byParts: ReadonlySet<string>;
 }
 
 export interface SilencedUse {

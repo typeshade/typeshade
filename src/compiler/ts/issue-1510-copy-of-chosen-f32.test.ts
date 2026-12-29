@@ -291,10 +291,17 @@ describe('the refused neighbours of the issue keep their refusal (issue 1510)', 
       'Type mismatch: cannot + f32 and i32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
     );
     bothRefuse(
-      program('u32', 'let { a, b } = { a: 5, b: 6 }; a -= 8; return u32(a);'),
+      program('u32', 'let o = { a: 5, b: 6 }; return u32(o.a);'),
       'TS8022',
       'Object literal { a, b } does not match a known struct.',
     );
+  });
+
+  it('a pattern over an object literal of no struct is the names written by hand (issue 3337)', () => {
+    hold('u32', [
+      ['let { a, b } = { a: 5, b: 6 }; a -= 8; return u32(a);', MINUS_3],
+      ['let a = 5, b = 6; a -= 8; return u32(a);', MINUS_3],
+    ]);
   });
 });
 

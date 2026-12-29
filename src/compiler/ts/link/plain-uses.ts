@@ -7,17 +7,19 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isQualifiedName,
-  isShorthandPropertyAssignment,
   isStringLiteral,
   isTypeQueryNode,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
-import { TS_CODES } from '../codes.js';
+import { TS_CODES, type TsCode } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import { sizeThatNames } from './array-sizes.js';
 import type { PlainBinding, PlainBindings } from './plain-imports.js';
+import { writtenKeyOf, type ByParts } from '../patterns/by-parts.js';
+import { patternLiteral, type PlacedPart, type Reached } from './plain/pattern-literal.js';
+import { withShorthandKey } from './patterns-over.js';
 import { memberOf } from './plain/members.js';
 import {
   computedKeySentence,
@@ -38,16 +40,13 @@ export interface PlacedUse {
   readonly file: ProgramFile;
   readonly node: Node;
   readonly binding: PlainBinding;
-  readonly keys: readonly string[];
-  readonly text: string;
-  readonly read: Read;
-  readonly object: boolean;
-  readonly value: Value;
+  readonly pieces: readonly (string | PlacedPart)[];
 }
 
 export interface PlainUses {
   readonly edits: ReadonlyMap<ProgramFile, readonly Edit[]>;
   readonly placed: readonly PlacedUse[];
+  readonly byParts: ByParts;
   use(file: ProgramFile, id: Identifier, symbol: Symbol | undefined, size: boolean): boolean;
 }
 
@@ -101,9 +100,11 @@ export function createPlainUses(
   bindings: PlainBindings,
   diagnostics: TsCompilerDiagnostic[],
   silence: (file: ProgramFile, id: Identifier) => void,
+  wanted: ByParts,
 ): PlainUses {
   const edits = new Map<ProgramFile, Edit[]>();
   const placed: PlacedUse[] = [];
+  const byParts = new Set<string>();
 
   const replace = (file: ProgramFile, node: Node, text: string): void => {
     const list = edits.get(file) ?? [];
@@ -115,15 +116,30 @@ export function createPlainUses(
     let node: Node = id;
     let value: Value = binding.value;
     let shown = binding.namespace ? '' : binding.imported;
-    const keys: string[] = [];
+    let keys: readonly string[] = [];
     const read = (): Read => ({ shown: shown || binding.imported, file: binding.file });
-    const refuse = (at: Node, message: string): void => {
-      diagnostics.push(diagnosticInFile(file, at, message, TS_CODES.IMPORT));
+    const step = (from: Reached, key: string): Reached => {
+      const isTop = binding.namespace && from.keys.length === 0;
+      const next = { ...from.read, shown: withKey(isTop ? '' : from.read.shown, key) };
+      return { keys: [...from.keys, key], read: next, value: memberOf(from.value, key) };
+    };
+    const refuse = (at: Node, message: string, code: TsCode = TS_CODES.IMPORT): void => {
+      diagnostics.push(diagnosticInFile(file, at, message, code));
       silence(file, id);
     };
     while (isCompound(value) && (value.of === 'object' || value.of === 'namespace')) {
       const access = accessOf(node);
       if (access === undefined) {
+        const taken = patternLiteral(node, { keys, read: read(), value }, step, (decl) =>
+          wanted.has(writtenKeyOf(file.name, decl)),
+        );
+        if (taken !== undefined && 'refusal' in taken)
+          return refuse(taken.refusal.at, taken.refusal.message, taken.refusal.code);
+        if (taken !== undefined) {
+          byParts.add(writtenKeyOf(file.name, taken.decl));
+          placed.push({ file, node, binding, pieces: taken.pieces });
+          return;
+        }
         if (structLike(value)) break;
         const namespace = value.of === 'namespace' && shown === '';
         return refuse(
@@ -137,7 +153,7 @@ export function createPlainUses(
       if (access.key === undefined) return refuse(access.at, computedKeySentence(read()));
       value = memberOf(value, access.key);
       shown = withKey(shown, access.key);
-      keys.push(access.key);
+      keys = [...keys, access.key];
       node = access.at;
     }
     node = withAssertions(node);
@@ -148,7 +164,7 @@ export function createPlainUses(
       const written = object ? objectText(read(), object) : listText(read(), value);
       if ('refusal' in written) return refuse(node, written.refusal);
       const found = { text: written.text, read: read(), object: object !== undefined, value };
-      placed.push({ file, node, binding, keys, ...found });
+      placed.push({ file, node, binding, pieces: [{ keys, ...found }] });
       return;
     }
     const message = valueSentence(read(), value);
@@ -156,16 +172,13 @@ export function createPlainUses(
     let text = scalarText(value as number | boolean);
     if (!size && (text.startsWith('-') || isAccessed(node))) text = `(${text})`;
     const replaced = sizeThatNames(id) ?? node;
-    replace(
-      file,
-      replaced,
-      isShorthandPropertyAssignment(node.parent) ? `${id.text}: ${text}` : text,
-    );
+    replace(file, replaced, withShorthandKey(node, text));
   };
 
   return {
     edits,
     placed,
+    byParts,
     use(file, id, symbol, size) {
       const binding = symbol === undefined ? undefined : bindings.get(symbol);
       if (binding === undefined) return false;

@@ -24,6 +24,7 @@ import type { LayoutFile } from './link/layout-files.js';
 import { reservedSlotsOf } from './link/layout-slots.js';
 import { hidingDeclarations } from './type-map/hiding-declarations.js';
 import type { IsInserted } from './type-map/library-scope.js';
+import type { ByParts } from './patterns/by-parts.js';
 import { hostNamesOf } from './link/host-clash.js';
 export { hasModuleReference } from './link/module-syntax.js';
 export type {
@@ -37,14 +38,19 @@ export type {
 } from './link/types.js';
 
 interface Linked {
-  readonly program: Omit<LinkedProgram, 'reserved'>;
+  readonly program: Omit<LinkedProgram, 'reserved' | 'made'>;
   readonly layouts: readonly LayoutFile[];
 }
 
 const firstOfEachName = (exports: readonly ExportRef[]): readonly ExportRef[] =>
   exports.filter((e) => exports.find((x) => x.name === e.name) === e);
 
-function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInserted): Linked {
+function linkFiles(
+  link: LinkProject,
+  discovery: Discovery,
+  isInserted: IsInserted,
+  byParts: ByParts,
+): Linked {
   const { files } = link;
   const diagnostics = [...discovery.diagnostics];
   const syntax = files.flatMap((f) =>
@@ -68,6 +74,7 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
       hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
       refusedNames: new Set<string>(),
+      byParts,
     };
     return { program, layouts: [] };
   }
@@ -78,7 +85,12 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
   const silenced: SilencedUse[] = [];
   const dead = deadAliasesOf(link, symbols, diagnostics);
   const bindings = plainBindingsOf(link, discovery.library, symbols, diagnostics);
-  const plain = createPlainUses(bindings, diagnostics, (f, id) => silenceUse(silenced, f, id));
+  const plain = createPlainUses(
+    bindings,
+    diagnostics,
+    (f, id) => silenceUse(silenced, f, id),
+    byParts,
+  );
   const importsTypeOnly = typeOnlyImports(symbols);
   const uses = collectUses({
     plain,
@@ -117,6 +129,7 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
     silenced,
     hostNames: hostNamesOf(files),
     refusedNames,
+    byParts: new Set([...byParts, ...plain.byParts, ...uses.byParts]),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
   return { program, layouts: layoutFilesOf(analysis, built) };
@@ -126,10 +139,12 @@ export function linkProgram(
   roots: readonly LinkRoot[],
   hooks: ImportHooks,
   isInserted: IsInserted = () => false,
+  byParts: ByParts = new Set(),
 ): LinkedProgram {
   const discovery = discoverFiles(roots, hooks);
   const { program, layouts } = withLinkProject(discovery, (link) =>
-    linkFiles(link, discovery, isInserted),
+    linkFiles(link, discovery, isInserted, byParts),
   );
-  return { ...program, reserved: reservedSlotsOf(layouts) };
+  const made = { names: new Map(), covers: () => false, textOf: () => undefined };
+  return { ...program, reserved: reservedSlotsOf(layouts), made };
 }

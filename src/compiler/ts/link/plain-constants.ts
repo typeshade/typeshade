@@ -3,11 +3,12 @@ import type { NameBook } from './emitted-names.js';
 import type { KeptUnits } from './keep-units.js';
 import type { Read } from './plain/sentences.js';
 import type { Value } from './plain/values.js';
+import type { PlacedPart } from './plain/pattern-literal.js';
 import type { PlacedUse, PlainUses } from './plain-uses.js';
+import { withShorthandKey } from './patterns-over.js';
 import { topStatementOf } from './statements.js';
 import type { Edit, ProgramFile } from './types.js';
 import type { Node, Statement } from 'typescript/ast';
-import { isShorthandPropertyAssignment } from 'typescript/ast/is';
 
 export interface PlainConstant {
   readonly file: ProgramFile;
@@ -30,7 +31,7 @@ const spanOf = (file: ProgramFile, node: Node): { start: number; end: number } =
   end: node.getEnd(),
 });
 
-function writtenAs({ binding, read }: PlacedUse): string {
+function writtenAs({ binding }: PlacedUse, { read }: PlacedPart): string {
   const alias = binding.alias.text;
   return binding.namespace
     ? `${alias}.${read.shown}`
@@ -39,12 +40,13 @@ function writtenAs({ binding, read }: PlacedUse): string {
 
 function freshName(
   use: PlacedUse,
+  part: PlacedPart,
   book: NameBook,
   written: ReadonlySet<string>,
   globals: KeptUnits['globals'],
 ): string {
   const alias = use.binding.alias.text;
-  const candidate = [alias, ...use.keys].join('_').replace(/[^A-Za-z0-9_]/g, '_');
+  const candidate = [alias, ...part.keys].join('_').replace(/[^A-Za-z0-9_]/g, '_');
   const taken =
     book.isTaken(candidate) ||
     (candidate !== alias && written.has(candidate)) ||
@@ -64,32 +66,33 @@ export function placePlain(
   const edits = new Map([...uses.edits].map(([file, list]) => [file, [...list]]));
   const names = new Map<string, string>();
   const constants: PlainConstant[] = [];
+  const nameOf = (use: PlacedUse, part: PlacedPart): string => {
+    const { file, node, binding } = use;
+    const key = JSON.stringify([file.name, binding.alias.text, part.keys]);
+    const known = names.get(key);
+    if (known !== undefined) return known;
+    const name = freshName(use, part, book, written, globals);
+    book.reserve(name);
+    names.set(key, name);
+    constants.push({
+      file,
+      text: `const ${name} = ${part.text};`,
+      anchor: { start: binding.alias.getStart(file.sf), end: binding.alias.getEnd() },
+      name,
+      read: part.read,
+      written: writtenAs(use, part),
+      value: part.value,
+      ...(part.object ? { object: spanOf(file, node) } : {}),
+    });
+    return name;
+  };
   for (const use of uses.placed) {
-    const { file, node, binding, keys, text, read, object, value } = use;
+    const { file, node, pieces } = use;
     const statement = topStatementOf(node);
     if (statement === undefined || !carried(file, statement)) continue;
-    const key = JSON.stringify([file.name, binding.alias.text, keys]);
-    let name = names.get(key);
-    if (name === undefined) {
-      name = freshName(use, book, written, globals);
-      book.reserve(name);
-      names.set(key, name);
-      constants.push({
-        file,
-        text: `const ${name} = ${text};`,
-        anchor: { start: binding.alias.getStart(file.sf), end: binding.alias.getEnd() },
-        name,
-        read,
-        written: writtenAs(use),
-        value,
-        ...(object ? { object: spanOf(file, node) } : {}),
-      });
-    }
+    const text = pieces.map((p) => (typeof p === 'string' ? p : nameOf(use, p))).join('');
     const list = edits.get(file) ?? [];
-    const replacement = isShorthandPropertyAssignment(node.parent)
-      ? `${node.getText(file.sf)}: ${name}`
-      : name;
-    list.push({ ...spanOf(file, node), text: replacement });
+    list.push({ ...spanOf(file, node), text: withShorthandKey(node, text) });
     edits.set(file, list);
   }
   return { edits, constants };

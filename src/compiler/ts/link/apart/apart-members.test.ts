@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
 import { fragmentProgram, takesAsTypeScript } from '../../../../testing/typescript-value.js';
 
 const G =
@@ -344,6 +344,23 @@ describe('what the author reads', () => {
   });
 });
 
+describe('a function that a pattern of a block names', () => {
+  takes([
+    [
+      'is called in its block, with an array pattern',
+      two(`const [q] = [g1]; ${HELD}`, 'export const q = g2;'),
+      'N.r() * 10. + N.q(1.)',
+      23,
+    ],
+    [
+      'is called in its block, with an object pattern',
+      two(`const { q } = { q: g1 }; ${HELD}`, 'export const q = g2;'),
+      'N.r() * 10. + N.q(1.)',
+      23,
+    ],
+  ]);
+});
+
 describe('what stays refused', () => {
   const duplicated = (before: string): void => {
     const { compiler, editor } = bothHalves(fragmentProgram('return N.q;', before));
@@ -358,20 +375,6 @@ describe('what stays refused', () => {
   it('reports two constants of one block', () => {
     duplicated(two('const q = 1.; const q = 2.;', 'export const q = 3.;'));
   });
-
-  for (const [name, pattern] of [
-    ['an array', 'const [q] = [g1];'],
-    ['an object', 'const { q } = { q: g1 };'],
-  ] as const) {
-    it(`refuses a call of a function that ${name} pattern of a block names`, () => {
-      bothRefuse(
-        fragmentProgram('return N.r();', G + two(`${pattern} ${HELD}`, 'export const q = g2;')),
-        'TS8004',
-        '"q" is declared by a destructuring outside a function, which is not supported yet. ' +
-          'Give it a declaration of its own, "const q = ...".',
-      );
-    });
-  }
 });
 
 describe('a namespace of another file', () => {

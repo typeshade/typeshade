@@ -50,6 +50,7 @@ function linked(): { origin: LinkedOrigin; a: Identifier; b: Identifier } {
       files: ['entry.shade.ts', 'library.shade.ts'],
       line: () => undefined,
       placed: () => undefined,
+      positions: () => undefined,
       unbound: () => false,
       written: (start, end) => ({
         file: start >= b.getStart() ? 'library.shade.ts' : 'entry.shade.ts',
