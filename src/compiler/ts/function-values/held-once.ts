@@ -9,6 +9,7 @@ import { emittedCallee } from '../emitted-callee.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIntoPlace } from '../lower/counter-reading.js';
 import { isOptional, knownPresence, logicalTypeKey, optionalInner } from '../optional.js';
+import { picksAValue } from '../lower/optional-arguments.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
@@ -103,19 +104,27 @@ function lowerForOptional(
   const inner = optionalInner(type);
   const said: TsCompilerDiagnostic[] = [];
   if (inner !== undefined) {
-    const fits = ({ type: own }: Expr): boolean =>
-      isOptional(own) || logicalTypeKey(own) === logicalTypeKey(inner);
-    const attempt = (want: ShaderType, into: TsCompilerDiagnostic[]): Expr | undefined => {
-      const keeps = (value: Expr | undefined): boolean =>
-        into.length === 0 && value !== undefined && fits(value);
-      const value = scope.keepingIf(
-        () => lowerIntoPlace(written, want, sourceFile, scope, into),
-        keeps,
-      );
-      return keeps(value) ? withoutKnownPresence(value!) : undefined;
+    const attempt = (
+      want: ShaderType,
+      into: TsCompilerDiagnostic[],
+      takes: (own: ShaderType) => boolean,
+    ): Expr | undefined => {
+      const keeps = (value: Expr | undefined): value is Expr =>
+        into.length === 0 && value !== undefined && takes(value.type);
+      const lowered = (): Expr | undefined => {
+        const value = lowerIntoPlace(written, want, sourceFile, scope, into);
+        return value && withoutKnownPresence(value);
+      };
+      const value = scope.keepingIf(lowered, keeps);
+      return keeps(value) ? value : undefined;
     };
+    const isInner = (own: ShaderType): boolean => logicalTypeKey(own) === logicalTypeKey(inner);
+    const isEither = (own: ShaderType): boolean => isOptional(own) || isInner(own);
+    const mayPick = picksAValue(written);
     const value =
-      attempt(type!, said) ?? (holdsRefusedCall(written) ? undefined : attempt(inner, []));
+      attempt(type!, said, mayPick ? isInner : isEither) ??
+      (holdsRefusedCall(written) ? undefined : attempt(inner, [], isInner)) ??
+      (mayPick && said.length === 0 ? attempt(type!, said, isEither) : undefined);
     if (value !== undefined) return value;
   }
   if (said.length === 0) return lowerIntoPlace(written, type, sourceFile, scope, diagnostics);

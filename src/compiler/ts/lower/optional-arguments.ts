@@ -1,6 +1,8 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
+  isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
@@ -47,6 +49,12 @@ const armIsAbsent = (x: Expression): boolean => {
     ? armIsAbsent(inner.whenTrue) || armIsAbsent(inner.whenFalse)
     : absentLiteral(inner) === 1;
 };
+
+export function picksAValue(x: Expression): boolean {
+  const inner = skipParens(x);
+  if (isConditionalExpression(inner)) return !armIsAbsent(inner);
+  return isBinaryExpression(inner) && inner.operatorToken.kind === SyntaxKind.QuestionQuestionToken;
+}
 
 const mayHoldOptional = (x: Expression): boolean =>
   isCallExpression(x) ||
