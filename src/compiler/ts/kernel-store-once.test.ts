@@ -1,7 +1,7 @@
 // Verifies: Rule 7.9, Rule 8.22
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import type { CpuValue } from '../../core/oracle.js';
+import { compileModule, type CpuValue } from '../../core/oracle.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { cpuArrays, program, zeros, type Arrays } from '../../testing/kernel-agreement.js';
 
@@ -53,5 +53,31 @@ describe('a store of a kernel function after its loops (issue #3406)', () => {
     ['two stores', 'out[gi()] += value(5.); out[gi()] += value(5.); out[0] = f32(M);', [4, 5, 0]],
   ])('runs a value that writes, past the end of the array too, in %s', (_name, body, want) => {
     expect(first(body)).toEqual(want as unknown as CpuValue);
+  });
+});
+
+describe('what a kernel function prints', () => {
+  it.each([
+    ['the index of a store', 'out[say(0)] += 1.;', [0]],
+    ['the value of a store past the end', 'out[say(9)] += f32(say(5));', [9, 5]],
+    [
+      'a predicate that stops at the second element',
+      'out[0] = xs.some((x) => say(u32(x)) < 3) ? 1. : 0.;',
+      [4, 2],
+    ],
+  ])('is printed as often as TypeScript prints it in %s', (_name, body, want) => {
+    const source = program(
+      `function say(k: u32): u32 { console.log(k); return k; }
+export function f(out: array<f32>, xs: array<f32>) { ${body} }`,
+    );
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    for (const make of [compileModule, compileModuleJs]) {
+      const printed: unknown[] = [];
+      const consoleSink = (e: { readonly args: readonly unknown[] }): void => {
+        printed.push(...e.args);
+      };
+      make(module, { precision: 'f32', consoleSink }).fns['f']!(...arrays());
+      expect(printed).toEqual(want);
+    }
   });
 });

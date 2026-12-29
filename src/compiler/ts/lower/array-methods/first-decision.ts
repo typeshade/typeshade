@@ -1,6 +1,8 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { writeFacts } from '../../../../core/passes/effects.js';
+import { mustRunOnce } from '../../../../core/passes/runs-once.js';
 import { KernelAccess } from '../kernel-access.js';
 import { STOPS_EARLY } from './loop-limits.js';
 
@@ -23,9 +25,13 @@ const leaving = (s: Stmt): Stmt =>
     ? { ...s, arms: s.arms.map((a) => ({ ...a, body: [...a.body, { s: 'break' }] })) }
     : s;
 
+const changesSomething = (fn: FuncDecl): boolean =>
+  new KernelAccess().writtenBy(fn).size > 0 ||
+  writeFacts(fn).calls.some((call) => mustRunOnce(call));
+
 export function untilItDecides(fn: FuncDecl): readonly Stmt[] {
   const method = STOPS_EARLY.get(fn);
-  if (method === undefined || new KernelAccess().writtenBy(fn).size === 0) return fn.body;
+  if (method === undefined || !changesSomething(fn)) return fn.body;
   return fn.body.map((s) => {
     if (s.s !== 'for') return s;
     const body = method === 'findLastIndex' ? fromTheEnd(s) : s.body;
