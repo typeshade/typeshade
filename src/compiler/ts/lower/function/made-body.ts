@@ -19,6 +19,7 @@ import type { ArgumentCaptures } from './argument-captures.js';
 import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
 import { defineParamReceiver } from './param-receiver.js';
+import { writtenFnName } from '../../joined-names/written-fn-name.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];
@@ -116,7 +117,7 @@ export function fillMadeBody(
         sourceFile,
         spanOf(sourceFile, made.site),
         made.site,
-        `Function "${stub.name}" returns ${authorTypeText(stub.ret)} where its calls use it and ` +
+        `Function "${writtenFnName(sourceFile, stub)}" returns ${authorTypeText(stub.ret)} where its calls use it and ` +
           `${authorTypeText(value.type)} at a "return"; a function returns one type (Rule 8.19): ` +
           `make them agree, or write the return type.`,
         TS_CODES.TYPE_MISMATCH,
