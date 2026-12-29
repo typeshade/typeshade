@@ -126,6 +126,14 @@ function run(g: () => f32): f32 { return g(); }`;
       `const r = nu(x); let s = 0.; if (typeof r !== 'string') { const l: array<M, 1> = [nu(2.)]; for (const r of l) { s += r === 0. ? 1. : 2.; } const r = nu(2.); s += r === 0. ? 10. : 20.; } return s;`,
     ],
     [
+      'and not for a variable that a clause of the switch declares',
+      `const r = nu(x); switch (typeof r) { case 'number': const r = nu(2.); return r === 0. ? 1. : 2.; default: return 5.; }`,
+    ],
+    [
+      'but for a variable that a clause declares and tests',
+      `const q = nu(x); switch (typeof q) { case 'number': const r = nu(x); if (typeof r === 'string') { return 3.; } return r + 1.; default: return 5.; }`,
+    ],
+    [
       'and not after a call in the condition',
       `${local} if (typeof r !== 'string' && go() > 0.) { return r === 0. ? 1. : 2.; } return 0.;`,
     ],

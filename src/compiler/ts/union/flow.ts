@@ -2,11 +2,14 @@
 
 import { SyntaxKind } from 'typescript/ast';
 import type {
+  Block,
+  CaseBlock,
   CaseClause,
   CaseOrDefaultClause,
   DefaultClause,
   Expression,
   Node,
+  SourceFile,
   Statement,
 } from 'typescript/ast';
 import {
@@ -85,10 +88,17 @@ function clauseMask(
   return { mask, regions };
 }
 
+const statementsOfScope = (at: Block | SourceFile | CaseOrDefaultClause): readonly Statement[] =>
+  isCaseClause(at) || isDefaultClause(at)
+    ? (at.parent as CaseBlock).clauses.flatMap((c) => [...c.statements])
+    : at.statements;
+
 function declaresIn(at: Node, name: string): boolean {
   const lists =
     isBlock(at) || isSourceFile(at) || isCaseClause(at) || isDefaultClause(at)
-      ? at.statements.filter(isVariableStatement).map((s) => s.declarationList)
+      ? statementsOfScope(at)
+          .filter(isVariableStatement)
+          .map((s) => s.declarationList)
       : (isForStatement(at) || isForOfStatement(at)) &&
           at.initializer !== undefined &&
           isVariableDeclarationList(at.initializer)
@@ -116,7 +126,7 @@ export function tagMaskAt(
   let child: Node = node;
   for (let at: Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
     if (isFunctionLike(at)) break;
-    if (isCaseClause(at) || isDefaultClause(at)) {
+    if ((isCaseClause(at) || isDefaultClause(at)) && !declaresIn(at, root)) {
       const held = clauseMask(at, key, reading);
       if (
         held !== undefined &&
