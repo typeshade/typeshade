@@ -72,11 +72,12 @@ const WRITING = `"use typeshade";
 let n: f32 = 0.;
 class Other { kind: 'c' = 'c'; q: f32 = 6.; }
 function bump(): void { n += 1.; }
+function put(a: array<f32, 2>): void { a[0] = 3.; }
 function twice(v: f32): f32 { return v * 2.; }
 `;
 
 const got = (body: string, make = 'class G extends Base {}', test: string): string => `${WRITING}
-class Base { v: f32 = 1.; p: f32 = 5.; get kind(): 'a' | 'b' { ${body} } }
+class Base { v: f32 = 1.; l: array<f32, 2> = [1., 2.]; p: f32 = 5.; get kind(): 'a' | 'b' { ${body} } }
 ${make}
 function g(x: f32): G | Other { if (x > 1.) { return new Other(); } return new G(); }
 export function f(x: f32): f32 { const u = g(x); ${test} }
@@ -89,6 +90,10 @@ describe('a test that does not run a getter', () => {
     ['reads a field', `return this.v > 0. ? 'a' : 'b';`],
     ['writes a local', `let t = this.v; t += 1.; return t > 0. ? 'a' : 'b';`],
     ['calls a function that writes nothing', `return twice(this.v) > 0. ? 'a' : 'b';`],
+    [
+      'calls a function that writes a local list',
+      `const a: array<f32, 2> = [1., 2.]; put(a); return a[0] > 0. ? 'a' : 'b';`,
+    ],
   ])('is taken when the getter %s', (_, body) => {
     runsAsTypeScript(got(body, undefined, READ_AFTER));
   });
@@ -98,6 +103,12 @@ describe('a test that does not run a getter', () => {
   it.each([
     ['writes a module variable', `n += 1.; return 'a';`, READ_AFTER],
     ['calls a function that writes', `bump(); return 'a';`, READ_AFTER],
+    [
+      'calls a function that writes a local list and a module variable',
+      `const a: array<f32, 2> = [1., 2.]; put(a); bump(); return 'a';`,
+      READ_AFTER,
+    ],
+    ['gives its own list to a function that writes it', `put(this.l); return 'a';`, READ_AFTER],
     ['writes its object', `this.v += 1.; return 'a';`, READ_AFTER],
     ['logs', `console.log(this.v); return 'a';`, READ_AFTER],
     ['writes, under !==', `bump(); return 'a';`, `return u.kind !== 'c' ? u.p + n : u.q;`],
@@ -120,5 +131,12 @@ describe('a test that does not run a getter', () => {
       'TS8003',
       refused,
     );
+  });
+
+  it.each([
+    ['an early return', `if (u instanceof G) { return 9.; } return u.kind === 'c' ? 1. : 2.;`],
+    ['an &&', `return !(u instanceof G) && u.kind === 'c' ? 1. : 2.;`],
+  ])('is taken where %s has ruled out the member of the getter', (_, test) => {
+    runsAsTypeScript(got(`n += 1.; return 'a';`, undefined, test));
   });
 });

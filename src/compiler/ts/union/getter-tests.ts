@@ -6,7 +6,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { fileRunTable } from '../source-file/run-state.js';
-import { refuseUnionUse } from './read.js';
+import { refuseUnionUse, tagsLeft } from './read.js';
 import { unionMembers } from './registry.js';
 
 interface GetterTest {
@@ -16,9 +16,10 @@ interface GetterTest {
 
 const TESTS = fileRunTable<Map<Node, GetterTest>>();
 
-function gettersOf(value: Expr, name: string, scope: LoweringScope): string[] {
-  return unionMembers(value.type)!.flatMap((m) => {
-    if (m.kind !== 'struct') return [];
+function gettersOf(value: Expr, name: string, operand: Expression, scope: LoweringScope): string[] {
+  const left = tagsLeft(value.type, operand, scope) ?? ~0;
+  return unionMembers(value.type)!.flatMap((m, tag) => {
+    if (m.kind !== 'struct' || (left & (1 << tag)) === 0) return [];
     if (scope.structByName(m.name)?.fields.some((f) => f.name === name)) return [];
     const getter = memberFunctionOf(m.name, name, 'get', scope);
     return getter === undefined ? [] : [getter.decl.name];
@@ -32,7 +33,7 @@ export function noteGetterTest(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): void {
-  const getters = gettersOf(value, name, scope);
+  const getters = gettersOf(value, name, operand, scope);
   if (getters.length === 0) return;
   const refusal: TsCompilerDiagnostic[] = [];
   refuseUnionUse(value, operand, sourceFile, scope, refusal);
