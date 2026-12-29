@@ -1,5 +1,5 @@
 import { isSymbolicLink, type LinkFs } from '../compiler/ts/host-face/view-link.js';
-import { runWatched, type SpawnSync } from './explain/watch.js';
+import { removeInChild, runLimited, type SpawnSync } from './explain/run-limited.js';
 import { runCli, type CliHost } from './run.js';
 
 interface NodeFs extends LinkFs {
@@ -7,15 +7,6 @@ interface NodeFs extends LinkFs {
   writeFileSync(path: string, text: string): void;
   realpathSync(path: string): string;
   mkdtempSync(prefix: string): string;
-  rmSync(
-    path: string,
-    options: {
-      recursive: true;
-      force: true;
-      maxRetries: number;
-      retryDelay: number;
-    },
-  ): void;
   readdirSync(path: string): string[];
   statSync(
     path: string,
@@ -119,15 +110,9 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
       platform: proc.platform,
       env: proc.env,
       newTemporaryFolder: () => fs.mkdtempSync(`${tmpdir()}/typeshade-driver-`).replace(/\\/g, '/'),
-      removeFolder: (path) =>
-        fs.rmSync(path, {
-          recursive: true,
-          force: true,
-          maxRetries: 20,
-          retryDelay: 250,
-        }),
+      removeFolder: (path) => removeInChild(spawnSync, proc.execPath, proc.env, path),
       fileUrl: (path) => pathToFileURL(path).href,
-      run: (request) => runWatched(spawnSync, proc.execPath, proc.env, request),
+      run: (request) => runLimited(spawnSync, proc.execPath, proc.env, request),
     },
   };
 

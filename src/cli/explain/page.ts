@@ -1,6 +1,7 @@
 export interface LinkResult {
   readonly renderer: string;
   readonly linked: boolean;
+  readonly emptyLog: boolean;
   readonly milliseconds: number;
   readonly hlsl: string | null;
 }
@@ -27,7 +28,8 @@ const encode = (text) => {
 };
 const link = () => {
   const gl = document.createElement('canvas').getContext('webgl2');
-  if (gl === null) return { renderer: '', linked: false, milliseconds: 0, translated: '' };
+  if (gl === null)
+    return { renderer: '', linked: false, emptyLog: true, milliseconds: 0, translated: '' };
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const debug = gl.getExtension('WEBGL_debug_shaders');
@@ -43,8 +45,9 @@ const link = () => {
   gl.linkProgram(program);
   const linked = Boolean(gl.getProgramParameter(program, gl.LINK_STATUS));
   const milliseconds = performance.now() - start;
+  const emptyLog = !gl.getProgramInfoLog(program);
   const translated = linked && debug ? debug.getTranslatedShaderSource(shaders[1]) : '';
-  return { renderer, linked, milliseconds, translated };
+  return { renderer, linked, emptyLog, milliseconds, translated };
 };
 document.body.textContent = 'TYPESHADE' + '-RESULT:' + encode(JSON.stringify(link())) + ':END';
 `;
@@ -62,16 +65,14 @@ const HLSL = /\/\/ COMPILER INPUT HLSL BEGIN\r?\n([\s\S]*?)\/\/ COMPILER INPUT H
 export function readLink(dom: string): LinkResult | undefined {
   const found = new RegExp(`${MARK}([A-Za-z0-9+/=]+):END`).exec(dom);
   if (found === null) return undefined;
-  const { renderer, linked, milliseconds, translated } = JSON.parse(textOf(found[1]!)) as {
+  const { renderer, linked, emptyLog, milliseconds, translated } = JSON.parse(
+    textOf(found[1]!),
+  ) as {
     readonly renderer: string;
     readonly linked: boolean;
+    readonly emptyLog: boolean;
     readonly milliseconds: number;
     readonly translated: string;
   };
-  return {
-    renderer,
-    linked,
-    milliseconds,
-    hlsl: HLSL.exec(translated)?.[1] ?? null,
-  };
+  return { renderer, linked, emptyLog, milliseconds, hlsl: HLSL.exec(translated)?.[1] ?? null };
 }

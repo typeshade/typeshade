@@ -18,14 +18,14 @@ public static class TypeShadeFxc {
     IntPtr method = Marshal.ReadIntPtr(Marshal.ReadIntPtr(blob), slot * IntPtr.Size);
     return ((Read)Marshal.GetDelegateForFunctionPointer(method, typeof(Read)))(blob);
   }
-  public static string Slots(string dll, byte[] source, string profile) {
+  public static string Slots(string dll, byte[] source, string profile, uint flags) {
     IntPtr module = LoadLibrary(dll);
     if (module == IntPtr.Zero) throw new Exception("not loaded");
     Compile compile = (Compile)Bind(module, "D3DCompile", typeof(Compile));
     Disassemble disassemble = (Disassemble)Bind(module, "D3DDisassemble", typeof(Disassemble));
     IntPtr code, errors, text;
     if (compile(source, (IntPtr)source.Length, null, IntPtr.Zero, IntPtr.Zero, "main", profile,
-      0xC000, 0, out code, out errors) < 0) return "refused";
+      flags, 0, out code, out errors) < 0) return "refused";
     if (disassemble(Call(code, 3), Call(code, 4), 0, null, out text) < 0) return "refused";
     foreach (string line in Marshal.PtrToStringAnsi(Call(text, 3)).Split('\n'))
       if (line.Contains("instruction slots used")) return line;
@@ -36,8 +36,20 @@ public static class TypeShadeFxc {
 $dll = $env:TYPESHADE_DLL.Replace('/', '\')
 $v = (Get-Item -LiteralPath $dll).VersionInfo
 'version: {0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart
-[TypeShadeFxc]::Slots($dll, [System.IO.File]::ReadAllBytes($env:TYPESHADE_HLSL), $env:TYPESHADE_PROFILE)
+[TypeShadeFxc]::Slots($dll, [System.IO.File]::ReadAllBytes($env:TYPESHADE_HLSL), $env:TYPESHADE_PROFILE, [uint32]$env:TYPESHADE_FLAGS)
 `;
+
+const OPTIMIZATION_LEVEL2 = 0xc000;
+const IEEE_STRICTNESS = 0x2000;
+const ASKS_FOR_STRICTNESS = '#define ANGLE_REQUIRES_IEEE_STRICT_COMPILING';
+
+export function asAngleCompiles(hlsl: string): { readonly source: string; readonly flags: number } {
+  const strictness = hlsl.includes(ASKS_FOR_STRICTNESS) ? IEEE_STRICTNESS : 0;
+  return {
+    source: `#define ANGLE_ENABLE_LOOP_FLATTEN 1\n${hlsl}`,
+    flags: OPTIMIZATION_LEVEL2 | strictness,
+  };
+}
 
 export type SlotCount =
   | { readonly slots: number; readonly version: string }

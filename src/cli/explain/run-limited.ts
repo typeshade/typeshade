@@ -5,10 +5,10 @@ const NOT_STARTED = 127;
 const OUTER_MARGIN_MS = 30_000;
 const MOST_OUTPUT = 512 * 1024 * 1024;
 
-export const WATCH_SCRIPT = String.raw`
+export const RUN_SCRIPT = String.raw`
 const { spawn, spawnSync } = require('node:child_process');
-const { file, args, limitMs } = JSON.parse(process.env.TYPESHADE_WATCH);
-delete process.env.TYPESHADE_WATCH;
+const { file, args, limitMs } = JSON.parse(process.env.TYPESHADE_RUN);
+delete process.env.TYPESHADE_RUN;
 const windows = process.platform === 'win32';
 const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'], detached: !windows, windowsHide: true });
 const chunks = [];
@@ -41,6 +41,18 @@ child.on('exit', (status) => setTimeout(() => finish(codeOf(status)), 2000));
 child.on('close', (status) => finish(codeOf(status)));
 `;
 
+const REMOVE_SCRIPT = String.raw`
+require('node:fs').rm(
+  process.env.TYPESHADE_FOLDER,
+  { recursive: true, force: true, maxRetries: 20, retryDelay: 250 },
+  (error) => {
+    process.exitCode = error ? 1 : 0;
+  },
+);
+`;
+
+const REMOVE_LIMIT_MS = 60_000;
+
 export type SpawnSync = (
   file: string,
   args: readonly string[],
@@ -57,17 +69,17 @@ export type SpawnSync = (
   readonly error?: unknown;
 };
 
-export function runWatched(
+export function runLimited(
   spawnSync: SpawnSync,
   node: string,
   env: Readonly<Record<string, string | undefined>>,
   { file, args, env: added, limitMs }: RunRequest,
 ): RunResult {
-  const ran = spawnSync(node, ['-e', WATCH_SCRIPT], {
+  const ran = spawnSync(node, ['-e', RUN_SCRIPT], {
     env: {
       ...env,
       ...added,
-      TYPESHADE_WATCH: JSON.stringify({ file, args, limitMs }),
+      TYPESHADE_RUN: JSON.stringify({ file, args, limitMs }),
     },
     encoding: 'utf8',
     timeout: limitMs + OUTER_MARGIN_MS,
@@ -80,4 +92,18 @@ export function runWatched(
   if (ran.status === NOT_STARTED) return { outcome: 'not-started', stdout };
   const timedOut = (ran.error as { readonly code?: string } | undefined)?.code === 'ETIMEDOUT';
   return { outcome: timedOut ? 'limit' : 'failed', stdout };
+}
+
+export function removeInChild(
+  spawnSync: SpawnSync,
+  node: string,
+  env: Readonly<Record<string, string | undefined>>,
+  folder: string,
+): void {
+  runLimited(spawnSync, node, env, {
+    file: node,
+    args: ['-e', REMOVE_SCRIPT],
+    env: { TYPESHADE_FOLDER: folder },
+    limitMs: REMOVE_LIMIT_MS,
+  });
 }

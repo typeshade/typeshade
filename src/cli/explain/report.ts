@@ -55,10 +55,12 @@ export interface TargetTable {
 export type TargetRecord =
   TargetTable | { readonly refused: string } | { readonly notReported: string };
 
+export const GLSL_REFUSED = 'GLSL cannot hold this entry';
+export const DRIVER_NOT_YET = 'FXC for ';
 export const DRIVER_SEVERAL_VERTICES =
   'a fragment entry in a file with more than one @vertex entry';
-export const DRIVER_VERTEX_ALONE = 'FXC for a @vertex entry with no @fragment entry in its file';
-export const DRIVER_COMPUTE = 'FXC for the WebGL2 pass program of a @compute entry';
+export const DRIVER_VERTEX_ALONE = `${DRIVER_NOT_YET}a @vertex entry with no @fragment entry in its file`;
+export const DRIVER_COMPUTE = `${DRIVER_NOT_YET}the WebGL2 pass program of a @compute entry`;
 
 export type DriverRecord =
   | { readonly notReported: string }
@@ -118,7 +120,7 @@ export function fileRecord(
   cost: ModuleCost,
   nameOf: NameOf,
   shown: (path: string) => string,
-  rowOf?: (entry: EntryCost, glsl: TargetRecord) => DriverRow,
+  rowOf?: (entry: EntryCost) => DriverRow,
 ): FileRecord {
   const at = <P extends Place>(p: P): P => ({ ...p, file: shown(p.file) });
   const declared = (f: FuncDecl) => ({
@@ -173,7 +175,7 @@ export function fileRecord(
     const head = declared(e.decl);
     const wgsl = target(e.wgsl);
     const glsl = target(e.glsl);
-    const row = rowOf?.(e, glsl);
+    const row = rowOf?.(e);
     if (row?.notYet !== undefined)
       notYet.push({
         name: head.name,

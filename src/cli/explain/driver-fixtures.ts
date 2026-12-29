@@ -17,7 +17,16 @@ export interface Answers {
   readonly edge?: RunResult['outcome'];
   readonly slots?: RunResult;
   readonly profileUnused?: boolean;
+  readonly translated?: string;
+  readonly log?: string;
+  readonly version?: string;
+  readonly remove?: 'throws' | 'leaves';
+  readonly emptyLog?: boolean;
+  readonly noTemporary?: boolean;
 }
+
+const TRANSLATED =
+  'x\n// COMPILER INPUT HLSL BEGIN\nfloat4 main() : SV_TARGET { return 0; }\n// COMPILER INPUT HLSL END\n';
 
 const dom = (result: object): string =>
   `<html><body>TYPESHADE-RESULT:${btoa(JSON.stringify(result))}:END</body></html>`;
@@ -30,6 +39,7 @@ export function standIn(
   const files = new Map<string, string>(Object.entries(sources));
   if (answers.noEdge !== true) files.set(EDGE, '');
   files.set(`${APPLICATION}/159.0.4402.78/d3dcompiler_47.dll`, '');
+  files.set(`${APPLICATION}/160.0.0.1/d3dcompiler_47.dll`, '');
   const out: string[] = [];
   const err: string[] = [];
   const runs: RunRequest[] = [];
@@ -43,13 +53,20 @@ export function standIn(
       'ProgramFiles(x86)': 'C:/Program Files (x86)',
       SystemRoot: 'C:/Windows',
     },
-    newTemporaryFolder: () => `/temp/${String(++folders)}`,
-    removeFolder: (path) => under(path).forEach((f) => files.delete(f)),
+    newTemporaryFolder() {
+      if (answers.noTemporary === true) throw new Error('ENOSPC: no space left on device');
+      return `/temp/${String(++folders)}`;
+    },
+    removeFolder(path) {
+      if (answers.remove === 'leaves') return;
+      if (answers.remove === 'throws') throw new Error('busy');
+      under(path).forEach((f) => files.delete(f));
+    },
     fileUrl: (path) => `file://${path}`,
     run(request) {
       runs.push(request);
       if (request.args.includes(VERSION_SCRIPT))
-        return { outcome: 'ok', stdout: '159.0.4402.78\r\n' };
+        return { outcome: 'ok', stdout: answers.version ?? '159.0.4402.78\r\n' };
       if (request.args.includes(SLOTS_SCRIPT))
         return (
           answers.slots ?? {
@@ -70,9 +87,10 @@ export function standIn(
             ? dom({
                 renderer: answers.renderer ?? NVIDIA,
                 linked: answers.linked ?? true,
+                emptyLog: answers.emptyLog ?? answers.log === undefined,
                 milliseconds: 41800.4,
-                translated:
-                  'x\n// COMPILER INPUT HLSL BEGIN\nfloat4 main() : SV_TARGET { return 0; }\n// COMPILER INPUT HLSL END\n',
+                translated: answers.translated ?? TRANSLATED,
+                log: answers.log,
               })
             : '',
       };
@@ -98,5 +116,6 @@ export function standIn(
     runs,
     pages,
     temporary: under('/temp'),
+    written: (name: string) => files.get(name),
   };
 }

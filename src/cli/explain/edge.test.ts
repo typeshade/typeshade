@@ -27,8 +27,11 @@ describe('what is read about Edge', () => {
     expect(profileOf(NVIDIA)).toBe('ps_5_0');
   });
 
-  it('takes the highest version folder when the file gives no version', () => {
-    expect(edgeVersion(host, system, 'C:/Edge/Application/msedge.exe')).toBe('100.0.0.1');
+  it('takes the highest version folder for the DLL only, when the file gives no version', () => {
+    expect(edgeVersion(host, system, 'C:/Edge/Application/msedge.exe')).toEqual({
+      running: undefined,
+      folder: '100.0.0.1',
+    });
   });
 
   it('takes the DLL of Windows when Edge has none', () => {

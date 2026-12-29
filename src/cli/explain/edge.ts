@@ -19,7 +19,7 @@ export const powershell = (
 ): RunRequest => ({
   file: `${windowsOf(system)}/System32/WindowsPowerShell/v1.0/powershell.exe`,
   args: ['-NoProfile', '-NonInteractive', '-Command', script],
-  env: { ...env, PSModulePath: '' },
+  env: { ...env, PSModulePath: undefined },
   limitMs,
 });
 
@@ -38,28 +38,33 @@ const byNumber = (a: string, b: string): number => {
   return differences.find((d) => d !== 0) ?? 0;
 };
 
-export function edgeVersion(host: CliHost, system: SystemHost, edge: string): string | undefined {
+export interface EdgeVersion {
+  readonly running: string | undefined;
+  readonly folder: string | undefined;
+}
+
+export function edgeVersion(host: CliHost, system: SystemHost, edge: string): EdgeVersion {
   const ran = system.run(
     powershell(system, VERSION_SCRIPT, { TYPESHADE_EDGE: edge }, VERSION_LIMIT_MS),
   );
   const said = ran.stdout.trim();
-  if (ran.outcome === 'ok' && VERSION_FOLDER.test(said)) return said;
-  const application = applicationOf(edge);
-  return host
-    .list(application)
+  if (ran.outcome === 'ok' && VERSION_FOLDER.test(said)) return { running: said, folder: said };
+  const folder = host
+    .list(applicationOf(edge))
     .filter((name) => VERSION_FOLDER.test(name))
     .sort(byNumber)
     .at(-1);
+  return { running: undefined, folder };
 }
 
 export function compilerDll(
   host: CliHost,
   system: SystemHost,
   edge: string,
-  version: string | undefined,
+  folder: string | undefined,
 ): string {
-  const own = `${applicationOf(edge)}/${version ?? ''}/d3dcompiler_47.dll`;
-  return version !== undefined && host.kind(own) === 'file'
+  const own = `${applicationOf(edge)}/${folder ?? ''}/d3dcompiler_47.dll`;
+  return folder !== undefined && host.kind(own) === 'file'
     ? own
     : `${windowsOf(system)}/System32/d3dcompiler_47.dll`;
 }
@@ -72,6 +77,8 @@ export const edgeArgs = (profile: string, url: string): readonly string[] => [
   '--disable-gpu-shader-disk-cache',
   '--use-angle=d3d11',
   '--ignore-gpu-blocklist',
+  '--disable-gpu-watchdog',
+  '--do-not-de-elevate',
   `--user-data-dir=${profile.replace(/\//g, '\\')}`,
   '--dump-dom',
   url,

@@ -1,7 +1,7 @@
 export interface RunRequest {
   readonly file: string;
   readonly args: readonly string[];
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string | undefined>>;
   readonly limitMs: number;
 }
 

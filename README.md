@@ -257,6 +257,8 @@ WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and o
 npx typeshade explain --driver fxc src/scene.shade.ts
 ```
 
+An example of the lines that the option adds:
+
 ```text
 main, @fragment, line 4255
 
@@ -267,7 +269,7 @@ main, @fragment, line 4255
 
 It needs Windows and Microsoft Edge, and installs nothing. On another system, or without Edge, it says what is missing and exits with 2. The command starts Edge with a new temporary profile, links the program there through Direct3D 11 and draws nothing. The shader does not leave the machine. It then counts the instruction slots of the HLSL that Edge made, with the `d3dcompiler_47.dll` of Edge, or of Windows when Edge has none.
 
-The link time is of this machine: it holds the work of ANGLE, of FXC for both stages and of the graphics driver. An instruction slot is FXC's own unit, and it is not a time on a GPU. The count uses the flags that the link tries first. When the link had to try other flags, the count describes another compile. Each entry can take minutes: the limit is 5 minutes for the link and 5 minutes for the count. A limit that passes, a refused link, a renderer that is not Direct3D 11 and a count that cannot be read are lines of the report, and they do not change the exit status. Windows can forbid PowerShell to load a DLL; then the count is `not read` and the link time stays.
+The link time is of this machine: it holds the work of ANGLE, of FXC for both stages and of the graphics driver. An instruction slot is FXC's own unit, and it is not a time on a GPU. The count uses the flags that the link tries first. When the link had to try other flags, the count describes another compile. Ctrl+C can leave a `typeshade-driver-*` folder in the temporary folder. Each entry can take minutes: the limit is 5 minutes for the link and 5 minutes for the count. A limit that passes, a refused link, a renderer that is not Direct3D 11 and a count that cannot be read are lines of the report, and they do not change the exit status. Windows can forbid PowerShell to load a DLL; then the count is `not read` and the link time stays.
 
 An entry is linked with the only `@vertex` entry of its file, or with a full-screen vertex shader when the file has none. A file with more than one `@vertex` entry, a `@vertex` entry with no `@fragment` entry and a `@compute` entry are `not reported yet`. With `--format json`, the record of a `@fragment` entry gains `driver`.
 

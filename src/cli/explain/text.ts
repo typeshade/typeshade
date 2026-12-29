@@ -1,9 +1,9 @@
 import type { Place } from '../../core/explain/count.js';
 import {
   CALLED_BY_A_HOST,
-  DRIVER_COMPUTE,
+  DRIVER_NOT_YET,
   DRIVER_SEVERAL_VERTICES,
-  DRIVER_VERTEX_ALONE,
+  GLSL_REFUSED,
   type DriverRecord,
   type EntryRecord,
   type FileRecord,
@@ -188,8 +188,10 @@ const DRIVER_LABEL = 31;
 
 function driverRecordLines(record: DriverRecord): readonly string[] {
   if (!('linkMilliseconds' in record)) {
-    const what = record.notReported === DRIVER_SEVERAL_VERTICES ? 'not reported yet' : 'no number';
-    return [`  driver compiler: FXC, ${what}: ${oneLine(record.notReported)}`];
+    const why = record.notReported;
+    const what = why === DRIVER_SEVERAL_VERTICES ? 'not reported yet' : 'no number';
+    const said = why.startsWith(GLSL_REFUSED) ? GLSL_REFUSED : oneLine(why);
+    return [`  driver compiler: FXC, ${what}: ${said}`];
   }
   const number = (label: string, value: string, by: string) =>
     `    ${label.padEnd(DRIVER_LABEL)}${value}   (${by})`;
@@ -206,15 +208,10 @@ function driverRecordLines(record: DriverRecord): readonly string[] {
 
 function driverLines(entry: EntryRecord, notReported: readonly NotReported[]): readonly string[] {
   if (entry.driver !== undefined) return driverRecordLines(entry.driver);
-  const yet = notReported.find(
-    (n) =>
-      (n.what === DRIVER_COMPUTE || n.what === DRIVER_VERTEX_ALONE) &&
-      n.name === entry.name &&
-      n.line === entry.line,
-  );
-  return yet === undefined
-    ? []
-    : [`  driver compiler: FXC, not reported yet: ${yet.what.replace(/^FXC for /, '')}`];
+  return notReported
+    .filter((n) => n.what.startsWith(DRIVER_NOT_YET))
+    .filter((n) => n.name === entry.name && n.line === entry.line)
+    .map((n) => `  driver compiler: FXC, not reported yet: ${n.what.slice(DRIVER_NOT_YET.length)}`);
 }
 
 function entryLines(
