@@ -7,7 +7,8 @@ import { emittedMemberName } from '../../class-names/member-names.js';
 import { isStaticArrow } from '../../structs/field-function.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
-import { superFnName, MISSING_HALF } from './model.js';
+import { MISSING_HALF } from './model.js';
+import { superFnName } from '../../joined-names.js';
 import { accessorHalf } from './member-lookup.js';
 import {
   levelsAbove,
@@ -105,6 +106,7 @@ export function superTargetOf(
       );
       if (arrow === undefined || ref.kind !== 'method') return { replacedStatic };
       const named = superFnName(
+        body.getSourceFile(),
         target,
         superOwnerName(level, arrow),
         emittedMemberName(ref.member),
@@ -122,14 +124,15 @@ export function superTargetOf(
     }
     const hit = found.find((m) => (accessorHalf(m) ?? 'method') === ref.kind);
     if (hit === undefined) return MISSING_HALF;
-    const half = ref.kind === 'method' ? '' : `${ref.kind}_`;
     return {
       node: hit,
       owner: level.struct.decl.name,
       fnName: superFnName(
+        body.getSourceFile(),
         target,
         superOwnerName(level, hit),
-        `${half}${emittedMemberName(ref.member)}`,
+        emittedMemberName(ref.member),
+        ref.kind === 'method' ? undefined : ref.kind,
       ),
     };
   }

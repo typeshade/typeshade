@@ -7,6 +7,7 @@ import { capturedName } from './lower/local-functions/captures.js';
 import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
+import { isRenamed } from './joined-names.js';
 import { fileRunTable } from './source-file/run-state.js';
 import { SELF } from './receiver-name.js';
 
@@ -58,6 +59,9 @@ export function recordWrittenFunctions(
       classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ??
       writtenFunctionOf(f) ??
       (f.nameSpan === undefined ? undefined : f.name);
+    if (name !== undefined && isRenamed(sourceFile, f.name)) {
+      (f as { shownName?: string }).shownName = name;
+    }
     written.set(f.name, { name, params: parametersOf(f, captures.get(f.name) ?? []) });
   }
   byFile.set(sourceFile, written);

@@ -35,7 +35,7 @@ import { declarationOf, functionAround } from '../lower/closures.js';
 import { isCompiledInCopies } from '../lower/class-methods/compiled-in-copies.js';
 import { classHolding, staticBodies } from '../class-names/static-chain.js';
 import { nearestIn } from '../class-names/static-member.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
 import { writtenUnder } from '../syntax/written-under.js';
@@ -79,7 +79,11 @@ function ofClassMember(
   if (member === undefined || owner === undefined) return undefined;
   if (inside && isPropertyDeclaration(member) && member.end > from.pos) return undefined;
   const copied = isMethodDeclaration(member) || holdsArrow(member);
-  const emitted = methodFnName(emittedClassName(copied ? cls : owner)!, emittedMemberName(name));
+  const emitted = methodFnName(
+    access.getSourceFile(),
+    emittedClassName(copied ? cls : owner)!,
+    emittedMemberName(name),
+  );
   if (isMethodDeclaration(member)) {
     return { at: access, emitted, generic: isCompiledInCopies(member) };
   }

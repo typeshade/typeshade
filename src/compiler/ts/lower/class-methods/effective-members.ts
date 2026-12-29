@@ -1,8 +1,8 @@
-import type { ClassLikeDeclaration, Node } from 'typescript/ast';
+import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
 import { isPropertyDeclaration } from 'typescript/ast/is';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
+import { accessorFnName, methodFnName } from '../../joined-names.js';
 import {
-  accessorFnName,
   emittedMemberName,
   isPrivateName,
   writtenMemberName,
@@ -10,13 +10,7 @@ import {
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import {
-  methodFnName,
-  MISSING_HALF,
-  superFieldKey,
-  superShadowKey,
-  superReplacedKey,
-} from './model.js';
+import { MISSING_HALF, superFieldKey, superShadowKey, superReplacedKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { emittedNameOf } from '../../declared-name.js';
 import { nearestStatic } from '../../class-names/static-member.js';
@@ -29,6 +23,7 @@ import { writtenOwner } from '../../structs/class-wording.js';
 import { effectiveCtor } from './constructor-owner.js';
 
 export function effectiveMembers(
+  sourceFile: SourceFile,
   struct: CollectedStruct,
   byName: ReadonlyMap<string, CollectedStruct>,
   specialized: ReadonlySet<string>,
@@ -78,6 +73,10 @@ export function effectiveMembers(
   };
   const claimed = new Map<string, { key: string; owner: string; shown: string; written: string }>();
   const taken = new Map<string, string>();
+  const joinedAs = new Map<
+    string,
+    { key: string; owner: string; shown: string; written: string }
+  >();
   for (const owner of chain) {
     for (const m of memberFunctionsOf(owner)) {
       const written = writtenMemberName(memberNameOf(m));
@@ -95,8 +94,8 @@ export function effectiveMembers(
       } else taken.set(key, owner.decl.name);
       const fnName =
         half !== undefined
-          ? accessorFnName(target, half, written)
-          : methodFnName(target, emittedMemberName(written));
+          ? accessorFnName(sourceFile, target, half, written)
+          : methodFnName(sourceFile, target, emittedMemberName(written));
       const shown = `${owner.decl.name}.${written}`;
       const prior = claimed.get(fnName);
       if (prior !== undefined) {
@@ -112,7 +111,10 @@ export function effectiveMembers(
         }
         continue;
       }
-      claimed.set(fnName, { key, owner: owner.decl.name, shown, written });
+      const claim = { key, owner: owner.decl.name, shown, written };
+      claimed.set(fnName, claim);
+      const bare = emittedMemberName(written);
+      joinedAs.set(`${target}_${half === undefined ? bare : `${half}_${bare}`}`, claim);
       if (owner !== struct && isStaticArrow(m)) continue;
       see(m, owner.decl.name, fnName, written, false);
     }
@@ -122,8 +124,8 @@ export function effectiveMembers(
       if (!isPropertyDeclaration(f) || !isStaticMember(f) || holdsFunction(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
-      const fnName = methodFnName(target, emittedMemberName(written));
-      const prior = claimed.get(fnName);
+      const fnName = `${target}_${emittedMemberName(written)}`;
+      const prior = joinedAs.get(fnName);
       if (prior === undefined) continue;
       const why =
         isPrivateName(written) || isPrivateName(prior.written)
@@ -172,7 +174,7 @@ export function effectiveMembers(
         return;
       }
       if (isStaticArrow(found.node) && found.isHidden !== true) {
-        const shared = methodFnName(found.owner, emittedMemberName(ref.member));
+        const shared = methodFnName(sourceFile, found.owner, emittedMemberName(ref.member));
         superMethods.set(superKey(ref), shared);
         return;
       }

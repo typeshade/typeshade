@@ -37,6 +37,7 @@ import { createLoweringScope } from '../dispatch.js';
 import type { ScopedConst } from '../function-signature/workgroup.js';
 import { paramDefaultNodes, setParamDefault, unsupportedDefaultOf } from '../param-defaults.js';
 import { namespaceNamesOf } from './namespace-names.js';
+import { noteSourceFile } from '../../joined-names.js';
 import { lowerLocalDefault } from '../local-default-reads.js';
 import { pushDiag } from '../push-diag.js';
 import { resourceStructsOf } from './resource-structs.js';
@@ -56,6 +57,7 @@ export function functionScope(
 ): LoweringScope {
   const scope = createLoweringScope(callees, symbols);
   if (sourceFile) {
+    noteSourceFile(callees, sourceFile);
     for (const name of refusedModuleNames(sourceFile)) refusedDeclarationsOf(callees).add(name);
   }
   scope.setSite(site ?? sourceFile);
