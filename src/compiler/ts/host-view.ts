@@ -34,6 +34,7 @@ import { baseClass, exportIdentifier, header, propName, sameField } from './host
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
 import { nameLibraryTypes, viewName } from './host-view/library-names.js';
+import { structNames } from './host-view/struct-names.js';
 import { matName, vecName } from './host-view/spellings.js';
 import { gapSentence, paramText } from './host-view/optional-params.js';
 import { hostTypeOf } from './host-types.js';
@@ -48,14 +49,6 @@ import {
 } from './host-view/value-types.js';
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
-
-export function structNames(exports: readonly FaceExport[], results: boolean): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const e of exports)
-    if (e.kind === 'struct' || (e.kind === 'class' && !(results && e.abstract)))
-      out.set(e.type.s, viewName(e.name));
-  return out;
-}
 
 const arrayElem = (s: string): string => (s.startsWith('readonly ') ? `(${s})` : s);
 
