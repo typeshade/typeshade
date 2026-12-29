@@ -419,3 +419,55 @@ function pick(b: boolean) { return b ? d : e; }
     givesFrom(`${head}function f(): f32 { ${body} }`, value);
   });
 });
+
+describe('a held function that reads an object which a dropped argument writes (#3484)', () => {
+  const head = `${WRITES}type A2 = array<f32, 2>;
+interface H { p: P; }
+let last = 0.;
+function reads(p: P): f32 { return p.k; }
+function notes(p: P) { last = p.k; }
+function same(p: P): P { return p; }
+function first(a: A2): f32 { return a[0]; }
+function fills(a: A2): f32 { a[0] = 7.; return 1.; }
+function replaces(h: H): f32 { h.p = { k: 5. }; return 3.; }
+`;
+  describe.each([
+    ['optional', 'i?: f32'],
+    ['rest', '...x: f32[]'],
+  ])('under a type with an %s parameter', (_, more) => {
+    const type = (taken: string, result = 'f32'): string => `(${taken}, ${more}) => ${result}`;
+    it.each([
+      ['a result', `const g: ${type('p: P')} = reads; return g(p, seven(p));`, 7],
+      [
+        'a test',
+        `const g: ${type('p: P')} = reads; if (g(p, seven(p)) > 6.) { return 1.; } return 0.;`,
+        1,
+      ],
+      ['a statement', `const g: ${type('p: P', 'void')} = notes; g(p, seven(p)); return last;`, 7],
+      [
+        'a returned object',
+        `const g: ${type('p: P', 'P')} = same; const r = g(p, seven(p)); return r.k;`,
+        7,
+      ],
+      [
+        'an array',
+        `const a: A2 = [1., 2.]; const g: ${type('a: A2')} = first; return g(a, fills(a));`,
+        7,
+      ],
+      [
+        'a chosen object',
+        `const z: P = { k: 5. }; const g: ${type('p: P')} = reads; return g(p.k > 0. ? p : z, seven(p));`,
+        7,
+      ],
+      ['a parameter', 'return through(reads, p);', 7],
+      [
+        'a replaced field',
+        `const h: H = { p: { k: 1. } }; const g: ${type('p: P')} = reads; return g(h.p, replaces(h)) * 10. + h.p.k;`,
+        15,
+      ],
+    ])('gives the value of TypeScript for %s', (_form, body, value) => {
+      const through = `function through(g: ${type('p: P')}, p: P): f32 { return g(p, seven(p)); }\n`;
+      givesFrom(withP(head + through, body), value);
+    });
+  });
+});

@@ -13,7 +13,7 @@ import { emittedCallee } from '../emitted-callee.js';
 import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
-import { writesAnObject } from '../lower/expression-misc/taking-all.js';
+import { takesAnObject } from '../lower/expression-misc/taking-all.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
@@ -163,7 +163,7 @@ export function heldMemberCalls(
     written !== undefined &&
     dropsRest(signature, written.arguments.length) &&
     written.arguments.length > least &&
-    !decls.some((d, i) => writesAnObject(d, d.params.length - takes[i]!));
+    !decls.some((d, i) => takesAnObject(d, d.params.length - takes[i]!));
   const readsACell = names.some((name) =>
     functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
   );
