@@ -17,6 +17,8 @@ function may(x: f32): void { if (x > 1.) { ga = [5., 6.]; } }
 function f(): f32 { m = { a: 80., b: 1. }; return 2.; }
 function late(x: f32, y: f32 = f()): f32 { return x + y; }
 function sw(): void { [gx[0], gx[1]] = [gx[1], gx[0]]; }
+function same(p: array<f32, 2>, k: f32 = 1.): array<f32, 2> { return p; }
+function either(p: array<f32, 2>, q: array<f32, 2>, c: f32): array<f32, 2> { return c > 0. ? p : q; }
 function wr(): void { ga[0] = 9.; }
 function rs(): void { gs = { v: 5., p: { a: 7., b: 8. } }; }
 function rx(): void { gx = [{ a: 5., b: 6. }, { a: 7., b: 8. }]; }
@@ -62,6 +64,18 @@ describe('a name of an object that a called function replaces', () => {
       132,
     ],
     ['an object, by a default parameter', 'const q = m; const z = late(1.); return q.a;', 1],
+    ['a list that a call gives back', 'const n = same(ga); re(); return n[0];', 1],
+    ['a list that a call gives back, by a let', 'let n = same(ga); re(); return n[0];', 1],
+    [
+      'a list that one of two calls gives back',
+      'const n = either(ga, same(ga), x); re(); return n[0];',
+      1,
+    ],
+    [
+      'a list that a call gives back, beside a write of another object',
+      'let l: P = { a: 1., b: 1. }; const n = same(ga); l.a = 5.; re(); return n[0] + l.a;',
+      6,
+    ],
     ['a list that is written after', 'const p = ga; re(); wr(); return p[0] + ga[0] * 10.;', 91],
     [
       'a list beside a write of another object',
@@ -155,6 +169,16 @@ function ro(): void { items[0] = { a: 5., b: 6. }; }
 @compute([1]) export function c() { ${body} }
 `;
     bothRefuse(source, 'TS8099', replaced('q', place));
+  });
+
+  it('is refused where another called function writes what a call gave back', () => {
+    bothRefuse(
+      program('const p = same(ga); wr(); re(); return p[0];'),
+      'TS8099',
+      '"p" would name the object that "same(ga)" gives back, which is "ga", and "wr" writes "ga" ' +
+        'before "p" is read: one object under two names, which is not supported yet (change 0142, ' +
+        'stage 2). Read what you need from "p" before that.',
+    );
   });
 
   it('copies nothing where no call replaces the object', () => {

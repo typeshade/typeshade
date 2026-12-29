@@ -34,8 +34,8 @@ import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { holdApart } from '../object-share/held-apart.js';
 import { canBeHeldApart } from '../object-share/replaced-while-named.js';
-import { bare } from '../object-reference/places.js';
-import { isPlace, isPlaceOfConstant, rootName } from '../place-chain.js';
+import { bare, rootOf } from '../object-reference/places.js';
+import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
 import { suggestedName } from './function-signature/pattern-parameter.js';
@@ -159,6 +159,10 @@ export function secondNameOf(
       typeKey(type) !== typeKey(init.type)
     )
       return 'none';
+    if (aliasedCall(decl) !== undefined && canHoldACopy(decl, direct, type, sourceFile, scope)) {
+      holdApart(decl);
+      return 'none';
+    }
     copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type, scope);
     return 'none';
   }
@@ -184,7 +188,7 @@ export function secondNameOf(
     });
     return 'none';
   }
-  if (canHoldACopy(decl, direct, init, sourceFile, scope)) {
+  if (canHoldACopy(decl, direct, type, sourceFile, scope)) {
     holdApart(decl);
     return 'none';
   }
@@ -226,16 +230,17 @@ export function secondNameOf(
 
 function canHoldACopy(
   decl: VariableDeclaration,
-  from: Expression,
-  init: Expr,
+  written: Expression,
+  type: ShaderType,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
-  if (init.type.kind === 'array' && init.type.size === undefined) return false;
-  const root = rootName(init);
-  const space = root === undefined ? undefined : scope.resolveIr(root)?.space;
+  if (type.kind === 'array' && type.size === undefined) return false;
+  const from = aliasedCall(decl)?.argument ?? written;
+  const root = rootOf(from)?.name.text;
+  const space = root === undefined ? undefined : scope.resolve(root)?.space;
   if (space !== undefined && space !== 'private') return false;
-  return canBeHeldApart(decl, aliasedCall(decl)?.argument ?? from, sourceFile);
+  return canBeHeldApart(decl, from, sourceFile);
 }
 
 function capturedSecondName(name: string): string {
