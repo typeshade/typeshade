@@ -102,6 +102,7 @@ const TEXT_BUILTINS = new Set([
   'float',
   'uint',
   'select',
+  'mix',
   'max',
   'sqrt',
 ]);
@@ -265,6 +266,47 @@ function handed(g: Longer, h: H): f32 { return g(h.p, replaces(h)); }
     ])('writes %s', (_form, body, value) => {
       givesFrom(withP(head, body), value);
     });
+  });
+
+  it('keeps two types of string keys apart when it drops a value of each', () => {
+    const head = `${WRITES}type K1 = (p: P, m?: "x" | "y") => f32;
+type K2 = (p: P, m?: "a" | "b") => f32;
+type L1 = (p: P, m: array<"x" | "y", 1>) => f32;
+type L2 = (p: P, m: array<"a" | "b", 1>) => f32;
+function k1(x: f32): "x" | "y" { return x > 0. ? "y" : "x"; }
+function k2(x: f32): "a" | "b" { return x > 0. ? "b" : "a"; }
+`;
+    givesFrom(
+      withP(
+        head,
+        'const z: P = { k: 5. }; const a: K1 = nine; const b: K2 = nine; return a(p, k1(1.)) + b(z, k2(2.));',
+      ),
+      18,
+    );
+    givesFrom(
+      withP(
+        head,
+        'const z: P = { k: 5. }; const h = nine; const a: L1 = h; const b: L2 = h; return a(p, [k1(1.)]) + b(z, [k2(2.)]) + p.k + z.k;',
+      ),
+      36,
+    );
+  });
+
+  it('fills the default of a parameter that it takes for an absent argument', () => {
+    const head = `${WRITES}type Three = (p: P, a?: f32, b?: f32) => f32;
+function adds(p: P, a: f32 = 2.): f32 { p.k = p.k + a; return p.k; }
+`;
+    givesFrom(
+      withP(head, 'const g: Three = adds; const r = g(p, undefined, seven(p)); return r + p.k;'),
+      18,
+    );
+    givesFrom(
+      withP(
+        head,
+        'const m: f32 | undefined = p.k > 9. ? 1. : undefined; const g: Three = adds; const r = g(p, m, seven(p)); return r + p.k;',
+      ),
+      18,
+    );
   });
 
   it('refuses an argument that it does not take by the error inside the argument', () => {

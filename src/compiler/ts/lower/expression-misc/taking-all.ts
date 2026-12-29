@@ -2,11 +2,12 @@ import type { Expression, SourceFile } from 'typescript/ast';
 import { madeName } from '../../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, voidT, type ShaderType } from '../../../../core/ir/types.js';
-import type { LoweringScope } from '../../context.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { nameHelper } from '../../function-values/state.js';
 import { lowerIntoPlace } from '../counter-reading.js';
 import { hasEffect } from '../hoist-order.js';
+import { shareParamDefaults } from '../param-defaults.js';
 
 export const writesAnObject = (decl: FuncDecl, leading: number): boolean =>
   decl.params.slice(leading).some((p) => p.mode === 'inout');
@@ -38,7 +39,7 @@ export function takingAll(
     declRef: decl,
   };
   const built = scope.buildFunction(
-    `all|${decl.name}|${more.map((p) => typeKey(p.type)).join('|')}`,
+    `all|${decl.name}|${more.map((p) => `${typeKey(p.type)} ${authorTypeText(p.type)}`).join('|')}`,
     'call_all',
     shown,
     [],
@@ -49,6 +50,9 @@ export function takingAll(
       body: [ret.kind === 'void' ? { s: 'call', expr: call } : { s: 'return', expr: call }],
     }),
   );
-  if (built !== undefined) nameHelper(sourceFile, built.name, shown);
+  if (built !== undefined) {
+    nameHelper(sourceFile, built.name, shown);
+    shareParamDefaults(decl, built);
+  }
   return built;
 }
