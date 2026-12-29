@@ -9,7 +9,7 @@ import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
 import { MISSING_HALF } from './model.js';
 import { superFnName } from '../../joined-names.js';
-import { accessorHalf } from './member-lookup.js';
+import { accessorHalf } from '../../class-names/accessor-half.js';
 import {
   levelsAbove,
   membersAt,

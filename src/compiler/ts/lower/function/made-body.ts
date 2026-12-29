@@ -19,7 +19,7 @@ import type { ArgumentCaptures } from './argument-captures.js';
 import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
 import { defineParamReceiver } from './param-receiver.js';
-import { writtenFnName } from '../../written-functions.js';
+import { writtenFnName } from '../../joined-names/written-fn-name.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];

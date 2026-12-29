@@ -25,7 +25,7 @@ import { warnClearedReads } from './lower/optional-values/cleared-read-warning.j
 import { warnLostWrites } from './lost-writes.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { writtenNameOf } from './lower/declared-function.js';
-import { writtenFnName } from './written-functions.js';
+import { writtenFnName } from './joined-names/written-fn-name.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>

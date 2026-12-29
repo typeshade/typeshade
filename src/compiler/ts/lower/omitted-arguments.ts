@@ -17,7 +17,7 @@ import {
 import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
-import { writtenFnName } from '../written-functions.js';
+import { writtenFnName } from '../joined-names/written-fn-name.js';
 
 export interface ElasticShape {
   readonly params?: readonly ShaderType[];

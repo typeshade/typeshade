@@ -32,8 +32,8 @@ import { declarationOf } from './lower/closures.js';
 import { stageCallOf } from './stage-call.js';
 import { writtenUnder } from './syntax/written-under.js';
 import { freeName } from './lower/function/taken-names.js';
-import { accessorHalf } from './lower/class-methods/member-lookup.js';
-import { fileRunTable } from './source-file/run-state.js';
+import { accessorHalf } from './class-names/accessor-half.js';
+import { NAMES, type Joined } from './joined-names/table.js';
 
 interface Claim {
   readonly owner: string;
@@ -41,17 +41,6 @@ interface Claim {
   readonly member: string;
   readonly base: string;
 }
-
-interface Joined {
-  readonly written: Set<string>;
-  readonly functions: Set<string>;
-  readonly inNamespaces: Set<string>;
-  readonly taken: Set<string>;
-  readonly renamed: Map<string, string>;
-  readonly given: Map<string, string>;
-}
-
-const NAMES = fileRunTable<Joined>();
 
 const FILES = new WeakMap<ReadonlyMap<string, unknown>, SourceFile>();
 
@@ -198,6 +187,7 @@ function tableOf(sourceFile: SourceFile): Joined {
     taken: new Set(),
     renamed: new Map(),
     given: new Map(),
+    inText: new Map(),
   };
   NAMES.set(sourceFile, made);
   const claims: Claim[] = [];
@@ -207,21 +197,6 @@ function tableOf(sourceFile: SourceFile): Joined {
 }
 
 const joined = (sourceFile: SourceFile, of: Claim): string => claim(tableOf(sourceFile), of);
-
-export const isRenamed = (sourceFile: SourceFile, emitted: string): boolean =>
-  NAMES.get(sourceFile)?.renamed.has(emitted) === true;
-
-export function unnumberedName(sourceFile: SourceFile, emitted: string): string | undefined {
-  const table = NAMES.get(sourceFile);
-  if (table === undefined || table.written.has(emitted) || table.inNamespaces.has(emitted)) {
-    return undefined;
-  }
-  let out = emitted;
-  for (const [numbered, base] of [...table.renamed].sort(([a], [b]) => b.length - a.length)) {
-    out = out.replace(new RegExp(`(?<=^|_)${numbered}(?=_|$)`, 'g'), base);
-  }
-  return out === emitted ? undefined : out;
-}
 
 export const methodFnName = (sourceFile: SourceFile, struct: string, member: string): string =>
   joined(sourceFile, {

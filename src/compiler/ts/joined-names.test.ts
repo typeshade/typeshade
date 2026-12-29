@@ -271,6 +271,25 @@ export function h(x: f32): f32 { return new A().k(x) + A_k(x); }`;
     expect([...frames]).toContain('A_k_f');
   });
 
+  it('keeps a number that the author wrote in a name of their own', () => {
+    const body = `class A { k(x: f32): f32 { return x; } }
+function A_k(x: f32): f32 { return x; }
+function X_A_k_1<T>(x: T): T { return x; }
+class Y { A_k_1(x: f32): f32 { return x; } }
+class X_A { k_1(x: f32): f32 { return x; } }
+export function h(x: f32): f32 {
+  return new A().k(x) + A_k(x) + X_A_k_1(x) + new Y().A_k_1(x) + new X_A().k_1(x);
+}`;
+    const run = startDebugSession(compile(file(body)).module, 'h', [5]);
+    const frames = new Set<string>();
+    for (let guard = 0; run.pause !== undefined && guard < 100; guard++) {
+      frames.add(run.pause.frames[0]!.fnName);
+      run.stepIn();
+    }
+    expect(run.result).toBe(25);
+    expect([...frames].sort()).toEqual(['A.k', 'A_k', 'X_A.k_1', 'X_A_k_1_f32', 'Y_A_k_1', 'h']);
+  });
+
   it('throws where a table of functions has no source file', () => {
     expect(sourceFileOf(new Map())).toBeUndefined();
     expect(() => sourceFileOf(new Map([['f', 1]]))).toThrow('noteSourceFile was not called');

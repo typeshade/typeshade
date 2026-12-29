@@ -6,7 +6,7 @@ import {
   isFunctionExpression,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
-import { holderOfValue } from '../structs/field-function.js';
+import { holderOfValue } from '../syntax/holder-of-value.js';
 
 const modifiedNode = (node: Node): Node => {
   if (!isArrowFunction(node) && !isFunctionExpression(node)) return node;

@@ -24,7 +24,7 @@ import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import type { MemberFunction } from './model.js';
-import { accessorHalf } from './member-lookup.js';
+import { accessorHalf } from '../../class-names/accessor-half.js';
 
 export function callerClassRefusal(
   method: MemberFunction,

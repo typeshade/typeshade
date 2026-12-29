@@ -6,8 +6,7 @@ import { functionAround } from './lower/closures.js';
 import { capturedName } from './lower/local-functions/captures.js';
 import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
-import { writtenFunctionOf } from './namespaces.js';
-import { isRenamed, unnumberedName } from './joined-names.js';
+import { ownNameOf, writtenFnName } from './joined-names/written-fn-name.js';
 import { fileRunTable } from './source-file/run-state.js';
 import { SELF } from './receiver-name.js';
 
@@ -45,15 +44,6 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
       ? { name: p.name, from: 'parameter' }
       : { name: capturedName(key), from: isAround(key, f) ? 'around' : 'handed' };
   });
-}
-
-const ownNameOf = (f: FuncDecl): string | undefined =>
-  classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ?? writtenFunctionOf(f);
-
-export function writtenFnName(sourceFile: SourceFile, f: FuncDecl): string {
-  const plain = unnumberedName(sourceFile, f.name);
-  if (plain === undefined) return f.name;
-  return isRenamed(sourceFile, f.name) ? (ownNameOf(f) ?? plain) : plain;
 }
 
 export function recordWrittenFunctions(
