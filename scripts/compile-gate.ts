@@ -237,10 +237,14 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
+import { CASE_SCOPE_SOURCES } from './compile-gate-case-scope.js';
+import { DROPPED_VALUE_SOURCES } from './compile-gate-dropped-values.js';
+import { LOOP_HEADER_SOURCES } from './compile-gate-loop-headers.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES, OVERRIDE_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
 import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
+import { KERNEL_CALLBACK_WRITE_SOURCE } from './compile-gate-kernel-callback-writes.js';
 import { KERNEL_HOST_LOCAL_SOURCE } from './compile-gate-kernel-host-locals.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
@@ -257,6 +261,8 @@ import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-
 import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
 import type { HostCanvasReport } from './host-canvas-cases.js';
 import { hostLimitsBundle, hostLimitsVerdicts } from './host-limits-arm.js';
+import { volumeBundle, volumeInput, volumeVerdicts } from './volume-arm.js';
+import type { VolumeInput, VolumeReport } from './volume-cases.js';
 import type { HostLimitsReport } from './host-limits-cases.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 import {
@@ -599,6 +605,9 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
 }
 `;
 const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'foldedByWriter',
+  'testedByWriter',
+  'foundByWriter',
   'pushLocalName',
   ...KERNEL_COLLECTION_CLOSURES,
 ]);
@@ -907,6 +916,8 @@ declare const image: texture_2d<f32>;
 declare const smp: sampler;
 declare const shot: texture_storage_2d<"rgba8unorm", "write">;
 declare const acc: texture_storage_2d<"r32float", "read_write">;
+declare const vol: texture_storage_3d<"rgba16float", "write">;
+declare const heat: texture_storage_3d<"r32float", "read_write">;
 let tile: workgroup<array<f32, 64>>;
 let calls: u32;
 function ${SUBJECT_FN}(x: f32): f32 {
@@ -933,6 +944,9 @@ function ${SUBJECT_FN}(x: f32): f32 {
   const c = textureSampleLevel(image, smp, uv, 0.);
   textureStore(shot, vec2i(i32(gid.x), 0), c);
   const r = textureLoad(acc, vec2i(0, 0));
+  const depth = textureDimensions(vol).z;
+  textureStore(vol, gid, c);
+  textureStore(heat, vec3i(gid), textureLoad(heat, gid) + vec4(f32(depth)));
   const x = tile[lid.x] + body.at.x;
   const y = world.x + r.x;
   const bits = gid.x;
@@ -1531,6 +1545,32 @@ interface VO { pos: builtin<"position">; a_x: location<0, f32>; }
 /** The programs where an authored name has the spelling of a compiler temporary (#2140, Rule 3.2),
  *  judged as examples are. */
 const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs where a case clause declares a name with no braces (#3305, Rule 3.2), judged as
+ *  examples are. */
+const CASE_SCOPE_EXAMPLES = CASE_SCOPE_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs that drop the value of a call (#2855, #2973, Rule 7.9), judged as examples are. */
+const DROPPED_VALUE_EXAMPLES = DROPPED_VALUE_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs whose loop header chooses a composite (#3144, #3165, Rule 7.9), judged as
+ *  examples are. */
+const LOOP_HEADER_EXAMPLES = LOOP_HEADER_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2603,6 +2643,9 @@ function readableJobs(): Job[] {
     ...MODULE_OBJECT_NAME_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
+    ...CASE_SCOPE_EXAMPLES,
+    ...LOOP_HEADER_EXAMPLES,
+    ...DROPPED_VALUE_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
     ...STORAGE_COPY_EXAMPLES,
     ...WRITTEN_COUNTER_EXAMPLES,
@@ -2631,6 +2674,7 @@ function readableJobs(): Job[] {
       deviceRangeJobs(),
       kernelSourceJobs('kernel-names', KERNEL_NAMES_SOURCE),
       kernelSourceJobs('kernel-host-locals', KERNEL_HOST_LOCAL_SOURCE),
+      kernelSourceJobs('kernel-callback-writes', KERNEL_CALLBACK_WRITE_SOURCE),
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
@@ -2670,12 +2714,14 @@ function serve(
   rhi: string,
   hostCanvas: string,
   hostLimits: string,
+  volume: string,
 ): Promise<Server> {
   const scripts = new Map([
     ['/entries.js', entries],
     ['/rhi.js', rhi],
     ['/host-canvas.js', hostCanvas],
     ['/host-limits.js', hostLimits],
+    ['/volume.js', volume],
   ]);
   return new Promise((resolveServer) => {
     const server = createServer((req, res) => {
@@ -4103,6 +4149,7 @@ async function main(): Promise<number> {
     await rhiConformanceBundle(),
     await hostCanvasBundle(),
     await hostLimitsBundle(),
+    await volumeBundle(),
   );
   const port = (server.address() as AddressInfo).port;
   const browser = await chromium.launch(browserSettings.launch).catch((error: unknown) => {
@@ -4114,6 +4161,8 @@ async function main(): Promise<number> {
   let rhiReport: RhiConformanceReport;
   let hostCanvasReport: HostCanvasReport;
   let hostLimitsReport: HostLimitsReport;
+  let volumeReport: VolumeReport;
+  const volumeCase = volumeInput();
   let graphReport: GraphVerdict[];
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
@@ -4195,6 +4244,15 @@ struct Out { @builtin(position) pos: vec4<f32> }
     await page.waitForFunction(() => '__runHostLimits' in globalThis);
     hostLimitsReport = await page.evaluate(() =>
       (globalThis as unknown as { __runHostLimits(): Promise<HostLimitsReport> }).__runHostLimits(),
+    );
+    await page.addScriptTag({ url: '/volume.js', type: 'module' });
+    await page.waitForFunction(() => '__runVolume' in globalThis);
+    volumeReport = await page.evaluate(
+      (input) =>
+        (
+          globalThis as unknown as { __runVolume(i: VolumeInput): Promise<VolumeReport> }
+        ).__runVolume(input),
+      volumeCase,
     );
   } catch (error) {
     primaryFailed = true;
@@ -4305,6 +4363,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += sharedLayoutVerdicts(sharedInput, sharedReport);
   failures += hostCanvasVerdicts(hostCanvasReport);
   failures += hostLimitsVerdicts(hostLimitsReport);
+  failures += volumeVerdicts(volumeReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(

@@ -36,6 +36,20 @@ describe('sink aggregate initialization to the path that needs its snapshot', ()
     expect(sinkAggregateInit(out)).toEqual(out);
   });
 
+  it('moves the copy of a parameter that one path replaces into else', () => {
+    const r = compile(`"use typeshade";
+      export function f(p: array<f32, 3>, take: bool): array<f32, 3> {
+        if (take) { p = [7., 8., 9.]; }
+        return p;
+      }`);
+    expect(r.diagnostics).toEqual([]);
+    const out = sinkAggregateInit(r.module);
+    const body = out.funcs.find((f) => f.name === 'f')!.body;
+    expect(body.find((s) => s.s === 'var')).toMatchObject({ init: undefined });
+    for (const take of [false, true])
+      expect(compileModule(out).fns.f!([1, 2, 3], take)).toEqual(take ? [7, 8, 9] : [1, 2, 3]);
+  });
+
   it('preserves the old value when the existing else reads or partially updates it', () => {
     const m = fixture('if (take) { result = make(x); } else { result[1] = result[0] + 1.; }');
     for (const take of [false, true])

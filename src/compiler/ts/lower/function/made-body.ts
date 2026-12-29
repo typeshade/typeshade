@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { setOrigin } from '../../function-values/identity/origin.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.js';
@@ -10,11 +11,13 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
 import { ctorParts } from '../class-methods/construct.js';
 import { readsUse } from '../closures.js';
-import { declaresFunction } from '../local-functions/model.js';
+import { declaresFunction } from '../local-functions/declares-function.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
+import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
+import { defineParamReceiver } from './param-receiver.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];
@@ -45,12 +48,16 @@ export const stubOfMade = (
   name: string,
   shape: FunctionShape,
   sf: SourceFile,
-): FuncDecl =>
-  withSpan(
+  scope: LoweringScope,
+): FuncDecl => {
+  const stub = withSpan(
     { name, params: madeParameters(made, shape.params), ret: shape.ret ?? voidT, body: [] },
     sf,
     made.site,
   );
+  setOrigin(stub, made.stands?.(scope));
+  return stub;
+};
 
 export function fillMadeBody(
   made: MadeFunction,
@@ -70,13 +77,7 @@ export function fillMadeBody(
   scope.setStaticClass(outer.staticClass());
   const prologue: Stmt[] = [];
   if (receiver?.mode === 'param') {
-    scope.define({
-      kind: 'param',
-      name: 'this',
-      type: receiver.type,
-      mutable: false,
-      irName: 'self_',
-    });
+    defineParamReceiver(scope, receiver.type);
   } else if (receiver !== undefined) {
     prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
   }
@@ -105,6 +106,7 @@ export function fillMadeBody(
         ? voidStatements(value).map((s) => withSpan(s, sourceFile, made.site))
         : [withSpan({ s: 'return', expr: value }, sourceFile, made.site)];
   (stub as { body: readonly Stmt[] }).body = [...locals, ...prologue, ...body];
+  recordScopedNames(stub, made.site, scope, sourceFile);
   if (value === undefined || typeKey(stub.ret) === 'void') return;
   if (typeKey(value.type) !== typeKey(stub.ret)) {
     diagnostics.push(

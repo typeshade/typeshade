@@ -91,3 +91,8 @@ export const STAGE_DECORATORS_DTS = [
     DECORATOR,
   ),
 ].join('\n');
+
+export const HOST_DECORATORS_DTS = declare('pure', '(target: Function, context?: unknown): void', [
+  TARGET,
+  CONTEXT,
+]);

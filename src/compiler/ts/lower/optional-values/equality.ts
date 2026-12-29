@@ -21,11 +21,16 @@ import { optionalMethodPresence } from '../../tagged/optional-member.js';
 import { pushDiag } from './diagnostic.js';
 import { isLiteralOne } from '../../abstract-const/literal-one.js';
 import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
+import { isFunctionValue } from '../../function-values/registry.js';
+import { sameFunction } from '../../function-values/identity/equality.js';
+import { inOrder } from '../../function-values/identity/in-order.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { isPlainWithoutItsState } from './absence-taken.js';
+import { equalOptionals, equalsHeld, equalValues, notVec, type Equal } from './equal-values.js';
 import { bothAbsentOr } from './cleared-equality.js';
 import { isLiteralOrOperation } from './always-there.js';
+import { takenAlone } from './taken-alone.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
   lowerOptionalOperand,
@@ -134,39 +139,6 @@ function besideHeld(
   return pair(valueOf(held, inner), other, heldNode, otherNode)[1];
 }
 
-const equalValues = (a: Expr, b: Expr): Expr => ({
-  op: 'compare',
-  type: a.type.kind === 'vec' ? { kind: 'vec', n: a.type.n, elem: 'bool' } : boolT,
-  cop: '==',
-  a,
-  b,
-});
-
-function equalsHeld(held: Expr, other: Expr, negated: boolean, readsFlag: boolean): Expr {
-  const flag = presentFlagOf(held);
-  const inner = optionalInner(held.type)!;
-  const same = equalValues(valueOf(held, inner), other);
-  if (!readsFlag) return !negated ? same : inner.kind === 'vec' ? notVec(same) : notOf(same);
-  if (inner.kind !== 'vec') {
-    const both: Expr = { op: 'logical', type: boolT, lop: '&&', a: flag, b: same };
-    return negated ? notOf(both) : both;
-  }
-  const no: Expr = { op: 'lit', type: boolT, value: false };
-  const falses: Expr = {
-    op: 'construct',
-    type: same.type,
-    args: Array.from({ length: inner.n }, () => no),
-  };
-  const picked: Expr = {
-    op: 'select',
-    type: same.type,
-    cond: flag,
-    ifTrue: same,
-    ifFalse: falses,
-  };
-  return negated ? notVec(picked) : picked;
-}
-
 export function lowerOptionalEquality(
   node: BinaryExpression,
   left: Expr,
@@ -175,17 +147,23 @@ export function lowerOptionalEquality(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-optional' {
+  const functions =
+    isFunctionValue(optionalInner(left.type) ?? left.type) &&
+    isFunctionValue(optionalInner(right.type) ?? right.type);
+  const equal: Equal = functions
+    ? (a, b) => sameFunction(node, a, b, sourceFile, scope, diagnostics)
+    : equalValues;
   if (optionalInner(left.type) !== undefined && optionalInner(right.type) !== undefined) {
     const alone = (value: Expr, side: Expression): Expr | undefined => {
       if (!isPlainWithoutItsState(side, sourceFile, scope)) return value;
       const held = once(value, side, sourceFile, scope, diagnostics);
-      return held && valueOf(held, optionalInner(held.type)!);
+      return held && takenAlone(valueOf(held, optionalInner(held.type)!), side);
     };
     const [a, b] = [alone(left, node.left), alone(right, node.right)];
     if (a === undefined || b === undefined) return undefined;
     if (!isOptional(a.type) && !isOptional(b.type) && typeKey(a.type) === typeKey(b.type)) {
-      const same = equalValues(a, b);
-      if (isEqualsOp(node.operatorToken.kind)) return same;
+      const same = equal(a, b);
+      if (same === undefined || isEqualsOp(node.operatorToken.kind)) return same;
       return same.type.kind === 'vec' ? notVec(same) : notOf(same);
     }
     const isPair =
@@ -209,11 +187,12 @@ export function lowerOptionalEquality(
     return undefined;
   }
   const inner = lo ?? ro!;
-  if (lo === undefined && isPlainWithoutItsState(node.right, sourceFile, scope))
+  if (!functions && lo === undefined && isPlainWithoutItsState(node.right, sourceFile, scope))
     left = besideHeld(left, node.left, right, inner, node.right);
-  if (ro === undefined && isPlainWithoutItsState(node.left, sourceFile, scope))
+  if (!functions && ro === undefined && isPlainWithoutItsState(node.left, sourceFile, scope))
     right = besideHeld(right, node.right, left, inner, node.left);
   if (
+    !functions &&
     typeKey(inner) !== typeKey(lo === undefined ? left.type : ro === undefined ? right.type : ro!)
   ) {
     pushDiag(
@@ -224,7 +203,7 @@ export function lowerOptionalEquality(
     );
     return undefined;
   }
-  if (inner.kind !== 'scalar' && inner.kind !== 'vec' && inner.kind !== 'f64') {
+  if (!functions && inner.kind !== 'scalar' && inner.kind !== 'vec' && inner.kind !== 'f64') {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -237,114 +216,41 @@ export function lowerOptionalEquality(
   const negated = !isEqualsOp(node.operatorToken.kind);
   if (lo === undefined || ro === undefined) {
     const isHeldLeft = lo !== undefined;
+    const heldNode = isHeldLeft ? node.left : node.right;
     const readsFlag =
-      !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
+      !isPlainWithoutItsState(heldNode, sourceFile, scope) ||
       isLiteralOrOperation(isHeldLeft ? node.right : node.left);
-    if (scope.runsCode(right) || (!isHeldLeft && scope.runsCode(left)))
+    const late = functions && !scope.canHoist() && scope.runsCode(left);
+    if (late || scope.runsCode(right) || (!isHeldLeft && scope.runsCode(left))) {
+      if (!readsFlag) takenAlone(isHeldLeft ? left : right, heldNode);
+      const same = (a: Expr, b: Expr): Expr | undefined =>
+        isHeldLeft
+          ? equalsHeld(a, b, negated, readsFlag, equal)
+          : equalsHeld(b, a, negated, readsFlag, equal);
+      if (functions) return inOrder([left, right], scope, same);
       return optionalHelper(
         `${readsFlag ? 'held' : 'value'}_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`,
         [left, right],
-        ([a, b]) =>
-          isHeldLeft
-            ? equalsHeld(a!, b!, negated, readsFlag)
-            : equalsHeld(b!, a!, negated, readsFlag),
+        ([a, b]) => same(a!, b!)!,
       );
-    const held = once(
-      isHeldLeft ? left : right,
-      isHeldLeft ? node.left : node.right,
-      sourceFile,
-      scope,
-      diagnostics,
-    );
-    return held && equalsHeld(held, isHeldLeft ? right : left, negated, readsFlag);
+    }
+    const held = once(isHeldLeft ? left : right, heldNode, sourceFile, scope, diagnostics);
+    return held && equalsHeld(held, isHeldLeft ? right : left, negated, readsFlag, equal, heldNode);
   }
   const strict =
     node.operatorToken.kind === SyntaxKind.EqualsEqualsEqualsToken ||
     node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
-  if (scope.runsCode(right)) {
+  if (scope.runsCode(right) || (functions && !scope.canHoist() && scope.runsCode(left))) {
+    const same = (a: Expr, b: Expr): Expr | undefined =>
+      equalOptionals(a, b, strict, negated, equal);
+    if (functions) return inOrder([left, right], scope, same);
     return optionalHelper(
       `both_${strict ? 'strict' : 'loose'}_${negated ? 'ne' : 'eq'}`,
       [left, right],
-      ([a, b]) => equalOptionals(a!, b!, strict, negated),
+      ([a, b]) => same(a!, b!)!,
     );
   }
   const l = once(left, node.left, sourceFile, scope, diagnostics);
   const r = once(right, node.right, sourceFile, scope, diagnostics);
-  return l && r && equalOptionals(l, r, strict, negated);
+  return l && r && equalOptionals(l, r, strict, negated, equal);
 }
-
-function equalOptionals(l: Expr, r: Expr, strict: boolean, negated: boolean): Expr {
-  const inner = optionalInner(l.type)!;
-  const sameValue = equalValues(valueOf(l, inner), valueOf(r, inner));
-  let both: Expr;
-  const flags: Expr = {
-    op: 'compare',
-    type: boolT,
-    cop: '==',
-    a: presentFlagOf(l),
-    b: presentFlagOf(r),
-  };
-  let absentEqual: Expr = notOf(presentFlagOf(l));
-  if (strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)) {
-    const tag = (v: Expr): Expr =>
-      optionalAbsence(v.type) === 3
-        ? { op: 'member', type: boolT, base: v, field: 'isNull' }
-        : { op: 'lit', type: boolT, value: optionalAbsence(v.type) === 2 };
-    absentEqual = {
-      op: 'logical',
-      type: boolT,
-      lop: '&&',
-      a: absentEqual,
-      b: { op: 'compare', type: boolT, cop: '==', a: tag(l), b: tag(r) },
-    };
-  }
-  if (inner.kind === 'vec') {
-    const all: Expr = { op: 'call', type: boolT, fn: 'all', args: [sameValue] };
-    both = {
-      op: 'logical',
-      type: boolT,
-      lop: '&&',
-      a: flags,
-      b:
-        strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)
-          ? {
-              op: 'select',
-              type: boolT,
-              cond: presentFlagOf(l),
-              ifTrue: all,
-              ifFalse: absentEqual,
-            }
-          : { op: 'logical', type: boolT, lop: '||', a: absentEqual, b: all },
-    };
-  } else {
-    both = {
-      op: 'logical',
-      type: boolT,
-      lop: '&&',
-      a: flags,
-      b:
-        strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)
-          ? {
-              op: 'select',
-              type: boolT,
-              cond: presentFlagOf(l),
-              ifTrue: sameValue,
-              ifFalse: absentEqual,
-            }
-          : { op: 'logical', type: boolT, lop: '||', a: absentEqual, b: sameValue },
-    };
-  }
-  return negated ? notOf(both) : both;
-}
-
-const notVec = (m: Expr): Expr => {
-  const t = m.type as { kind: 'vec'; n: 2 | 3 | 4 };
-  const no: Expr = { op: 'lit', type: boolT, value: false };
-  return {
-    op: 'compare',
-    type: m.type,
-    cop: '==',
-    a: m,
-    b: { op: 'construct', type: m.type, args: Array.from({ length: t.n }, () => no) },
-  };
-};

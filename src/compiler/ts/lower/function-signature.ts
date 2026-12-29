@@ -1,4 +1,5 @@
 import { needsBody } from '../host-functions/needs-body.js';
+import { originAt, setOrigin } from '../function-values/identity/origin.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -29,6 +30,7 @@ import { recordParamDefaults } from './param-defaults.js';
 import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
+import { refuseKernelTextures } from './kernel-texture-params.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
@@ -176,6 +178,7 @@ export function parseSignature(
     diagnostics,
   );
   const decl: FuncDecl = { name, params, ret, body: [] };
+  setOrigin(decl, originAt(node));
   if (
     params.some(
       (p) =>
@@ -189,6 +192,13 @@ export function parseSignature(
   )
     (decl as { kernel?: boolean }).kernel = true;
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
+  if (
+    decl.kernel === true &&
+    isExportedFunction(node) &&
+    stageInfo.stage === undefined &&
+    refuseKernelTextures(name, params, parameters, sourceFile, diagnostics)
+  )
+    return undefined;
   const patterned = parameters.find((p) => !isIdentifier(p.name));
   if (decl.kernel === true && patterned !== undefined) {
     pushDiag(

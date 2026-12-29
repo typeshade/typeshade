@@ -8,6 +8,7 @@ import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
 import { fileRunTable } from './source-file/run-state.js';
+import { SELF } from './receiver-name.js';
 
 export interface WrittenParameter {
   readonly name: string;
@@ -37,7 +38,7 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
   const hasObject = classFunctionOf(f)?.receiver !== undefined;
   return f.params.map((p, i) => {
     const key = captured[i];
-    if (key === THIS_CAPTURE || (hasObject && p.name === 'self_')) return OBJECT;
+    if (key === THIS_CAPTURE || (hasObject && p.name === SELF)) return OBJECT;
     if (key !== undefined && isOuterThis(key)) return { name: 'this', from: 'around' };
     return key === undefined
       ? { name: p.name, from: 'parameter' }

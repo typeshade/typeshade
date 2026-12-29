@@ -1,4 +1,6 @@
 import { checkIndirectGeometry, drawRecord } from '../indirect-geometry.js';
 import { parts } from '../parts.js';
 
-parts.indirect = { check: checkIndirectGeometry, draw: drawRecord };
+export function install(): void {
+  parts.indirect = { check: checkIndirectGeometry, draw: drawRecord };
+}

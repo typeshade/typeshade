@@ -54,19 +54,19 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2552,
-    typeshade: new Set(['TS8022', 'TS8004', 'TS8002']),
+    typeshade: new Set(['TS8022', 'TS8004', 'TS8002', 'TS8099']),
     reason:
       "The same, where TypeScript has a spelling to suggest (`clmap`: Did you mean 'clamp'?), " +
       'which the compiler names as well.',
   },
   {
     typescript: 2448,
-    typeshade: new Set(['TS8022']),
-    reason: 'A `let` or `const` read above its declaration.',
+    typeshade: new Set(['TS8022', 'TS8004']),
+    reason: 'A `let` or `const` read or called above its declaration.',
   },
   {
     typescript: 2454,
-    typeshade: new Set(['TS8022']),
+    typeshade: new Set(['TS8022', 'TS8004']),
     reason: 'The same read, which TypeScript also reports as used before it is assigned.',
   },
   {

@@ -35,7 +35,6 @@ import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
-import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
@@ -62,7 +61,12 @@ import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } f
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
-import { backendDiagnostic, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
+import {
+  backendDiagnostic,
+  dropWarningsBesideErrors,
+  makeDiagnostic,
+  syntaxDiagnostics,
+} from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { needsLink } from './source-file/needs-link.js';
@@ -188,7 +192,7 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
-  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
+  dropWarningsBesideErrors(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
@@ -276,20 +280,13 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     options.numbering,
     emittedStructDecls(structs),
   );
-  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
+  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, structs);
   const glslNames = new Set<string>([
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.name)),
     ...bindings.map((b) => b.name),
   ]);
   const overrides = collectOverrides(sourceFile, diagnostics, symbols, glslNames);
-  let vars = collectModuleVars(
-    sourceFile,
-    diagnostics,
-    symbols,
-    consts,
-    emittedStructDecls(structs),
-    overrides,
-  );
+  let vars = collectModuleVars(sourceFile, diagnostics, symbols, consts, structs, overrides);
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
   const funcs = lowerFunctionsWithKernelLoops(
@@ -353,8 +350,8 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseTypeParameterMistakes(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
-  vars = settleModule(funcs, consts, vars);
-  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
+  vars = settleModule(sourceFile, shape(), funcs, consts);
+  vars = [...lowerCallCycles(sourceFile, funcs, shape(), structs, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);

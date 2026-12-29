@@ -44,6 +44,15 @@ export interface HostFaceOptions {
    *  stays in the generated module. Absent, or with a list of `tiers` that leaves out the CPU
    *  tier, the form stays in the generated module or is left out. */
   readonly cpuModule?: string | undefined;
+  /** The specifier of the module that holds the load form of the manifest: the default export
+   *  without the GLSL fields `gl` and `glsl`, whose read throws (Rule 11.10, change 0223). The
+   *  generated module then imports it and fills the two fields into the same object. It needs
+   *  `loadGlModule` too. Absent, or for a manifest with no GLSL, the generated module holds the
+   *  whole manifest. */
+  readonly loadModule?: string | undefined;
+  /** The specifier that the load form imports the `gl` of the manifest from. The WebGL2 tier
+   *  loads that module when it loads the program, and no other tier does. */
+  readonly loadGlModule?: string | undefined;
   /** Write every shader text of the face and of its manifest through `minifyShaderText`: no
    *  comment, and a space only where two tokens would merge (change 0187). The Vite plugin sets
    *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and the `typeshade` command leave it
@@ -75,6 +84,10 @@ export interface HostFace {
   readonly gl?: string;
   /** The JavaScript of the module `cpuModule` names, present when `code` imports it. */
   readonly cpu?: string;
+  /** The JavaScript of the module `loadModule` names, present when `code` imports it. */
+  readonly load?: string;
+  /** The JavaScript of the module `loadGlModule` names, present when `load` imports it. */
+  readonly loadGl?: string;
   /** Every file the compile read, the module first: what a bundler watches, so an edit to a
    *  file the module imports rebuilds it. */
   readonly files: readonly string[];

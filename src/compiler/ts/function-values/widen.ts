@@ -1,6 +1,8 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { setOrigin } from './identity/origin.js';
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isArrayLiteralExpression } from 'typescript/ast/is';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -13,7 +15,7 @@ import { newCell } from './cells/registry.js';
 import { functionValueSignature, type FunctionSignature } from './registry.js';
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
 
-const HELD = 'callback_held';
+const HELD = madeName('callback_held');
 
 function takesFewer(from: FunctionSignature, to: FunctionSignature): boolean {
   if (isElastic(from) || isElastic(to) || from.params.length >= to.params.length) return false;
@@ -35,7 +37,7 @@ function wrapperDecl(
   const taken = functionValueSignature(from)!.params.length;
   const params = [
     { name: HELD, type: from },
-    ...to.params.map((type, i) => ({ name: `a${String(i)}`, type })),
+    ...to.params.map((type, i) => ({ name: madeName(`a${String(i)}`), type })),
   ];
   const held: Expr = { op: 'param', type: from, name: HELD };
   const args = params.slice(1, taken + 1).map((p): Expr => ({ op: 'param', ...p }));
@@ -95,6 +97,7 @@ function widen(
     },
   );
   if (built === undefined || failed) return undefined;
+  setOrigin(built, { kind: 'held', from: source });
   return lowerFunctionValue(
     built,
     node,

@@ -1,10 +1,12 @@
 import type { Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
-import { countingLoop, withStep } from './step-in-body.js';
+import { countingLoop, withStep } from '../../../core/passes/hoist-in-place/step-in-body.js';
+import { choosesLateCall } from './late-step.js';
 import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
 import { runMoved } from './run-moved.js';
+import { overTheOldList } from './old-objects.js';
 import type { Fn } from './writes.js';
 
 type For = Extract<Stmt, { s: 'for' }>;
@@ -17,11 +19,12 @@ function stepOf(update: Stmt, fn: Fn): Stmt[] {
 }
 
 export function seqLoop(
-  s: For,
+  written: For,
   seqBody: (body: readonly Stmt[]) => readonly Stmt[],
   out: Stmt[],
   fn: Fn,
 ): void {
+  const s = overTheOldList(written, out, fn);
   runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
   const pre: Stmt[] = [];
   fn.runStatement(s.init, pre);
@@ -31,7 +34,7 @@ export function seqLoop(
   const loop = testedInOrder(s, fn);
   const body = seqBody(loop.body);
   const step = stepOf(s.update, fn);
-  if (step.length === 1) {
+  if (step.length === 1 && !choosesLateCall(s.update, fn.writes)) {
     out.push({ ...loop, init, update: step[0]!, body });
     return;
   }

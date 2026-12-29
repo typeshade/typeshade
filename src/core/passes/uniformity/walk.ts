@@ -15,15 +15,26 @@ import type {
   Flow,
   Exit,
 } from './types.js';
-import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
+import {
+  join,
+  UNKNOWN,
+  rank,
+  joinKnown,
+  degrade,
+  sameEnv,
+  mergeEnv,
+  firstWidest,
+  under,
+} from './lattice.js';
 import { classify } from './classify.js';
 import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { afterCalls } from './after-calls.js';
 import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
-import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
+import { joinExit, rejoin, afterLoop, writesIn, pickedBySelect } from './flow.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
+import { choosesArmLate, type HostCallers } from '../host-calls.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -31,6 +42,7 @@ export function walkFunction(
   start: Known | undefined,
   paramAt: ReadonlyMap<string, Known>,
   retDeps: ReturnDeps,
+  callers: HostCallers,
   source: UniformitySource,
   found: UniformityViolation[],
   record: (callee: string, at: Known, args: readonly Known[]) => void,
@@ -72,7 +84,11 @@ export function walkFunction(
       checkExpr(e.b, narrowed(flow, e.a, 'short-circuit'));
       return;
     }
-    if (e.op === 'select' && e.cond.type.kind === 'scalar' && !pickedBySelect(e.type)) {
+    if (
+      e.op === 'select' &&
+      e.cond.type.kind === 'scalar' &&
+      (!pickedBySelect(e.type) || choosesArmLate(e, callers))
+    ) {
       checkExpr(e.cond, flow);
       const arms = narrowed(flow, e.cond, 'conditional');
       checkExpr(e.ifTrue, arms);
@@ -173,10 +189,10 @@ export function walkFunction(
           const root = targetRoot(s.target);
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
-            const under: Known = { at: cur.at, why: cur.why };
+            const around: Known = { at: cur.at, why: cur.why };
             const whole = targetIndices(s.target).reduce(
               (acc, i) => joinKnown(acc, classify(cx, cur.env, i)),
-              joinKnown(v, under),
+              joinKnown(v, around),
             );
             const old =
               s.s === 'assign' && s.target.op === 'varref' ? undefined : before.env.get(root);
@@ -201,29 +217,19 @@ export function walkFunction(
             armsCond = joinKnown(armsCond, c);
             const inner = walkBody(arm.body, {
               env: new Map(cur.env),
-              at: join(cur.at, reached.at),
-              why: reached.at === 'uniform' ? cur.why : reached.why,
-              via: reached.at === 'uniform' ? cur.via : via,
+              ...under(cur, { ...reached, via }),
               diverged: cur.diverged,
             });
             merged = merged === undefined ? inner.env : mergeEnv(merged, inner.env);
-            if (inner.diverged !== undefined && cur.diverged === undefined) {
-              after = { ...after, diverged: inner.diverged };
-            }
             after = rejoin(after, inner);
           }
           if (s.elseBody) {
             const inner = walkBody(s.elseBody, {
               env: new Map(cur.env),
-              at: join(cur.at, armsCond.at),
-              why: armsCond.at === 'uniform' ? cur.why : armsCond.why,
-              via: armsCond.at === 'uniform' ? cur.via : via,
+              ...under(cur, { ...armsCond, via }),
               diverged: cur.diverged,
             });
             merged = merged === undefined ? inner.env : mergeEnv(merged, inner.env);
-            if (inner.diverged !== undefined && cur.diverged === undefined) {
-              after = { ...after, diverged: inner.diverged };
-            }
             after = rejoin(after, inner);
           }
           cur = { ...after, env: merged === undefined ? cur.env : mergeEnv(cur.env, merged) };
@@ -263,12 +269,13 @@ export function walkFunction(
               degrade(degrade(enter, exits), body.broke?.at),
               body.continued?.at,
             );
-            const nextDiverged =
-              diverged ??
-              (afterUpdate.diverged && {
+            const nextDiverged = firstWidest(
+              diverged,
+              afterUpdate.diverged && {
                 ...afterUpdate.diverged,
                 via: afterLoop(afterUpdate.diverged.via),
-              });
+              },
+            );
             const settled =
               sameEnv(next, env) && nextEnter.at === enter.at && nextDiverged?.at === diverged?.at;
             env = next;
@@ -283,11 +290,8 @@ export function walkFunction(
         }
         case 'switch': {
           const c = classify(cx, cur.env, s.scrut);
-          const inner = join(cur.at, c.at);
-          const w = c.at === 'uniform' ? cur.why : c.why;
-          const via = c.at === 'uniform' ? cur.via : 'branch';
+          const side = under(cur, { ...c, via: 'branch' });
           let merged: Env | undefined;
-          let diverged = cur.diverged;
           let after = cur;
           const leaves = breakLeaves;
           breakLeaves = 'switch';
@@ -297,33 +301,30 @@ export function walkFunction(
           ]) {
             const out = walkArm(body, {
               env: new Map(cur.env),
-              at: inner,
-              why: w,
-              via,
+              ...side,
               diverged: cur.diverged,
             });
             const landed = out.broke ? mergeEnv(out.env, out.broke.env) : out.env;
             merged = merged === undefined ? landed : mergeEnv(merged, landed);
-            diverged = diverged ?? out.diverged;
             after = rejoin(after, { ...out, broke: undefined });
           }
           breakLeaves = leaves;
           cur = {
             ...after,
-            diverged,
             env: merged === undefined ? cur.env : mergeEnv(cur.env, merged),
           };
           break;
         }
         case 'return':
-          if (cur.at !== 'uniform' && cur.diverged === undefined) {
+          if (cur.at !== 'uniform') {
+            const via = rank(cur.at) > rank(loopBase) ? 'return' : cur.via;
             cur = {
               ...cur,
-              diverged: {
+              diverged: firstWidest(cur.diverged, {
                 at: cur.at,
                 why: cur.why,
-                via: rank(cur.at) > rank(loopBase) ? 'return' : cur.via,
-              },
+                via,
+              }),
             };
           }
           break;
@@ -368,23 +369,6 @@ export function walkFunction(
     } finally {
       armDepth--;
     }
-  };
-
-  const rejoin = (after: Flow, arm: Flow): Flow => {
-    const broke = joinExit(after.broke, arm.broke);
-    const continued = joinExit(after.continued, arm.continued);
-    const { at, why, via } = degrade(
-      degrade({ at: after.at, why: after.why, via: after.via }, arm.broke?.at),
-      arm.continued?.at,
-    );
-    return {
-      ...after,
-      at,
-      why,
-      ...(via === undefined ? {} : { via }),
-      ...(broke === undefined ? {} : { broke }),
-      ...(continued === undefined ? {} : { continued }),
-    };
   };
 
   walk(f.body, entry);

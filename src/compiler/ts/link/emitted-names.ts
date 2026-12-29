@@ -14,7 +14,7 @@ import type { FixedName, ProgramFile, Unit } from './types.js';
 export interface NameBook {
   readonly emitted: Map<string, string>;
   readonly owner: Map<string, ProgramFile>;
-  fresh(file: ProgramFile, name: string): string;
+  fresh(file: ProgramFile, name: string, isFree?: (candidate: string) => boolean): string;
   reserve(name: string): void;
   isTaken(name: string): boolean;
   emittedName(unit: Unit, name: string): string;
@@ -62,7 +62,7 @@ function createNameBook(written: ReadonlySet<string>, keyOf: KeyOf): NameBook {
   return {
     emitted,
     owner: new Map(),
-    fresh(file, name) {
+    fresh(file, name, isFree = () => true) {
       const base = `${stemOf(file)}_${name}`;
       let candidate = base;
       for (let i = 2; ; i++) {
@@ -70,7 +70,8 @@ function createNameBook(written: ReadonlySet<string>, keyOf: KeyOf): NameBook {
           !taken.has(candidate) &&
           !written.has(candidate) &&
           !WGSL_RESERVED.has(candidate) &&
-          !GLSL_ES300_RESERVED.has(candidate)
+          !GLSL_ES300_RESERVED.has(candidate) &&
+          isFree(candidate)
         ) {
           return candidate;
         }

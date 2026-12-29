@@ -1,4 +1,5 @@
 import { hasNoWrittenResult } from '../abstract-const.js';
+import { originAt, setOrigin } from '../function-values/identity/origin.js';
 import { NodeFlags } from 'typescript/ast';
 import type { Identifier, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
@@ -34,8 +35,8 @@ import {
   refusedContractSentence,
   typedSignature,
 } from './local-functions/typed-signature.js';
+import { declaresFunction } from './local-functions/declares-function.js';
 import {
-  declaresFunction,
   localFunctionOf,
   push,
   type LocalFunctionDecl,
@@ -174,6 +175,7 @@ export function collectLocalFunctions(
       continue;
     }
     const stub: FuncDecl = { name, params, ret, body: [] };
+    setOrigin(stub, originAt(node));
     (stub as { span?: unknown }).span = spanOf(sourceFile, node);
     (stub as { nameSpan?: unknown }).nameSpan = spanOf(sourceFile, decl.name);
     if (declaredInFunction(decl)) recordLocalFunction(stub, local);

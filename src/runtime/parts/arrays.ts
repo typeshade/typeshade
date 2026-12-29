@@ -50,5 +50,7 @@ function arrayOfDevice(
   return store.handle(slot);
 }
 
-holdBuffers();
-parts.arrays = arrayOfDevice;
+export function install(): void {
+  holdBuffers();
+  parts.arrays = arrayOfDevice;
+}

@@ -4,6 +4,7 @@ import { eachStmtExpr, eachExpr } from '../../ir/visit.js';
 import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
+import type { HostCallers } from '../host-calls.js';
 import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 
@@ -51,6 +52,7 @@ export function returnDependencies(
   m: ModuleDecl,
   byName: ReadonlyMap<string, FuncDecl>,
   sourceOf: (name: string) => NonUniformSource | undefined,
+  callers: HostCallers,
 ): ReturnDeps {
   const calls = new Map(m.funcs.map((f) => [f.name, callsOf(f, byName)]));
   const globals = new Set([...m.bindings, ...(m.vars ?? [])].map((x) => x.name));
@@ -83,7 +85,7 @@ export function returnDependencies(
           objects: new Map(),
           inPlace: placed,
         }
-      : effectsOf(f, placed, summaryOf, sourceOf, hostFns);
+      : effectsOf(f, placed, summaryOf, sourceOf, hostFns, callers);
     summaries.set(key, effects);
     return effects;
   };

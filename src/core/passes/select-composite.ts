@@ -189,6 +189,7 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
         needsStatement: becomesIf,
         freshName,
         directTarget,
+        leavesTheHeader: (e) => e.op === 'select' && !hasOperator(e.type),
       });
       return { ...f, body };
     }),

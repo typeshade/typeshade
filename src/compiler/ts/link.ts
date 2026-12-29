@@ -2,6 +2,7 @@
 
 import { TS_CODES } from './codes.js';
 import { syntaxDiagnostics } from './diagnostic.js';
+import { apartMembers } from './link/apart/apart-members.js';
 import { createArraySizes } from './link/array-sizes.js';
 import { discoverFiles } from './link/discovery.js';
 import type { Discovery } from './link/discovery.js';
@@ -90,8 +91,12 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
     diagnostics,
     silenced,
   });
-  const hiding = new Set(files.flatMap((f) => hidingDeclarations(f.sf)));
-  const analysis = { link, symbols, units, uses, plain, isInserted, hiding };
+  const apart = files.map((f) => apartMembers(f.sf, symbols.declarationRead));
+  const hiding = new Set([
+    ...files.flatMap((f) => hidingDeclarations(f.sf)),
+    ...apart.flatMap((a) => a.members.map((m) => m.name)),
+  ]);
+  const analysis = { link, symbols, units, uses, plain, isInserted, hiding, apart };
   const roots = files.filter((f) => f.root);
   const built = assembleFrom(analysis, files, roots, diagnostics, silenced);
   diagnostics.sort((a, b) => +(b.code === TS_CODES.IMPORT) - +(a.code === TS_CODES.IMPORT));

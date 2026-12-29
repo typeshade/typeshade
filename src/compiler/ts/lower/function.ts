@@ -1,5 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
+import { noteTemplates, originOf, placeStub } from '../function-values/identity/origin.js';
 import type {
   ArrowFunction,
   Expression,
@@ -25,7 +26,6 @@ import type {
   OverrideDecl,
   Stmt,
 } from '../../../core/ir/nodes.js';
-import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
@@ -56,7 +56,8 @@ import { CopiesInProgress } from './local-functions/copies-in-progress.js';
 import { recordModuleValues } from './local-functions/hidden-names.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { kernelSourceNames } from '../kernel-loops.js';
+import { recordKernelNames } from './function/record-kernel-names.js';
+import { recordScopedNames } from './function/scoped-names.js';
 import {
   recordLocalFunction,
   recordNamespaceFunction,
@@ -66,7 +67,6 @@ import {
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { refusalWithin } from '../semantic.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
-import { spanOf } from '../span.js';
 import { stageCallOfFunction } from '../stage-call.js';
 import {
   declaredFunctionName,
@@ -144,11 +144,9 @@ import {
   type Lifted,
   type LiftedThis,
 } from './local-functions/captures.js';
-import {
-  declaresFunction,
-  type LocalFunction,
-  type LocalFunctionDecl,
-} from './local-functions/model.js';
+import { declaresFunction } from './local-functions/declares-function.js';
+import { withGenericAliases } from './local-functions/generic-alias.js';
+import type { LocalFunction, LocalFunctionDecl } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
 import { parametersOf, recordParamDefaults } from './param-defaults.js';
 import { inheritedSayings, sayInherited } from './function/say-inherited.js';
@@ -157,7 +155,6 @@ import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerBody } from './function/body.js';
 import { shownParamName } from './function-signature/pattern-parameter.js';
-import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -187,6 +184,7 @@ import { recordWrittenFunctions } from '../written-functions.js';
 import { functionScope, lowerParamDefaults, ownedScope } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
+import { defineParamReceiver } from './function/param-receiver.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -294,20 +292,20 @@ export function lowerSourceFunctions(
     ready.push({ node: stmt, stub, prefix });
   }
   const classFns = collectClassFunctions(structs, sourceFile, diagnostics, refused).filter((cf) => {
-    const taken = callees.get(cf.stub.name);
-    if (taken !== undefined) {
+    const { name } = cf.stub;
+    if (callees.has(name) || (cf.takesFunctions !== undefined && generics.has(name))) {
       const at = cf.node ?? cf.struct.members?.node ?? sourceFile;
       pushDiag(
         diagnostics,
         sourceFile,
         at,
-        `"${cf.stub.name}" is both the function "${taken.name}" and the emitted name of ` +
+        `"${name}" is both the function "${name}" and the emitted name of ` +
           `"${cf.shown}"; rename one of them.`,
         TS_CODES.DUPLICATE_SYMBOL,
       );
       return false;
     }
-    callees.set(cf.stub.name, cf.stub);
+    callees.set(name, cf.stub);
     return true;
   });
   recordModuleValues(callees, [consts, bindings, overrides, vars]);
@@ -315,8 +313,9 @@ export function lowerSourceFunctions(
   const aliasesOf = new Map<string, Map<string, string>>();
   const handedIn = new Map<FuncDecl, Around>();
   const localTemplates = new Map<string, LocalTemplate>();
+  noteTemplates(sourceFile, generics, localTemplates);
   const isTaken = takenNames(
-    [callees, generics, refused, localTemplates],
+    [callees, fns.generics, refused, localTemplates],
     [structs.map((st) => st.decl), consts, bindings, overrides, vars],
   );
   const names = { refused, isTaken };
@@ -357,7 +356,7 @@ export function lowerSourceFunctions(
       bindLocal(alias, fn);
       kept.push(fn);
     }
-    aliasesOf.set(ownerName, alias);
+    aliasesOf.set(ownerName, withGenericAliases(alias, decls, fns));
     for (const fn of kept) {
       const selfHere = thisInside(self, fn.node);
       handedIn.set(fn.stub, handedParameters(around));
@@ -1120,7 +1119,7 @@ export function lowerSourceFunctions(
       ret: fn.stub.ret,
       body: [],
     };
-    (stub as { span?: unknown }).span = spanOf(sf, fn.node);
+    placeStub(stub, sf, fn.node);
     const bound = bindHiddenCaptures({
       keys,
       mine,
@@ -1302,7 +1301,7 @@ export function lowerSourceFunctions(
       ret: typed.stub.ret,
       body: [],
     };
-    (stub as { span?: SourceSpan }).span = spanOf(sf, memberSiteOf(member));
+    placeStub(stub, sf, memberSiteOf(member), originOf(typed.stub));
     const keysOf = (fn: string): CaptureKey[] => scope.capturesOf(fn).map(keyIn);
     noteCopy(scope, file, stub, own, { targets, keysOf });
     const made = { decl: stub, writes };
@@ -1415,7 +1414,7 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
   ): FuncDecl | undefined => {
     const name = freshName(`${owner.name}_${hint}`);
-    const stub = stubOfMade(made, name, shape, sf);
+    const stub = stubOfMade(made, name, shape, sf, scope);
     callees.set(name, stub);
     const keys = capturesOfReads(made.site, made.reads, scope);
     const held = argumentCaptures(keys, stub.params, owner.name, scope);
@@ -1464,7 +1463,7 @@ export function lowerSourceFunctions(
       ret: signature.ret ?? voidT,
       body: [],
     };
-    (stub as { span?: unknown }).span = spanOf(sf, node);
+    placeStub(stub, sf, node);
     recordParamDefaults(stub, node.parameters, 0, true);
     callees.set(name, stub);
     const keys = capturesOfArgument(node, scope);
@@ -1669,13 +1668,7 @@ function fillFunctionBodyNow(
   const afterBody: Stmt[] = [];
   if (receiver !== undefined) {
     if (receiver.mode === 'param') {
-      scope.define({
-        kind: 'param',
-        name: 'this',
-        type: receiver.type,
-        mutable: false,
-        irName: 'self_',
-      });
+      defineParamReceiver(scope, receiver.type);
     } else {
       if (receiver.mode === 'ctor') scope.setSuperCtor(receiver.superCtor);
       const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
@@ -1768,12 +1761,9 @@ function fillFunctionBodyNow(
   }
   body = [...locals, ...body];
   (stub as { body: readonly Stmt[] }).body = body;
+  recordScopedNames(stub, node, scope, sourceFile, declaredParams);
   // Implements: Rule 8.22
-  if (stub.kernel === true)
-    kernelSourceNames.set(stub, {
-      locals: new Map(scope.sourceNames()),
-      ...writtenModuleNames(scope, sourceFile),
-    });
+  recordKernelNames(stub, scope, sourceFile);
   if (node.type === undefined) recordInferredReturn(sourceFile, node, stub.ret);
   if (hasNoWrittenResult(node, sourceFile) && stub.stage !== undefined) {
     settleInferredEntryResult(

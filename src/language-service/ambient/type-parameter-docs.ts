@@ -40,4 +40,5 @@ export const TYPE_PARAMETER_DOCS: Readonly<Record<string, readonly TsDocNamed[]>
   texture_multisampled_2d: SAMPLED_TEXTURE,
   texture_storage_2d: STORAGE_TEXTURE,
   texture_storage_2d_array: STORAGE_TEXTURE,
+  texture_storage_3d: STORAGE_TEXTURE,
 };

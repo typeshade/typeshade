@@ -9,16 +9,18 @@ import { timesVector } from '../../fp64/df64-lib/matrix.js';
 import { vectorHelper } from '../../fp64/df64-lib/vector.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import type { LowerCtx } from './context.js';
+import { NO_HOST_CALLERS } from '../host-calls.js';
 import { fetchesGuard, withGuardParam, withoutGuard } from './guard.js';
 import { mapType } from './mapping.js';
 import { lowerStmt } from './stmt.js';
 import { helperCallees } from './usage.js';
+import { markMade } from '../../ir/made.js';
 
 const inHelper = (joinsProducts: boolean): LowerCtx => ({
   used: new Set(),
   vecWidths: new Set(),
   matShapes: new Map(),
-  writes: new Map(),
+  writes: Object.assign(new Map(), { hostCallers: NO_HOST_CALLERS }),
   runtimeNames: new Map(),
   constTypes: new Set(),
   fnNames: new Set(),
@@ -75,7 +77,7 @@ class HelperLibrary {
     for (const [callee, decl] of callees) guarded = this.#helper(callee, decl).guarded || guarded;
     const decl = guarded ? withGuardParam(plain, this.guarded) : plain;
     const helper = {
-      decl: { ...decl, opaque: true },
+      decl: markMade({ ...decl, opaque: true }),
       guarded,
       callees: [...callees.keys()],
     };

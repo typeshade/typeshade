@@ -12,7 +12,9 @@ import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { lowerChainPrelude } from '../chains.js';
-import { localFunctionOf } from '../local-functions/model.js';
+import { checkGenericReach } from '../../function-constants/static-holders.js';
+import { declaresFunction } from '../local-functions/declares-function.js';
+import { checkEarlyReads } from '../local-functions/early-alias-reads.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
 
 export function lowerVariableStatement(
@@ -62,7 +64,11 @@ function lowerVariableDeclaration(
   diagnostics: TsCompilerDiagnostic[],
   spanNode: Node = decl,
 ): Stmt | Stmt[] | undefined {
-  if (localFunctionOf(decl) !== undefined) return undefined;
+  if (declaresFunction(decl)) {
+    checkEarlyReads(decl, sourceFile, diagnostics);
+    checkGenericReach(decl.initializer, sourceFile, scope, diagnostics);
+    return undefined;
+  }
   if (decl.initializer !== undefined) {
     const prelude = lowerChainPrelude(decl.initializer, sourceFile, scope, diagnostics);
     if (prelude === undefined) return undefined;

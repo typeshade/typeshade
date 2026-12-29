@@ -11,7 +11,7 @@ import {
   isSatisfiesExpression,
 } from 'typescript/ast/is';
 import { skipParens } from './paths.js';
-import { isStale, type Narrowing } from './state.js';
+import { clearingOf, isStale, laterClearing, type Clearing, type Narrowing } from './state.js';
 
 export type NarrowingOf = (id: Identifier | PropertyAccessExpression) => Narrowing | undefined;
 
@@ -22,17 +22,26 @@ export function underAssertions(node: Expression): Expression {
   return e;
 }
 
-export function takesAbsent(node: Expression, narrowingOf: NarrowingOf): boolean {
+export function placesTaken(node: Expression): readonly (Identifier | PropertyAccessExpression)[] {
   const e = underAssertions(node);
-  if (isConditionalExpression(e))
-    return takesAbsent(e.whenTrue, narrowingOf) || takesAbsent(e.whenFalse, narrowingOf);
+  if (isConditionalExpression(e)) return [...placesTaken(e.whenTrue), ...placesTaken(e.whenFalse)];
   if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
-    return takesAbsent(e.right, narrowingOf);
-  if (isIdentifier(e)) return isStale(narrowingOf(e));
+    return placesTaken(e.right);
+  if (isIdentifier(e)) return [e];
+  const reads = isPropertyAccessExpression(e) ? [e] : [];
   let at: Expression = e;
   while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
-    if (at.questionDotToken !== undefined && takesAbsent(at.expression, narrowingOf)) return true;
+    if (at.questionDotToken !== undefined) return [...placesTaken(at.expression), ...reads];
     at = skipParens(at.expression);
   }
-  return isPropertyAccessExpression(e) && isStale(narrowingOf(e));
+  return reads;
 }
+
+export const takesAbsent = (node: Expression, narrowingOf: NarrowingOf): boolean =>
+  placesTaken(node).some((read) => isStale(narrowingOf(read)));
+
+export const clearingTaken = (node: Expression, narrowingOf: NarrowingOf): Clearing | undefined =>
+  placesTaken(node).reduce<Clearing | undefined>(
+    (last, read) => laterClearing(last, clearingOf(narrowingOf(read))),
+    undefined,
+  );

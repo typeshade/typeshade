@@ -1,5 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
+import { noteMember } from './identity/members.js';
+import { originOf } from './identity/origin.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
@@ -23,6 +25,8 @@ import { functionValueSignature, functionValueT, type FunctionSignature } from '
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
+import { callsStaticSuper } from '../lower/class-methods/static-super-call.js';
+import { readsStaticMember } from '../lower/static-field-access.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
@@ -60,6 +64,7 @@ export function lowerFunctionValue(
   if (held === undefined) return undefined;
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);
+  noteMember(sourceFile, structName, decl.name, originOf(decl));
   const mine = slotLayoutOf(sourceFile, structName);
   const where = mine.of.get(decl.name) ?? [];
   const args: Expr[] = [
@@ -304,15 +309,21 @@ function heldCallee(
   ) {
     return undefined;
   }
+  if (isPropertyAccessExpression(callee) && callsStaticSuper(callee, sourceFile, scope)) {
+    return undefined;
+  }
   const isHeld = (value: Expr | undefined): boolean =>
     functionValueSignature(value?.type) !== undefined;
+  const said: TsCompilerDiagnostic[] = [];
   const read = (): Expr | undefined =>
     isPropertyAccessExpression(callee)
       ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
-      : scope.lower.expression(callee, sourceFile, scope, []);
+      : scope.lower.expression(callee, sourceFile, scope, said);
   const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
   const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
-  return isHeld(value) ? value : undefined;
+  if (isHeld(value)) return value;
+  if (isConditionalExpression(callee)) diagnostics.push(...said);
+  return undefined;
 }
 
 export function lowerHeldCallOf(
@@ -325,8 +336,9 @@ export function lowerHeldCallOf(
   if (callsRefusedHolder(node.expression, scope)) return { expr: undefined };
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
+  const before = diagnostics.length;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
-  if (value === undefined) return undefined;
-  receiver?.(diagnostics);
+  if (value === undefined) return diagnostics.length > before ? { expr: undefined } : undefined;
+  if (!readsStaticMember(node.expression, scope)) receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

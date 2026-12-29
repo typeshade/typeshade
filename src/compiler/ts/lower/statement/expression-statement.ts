@@ -21,8 +21,7 @@ import type { LoweringScope } from '../../context.js';
 import { lowerBarrierStatement } from '../barriers.js';
 import { lowerMutatingCall } from '../class-methods/mutating.js';
 import { lowerChainPrelude } from '../chains.js';
-import { declaresNoFunction } from '../expression-call/not-a-function.js';
-import { variableRead } from '../closures.js';
+import { namesNoFunction } from '../expression-call/not-a-function.js';
 import { isBarrierIntrinsic } from '../../../../core/intrinsics.js';
 import { recordLoweredExpression } from '../../symbols.js';
 import { lowerNullishAssign } from '../optional-values/nullish.js';
@@ -50,6 +49,9 @@ export function lowerExpressionStatement(
   return lowerExpressionAsStatement(node.expression, node, sourceFile, scope, diagnostics);
 }
 
+const isStep = (operator: SyntaxKind): boolean =>
+  operator === SyntaxKind.PlusPlusToken || operator === SyntaxKind.MinusMinusToken;
+
 export function lowerVoidArrowBody(
   body: Expression,
   sourceFile: SourceFile,
@@ -59,14 +61,16 @@ export function lowerVoidArrowBody(
   const expr = unwrapParens(body) as Expression;
   const statement =
     isCallExpression(expr) ||
-    isPrefixUnaryExpression(expr) ||
+    (isPrefixUnaryExpression(expr) && isStep(expr.operator)) ||
     isPostfixUnaryExpression(expr) ||
     (isBinaryExpression(expr) &&
       expr.operatorToken.kind >= SyntaxKind.FirstAssignment &&
       expr.operatorToken.kind <= SyntaxKind.LastAssignment);
   if (!statement) {
-    lowerExpression(expr, sourceFile, scope, diagnostics);
-    return [];
+    const value = lowerExpression(expr, sourceFile, scope, diagnostics);
+    if (value === undefined || !scope.runsCode(value)) return [];
+    const name = scope.defineTemp('_unused', value.type);
+    return [withSpan({ s: 'let', name, expr: value }, sourceFile, body)];
   }
   const out: Stmt[] = [];
   if (isCallExpression(expr) && expr.expression.kind !== SyntaxKind.SuperKeyword) {
@@ -96,7 +100,7 @@ export function lowerExpressionAsStatement(
       isIdentifier(expr.expression) &&
       isBarrierIntrinsic(expr.expression.text) &&
       scope.resolveCallee(expr.expression.text) === undefined &&
-      !declaresNoFunction(variableRead(expr.expression))
+      !namesNoFunction(expr.expression, scope)
     ) {
       const barrier = lowerBarrierStatement(
         expr.expression.text,

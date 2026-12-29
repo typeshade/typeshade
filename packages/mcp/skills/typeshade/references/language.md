@@ -65,6 +65,11 @@ export function vs(p: location<0, vec2>): vec4 {
   `bool`. A struct is `TS8099`, `f64` `TS8002`, an optional parameter `TS8020`.
 - A global is read-only (`TS8005`) and `const` (`declare let` is `TS8099`). A kernel loop that
   calls a host function runs on the CPU (`TS8070`).
+- A call runs where it is written and as often as it is written. Write `@pure declare function` only
+  for a function that writes nothing, does not `discard`, has no barrier, takes no derivative in a fragment
+  entry and
+  gives one value for equal arguments. Then the compiler may share and drop its calls. It never runs
+  one the program would not run. A wrong mark gives a wrong picture with no diagnostic.
 
 ## Importing another shader file
 
@@ -184,19 +189,19 @@ publishes for host code. Write `typeshade` first, so plain `tsc` with `customCon
 
 ## Types
 
-| Kind            | Spellings                                                                                                                                                             | Notes                                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| scalars         | `f32` `i32` `u32` `bool`                                                                                                                                              | `boolean` is `bool`; `number` takes its width from its uses; `string`, `any` are `TS8002`               |
-| emulated double | `f64`, `vec2f64` `vec3f64` `vec4f64` (also `vec2d` ...)                                                                                                               | two f32s; the operations of an `f32`, but no bits or packing; never on stage input or output (`TS8038`) |
-| float vectors   | `vec2` `vec3` `vec4`, the same as `vec2f` ..., `vec3<f32>`                                                                                                            |                                                                                                         |
-| other vectors   | `vec2i` ... `vec4i`, `vec2u` ... `vec4u`, `vec2b` ... `vec4b`                                                                                                         | a `vecNb` is what comparing two vectors gives                                                           |
-| matrices        | `mat2` `mat3` `mat4`, every `matCxR` (`mat2x3`, `mat4x3` ...) and WGSL's `matCxRf` aliases (`mat4x4f`)                                                                | column-major: `m[j]` is column `j`                                                                      |
-| arrays          | `array<T, N>`; `array<T>` runtime-sized, storage only                                                                                                                 | `T[]` is `array<T>` where that is accepted; an array of arrays is refused, so flatten                   |
-| tuples          | `[f32, f32]` is `array<f32, 2>`                                                                                                                                       | a mixed tuple is refused: declare a struct                                                              |
-| structs         | `class`, `interface`, `type X = { ... }`                                                                                                                              | the same struct; an IO field's type may be `builtin<...>` or `location<...>`                            |
-| enums           | numeric `enum`, `const enum`                                                                                                                                          | members are `i32` constants; a string member is `TS8003`                                                |
-| aliases         | `type Meters = f32`                                                                                                                                                   |                                                                                                         |
-| handles         | `texture_2d<f32>`, `texture_2d_array`, `texture_cube`, `texture_3d`, `texture_depth_2d`, `sampler`, `sampler_comparison`, `texture_storage_2d<"rgba8unorm", "write">` | declared bare and `const`                                                                               |
+| Kind            | Spellings                                                                                                                                                                                                                        | Notes                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| scalars         | `f32` `i32` `u32` `bool`                                                                                                                                                                                                         | `boolean` is `bool`; `number` takes its width from its uses; `string`, `any` are `TS8002`               |
+| emulated double | `f64`, `vec2f64` `vec3f64` `vec4f64` (also `vec2d` ...)                                                                                                                                                                          | two f32s; the operations of an `f32`, but no bits or packing; never on stage input or output (`TS8038`) |
+| float vectors   | `vec2` `vec3` `vec4`, the same as `vec2f` ..., `vec3<f32>`                                                                                                                                                                       |                                                                                                         |
+| other vectors   | `vec2i` ... `vec4i`, `vec2u` ... `vec4u`, `vec2b` ... `vec4b`                                                                                                                                                                    | a `vecNb` is what comparing two vectors gives                                                           |
+| matrices        | `mat2` `mat3` `mat4`, every `matCxR` (`mat2x3`, `mat4x3` ...) and WGSL's `matCxRf` aliases (`mat4x4f`)                                                                                                                           | column-major: `m[j]` is column `j`                                                                      |
+| arrays          | `array<T, N>`; `array<T>` runtime-sized, storage only                                                                                                                                                                            | `T[]` is `array<T>` where that is accepted; an array of arrays is refused, so flatten                   |
+| tuples          | `[f32, f32]` is `array<f32, 2>`                                                                                                                                                                                                  | a mixed tuple is refused: declare a struct                                                              |
+| structs         | `class`, `interface`, `type X = { ... }`                                                                                                                                                                                         | the same struct; an IO field's type may be `builtin<...>` or `location<...>`                            |
+| enums           | numeric `enum`, `const enum`                                                                                                                                                                                                     | members are `i32` constants; a string member is `TS8003`                                                |
+| aliases         | `type Meters = f32`                                                                                                                                                                                                              |                                                                                                         |
+| handles         | `texture_2d<f32>`, `texture_2d_array`, `texture_cube`, `texture_3d`, `texture_depth_2d`, `sampler`, `sampler_comparison`, `texture_storage_2d<"rgba8unorm", "write">`, `texture_storage_3d` (WebGPU; not the WebGL2 runtime yet) | declared bare and `const`                                                                               |
 
 The `N` of `array<T, N>` may name a constant: `const SIZE = A * B + 1`, then `array<f32, SIZE>`.
 It takes integer literals, such constants and arithmetic or bit operators over them. `u32(4)`,
@@ -611,7 +616,10 @@ The selected size determines shared-array lengths and CPU builtins too; the call
   return it (`function pick(c: bool): (a: f32) => f32`), put it in a fixed-size array or in a
   field, and call it. A call of a function value is a branch on a tag the compiler keeps. An
   arrow that reads a local captures it. A method value (`ap(c.m, x)`) and an arrow called in
-  place work too. `===` between two function values is `TS8002`: compare a field they share.
+  place work too. `===` and `!==` between two function values tell whether they are one function,
+  whatever constant or copy holds it (0221); two functions with equal bodies are not. A comparison
+  where both sides may hold a function that a body makes, or a method read from an object, is
+  `TS8002`.
   A function value in a binding (`TS8002`) or an entry's parameter (`TS8020`) is refused: branch
   on a `u32` the host passes. An exported function that takes one is not callable from host code.
   A module constant and a static field that nothing writes hold a function too

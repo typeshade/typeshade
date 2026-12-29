@@ -23,12 +23,7 @@
   "sideEffects": [
     "./src/core/ir/builder.ts",
     "./src/fuse.ts",
-    "./src/runtime/parts/all.ts",
-    "./src/runtime/parts/arrays.ts",
-    "./src/runtime/parts/fuse.ts",
-    "./src/runtime/parts/indirect.ts",
-    "./src/runtime/parts/mipmaps.ts",
-    "./src/runtime/parts/texture-write.ts"
+    "./src/runtime/parts/all.ts"
   ],
   "engines": {
     "node": ">=20"
@@ -97,6 +92,7 @@
     "bench:pack": "bun scripts/pack-bench.ts",
     "bench:subgroup-reduce": "node --import ./scripts/node/register.mjs scripts/bench-subgroup-reduce.ts",
     "gate:compile": "node --import ./scripts/node/register.mjs scripts/compile-gate.ts",
+    "gate:driver": "node --import ./scripts/node/register.mjs scripts/driver-cost.ts",
     "gate:journeys": "node --import ./scripts/node/register.mjs scripts/user-journey.ts",
     "gate:perf": "node --import ./scripts/node/register.mjs scripts/perf-gate.ts",
     "gate:render": "node --import ./scripts/node/register.mjs scripts/render-rt-golden.ts",

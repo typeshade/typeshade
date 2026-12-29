@@ -89,11 +89,19 @@ describe('a recursion that is not circular keeps its reading', () => {
     'type P = [P, f32] | f32;',
     'type P = [Q, f32]; type Q = P | f32;',
     'type P = { a: P } | f32;',
-    'type P = { a: P | f32 };',
     'type P = (p: P) => f32;',
     'type P = { a: f32; f: (p: P) => f32 };',
   ])('takes %s', (aliases) => {
     bothTake(`${USE}${aliases}${reads('P')}`);
+  });
+
+  it('refuses an object that holds itself through a union, as Tint does, and names no circular alias', () => {
+    bothRefuse(
+      `${USE}type P = { a: P | f32 };${reads('P')}`,
+      'TS8010',
+      'Field "P.a" makes "P" contain itself, through "P" -> "P". A struct has a fixed size, so it ' +
+        'cannot hold itself: hold an index into an array of "P" instead, or remove the field.',
+    );
   });
 
   it.each(['type P = C<P> | f32;', 'type P = C<P>;', 'type P = C<P[]>;'])(

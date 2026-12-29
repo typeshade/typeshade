@@ -48,6 +48,11 @@ export const QUERY_FORM_TEXTS: FormTexts = {
     params: [t.measuredStorage],
     returns: t.size2d,
   },
+  [key('textureDimensions', 'texture_storage_3d<F, A>')]: {
+    typeParams: p.STORAGE_TYPE_PARAMS,
+    params: [t.measuredStorage3d],
+    returns: t.size3d,
+  },
   [key('textureNumSamples', 'texture_multisampled_2d<E> | texture_depth_multisampled_2d')]: {
     typeParams: p.ELEMENT_TYPE_PARAMS,
     params: [t.queriedMultisampled],

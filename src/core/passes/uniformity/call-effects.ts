@@ -3,6 +3,7 @@ import { isHostCall } from '../../ir/host-functions.js';
 import { DERIVATIVE_INTRINSICS } from '../../intrinsics.js';
 import { eachOperand } from '../access.js';
 import { pickedBySelect } from './flow.js';
+import { choosesArmLate, type HostCallers } from '../host-calls.js';
 import { targetIndices } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { NONE, covers, union } from './taint.js';
@@ -55,6 +56,7 @@ export function effectsOf(
   callee: (call: Call, places: ReadonlySet<string>) => Effects | undefined,
   sourceOf: (name: string) => NonUniformSource | undefined,
   hostFns: ReadonlySet<string>,
+  callers: HostCallers,
 ): Effects {
   let result = NONE;
   const objects = new Map<number, Taint>();
@@ -75,7 +77,8 @@ export function effectsOf(
     }
     if (e.op === 'select') {
       const cond = evaluate(e.cond, at);
-      const arms = pickedBySelect(e.type) ? at : { ...at, control: union(at.control, cond) };
+      const branches = !pickedBySelect(e.type) || choosesArmLate(e, callers);
+      const arms = branches ? { ...at, control: union(at.control, cond) } : at;
       return union(cond, evaluate(e.ifTrue, arms), evaluate(e.ifFalse, arms));
     }
     if (e.op === 'call') {

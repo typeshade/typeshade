@@ -22,7 +22,7 @@ export function lowerSwitch(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  refuseReadsAcrossClauses(node, sourceFile, diagnostics);
+  refuseReadsAcrossClauses(node, sourceFile, scope, diagnostics);
   const unionSwitch = lowerUnionSwitch(node, sourceFile, scope, diagnostics);
   if (unionSwitch !== 'not-a-union-switch') return unionSwitch;
   const scrut = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
@@ -45,6 +45,7 @@ export function lowerSwitch(
   let defaultBody: readonly Stmt[] | undefined;
   let seenDefault = false;
   scope.enterSwitch();
+  scope.push();
   try {
     const clauses = node.caseBlock.clauses;
     for (const [index, clause] of clauses.entries()) {
@@ -126,6 +127,7 @@ export function lowerSwitch(
       pending = [];
     }
   } finally {
+    scope.pop();
     scope.exitSwitch();
   }
   if (pending.length > 0) {

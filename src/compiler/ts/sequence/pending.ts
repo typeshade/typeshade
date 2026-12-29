@@ -2,6 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { holdsUnit, movedTempOf, runsFirst, unitOf } from './moved.js';
 import { stmtWriteNames, stmtWrites, writesIn, type Fn } from './writes.js';
+import { holdsLateStep } from './late-step.js';
 
 export interface Moved {
   readonly name: string;
@@ -90,7 +91,10 @@ export const pendingInAll = (body: readonly Stmt[], fn: Fn): string[] =>
   body.flatMap((s) => pendingInStmt(s, fn));
 
 export const acts = (s: Stmt, fn: Fn): boolean =>
-  stmtWrites(s, fn) || holdsUnit(s) || pendingInStmt(s, fn).length > 0;
+  stmtWrites(s, fn) ||
+  holdsUnit(s) ||
+  pendingInStmt(s, fn).length > 0 ||
+  holdsLateStep(s, fn.writes);
 
 function runBy(names: readonly string[], fn: Fn, seen: Set<string>, out: Set<string>): void {
   for (const name of names) {

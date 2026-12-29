@@ -68,12 +68,6 @@ const REFUSALS: readonly Row[] = [
     'A default cannot read "this": the default is filled in where the function is called, and "this" is an expression there, which would then run a second time. Give "a" a default that stands on its own and compute from "this" in the body.',
   ],
   [
-    'a method parameter named self_',
-    'class C { v = 1.; m(self_: f32): f32 { return self_ } }\n@fragment export function fs(): vec4 { return vec4(0.) }',
-    'TS8035',
-    '"self_" is a name C.m gives its object in the emitted function; rename the parameter.',
-  ],
-  [
     'a union as an entry parameter',
     '@fragment export function fs(v: f32 | vec3): vec4 { return vec4(0.) }',
     'TS8002',
@@ -179,7 +173,7 @@ const REFUSALS: readonly Row[] = [
     'an unknown attribute on a parameter',
     '@fragment export function fs(@nope a: f32): vec4 { return vec4(0.) }',
     'TS8028',
-    'Unknown attribute "@nope". Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
+    'Unknown attribute "@nope". Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src, @pure.',
   ],
   [
     'an f64 at a location of a fragment entry',

@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
+import { originOf, type Origin } from './identity/origin.js';
 import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
@@ -13,6 +14,7 @@ import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -20,6 +22,7 @@ import { TS_CODES } from '../codes.js';
 import { methodCalling } from './method-wrapper.js';
 import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
 import { lowerHeldReceiver } from './held-receiver.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
@@ -27,13 +30,18 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
-import { ownParameters } from '../structs/field-function.js';
+import { isFieldFunction, ownParameters } from '../structs/field-function.js';
 import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { parametersOf } from '../lower/param-defaults.js';
-import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.js';
+import {
+  genericMemberAt,
+  heldMemberAt,
+  reachesGeneric,
+  reachesHeld,
+} from '../function-constants/static-holders.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -95,13 +103,14 @@ function wrapperOf(
   count: number,
   passes: number,
   scope: LoweringScope,
+  stands: Origin | undefined,
 ): MadeFunction | undefined {
   const byCount = wrappers.get(node) ?? new Map<string, MadeFunction | null>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
   if (had !== undefined) return had ?? undefined;
-  const made = methodCalling(node, count, scope, passes);
+  const made = methodCalling(node, count, scope, passes, stands);
   byCount.set(key, made ?? null);
   return made;
 }
@@ -113,17 +122,16 @@ interface MethodValue {
   readonly receiver?: { readonly value: Expr; readonly diagnostics: TsCompilerDiagnostic[] };
 }
 
-function staticMethodOf(
+export function staticMethodOf(
   node: PropertyAccessExpression,
   scope: LoweringScope,
 ): MethodValue | undefined {
   const on = node.expression;
-  if (!isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
-  if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
-    return undefined;
-  }
-  if (scope.declaredName(on.text) !== on.text) return undefined;
-  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
+  const owner = staticOwnerOf(on, scope);
+  if (owner === undefined || node.questionDotToken !== undefined) return undefined;
+  if (scope.structByName(owner) === undefined) return undefined;
+  if (isIdentifier(on) && owner !== on.text) return undefined;
+  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }
@@ -185,12 +193,17 @@ export function lowerMethod(
     if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
     return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
   }
-  if (namespaceMemberCallee(node) !== undefined) {
+  const generic = genericMemberAt(node, sourceFile, scope);
+  if (generic !== undefined && !reachesGeneric(node, generic, sourceFile, scope, diagnostics)) {
+    return undefined;
+  }
+  const isMember = namespaceMemberCallee(node) !== undefined && !readsInheritedAccessor(node);
+  if (generic !== undefined || isMember) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;
     if (
-      scope.declarationRefused(emittedMemberAt(node)!) ||
+      scope.declarationRefused(generic ?? emittedMemberAt(node)!) ||
       saidWhyNoResult(node, sourceFile, scope)
     ) {
       return undefined;
@@ -248,7 +261,9 @@ export function lowerMethod(
       return undefined;
     }
   }
-  const arrow = wrapperOf(node, count, passes, scope);
+  const stands =
+    method.receivers === 0 || isFieldFunction(method.cf.node) ? originOf(method.decl) : undefined;
+  const arrow = wrapperOf(node, count, passes, scope, stands);
   const before = diagnostics.length;
   const value =
     arrow === undefined

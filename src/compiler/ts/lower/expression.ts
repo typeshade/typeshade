@@ -1,4 +1,5 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
+import { writtenSide } from '../function-values/identity/written-side.js';
 import { writtenText } from '../written-context.js';
 import { carriedByCall, markCarriedRead, noteAbstractDivision } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -306,9 +307,10 @@ function lowerBinary(
   const literalRight = isStringLiteralLikeNode(skipParens(node.right));
   const whole = isEqualityOperator(node.operatorToken.kind);
   const operand = (side: Expression, ctx: ShaderType | undefined): Expr | undefined =>
-    whole && ctx === undefined
+    (whole ? writtenSide(side, sourceFile, scope) : undefined) ??
+    (whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
-      : lowerExpression(side, sourceFile, scope, diagnostics, ctx);
+      : lowerExpression(side, sourceFile, scope, diagnostics, ctx));
   const counter = counterSide(node, scope);
   const beside = (peer: Expr | undefined): Expr | undefined | 'ordinary' =>
     counter === undefined || peer === undefined

@@ -18,6 +18,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { authorTypeText, programFileOf } from '../context.js';
 import { optionalInner } from '../optional.js';
+import { unionMembers } from '../union/registry.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
@@ -25,6 +26,8 @@ import { diag } from './diagnostics.js';
 function heldStructs(t: ShaderType): string[] {
   if (t.kind === 'array') return heldStructs(t.elem);
   if (t.kind !== 'struct') return [];
+  const members = unionMembers(t);
+  if (members !== undefined) return members.flatMap(heldStructs);
   const inner = optionalInner(t);
   return inner === undefined ? [t.name] : heldStructs(inner);
 }

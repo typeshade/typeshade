@@ -30,7 +30,7 @@ const copies = (r: ReturnType<typeof compile>, name: string): string[] =>
   r.module.funcs
     .find((f) => f.name === name)!
     .body.flatMap((s) =>
-      s.s === 'var' && s.init?.op === 'varref' ? [`${s.name} = ${s.init.name}`] : [],
+      s.s === 'var' && s.init?.op === 'param' ? [`${s.name} = ${s.init.name}`] : [],
     );
 
 describe('value parameter rebinding', () => {

@@ -5,8 +5,9 @@ import { UnsupportedFeatureError } from '../backend.js';
 import { collectCheckSites, type CheckSite } from '../check-sites.js';
 import { reachFrom } from './stage-bindings.js';
 import { DEFAULT_STORAGE_BUFFERS_PER_STAGE } from './console-buffer.js';
-import { ERROR_NAMES, ERROR_SITE_LIMIT } from './error-record/names.js';
+import { ERROR_NAMES, ERROR_SITE_LIMIT, freeErrorNames } from './error-record/names.js';
 import {
+  atomicRecording,
   failingFunctions,
   hasCheck,
   rewriteChecks,
@@ -25,6 +26,7 @@ export interface ErrorRecordResult {
   readonly module: ModuleDecl;
   readonly record?: ErrorRecord;
   readonly entries?: readonly string[];
+  readonly slot?: string;
 }
 
 const notYet = (why: string): UnsupportedFeatureError =>
@@ -34,15 +36,12 @@ export function errorRecord(m: ModuleDecl): ErrorRecordResult {
   if (!m.funcs.some((f) => hasCheck(f.body))) return { module: m };
   const sites = collectCheckSites(m.funcs);
   if (sites.length > ERROR_SITE_LIMIT) throw notYet('in a program of more than 16777215 sites');
-  const taken = [
-    ...m.bindings.map((b) => b.name),
-    ...m.structs.map((s) => s.name),
-    ...m.funcs.map((f) => f.name),
-    ...(m.vars ?? []).map((v) => v.name),
-    ...m.consts.map((c) => c.name),
-  ].find((n) => (Object.values(ERROR_NAMES) as string[]).includes(n));
-  if (taken !== undefined)
-    throw notYet(`in a module that declares "${taken}", a name the record takes`);
+  if (m.bindings.some((b) => b.name === ERROR_NAMES.binding))
+    throw notYet(
+      `in a module that declares a binding "${ERROR_NAMES.binding}", the name the host gives the record`,
+    );
+  const names = freeErrorNames(m, 'wgsl').of;
+  const into = atomicRecording(names);
   const failing = failingFunctions(m.funcs);
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   const reaching = m.funcs.filter(
@@ -60,28 +59,33 @@ export function errorRecord(m: ModuleDecl): ErrorRecordResult {
   }
   const entryNames = new Set(reaching.map((f) => f.name));
   const funcs = m.funcs.map((f): FuncDecl => {
-    const body = entryNames.has(f.name) ? stopAfterFailures(f, failing, structs) : f.body;
-    return { ...f, body: rewriteChecks(body) };
+    const body = entryNames.has(f.name) ? stopAfterFailures(f, failing, structs, into) : f.body;
+    return { ...f, body: rewriteChecks(body, into) };
   });
   const group0 = m.bindings.filter((b) => b.group === 0);
   const binding = group0.length === 0 ? 0 : Math.max(...group0.map((b) => b.binding)) + 1;
   const wordT: ShaderType = { kind: 'atomic', elem: 'u32' };
   const module: ModuleDecl = {
     ...m,
-    structs: [...m.structs, { name: ERROR_NAMES.struct, fields: [{ name: 'word', type: wordT }] }],
+    structs: [...m.structs, { name: names.struct, fields: [{ name: 'word', type: wordT }] }],
     bindings: [
       ...m.bindings,
       {
         group: 0,
         binding,
-        name: ERROR_NAMES.binding,
+        name: names.binding,
         space: 'storage',
         access: 'read_write',
-        type: { kind: 'struct', name: ERROR_NAMES.struct },
+        type: { kind: 'struct', name: names.struct },
       },
     ],
-    vars: [...(m.vars ?? []), { name: ERROR_NAMES.stop, space: 'private', type: boolT }],
+    vars: [...(m.vars ?? []), { name: names.stop, space: 'private', type: boolT }],
     funcs,
   };
-  return { module, record: { group: 0, binding, sites }, entries: [...entryNames] };
+  return {
+    module,
+    record: { group: 0, binding, sites },
+    entries: [...entryNames],
+    slot: names.binding,
+  };
 }

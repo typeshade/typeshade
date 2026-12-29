@@ -34,6 +34,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { fnWrites } from '../passes/effects.js';
+import { markMade } from '../ir/made.js';
 
 type Param = FuncDecl['params'][number];
 
@@ -206,7 +207,7 @@ export function lowerGlobalPlaceArguments(
       mapStmtExpr(s, (e) => substitute(e, p.name, renamed)),
     );
     const name = fresh(`${callee.name}_${place.key}`);
-    const copy: FuncDecl = { ...callee, name, params, body };
+    const copy = markMade({ ...callee, name, params, body });
     made.set(key, copy);
     originOf.set(name, originOf.get(callee.name) ?? callee.name);
     byName.set(name, copy);
