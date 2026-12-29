@@ -47,6 +47,7 @@ import {
   refuseShortRestCall,
   takenArguments,
   type ElasticShape,
+  writerAmong,
 } from './omitted-arguments.js';
 import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import {
@@ -114,6 +115,7 @@ export function lowerUserCall(
           all,
           takes,
           (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
+          writerAmong([{ decl, leading: leading.length }]),
           shown,
           sourceFile,
           scope,

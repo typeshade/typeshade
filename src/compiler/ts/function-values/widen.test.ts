@@ -88,6 +88,7 @@ function four(p: P): f32 { p.k = 4.; return p.k; }
 function read(p: P): f32 { return p.k; }
 function seven(p: P): f32 { p.k = 7.; return 1.; }
 function ap(p: P, g: Op): f32 { return g(p, 1.); }
+function root(p: P, g: Op): f32 { return g(p, Math.sqrt(4.)); }
 function late(p: P, g: Op): f32 { return g(p, seven(p)); }
 `;
 
@@ -179,6 +180,84 @@ describe('a held function that takes fewer parameters and writes the object it i
     ['read', 'g(p, true)', 'TS8003: Argument 2 of "g" type mismatch.'],
   ])('holds %s and refuses %s by the name that the author calls', (held, call, text) => {
     refusesWith(`const h = ${held}; const g: Op = h; return ${call};`, text);
+  });
+
+  it.each([
+    ['g(p);', 'TS8019: "g" expects 2 argument(s), got 1.'],
+    ['g(p, 1., 2.);', 'TS8019: "g" expects 2 argument(s), got 3.'],
+    ['g(p, true);', 'TS8003: Argument 2 of "g" type mismatch.'],
+  ])('refuses the statement %s', (call, text) => {
+    refusesWith(`const h = nine; const g: Op = h; ${call} return p.k;`, text);
+  });
+
+  it.each([
+    'g(p, Math.sqrt(4.))',
+    'g(p, Math.max(p.k, 4.))',
+    'g(p, f32(4))',
+    'late(p, h)',
+    'root(p, h)',
+  ])('writes the caller object, whatever expression it does not take: %s', (call) => {
+    gives(`const h = nine; const g: Op = h; const r = ${call}; return r + p.k * 10.;`, 99);
+  });
+
+  it('writes the element that the call names before a dropped argument moves the index', () => {
+    const head = `${WRITES}let at = 0;
+function step(): f32 { at += 1; return 1.; }
+`;
+    const body =
+      'const a: array<P, 2> = [{ k: 1. }, { k: 2. }]; const h = nine; const g: Op = h; const r = g(a[at], step()); return r + a[0].k * 10. + a[1].k * 100.;';
+    givesFrom(withP(head, body), 299);
+  });
+
+  it('refuses an object that no place names, also where a dropped argument runs', () => {
+    const choice = bothHalves(
+      withP(
+        WRITES,
+        'const z: P = { k: 5. }; const h = nine; const g: Op = h; return g(p.k > 0. ? p : z, seven(p));',
+      ),
+    );
+    expect(choice.compiler.join()).toContain('TS8073');
+    const method = bothHalves(
+      withP(
+        `${WRITES}class A { go(p: P): f32 { const h = nine; const g: Op = h; return g(p, Math.sqrt(4.)); } }
+`,
+        'const a = new A(); return a.go(p);',
+      ),
+    );
+    expect(method.compiler.join()).toContain('TS8073');
+  });
+
+  it('refuses an argument that it does not take by the error inside the argument', () => {
+    refusesWith(
+      'const h = nine; const g: Op = h; return g(p, missing);',
+      'TS8022: Unknown identifier "missing".',
+    );
+    const typed = (arrow: string): readonly string[] =>
+      bothHalves(
+        withP(
+          `${WRITES}type With = (p: P, x: (a: f32) => f32) => f32;\nexport `,
+          `const h = nine; const g: With = h; return g(p, ${arrow});`,
+        ),
+      ).compiler;
+    expect(typed('(a) => a + 1.')).toEqual([]);
+    expect(typed('(a) => { let q: i32 = 1.5; return a; }').join()).toContain('TS8003');
+    expect(typed('(a) => true').join()).toContain('TS80');
+  });
+
+  it('passes each argument that fits the type, though it does not take it', () => {
+    const types = `class A { v: f32 = 1.; }
+class B extends A { w: f32 = 2.; }
+type OfNumber = (p: P, i: f32, n: i32) => f32;
+type OfBase = (p: P, a: A) => f32;
+`;
+    givesFrom(
+      withP(WRITES + types, 'const h = nine; const g: OfNumber = h; return g(p, 1, 2) + p.k;'),
+      18,
+    );
+    givesFrom(
+      withP(WRITES + types, 'const h = nine; const g: OfBase = h; return g(p, new B()) + p.k;'),
+      18,
+    );
   });
 });
 

@@ -14,7 +14,12 @@ import { takesTheIds, valuesAhead } from './values-ahead.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import {
+  hoistedArguments,
+  dropsRest,
+  refuseShortRestCall,
+  writerAmong,
+} from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { refusesChoice } from './common-type.js';
@@ -153,6 +158,7 @@ export function heldMemberCalls(
       written!.arguments,
       from,
       (i) => signature.params[i] ?? signature.rest,
+      writerAmong(decls.map((decl, i) => ({ decl, leading: decl.params.length - takes[i]! }))),
       written!.expression.getText(sourceFile),
       sourceFile,
       scope,

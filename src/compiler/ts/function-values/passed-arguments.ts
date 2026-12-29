@@ -9,7 +9,7 @@ import { retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { lowerIntoPlace } from '../lower/counter-reading.js';
 import { isElastic } from '../lower/omitted-arguments.js';
-import { requiredParamCount } from '../lower/param-defaults.js';
+import { declaresParamDefault, requiredParamCount } from '../lower/param-defaults.js';
 import { isOptional, logicalTypeKey } from '../optional.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
@@ -18,6 +18,7 @@ import { asType } from './widen.js';
 interface MemberCount {
   readonly takes: number;
   readonly needs: number;
+  readonly hasDefault: (i: number) => boolean;
 }
 
 function memberCounts(
@@ -32,7 +33,13 @@ function memberCounts(
     const leading = (of.get(member) ?? []).length;
     return decl === undefined
       ? []
-      : [{ takes: decl.params.length - leading, needs: requiredParamCount(decl, leading) }];
+      : [
+          {
+            takes: decl.params.length - leading,
+            needs: requiredParamCount(decl, leading),
+            hasDefault: (i: number) => declaresParamDefault(decl, leading + i),
+          },
+        ];
   });
 }
 
@@ -63,8 +70,13 @@ export function refusePassedArguments(
   }
   const shown = `"${call.expression.getText(sourceFile)}"`;
   const total = params.length;
-  const needed = Math.max(...members.map((m) => (m.takes < total ? total : m.needs)));
   const passed = call.arguments.length;
+  const needed = Math.max(
+    ...members.map((m) => {
+      if (m.takes < total) return total;
+      return m.hasDefault(passed) ? Math.min(passed, m.needs) : m.needs;
+    }),
+  );
   if (passed < needed || passed > total) {
     const count = needed === total ? `expects ${total}` : `takes ${needed} to ${total}`;
     const message = `${shown} ${count} argument(s), got ${passed}.`;
@@ -90,10 +102,12 @@ export function refusePassedArguments(
         ? asType(fitted, want, { node: arg, sourceFile, scope, diagnostics: said })
         : fitted;
     });
-    if (value !== undefined && logicalTypeKey(value.type) === logicalTypeKey(want)) continue;
+    const errors = said.filter((d) => d.category === 'error');
+    const fits = value !== undefined && logicalTypeKey(value.type) === logicalTypeKey(want);
+    if (fits && errors.length === 0) continue;
     const message = `Argument ${i + 1} of ${shown} type mismatch.`;
     const mismatch = makeDiagnostic(sourceFile, call, message, TS_CODES.TYPE_MISMATCH);
-    diagnostics.push(...(said.length > 0 ? said : [mismatch]));
+    diagnostics.push(...(errors.length > 0 ? errors : [mismatch]));
     return true;
   }
   return false;
