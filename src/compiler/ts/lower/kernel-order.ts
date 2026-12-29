@@ -1,24 +1,53 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { indicesOf, KernelAccess, meet, noAccesses, placeOf, readParts } from './kernel-access.js';
+import { eachStmtExpr } from '../../../core/ir/visit.js';
+import { STOPS_EARLY } from './array-methods/loop-limits.js';
+import { movedTempOf } from '../sequence/moved.js';
+import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
+import {
+  KernelAccess,
+  mayHold,
+  meet,
+  noAccesses,
+  placeOf,
+  readPartsAt,
+  type Place,
+} from './kernel-access.js';
 
 type Call = Expr & { op: 'call' };
 
-export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): Call[] {
-  const out: Call[] = [];
+export interface LoopOrder {
+  readonly refused: readonly Call[];
+  readonly waits: boolean;
+}
+
+export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): LoopOrder {
+  const refused: Call[] = [];
+  const objects: Place[] = [];
+  let waits = false;
   const access = new KernelAccess();
   let staying = noAccesses();
-  const moves = (e: Call, conditional: boolean): boolean => {
+  const take = (e: Call, conditional: boolean): void => {
     const { reads, writes } = access.of(e);
-    return (
-      (conditional && writes.length > 0) ||
-      meet(staying.reads, writes) ||
-      meet(staying.writes, [...reads, ...writes])
-    );
+    const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
+    const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
+    const stops = passes && writes.length > 0 && STOPS_EARLY.has(loops(e)!);
+    if (stops || (conditional && (passes || writes.length > 0))) refused.push(e);
+    else if (passes || replaces) waits = true;
+  };
+  const name = (e: Expr): void => {
+    const object = placeOf(e);
+    if (object !== undefined) objects.push(object);
+  };
+  const visitIndices = (place: Expr, conditional: boolean): void => {
+    if (place.op !== 'index' && place.op !== 'member') return;
+    visitIndices(place.base, conditional);
+    if (place.op !== 'index') return;
+    name(place.base);
+    visit(place.idx, conditional);
   };
   const visit = (e: Expr, conditional: boolean): void => {
     if (e.op === 'call' && loops(e) !== undefined) {
-      if (moves(e, conditional)) out.push(e);
+      take(e, conditional);
       const before = staying;
       staying = { reads: [...before.reads], writes: [...before.writes] };
       for (const a of e.args) visit(a, conditional);
@@ -27,20 +56,23 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
     }
     const place = placeOf(e);
     if (place !== undefined) {
-      for (const k of indicesOf(e)) visit(k, conditional);
+      visitIndices(e, conditional);
       staying.reads.push(place);
       return;
     }
     if (e.op === 'call') {
-      for (const part of readParts(e)) visit(part, conditional);
+      e.args.forEach((a, i) => {
+        for (const part of readPartsAt(e, i)) visit(part, conditional);
+        name(a);
+      });
       const { reads, writes } = access.ofBody(e);
       staying.reads.push(...reads);
       staying.writes.push(...writes);
       return;
     }
-    mapChildren(e, (c) => {
+    mapInOrder(e, (c) => {
       const chosen =
-        (e.op === 'select' && c !== e.cond) ||
+        (e.op === 'select' && !runsAllThree(e) && c !== e.cond) ||
         (e.op === 'logical' && c === e.b) ||
         (e.op === 'matchExpr' && c !== e.scrutinee);
       visit(c, conditional || chosen);
@@ -48,8 +80,10 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
     });
   };
   if (st.s === 'if') st.arms.forEach((a, i) => visit(a.cond, i > 0));
-  else if (st.s === 'assign') {
-    for (const k of indicesOf(st.target)) visit(k, false);
+  else if (st.s === 'assign' || st.s === 'assignOp') {
+    if (st.s === 'assign') visitIndices(st.target, false);
+    else visit(st.target, false);
+    if (st.target.op === 'index' || st.target.op === 'member') name(st.target.base);
     visit(st.expr, false);
   } else
     eachStmtExpr(
@@ -57,5 +91,18 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
       (e) => visit(e, false),
       () => {},
     );
-  return out;
+  return { refused, waits };
+}
+
+export function clash(unit: readonly Stmt[]): boolean {
+  const access = new KernelAccess();
+  const temps = new Set(unit.map(movedTempOf));
+  const apart = (places: readonly Place[]): Place[] => places.filter(([root]) => !temps.has(root));
+  const all = unit.map((s) => {
+    const { reads, writes } = access.ofStatement(s);
+    return { reads: apart(reads), writes: apart(writes) };
+  });
+  return all.some(({ writes }, i) =>
+    all.some((other, k) => k !== i && meet([...other.reads, ...other.writes], writes)),
+  );
 }

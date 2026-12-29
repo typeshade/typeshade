@@ -28,11 +28,13 @@ export function typescriptArrays(source: string, args: Arrays): Arrays {
     }),
   ).outputText;
   const exports: Record<string, (...a: unknown[]) => unknown> = {};
-  new Function('exports', 'f32', 'u32', 'i32', js)(
+  new Function('exports', 'f32', 'u32', 'i32', 'select', 'max', js)(
     exports,
     Math.fround,
     (v: number) => v >>> 0,
     (v: number) => v | 0,
+    (no: unknown, yes: unknown, when: boolean) => (when ? yes : no),
+    Math.max,
   );
   const values = args.map(copy);
   exports['f']!(...values);
