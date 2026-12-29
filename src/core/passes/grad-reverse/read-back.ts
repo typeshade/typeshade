@@ -1,9 +1,11 @@
-import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import type { Expr, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { fnReads, type FnReads } from '../effects.js';
 import { refuse } from '../grad/refusal.js';
 import type { Stores } from '../grad/stored-places.js';
 import { rootOf } from '../grad/tangent-types.js';
+import type { AdjointDependence } from './adjoint-dependence.js';
+import { Later } from './later-writes.js';
 import { eachNode, type Node } from './nodes.js';
 
 export const refusedWrite = (fn: string, name: string, active: boolean) =>
@@ -13,105 +15,147 @@ export const refusedWrite = (fn: string, name: string, active: boolean) =>
       : `"${fn}" writes "${name}", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement outside a loop`,
   );
 
-interface Adjoint {
+export interface Adjoint {
   readonly name: string;
   readonly of: string;
 }
 
 export type AdjointWrites = ReadonlyMap<string, Adjoint>;
 
-interface Names {
+interface OwnNames {
   has(name: string): boolean;
 }
 
 export class ReadBack {
   private readonly reads: FnReads;
-  private readonly funcs: ReadonlyMap<string, FuncDecl>;
-  private readonly names = new Set<string>();
-  private readonly byAdjoints = new Set<string>();
-  private readonly written = new Map<string, Adjoint>();
+  private readonly backward = new Map<Node, readonly Stmt[]>();
+  private readonly adjoints = new Map<string, { of: string; writes: AdjointWrites }>();
 
   constructor(
     m: ModuleDecl,
     private readonly fn: string,
-    private readonly custom: Readonly<Record<string, string>>,
-    private readonly own: Names,
+    private readonly own: OwnNames,
+    private readonly dependence: AdjointDependence,
   ) {
     this.reads = fnReads(m);
-    this.funcs = new Map(m.funcs.map((f) => [f.name, f]));
   }
 
   get adjointWrites(): AdjointWrites {
-    return this.written;
+    return new Map([...this.adjoints.values()].flatMap(({ writes }) => [...writes]));
   }
 
-  add(e: Expr): void {
-    eachExpr(e, (x) => {
-      if (x.op === 'varref' && !this.own.has(x.name)) this.names.add(x.name);
-      if (x.op !== 'call') return;
-      for (const name of this.reads.get(x.fn) ?? []) this.names.add(name);
-      this.addAdjointsOf(x.fn, new Set());
-    });
-  }
-
-  private addAdjointsOf(fn: string, seen: Set<string>): void {
-    if (seen.has(fn)) return;
-    seen.add(fn);
-    const adjoint = this.custom[fn];
-    if (adjoint !== undefined) {
-      for (const name of this.reads.get(adjoint) ?? []) this.byAdjoints.add(name);
-      return;
-    }
-    const visit = (s: Stmt): void =>
-      eachStmtExpr(
-        s,
-        (e) =>
-          eachExpr(e, (x) => {
-            if (x.op === 'call') this.addAdjointsOf(x.fn, seen);
-          }),
-        visit,
-      );
-    this.funcs.get(fn)?.body.forEach(visit);
+  record(n: Node, backward: readonly Stmt[]): void {
+    this.backward.set(n, backward);
   }
 
   addAdjointCall(adjoint: Adjoint, { beyond }: Stores, below: AdjointWrites | undefined): void {
-    for (const name of beyond) this.written.set(name, adjoint);
-    for (const [name, deeper] of below ?? []) this.written.set(name, deeper);
+    const writes = new Map([...beyond.map((n) => [n, adjoint] as const), ...(below ?? [])]);
+    this.adjoints.set(adjoint.name, { of: adjoint.of, writes });
   }
 
-  refuseAdjointWrites(): void {
-    for (const [name, adjoint] of this.written)
-      if (this.names.has(name))
-        throw refuse(
-          `"${adjoint.name}", the adjoint opts.custom gives "${adjoint.of}", writes "${name}", which the backward sweep of "${this.fn}" reads; let the adjoint write a binding that "${this.fn}" does not read`,
-        );
+  refuseChangedReads(nodes: readonly Node[], swept: ReadonlyMap<string, string>): void {
+    this.sweepBack(nodes, new Later(this.fn), swept);
   }
 
-  addIteration(body: readonly Node[], adjoints: ReadonlyMap<string, string>): void {
-    let swept = false;
-    eachNode(body, (n) => {
-      if (n.k === 'assign' && adjoints.has(rootOf(n.target)!)) swept = true;
+  private sweepBack(
+    nodes: readonly Node[],
+    after: Later,
+    swept: ReadonlyMap<string, string>,
+  ): Later {
+    let later = after;
+    for (const n of [...nodes].reverse()) {
+      if (n.k === 'if' || n.k === 'switch') {
+        const bodies = n.k === 'if' ? n.arms.map((a) => a.body) : n.cases.map((c) => c.body);
+        const rest = n.k === 'if' ? n.elseBody : n.defaultBody;
+        const every = [...bodies, ...(rest === undefined ? [] : [rest])];
+        const ends = every.map((body) => this.sweepBack(body, later.copy(), swept));
+        later = ends.reduce((all, end) => all.join(end), later.copy());
+      } else if (n.k === 'loop') {
+        this.addWritesOf(n.body, later);
+        this.refuseReplay(n.body, later, swept);
+        later.join(this.sweepBack(n.body, later.copy(), swept));
+      } else if (n.k !== 'stmt') {
+        if (n.stores !== undefined) later.addCall(n.stores);
+        this.run(this.backward.get(n) ?? [], later);
+      }
+    }
+    return later;
+  }
+
+  private addWritesOf(nodes: readonly Node[], into: Later): void {
+    const visit = (s: Stmt): void =>
+      eachStmtExpr(s, (e) => eachExpr(e, (x) => this.addAdjointWrites(x, into)), visit);
+    eachNode(nodes, (n) => {
+      if (n.k === 'assign' || n.k === 'call') {
+        if (n.stores !== undefined) into.addCall(n.stores);
+        this.backward.get(n)?.forEach(visit);
+      }
     });
-    if (!swept) return;
+  }
+
+  private addAdjointWrites(x: Expr, into: Later): void {
+    const adjoint = x.op === 'call' ? this.adjoints.get(x.fn) : undefined;
+    if (adjoint !== undefined) into.addAdjoint(adjoint.writes);
+  }
+
+  private refuseReplay(
+    body: readonly Node[],
+    later: Later,
+    swept: ReadonlyMap<string, string>,
+  ): void {
+    let runsAgain = false;
     eachNode(body, (n) => {
-      if (n.k === 'assign' || n.k === 'call') this.add(n.expr);
-      if (n.k === 'assign') this.add(n.target);
-      if (n.k === 'if') for (const a of n.arms) this.add(a.cond);
-      if (n.k === 'switch') this.add(n.scrut);
-      if (n.k === 'loop') this.add(n.cond);
+      if (n.k === 'assign' && swept.has(rootOf(n.target)!)) runsAgain = true;
+    });
+    if (!runsAgain) return;
+    eachNode(body, (n) => {
+      if (n.k === 'assign' || n.k === 'call') this.readsOwn(n.expr, later);
+      if (n.k === 'assign') this.readsOwn(n.target, later);
+      if (n.k === 'if') for (const a of n.arms) this.readsOwn(a.cond, later);
+      if (n.k === 'switch') this.readsOwn(n.scrut, later);
+      if (n.k === 'loop') this.readsOwn(n.cond, later);
     });
   }
 
-  refuseWrite({ calls, beyond }: Stores): void {
-    const name = beyond.find((n) => this.names.has(n));
-    if (name !== undefined)
-      throw refuse(
-        `"${this.fn}" reads "${name}" and then calls "${calls[0]}", which writes it; reverse mode reads the first value again in its backward sweep, so read "${name}" into a variable of its own first, and before a loop that uses it`,
+  private readsOwn(e: Expr, later: Later): void {
+    eachExpr(e, (x) => {
+      if (x.op === 'varref' && !this.own.has(x.name)) later.refuseRead(x.name);
+      if (x.op !== 'call') return;
+      const adjoint = this.adjoints.get(x.fn);
+      if (adjoint === undefined)
+        for (const name of this.reads.get(x.fn) ?? []) later.refuseRead(name);
+      else this.readsOfAdjoint(x.fn, adjoint.of, later);
+    });
+  }
+
+  private readsOfAdjoint(name: string, of: string, later: Later): void {
+    const { returned, stored } = this.dependence.of(name);
+    const byFunction = this.reads.get(of);
+    for (const read of returned)
+      if (byFunction?.has(read) === true) later.refuseRead(read);
+      else later.refuseReadOfAdjoint(read, of);
+    for (const read of stored) later.refuseStoreOfAdjoint(read);
+  }
+
+  private run(body: readonly Stmt[], later: Later): Later {
+    for (const s of body) {
+      const inside: Stmt[] = [];
+      const exprs: Expr[] = [];
+      eachStmtExpr(
+        s,
+        (e) => exprs.push(e),
+        (b) => inside.push(b),
       );
-    const later = beyond.find((n) => this.byAdjoints.has(n));
-    if (later !== undefined)
-      throw refuse(
-        `"${this.fn}" calls "${calls[0]}", which writes "${later}", after a call whose adjoint in opts.custom reads "${later}"; the backward sweep would read the later value, so pass that value to the function as an argument, which its adjoint takes too`,
-      );
+      for (const e of exprs) this.readsOwn(e, later);
+      for (const e of exprs) eachExpr(e, (x) => this.addAdjointWrites(x, later));
+      if (s.s === 'if') {
+        const bodies = [...s.arms.map((a) => a.body), s.elseBody ?? []];
+        for (const end of bodies.map((b) => this.run(b, later.copy()))) later.join(end);
+      } else if (s.s === 'switch') {
+        const bodies = [...s.cases.map((c) => c.body), s.defaultBody ?? []];
+        for (const end of bodies.map((b) => this.run(b, later.copy()))) later.join(end);
+      } else if (inside.length > 0) this.run(inside, later);
+    }
+    return later;
   }
 }
