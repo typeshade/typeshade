@@ -24,6 +24,7 @@ import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
+import { countLargeLoopsDown } from './count-down.js';
 import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
 import { settleConstantInitializers } from './constant-initializers.js';
@@ -87,8 +88,9 @@ export function lowerForGlsl(
   const written = moveLocalPlaces(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
-  const settled =
-    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written;
+  const settled = countLargeLoopsDown(
+    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
+  );
   const finished = finishIRPlugins(settled, opts, {
     target: glslEs300Backend.id,
     fragment: entries !== 'module',

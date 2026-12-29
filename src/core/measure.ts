@@ -22,7 +22,7 @@ import { emitModule, emitModuleAt, lowerWgsl, wgslBackend } from './backends/wgs
 import { glslEs300Backend } from './backends/glsl.js';
 import { lowerForBackend } from './emit.js';
 import type { Backend } from './backend.js';
-import { fixpoint, irEqual } from './passes/opt/optimize.js';
+import { DEFAULT_PASSES, fixpoint, GLSL_PASSES, irEqual } from './passes/opt/optimize.js';
 
 // ── Source size ──
 
@@ -288,13 +288,13 @@ export function profileEmit(m: ModuleDecl, target: 'wgsl' | 'glsl-es300' = 'wgsl
   const passMs = new Map<string, { ms: number; runs: number }>();
 
   // The pass sink is installed by swapping the backend's `optimize` for the same `fixpoint`
-  // call carrying a sink. Both shipped backends ARE `(m) => fixpoint(m)`, and the assertion
-  // below proves the substitution produced the same module — so this measures the production
-  // optimizer rather than something adjacent to it.
+  // call carrying a sink, over the pass list of that backend. The assertion below proves the
+  // substitution produced the same module, so this measures the production optimizer.
+  const targetPasses = target === 'wgsl' ? DEFAULT_PASSES : GLSL_PASSES;
   const instrumented: Backend = {
     ...be,
     optimize: (mod: ModuleDecl) =>
-      fixpoint(mod, undefined, undefined, (pass, ms) => {
+      fixpoint(mod, targetPasses, undefined, (pass, ms) => {
         const cur = passMs.get(pass) ?? { ms: 0, runs: 0 };
         passMs.set(pass, { ms: cur.ms + ms, runs: cur.runs + 1 });
       }),
