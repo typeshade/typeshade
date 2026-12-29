@@ -13885,7 +13885,12 @@ export function f(): f32 {
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
    refusal for `const p = ps[i]`. A call is such a statement where a function that it may
    run puts another object there: a function, a method, a function that a field or a parameter
-   holds, or a method of an object literal.
+   holds, or a method of an object literal. The program compiles where a copy
+   at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
+   with an `f` that does `m = { … }`: `q` keeps the first object. The compiler does so
+   only where four things hold. Only calls put another object there. No call swaps the object into another place. The object is in a
+   module variable outside storage and workgroup memory. And nothing may write into the
+   object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.

@@ -1,7 +1,8 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, PropertyAccessExpression } from 'typescript/ast';
+import type { Expression, Identifier, Node, PropertyAccessExpression } from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
   isConstructorDeclaration,
@@ -96,8 +97,8 @@ function replacedIn(fn: Runs): readonly NamedPlace[] {
   return of(fn);
 }
 
-const keyOfPlace = ({ root, declared, steps, orDeeper }: NamedPlace): string =>
-  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper]);
+const keyOfPlace = ({ root, declared, steps, orDeeper, movesElsewhere }: NamedPlace): string =>
+  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper, movesElsewhere]);
 
 const keyOf = (places: readonly NamedPlace[]): string => places.map(keyOfPlace).sort().join();
 
@@ -108,7 +109,9 @@ function distinct(places: readonly NamedPlace[]): readonly NamedPlace[] {
 }
 
 function distinctRoots(places: readonly NamedPlace[]): readonly NamedPlace[] {
-  const whole = places.map((p): NamedPlace => ({ ...p, steps: [], orDeeper: true }));
+  const whole = places.map((p): NamedPlace =>
+    p.steps.length === 0 ? p : { ...p, steps: [], orDeeper: true },
+  );
   return [...new Map(whole.map((p) => [keyOfPlace(p), p])).values()];
 }
 
@@ -154,24 +157,36 @@ function bodyOf(fn: Runs): Body {
   const replaced: NamedPlace[] = [];
   const edges: Edge[] = [];
   const visit = (n: Node): void => {
-    replaced.push(...assigned(n, placesOf, reader), ...filled(n, placesOf));
+    replaced.push(...assigned(n, fn, placesOf, reader), ...filled(n, placesOf));
     if (runsAnUnknownFunction(n, reader)) replaced.push(...everythingGivenTo(fn));
     edges.push(...edgesOf(n, placesOf, reader));
     n.forEachChild(visit);
   };
+  for (const q of fn.parameters) if (q.initializer !== undefined) visit(q.initializer);
   if (fn.body !== undefined) visit(fn.body);
   const ofTheNewObject = (p: NamedPlace): boolean =>
     isConstructorDeclaration(fn) && p.root === THIS && p.declared === fn;
   return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
 }
 
-function assigned(n: Node, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
+function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
   if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right)) return [];
-  return writeTargets(n).flatMap((t) => {
+  const targets = writeTargets(n);
+  const moved: { readonly movesElsewhere?: true } =
+    targets.length > 1 && isArrayLiteralExpression(bare(n.right)) ? { movesElsewhere: true } : {};
+  const found = targets.flatMap((t) => {
     const place = bare(t);
+    if (isIdentifier(place)) return outerVariable(place, fn, reader);
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
     return reader.typeOf(place) === undefined || reader.isObject(place) ? placesOf(place) : [];
   });
+  return found.map((p) => ({ ...p, ...moved }));
+}
+
+function outerVariable(id: Identifier, fn: Runs, reader: Reader): readonly NamedPlace[] {
+  const declared = reader.declOf(id.text, id);
+  if (declared === undefined || within(declared, fn)) return [];
+  return [{ root: id.text, declared, steps: [] }];
 }
 
 function filled(n: Node, placesOf: PlacesOf): readonly NamedPlace[] {
