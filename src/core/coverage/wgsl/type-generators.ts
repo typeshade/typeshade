@@ -188,16 +188,16 @@ export const TYPE_GENERATORS_ROWS: readonly Row[] = [
     name: '`texture_storage_1d`',
     covers: ['wgsl:typeGenerators:texture_storage_1d'],
     evidence:
-      'docs/language-design.md:1539; src/core/spec-conformance/coredef-texture-overloads.test.ts:270',
+      'docs/language-design.md:2038; src/core/spec-conformance/coredef-texture-overloads.test.ts:270',
     webgpu: gap(
       12,
-      'refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229',
-      162,
+      'refused as not supported yet, TS8099 in a declare and TS8002 on a type (Appendix A, docs/language-design.md:2038; change 0226); roadmap 13c, docs/roadmap.md:239',
+      3341,
     ),
     webgl2: gap(
       12,
-      'refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229',
-      162,
+      'refused as not supported yet, TS8099 in a declare and TS8002 on a type (Appendix A, docs/language-design.md:2038; change 0226); roadmap 13c, docs/roadmap.md:239',
+      3341,
     ),
   },
   {
@@ -234,16 +234,16 @@ export const TYPE_GENERATORS_ROWS: readonly Row[] = [
     name: '`texture_storage_3d`',
     covers: ['wgsl:typeGenerators:texture_storage_3d'],
     evidence:
-      'docs/language-design.md:1539; src/core/spec-conformance/coredef-texture-overloads.test.ts:270',
-    webgpu: gap(
+      'docs/language-design.md:2030; docs/use-typeshade-surface.md:6133-6139; src/core/passes/gl-compute.test.ts',
+    webgpu: typed('src/compiler/ts/storage-texture-3d.test.ts'),
+    webgl2: andGap(
+      typed(
+        'src/core/passes/gl-compute.test.ts',
+        'the pass program of a compute entry holds it as memory (change 0226); the program runtime does not bind a Texture for it yet',
+      ),
       12,
-      'refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229',
-      162,
-    ),
-    webgl2: gap(
-      12,
-      'refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229',
-      162,
+      'the WebGL2 program runtime refuses a texture_storage_3d binding as not supported yet (change 0226, stage 2)',
+      3341,
     ),
   },
   {

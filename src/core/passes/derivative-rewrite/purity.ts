@@ -35,6 +35,7 @@ const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
 
 const TEXTURE_MEASURES: ReadonlySet<string> = new Set([
   'textureDimensions',
+  'textureDimensions3d',
   'textureNumLayers',
   'textureNumLayersStorage',
 ]);

@@ -89,4 +89,6 @@ export const TYPE_TEXTS: DocTexts = {
     'A 2D storage texture, read and written by texel coordinate with `textureLoad` and `textureStore`, with no sampler. Its format and access mode are its type arguments, as in `declare const dst: texture_storage_2d<"rgba8unorm", "write">`; in a render entry its GLSL lowering is not supported yet (Rule 10.5), and a `@compute` entry runs it on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
   texture_storage_2d_array:
     'An array of 2D storage textures in one binding, read and written by texel coordinate and an integer layer. Declared with a format and an access mode, as in `declare const dst: texture_storage_2d_array<"rgba8unorm", "write">`; in a render entry its GLSL lowering is not supported yet (Rule 10.5), and a `@compute` entry runs it on WebGL2 as its pass program (Rule 8.24, Rule 11.8).',
+  texture_storage_3d:
+    'A 3D storage texture, read and written by a `vec3` texel coordinate with `textureLoad` and `textureStore`, with no sampler and no layers. Declared with a format and an access mode, as in `declare const dst: texture_storage_3d<"rgba16float", "write">`; in a render entry its GLSL lowering is not supported yet (Rule 10.5), and `typeshade/runtime` does not bind it on WebGL2 yet (Rule 11.11).',
 };

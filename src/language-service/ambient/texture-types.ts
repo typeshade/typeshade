@@ -117,6 +117,20 @@ type texture_storage_2d_array<
         ? { readonly [storageTextureTag]: readonly [F, A, true] }
         : never
       : { readonly [storageTextureTag]: readonly [F, A, true] }
+/** A 3D storage texture: a volume read and written by a \`vec3\` texel coordinate. It takes the
+ * formats and the access modes of {@link texture_storage_2d}, and it has no layers. */
+type texture_storage_3d<
+  F extends StorageFormat,
+  A extends StorageAccess = 'write',
+> = A extends 'write'
+  ? { readonly [storageTextureTag]: readonly [F, A, '3d'] }
+  : F extends WriteOnlyStorageFormat
+    ? never
+    : A extends 'read_write'
+      ? F extends ReadWriteStorageFormat
+        ? { readonly [storageTextureTag]: readonly [F, A, '3d'] }
+        : never
+      : { readonly [storageTextureTag]: readonly [F, A, '3d'] }
 
 declare const depthTextureTag: unique symbol
 declare const samplerComparisonTag: unique symbol

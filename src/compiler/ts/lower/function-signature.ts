@@ -30,6 +30,7 @@ import { recordParamDefaults } from './param-defaults.js';
 import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
+import { refuseKernelTextures } from './kernel-texture-params.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
@@ -191,6 +192,13 @@ export function parseSignature(
   )
     (decl as { kernel?: boolean }).kernel = true;
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
+  if (
+    decl.kernel === true &&
+    isExportedFunction(node) &&
+    stageInfo.stage === undefined &&
+    refuseKernelTextures(name, params, parameters, sourceFile, diagnostics)
+  )
+    return undefined;
   const patterned = parameters.find((p) => !isIdentifier(p.name));
   if (decl.kernel === true && patterned !== undefined) {
     pushDiag(

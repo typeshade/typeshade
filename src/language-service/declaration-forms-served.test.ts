@@ -63,13 +63,13 @@ describe('the forms that each declaration serves', () => {
     }).toEqual({
       witnessed: 276,
       parity: 30,
-      all: 777,
+      all: 780,
       unreached: {
         constructor: 282,
         extension: 13,
         packing: 16,
         'specification builtin': 121,
-        texture: 62,
+        texture: 65,
       },
     });
   });

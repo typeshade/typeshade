@@ -840,7 +840,7 @@ function plan(c: ClassCase, reasons: { generic: string; takesFunction: string })
     const self = f.params[0];
     if (m.kind === 'method')
       reach.add(
-        self?.name === 'self_' && self.mode === 'inout'
+        self?.mode === 'inout'
           ? 'a method that changes its object'
           : 'a method that reads its object',
       );

@@ -5,6 +5,7 @@ import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/
 import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
 import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
+import { STORAGE_TEXTURE_NAME } from '../../core/ir/types/storage-texture-name.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
@@ -203,10 +204,8 @@ export function authorTypeText(t: ShaderType): string {
       return `atomic<${t.elem}>`;
     case 'collection':
       return t.value === undefined ? `Set<${t.key}>` : `Map<${t.key}, ${authorTypeText(t.value)}>`;
-    case 'storage-texture': {
-      const name = t.dim === '2d-array' ? 'texture_storage_2d_array' : 'texture_storage_2d';
-      return `${name}<"${t.format}", "${t.access}">`;
-    }
+    case 'storage-texture':
+      return `${STORAGE_TEXTURE_NAME[t.dim]}<"${t.format}", "${t.access}">`;
     default: {
       const keys = keysOf(t);
       return keys === undefined ? (authorTypeName(t) ?? typeKey(t)) : keyTypeText(keys);

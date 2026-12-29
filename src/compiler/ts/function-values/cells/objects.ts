@@ -6,6 +6,7 @@ import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isValueType } from '../captured.js';
 import { calledFunction } from './called.js';
+import { SELF } from '../../receiver-name.js';
 
 export type Structs = ReadonlyMap<string, StructDecl>;
 
@@ -33,8 +34,6 @@ export function rootName(e: Expr): string | undefined {
   while (at.op === 'member' || at.op === 'index') at = at.base;
   return at.op === 'varref' || at.op === 'param' ? at.name : undefined;
 }
-
-export const SELF = 'self_';
 
 function staysInside(f: FuncDecl): boolean {
   let out = true;

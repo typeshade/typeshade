@@ -18,6 +18,7 @@ import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
 import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
+import { defineParamReceiver } from './param-receiver.js';
 
 function voidStatements(value: Expr): Stmt[] {
   if (value.op === 'call') return [{ s: 'call', expr: value }];
@@ -77,13 +78,7 @@ export function fillMadeBody(
   scope.setStaticClass(outer.staticClass());
   const prologue: Stmt[] = [];
   if (receiver?.mode === 'param') {
-    scope.define({
-      kind: 'param',
-      name: 'this',
-      type: receiver.type,
-      mutable: false,
-      irName: 'self_',
-    });
+    defineParamReceiver(scope, receiver.type);
   } else if (receiver !== undefined) {
     prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
   }
