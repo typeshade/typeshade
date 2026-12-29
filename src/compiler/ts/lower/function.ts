@@ -1551,12 +1551,9 @@ export function lowerSourceFunctions(
           : r.node.type === undefined,
       );
   }
-  const lowerMade = (): void => inDependencyOrder(late, sourceFile, callees, lowerMember);
-  lowerMade();
-  for (const l of lifted) {
-    fillLifted([l], sourceFile, diagnostics);
-    lowerMade();
-  }
+  inDependencyOrder(late, sourceFile, callees, lowerMember);
+  fillLifted(lifted, sourceFile, diagnostics);
+  inDependencyOrder(late, sourceFile, callees, lowerMember);
   late.forEach(lowerMember);
   propagateCaptureRefs(
     [...file.captures.keys()].map((n) => callees.get(n)).filter((f) => f !== undefined),
