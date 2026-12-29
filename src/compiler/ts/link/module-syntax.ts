@@ -1,5 +1,5 @@
 import { ScriptKind } from 'typescript/ast';
-import type { SourceFile } from 'typescript/ast';
+import type { SourceFile, Statement } from 'typescript/ast';
 import {
   isExportDeclaration,
   isExternalModuleReference,
@@ -10,12 +10,15 @@ import {
 import { parseSourceFile } from '../program/source-file.js';
 import { directiveStatementOf, isDirectiveStatement } from '../directive-statement.js';
 
+export const isModuleAlias = (stmt: Statement): boolean =>
+  isImportEqualsDeclaration(stmt) && isExternalModuleReference(stmt.moduleReference);
+
 export function hasModuleReference(sourceFile: SourceFile): boolean {
   return sourceFile.statements.some(
     (s) =>
       isImportDeclaration(s) ||
       (isExportDeclaration(s) && s.moduleSpecifier !== undefined) ||
-      (isImportEqualsDeclaration(s) && isExternalModuleReference(s.moduleReference)),
+      isModuleAlias(s),
   );
 }
 

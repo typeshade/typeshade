@@ -24,6 +24,19 @@ export function vs(i: builtin<"vertex_index">): VsOut {
 `;
 
 describe('the program of each target', () => {
+  it('counts a program whose names both the plan and a made function change', () => {
+    const [fs] = reportsOf(`"use typeshade";
+const df64_add: f32 = 2;
+function max(a: f32, b: f32): f32 { return a; }
+@fragment
+export function fs(a: location<0, f32>): location<0, vec4> {
+  const y = f64(a);
+  return vec4(f32(y + y) * df64_add + max(a, 1.));
+}
+`);
+    expect(fs).toEqual(['fs', 'numbers', 'numbers']);
+  });
+
   it('gives the reason of the entry that GLSL refuses, and numbers for the other entry', () => {
     const [vs, fs] = reportsOf(`"use typeshade";
 declare const t: texture_multisampled_2d<f32>;

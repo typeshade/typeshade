@@ -303,27 +303,18 @@ class A {
     );
   });
 
-  it('refuses a setter value named for the emitted object', () => {
-    refuses(
-      `class A { x: f32 = 1.; set v(self_) { this.x = 2.; } get v(): f32 { return this.x; } }
-@fragment export function fs(): vec4 { let a = new A(); return vec4(a.v, 0., 0., 1.); }`,
-      'TS8035',
-      '"self_" is a name A.v gives its object in the emitted function; rename the parameter.',
-    );
-  });
-
-  it('names the class as the author writes it when a constructor parameter takes the name', () => {
-    refuses(
-      `class Slot<T> { v: T; constructor(self_: T) { this.v = self_; } }
-@fragment export function fs(): vec4 { const a = new Slot<f32>(1.); return vec4(a.v, 0., 0., 1.); }`,
-      'TS8035',
-      '"self_" is a name new Slot<f32> gives its object in the emitted function; rename the parameter.',
-    );
-    refuses(
-      `namespace N { export class P { x: f32; constructor(self_: f32) { this.x = self_; } } }
-@fragment export function fs(): vec4 { const a = new N.P(1.); return vec4(a.x, 0., 0., 1.); }`,
-      'TS8035',
-      '"self_" is a name new N.P gives its object in the emitted function; rename the parameter.',
+  it('takes a setter value and a constructor parameter named self_', () => {
+    bothTake(
+      `"use typeshade";
+class A { x: f32 = 1.; set v(self_) { this.x = self_; } get v(): f32 { return this.x; } }
+class Slot<T> { v: T; constructor(self_: T) { this.v = self_; } }
+namespace N { export class P { x: f32; constructor(self_: f32) { this.x = self_; } } }
+@fragment export function fs(): vec4 {
+  const a = new A();
+  a.v = 2.;
+  return vec4(a.v, new Slot<f32>(1.).v, new N.P(1.).x, 1.);
+}
+`,
     );
   });
 });

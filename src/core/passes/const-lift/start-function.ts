@@ -8,6 +8,7 @@ import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { asModuleConstant } from '../constant-literals.js';
 import { bodyHasRaw } from '../opt/dce.js';
 import { collectLocals } from '../opt/expr-utils/statements.js';
+import { markMade } from '../../ir/made.js';
 
 export const startAssignments = (
   vars: readonly ModuleVarDecl[],
@@ -56,7 +57,7 @@ function startOf(
     init: literal(false),
   };
   const started: Expr = { op: 'varref', type: boolT, name: flag.name };
-  const fn: FuncDecl = {
+  const fn = markMade({
     name,
     params: [],
     ret: voidT,
@@ -74,7 +75,7 @@ function startOf(
         ],
       },
     ],
-  };
+  });
   return {
     fn,
     flag,

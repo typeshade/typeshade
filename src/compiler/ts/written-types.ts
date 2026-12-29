@@ -6,6 +6,7 @@ import { typeKey } from '../../core/ir/types.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { optionalDeclOf, optionalInner } from './optional.js';
+import { SELF } from './receiver-name.js';
 
 export interface WrittenTypes {
   writes(t: ShaderType): boolean;
@@ -47,7 +48,7 @@ export function writtenTypes(
         building &&
         i === 0 &&
         (root.op === 'varref' || root.op === 'param') &&
-        root.name === 'self_'
+        root.name === SELF
       )
         return;
       mark(h.type);

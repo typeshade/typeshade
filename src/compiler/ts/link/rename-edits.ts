@@ -17,6 +17,7 @@ import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
 import { LIBRARY_SCOPE, namesLibraryScope, type IsInserted } from '../type-map/library-scope.js';
+import type { FreshNames } from './apart/fresh-names.js';
 import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
@@ -92,6 +93,7 @@ function nameOfVariable(
 export function localNamesOf(
   inputs: EditInputs,
   files: Iterable<ProgramFile>,
+  apart: FreshNames,
 ): ReadonlyMap<Symbol, string> {
   const { symbols, units, book } = inputs;
   const localNames = new Map<Symbol, string>();
@@ -107,7 +109,8 @@ export function localNamesOf(
           const hider = symbols.symbolAt(id);
           if (hider === undefined || units.topNameOf(hider) !== undefined || localNames.has(hider))
             continue;
-          const own = book.fresh(f, id.text);
+          const own = book.fresh(f, id.text, (candidate) => apart.isFree(id, candidate));
+          apart.take(id, own);
           book.reserve(own);
           localNames.set(hider, own);
           continue;

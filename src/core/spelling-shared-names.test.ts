@@ -176,9 +176,13 @@ describe('a name that the host reads keeps its spelling (issue #2577, Rule 3.2)'
   });
 
   it('for an entry point beside a class of a namespace and beside a static field', () => {
-    for (const [declared, use] of [
-      ['namespace A { export class K { v: f32 = 4.; } }', 'const k = new A.K(); k.v += uv.x;'],
-      ['class A { static K: f32 = 6.; }', 'A.K = A.K + uv.x;'],
+    for (const [declared, use, fresh] of [
+      [
+        'namespace A { export class K { v: f32 = 4.; } }',
+        'const k = new A.K(); k.v += uv.x;',
+        'A_a_K',
+      ],
+      ['class A { static K: f32 = 6.; }', 'A.K = A.K + uv.x;', 'A_K_'],
     ] as const) {
       const { result } = bothTake(
         `"use typeshade"\n${declared}\n` +
@@ -186,7 +190,7 @@ describe('a name that the host reads keeps its spelling (issue #2577, Rule 3.2)'
       );
       const names = declaredIn(result.wgsl!, WGSL_DECLARATION);
       expect(names).toEqual([...new Set(names)]);
-      expect(names).toContain('A_K_');
+      expect(names).toContain(fresh);
       expect(result.wgsl).toMatch(/@fragment\s+fn A_K\(/);
     }
   });
@@ -203,7 +207,7 @@ describe('a name that the host reads keeps its spelling (issue #2577, Rule 3.2)'
       );
       const names = declaredIn(result.wgsl!, WGSL_DECLARATION);
       expect(names).toEqual([...new Set(names)]);
-      expect(names).toContain('A_K_');
+      expect(names).toContain('A_a_K');
       expect(result.wgsl).toMatch(/override A_K:/);
     }
   });

@@ -10,7 +10,8 @@ import {
   isTypeParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { writtenSentence } from './program-refusals/written-sentence.js';
+import { emittedNameOf } from './declared-name.js';
+import { wordsOf, writtenSentence } from './program-refusals/written-sentence.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
@@ -92,6 +93,7 @@ export function locateProgramErrors(input: {
   const files = new Map(linked.files.map((f) => [f.name, f]));
 
   let renames: ReadonlyMap<string, string> | undefined;
+  let spelled: ReadonlySet<string> | undefined;
   const written = (message: string): string => {
     if (renames === undefined) {
       const found = new Map<string, string>();
@@ -101,8 +103,12 @@ export function locateProgramErrors(input: {
           if (parent.name !== node || !declaresName(parent)) return;
           const m = linked.map(node.getStart(linkedSource), node.getEnd());
           const text = m?.file.sourceFile.text.slice(m.start, m.end);
-          if (text !== undefined && text !== node.text && IDENTIFIER.test(text))
+          if (text !== undefined && text !== node.text && IDENTIFIER.test(text)) {
             found.set(node.text, text);
+            const emitted = emittedNameOf(parent, node.text);
+            const around = emitted.slice(0, emitted.length - node.text.length);
+            found.set(emitted, `${around}${text}`);
+          }
           return;
         }
         node.forEachChild(visit);
@@ -115,7 +121,8 @@ export function locateProgramErrors(input: {
       renames = found;
     }
     if (renames.size === 0) return message;
-    return writtenSentence(message, renames);
+    spelled ??= wordsOf(linkedSource.text);
+    return writtenSentence(message, renames, spelled);
   };
 
   const edges = programEdges(linked, input.resolve);

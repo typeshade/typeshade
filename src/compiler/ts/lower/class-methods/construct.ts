@@ -29,6 +29,7 @@ import { pushDiag } from './push-diag.js';
 import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
 import { emittedCallee } from '../../emitted-callee.js';
+import { SELF } from '../../receiver-name.js';
 
 export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undefined {
   switch (type.kind) {
@@ -179,7 +180,7 @@ function ctorStart(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const self = scope.define(
-    { kind: 'local', name: 'this', type: receiver.type, mutable: true, irName: 'self_' },
+    { kind: 'local', name: 'this', type: receiver.type, mutable: true, irName: SELF },
     false,
     receiver.mode === 'inout',
   );
