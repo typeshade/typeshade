@@ -75,15 +75,11 @@ describe('an array method of a kernel function beside what stands on its left', 
     agrees(`${top}\n${kernel(`${maybe} ${body}`)}`, args);
   });
 
-  it('refuses a method that stops early and whose callback calls a function that writes, in both halves', () => {
-    const source = kernel(`let c = 1.; const next = (d: f32): f32 => { c += d; return c; };
-    out[i] = c + (xs.some((x) => next(x) > 4.) ? 1. : 2.);`);
-    bothRefuse(
-      program(source),
-      'TS8099',
-      'A method on an array of "f" is part of an expression that reads or writes a variable that ' +
-        'its function also uses, or that may not run it, which is not supported yet. Read it into ' +
-        'a const in a statement of its own first.',
+  it('takes a method that stops early and whose callback calls a function that writes (issue #3404)', () => {
+    agrees(
+      kernel(`let c = 1.; const next = (d: f32): f32 => { c += d; return c; };
+    out[i] = c + (xs.some((x) => next(x) > 4.) ? 1. : 2.) + c * 10.;`),
+      args,
     );
   });
 

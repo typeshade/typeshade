@@ -291,7 +291,6 @@ export function lowerArrayMethod(
   }
 
   const receiver = writtenReceiver(
-    f.params.slice(0, keys.length),
     f.params.slice(keys.length, keys.length + own),
     recv,
     { receiver: callee.expression, callback: fnNode, init, shown, method, kernelArray },
@@ -368,7 +367,7 @@ export function lowerArrayMethod(
   );
   if (built === undefined) return undefined;
   if (kernelArray) KERNEL_LOOPS.add(built);
-  if (kernelArray && !EVERY_ELEMENT.has(method)) STOPS_EARLY.add(built);
+  if (kernelArray && !EVERY_ELEMENT.has(method)) STOPS_EARLY.set(built, method);
   const leading = captureArguments(built, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   return {

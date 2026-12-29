@@ -1,5 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
+import { compileModule } from '../../../core/oracle.js';
 import { bothRefuse, bothTake, bothHalves } from '../../../testing/both-halves.js';
 import { load } from '../../../testing/growing-load.js';
 
@@ -135,17 +136,15 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     );
   });
 
-  it('refuses a function that writes a local in a method that ECMAScript stops early', () => {
-    bothRefuse(
-      `${HEAD}export function k(p: array<f32>): void {
+  it('takes a function that writes a local in a method that ECMAScript stops early (issue #3404)', () => {
+    const source = `${HEAD}export function k(p: array<f32>): void {
         let n = 0.;
         if (p.some((x) => { n += 1.; return x > 1.; })) { p[0] = n; }
-      }`,
-      'TS8099',
-      'The function "p.some" is handed writes "n", and on a kernel function\'s array it runs for ' +
-        'every element, where ECMAScript stops at the first that decides. Write "n" in a forEach ' +
-        'or a for loop instead.',
-    );
+      }`;
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    const p = [0, 3, 5];
+    compileModule(module).fns['k']!(p as never);
+    expect(p).toEqual([2, 3, 5]);
   });
 
   const some =
