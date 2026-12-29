@@ -35,7 +35,7 @@ export function literalMemberOf(
   return memberKeyed(members, 'i32') ?? memberKeyed(members, 'u32') ?? float;
 }
 
-function tagOfValue(members: readonly ShaderType[], value: ShaderType): number {
+export function tagOfValue(members: readonly ShaderType[], value: ShaderType): number {
   const same = members.findIndex((m) => identityKey(m) === identityKey(value));
   return same >= 0
     ? same

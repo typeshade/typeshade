@@ -59,7 +59,10 @@ export function usesOfDeclared(
   return out;
 }
 
-export function objectWrittenAround(decl: Node, sourceFile: SourceFile): boolean {
+export const objectWrittenAround = (decl: Node, sourceFile: SourceFile): boolean =>
+  objectsWrittenAround(decl, sourceFile).length > 0;
+
+export function objectsWrittenAround(decl: Node, sourceFile: SourceFile): readonly Expression[] {
   let owner: Node = decl;
   while (owner.parent !== undefined && !isFunctionLike(owner)) owner = owner.parent;
   const reader = new Reader(sourceFile);
@@ -73,13 +76,13 @@ export function objectWrittenAround(decl: Node, sourceFile: SourceFile): boolean
     }
     return false;
   };
-  let found = false;
+  const found: Expression[] = [];
   const visit = (n: Node, inner: boolean): void => {
     const within1 = inner || (n !== owner && isFunctionLike(n));
     if (within1 || n.getStart(sourceFile) >= decl.end || loops.some((l) => within(n, l))) {
-      if (writeTargets(n).some(intoObject)) found = true;
-      if (accessorReceiver(n, sourceFile) !== undefined) found = true;
-      if (objectsWrittenBy(n, sourceFile).length > 0) found = true;
+      const receiver = accessorReceiver(n, sourceFile);
+      found.push(...writeTargets(n).filter(intoObject), ...objectsWrittenBy(n, sourceFile));
+      if (receiver !== undefined) found.push(receiver);
     }
     n.forEachChild((c) => visit(c, within1));
   };

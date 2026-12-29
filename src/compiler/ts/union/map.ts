@@ -9,10 +9,18 @@ import { TS_CODES } from '../codes.js';
 import { authorTypeText } from '../context.js';
 import { keysOf, keyTypeT } from '../key-types.js';
 import { identityKey } from '../optional/logical-key.js';
-import { mayBeUnionMember, unionT } from './registry.js';
+import { mayBeUnionMember, unionAbsence, unionMembers, unionT } from './registry.js';
 
 export const isOneType = (a: ShaderType, b: ShaderType): boolean =>
   identityKey(a) === identityKey(b);
+
+export function heldMembers(
+  t: ShaderType | undefined,
+  isAlone: boolean,
+): readonly (ShaderType | undefined)[] {
+  const staysOne = isAlone && unionAbsence(t) === 0;
+  return (staysOne ? undefined : unionMembers(t)) ?? [t];
+}
 
 export function withOneKeyMember(
   members: readonly (ShaderType | undefined)[],
