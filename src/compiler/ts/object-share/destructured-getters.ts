@@ -19,6 +19,7 @@ import {
   isObjectLiteralExpression,
   isParameterDeclaration,
   isPrefixUnaryExpression,
+  isPropertyAccessExpression,
   isTypeLiteralNode,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -26,7 +27,8 @@ import { lineOf, memberOf, nearest } from '../object-reference/class-lines.js';
 import { gettersNamed, type Running } from '../object-reference/members.js';
 import { CHOICES } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
-import { fileFunctionNamed } from '../file-function.js';
+import { functionsGivenBy } from '../object-reference/callees.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
 import { eitherShape, shapeOf, UNKNOWN, type TypeShape } from './type-shape.js';
 
@@ -38,7 +40,7 @@ interface Value {
 const typed = (shape: TypeShape): Value => ({ literals: [], shape });
 
 const either = (values: readonly Value[]): Value => ({
-  literals: values.flatMap((v) => v.literals),
+  literals: [...new Set(values.flatMap((v) => v.literals))],
   shape: eitherShape(values.map((v) => v.shape)),
 });
 
@@ -68,14 +70,36 @@ function valueOf(value: Expression, reader: Reader): Value {
   const type = reader.typeOf(e);
   if (type !== undefined) return typed(shapeOf(type));
   if (isCallExpression(e)) return isOfTheLanguage(e.expression, reader) ? NOTHING : typed(UNKNOWN);
+  if (isPropertyAccessExpression(e) && /^[xyzwrgba]{1,4}$/.test(e.name.text))
+    return isOfAVector(of(e.expression)) ? NOTHING : typed(UNKNOWN);
   if (!isIdentifier(e)) return typed(UNKNOWN);
   const declared = reader.declOf(e.text, e);
   if (declared === undefined) return typed(UNKNOWN);
-  if (isBindingElement(declared)) return valueOfElement(declared, reader);
-  return isVariableDeclaration(declared) && declared.initializer !== undefined
-    ? of(declared.initializer)
-    : typed(UNKNOWN);
+  return once(declared, () =>
+    isBindingElement(declared)
+      ? valueOfElement(declared, reader)
+      : isVariableDeclaration(declared) && declared.initializer !== undefined
+        ? of(declared.initializer)
+        : typed(UNKNOWN),
+  );
 }
+
+const VALUES = nodeRunTable<Node, Value>();
+
+function once(at: Node, read: () => Value): Value {
+  const known = VALUES.get(at);
+  if (known !== undefined) return known;
+  VALUES.set(at, typed(UNKNOWN));
+  const value = read();
+  VALUES.set(at, value);
+  return value;
+}
+
+const isOfAVector = ({ literals, shape }: Value): boolean =>
+  literals.length === 0 &&
+  shape.isKnown &&
+  shape.classes.length === 0 &&
+  shape.fieldsOf.length === 0;
 
 const KNOWN: TypeShape = { classes: [], fieldsOf: [], isKnown: true };
 const NOTHING: Value = typed(KNOWN);
@@ -85,7 +109,7 @@ function isOfTheLanguage(callee: Expression, reader: Reader): boolean {
   return (
     isIdentifier(e) &&
     reader.declOf(e.text, e) === undefined &&
-    fileFunctionNamed(e) === undefined &&
+    functionsGivenBy(e).length === 0 &&
     !reader.sourceFile.statements.some(isImportDeclaration)
   );
 }
@@ -103,7 +127,9 @@ function valueOfElement(element: BindingElement, reader: Reader): Value {
       if (field === undefined) return typed(UNKNOWN);
       const { type, initializer } = field as PropertyDeclaration;
       if (type !== undefined) return typed(shapeOf(type));
-      return initializer === undefined ? typed(UNKNOWN) : valueOf(initializer, reader);
+      return initializer === undefined
+        ? typed(UNKNOWN)
+        : once(field, () => valueOf(initializer, reader));
     }),
   );
 }
