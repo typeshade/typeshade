@@ -4,12 +4,12 @@ import { explainText } from '../../compiler/explain/text.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { isTypeshadeSource } from '../../compiler/ts/source-file.js';
 import { explainModule } from '../../core/explain/explain.js';
-import { checkDocumentsIn, type CheckDiagnostic } from '../../language-service/check.js';
+import { checkAndCompile, type CheckDiagnostic } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { formatProblems, fromCheckDiagnostic } from '../format.js';
 import type { ToolContext } from './context.js';
 import { notAShader } from './shaders.js';
-import { compileProgram, sourceOf, type SourceInput } from './source.js';
+import { sourceOf, type SourceInput } from './source.js';
 
 export function explainShader(context: ToolContext, input: SourceInput): string {
   const { workspace } = context;
@@ -35,15 +35,16 @@ export function explainShader(context: ToolContext, input: SourceInput): string 
       ),
     );
 
-  const { diagnostics, errors } = checkDocumentsIn(
+  const { report, compiled } = checkAndCompile(
     createTypeshadeLanguageService({ readDocument }),
-    [{ path: entry.fileName, uri: entry.fileName, text: entry.text }],
+    { path: entry.fileName, uri: entry.fileName, text: entry.text },
     { readDocument },
   );
+  const { diagnostics, errors } = report;
   if (errors > 0) {
     return ['No report: the shader has errors.', ...problems(diagnostics)].join('\n\n');
   }
-  const cost = explainModule(compileProgram(context, entry).module, renderPart);
+  const cost = explainModule(compiled.module, renderPart);
   const record = fileRecord(entry.display, cost, namesFrom(readDocument), shown);
   return [explainText(record, Infinity).trimEnd(), NOT_LISTED, ...problems(diagnostics)].join(
     '\n\n',
