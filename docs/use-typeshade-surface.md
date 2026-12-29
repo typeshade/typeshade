@@ -14916,17 +14916,17 @@ function flat(t: f32): Hit {
 ```
 
 `undefined` written for the field, in an object literal (`{ t: 1., n: undefined }`), in a
-constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T`
-written there is present. A class field with no initializer starts absent in `new C()`, since
-the absent value is the zero of the internal struct and `new C()` starts each field at its zero
-(§26); a field with an initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A
-field read `h.n` is an optional value and takes every form of this section: `h.n ?? d`,
-`h.n === undefined`, `h?.n`, and a narrowed read, which lowers to `h.n.value`. `f?: T` whose
-`T` an optional may not hold is refused as `T | undefined` is: `TS8002 "t?" on "Q" would hold a
-texture_2d<f32> and a flag saying whether it is there, and an optional holds what a
-function-scope struct field may: a scalar, a vector, a matrix, an array with a size or a
-struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not supported: a struct field is
-always present in the buffer the host fills.` is retired.
+constructor argument or in an assignment (`h.n = undefined`), is the absent value; a `T` written
+there is present. A class field with no initializer starts absent in `new C()`, since the absent
+value is the zero of the internal struct and `new C()` starts each field at its zero (§26), and a
+field of a union type with `undefined` starts with the tag of `undefined`; a field with an
+initializer, `n: vec2 | undefined = vec2(0., 1.)`, starts present. A field read `h.n` is an optional
+value and takes every form of this section: `h.n ?? d`, `h.n === undefined`, `h?.n`, and a narrowed
+read, which lowers to `h.n.value`. `f?: T` whose `T` an optional may not hold is refused as `T |
+undefined` is: `TS8002 "t?" on "Q" would hold a texture_2d<f32> and a flag saying whether it is
+there, and an optional holds what a function-scope struct field may: a scalar, a vector, a matrix,
+an array with a size or a struct.` The `TS8010` sentence `Optional field "y?" on "Q" is not
+supported: a struct field is always present in the buffer the host fills.` is retired.
 
 **An array element** (change 0093). `array<T | undefined, N>`, and `[a, undefined, c]` against
 that type, hold the internal struct as the element. `xs[i]` is an optional value, a `for…of`
