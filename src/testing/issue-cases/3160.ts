@@ -10,7 +10,6 @@ export function t(): f32 { const p = ga; re(); return p[0]; }
 `,
       call: { fn: 't', args: [] },
       want: 1,
-      now: { value: [5] },
     },
   },
 } satisfies IssueCase;
