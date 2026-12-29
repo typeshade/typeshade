@@ -2,15 +2,18 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+export interface HalvesCodes {
+  readonly compiler: readonly string[];
+  readonly editor: readonly string[];
+}
+
 export type Observation =
-  | { readonly value: readonly number[] }
-  | { readonly compiler: readonly string[]; readonly editor: readonly string[] }
-  | { readonly throws: string };
+  { readonly value: readonly number[] } | HalvesCodes | { readonly throws: string };
 
 export interface IssueForm {
   readonly source: string;
   readonly call?: { readonly fn: string; readonly args: readonly number[] };
-  readonly want: number | { readonly refused: readonly string[] | 'any' };
+  readonly want: number | { readonly refused: readonly string[] | 'any' } | HalvesCodes;
   readonly now?: Observation;
   readonly wantByReading?: string;
 }

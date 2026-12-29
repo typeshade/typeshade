@@ -38,6 +38,7 @@ export function typescriptWant({ source, call }: IssueForm): number {
 
 function meets(observed: Observation, want: IssueForm['want']): boolean {
   if (typeof want === 'number') return isDeepStrictEqual(observed, { value: [want] });
+  if ('compiler' in want) return isDeepStrictEqual(observed, want);
   if (want.refused === 'any') {
     return 'compiler' in observed && observed.compiler.length > 0 && observed.editor.length > 0;
   }
@@ -54,7 +55,7 @@ export function issueFailure(
 ): string | undefined {
   const fixed = `remove \`now\` in ${path}, and close #${number} when no form of it has \`now\``;
   if (form.now === undefined) {
-    if (typeof form.want !== 'number' && form.want.refused === 'any') {
+    if (typeof form.want === 'object' && 'refused' in form.want && form.want.refused === 'any') {
       return `#${number}: state the codes of the refusal in \`want\` in ${path}: got ${show(observed)}.`;
     }
     if (meets(observed, form.want)) return undefined;

@@ -71,6 +71,14 @@ describe('the issue case checker fails a known failure', () => {
     expect(check({ ...refusal, source: unknown })).toStartWith('#1: state the codes');
   });
 
+  it('takes a refusal whose codes differ between the halves', () => {
+    const mistyped = '"use typeshade";\nexport function t(x: f32): vec2 { return vec2(x).zz.w; }\n';
+    const codes = observe({ ...form, source: mistyped });
+    if (!('compiler' in codes)) throw new Error('the program is taken');
+    expect(check({ source: mistyped, want: codes })).toBeUndefined();
+    expect(check({ source: mistyped, want: { ...codes, editor: [] } })).toStartWith('regression');
+  });
+
   it('observes a throw as a result', () => {
     const missing = { call: { fn: 'absent', args: [] } };
     const now = observe({ ...form, ...missing });
