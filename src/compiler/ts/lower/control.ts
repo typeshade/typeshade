@@ -38,6 +38,7 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
+import { mathDeclarationOf } from '../math-binding.js';
 import { declaresFunction } from './local-functions/declares-function.js';
 import { lowerBody } from './control/body.js';
 import { lowerLoopTest, testedInBody, type LoopTest } from './loop-test.js';
@@ -125,6 +126,7 @@ function lowerForLoop(
         }
         const givesNoStatement =
           declaresFunction(decl) ||
+          mathDeclarationOf(decl, sourceFile) !== undefined ||
           (decl.initializer !== undefined &&
             ((): boolean => {
               const t = peek(decl.initializer!, sourceFile, scope)?.type;

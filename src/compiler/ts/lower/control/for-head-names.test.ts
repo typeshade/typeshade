@@ -1,6 +1,6 @@
 // Verifies: Rule 8.8 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../../testing/typescript-value.js';
 
 const program = (loop: string): string => `"use typeshade";
@@ -41,6 +41,11 @@ describe('a const name of an object in the head of a for (Rule 8.8, rule 1)', ()
     ['a name and a number', 'for (const s = p.k, n = 2; i < n; i++) { t += s[0]; }', 2],
     ['a read in the test', 'for (const s = p.k; f32(i) < s[1]; i++) { t += 1.; }', 2],
     ['a loop that does not run', 'for (const s = p.k; i < 0; i++) { t += s[0]; }', 0],
+    [
+      'an element whose index changes',
+      'const ps = [new P(), new P()]; ps[1].k[0] = 5.; for (const s = ps[i].k; i < 2; i++) { t += s[0]; }',
+      2,
+    ],
     ['a new object', 'for (const s = new P(); i < 2; i++) { t += s.k[0]; }', 2],
   ])('takes %s', (_kind, loop, want) => {
     takes(loop, want);
@@ -60,6 +65,8 @@ describe('a name of a function in the head of a for', () => {
       'for (const s = function (y: f32): f32 { return y + 1.; }; i < 2; i++) { t += s(1.); }',
       4,
     ],
+    ['a function of Math', 'for (const m = Math.max; i < 2; i++) { t += m(1., 2.); }', 4],
+    ['a pattern over Math', 'for (const { max } = Math; i < 2; i++) { t += max(1., 2.); }', 4],
     ['one that captures', 'for (const s = (y: f32): f32 => y + x; i < 2; i++) { t += s(1.); }', 4],
   ])('takes %s', (_kind, loop, want) => {
     takes(loop, want);
@@ -72,5 +79,22 @@ describe('a name in the head whose place gets another object (Rule 8.8, rule 5)'
     ['in the step', 'for (const s = p.k; i < 2; p.k = [8., 9.]) { t += s[0]; i++; }'],
   ])('refuses it %s, and says only that', (_place, loop) => {
     bothRefuse(program(loop), 'TS8099', REPLACED);
+  });
+});
+
+describe('a name that one head declares twice (Rule 7.5)', () => {
+  it.each([
+    'var s = p, s = gp',
+    'var s = p.k, s = gp.k',
+    'var s = new P(), s = p',
+    'var s = 1., s = 2.',
+    'const s = p, s = gp',
+  ])('refuses %s', (declarations) => {
+    const { compiler, editor } = bothHalves(
+      program(`for (${declarations}; i < 2; i++) { t += 1.; }`),
+    );
+    const twice = 'typeshade TS8023: Duplicate binding "s" in this scope.';
+    expect(compiler).toEqual([twice]);
+    expect(editor).toContain(twice);
   });
 });
