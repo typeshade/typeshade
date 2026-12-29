@@ -32,10 +32,11 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
+import { rootThroughChain } from '../object-share/chain-names.js';
 import { holdApart } from '../object-share/held-apart.js';
 import { isReplacedByItsIndex } from '../object-share/replaced-by-index.js';
 import { canBeHeldApart } from '../object-share/replaced-while-named.js';
-import { bare, rootOf } from '../object-reference/places.js';
+import { bare } from '../object-reference/places.js';
 import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
@@ -244,7 +245,7 @@ function canHoldACopy(
 ): boolean {
   if (type.kind === 'array' && type.size === undefined) return false;
   const from = aliasedCall(decl)?.argument ?? written;
-  const root = rootOf(from)?.name.text;
+  const root = rootThroughChain(from, sourceFile);
   const space = root === undefined ? undefined : scope.resolve(root)?.space;
   if (space !== undefined && space !== 'private') return false;
   return canBeHeldApart(decl, from, sourceFile);

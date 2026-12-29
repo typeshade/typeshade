@@ -64,7 +64,6 @@ const A_c: f32 = 2.;
 export function h(x: f32): f32 { return A.c + A_c * 10.; }`,
       call: { fn: 'h', args: [5] },
       want: 21,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
     namespaceClass: {
       source: `"use typeshade";
