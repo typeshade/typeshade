@@ -21,7 +21,7 @@ import { nameTheGeneric } from '../context/generic-names.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { unknownIdentifierSentence } from '../unknown-sentences.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { methodFnName } from '../joined-names.js';
 import { functionScope } from '../lower/function/function-scope.js';
 import type { ScopedConst } from '../lower/function-signature/workgroup.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
@@ -29,7 +29,7 @@ import { lowerOne } from '../module-const/lower-one.js';
 import { isTopLevelConst } from '../module-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
 import { fileRunTable, nodeRunSet, nodeRunTable } from '../source-file/run-state.js';
-import { staticConstName } from '../static-const-name.js';
+import { constantNameOf } from '../joined-names/constants.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import { aliasTarget } from './alias.js';
@@ -81,8 +81,8 @@ function sitesOf(sourceFile: SourceFile): Site[] {
         out.push({
           decl: member,
           at: stmt,
-          aliasName: methodFnName(emittedClassName(stmt)!, emittedMemberName(name)),
-          constName: staticConstName(stmt.name.text, emittedMemberName(name)),
+          aliasName: methodFnName(sourceFile, emittedClassName(stmt)!, emittedMemberName(name)),
+          constName: constantNameOf(stmt, emittedMemberName(name)),
           cls: stmt,
         });
       }
@@ -93,7 +93,12 @@ function sitesOf(sourceFile: SourceFile): Site[] {
     for (const decl of stmt.declarationList.declarations) {
       if (!isIdentifier(decl.name) || localFunctionOf(decl) !== undefined) continue;
       const qualified = prefix === '' ? undefined : namespaceMemberName(prefix, decl.name.text);
-      out.push({ decl, at: stmt, aliasName: qualified ?? decl.name.text, constName: qualified });
+      out.push({
+        decl,
+        at: stmt,
+        aliasName: qualified ?? decl.name.text,
+        constName: qualified,
+      });
     }
   });
   return out;
@@ -169,7 +174,10 @@ export function holdFunctionConstants(
   const file = fileFunctionsOf(callees);
   const note = ({ decl, aliasName, cls }: Site): void => {
     const field = isPropertyDeclaration(decl) ? decl : undefined;
-    noteHolder(sourceFile, aliasName, { owner: cls && emittedClassName(cls), field });
+    noteHolder(sourceFile, aliasName, {
+      owner: cls && emittedClassName(cls),
+      field,
+    });
     placed.add(decl);
   };
   const holdsOneFunction = (site: Site, reference: FunctionReference): boolean => {

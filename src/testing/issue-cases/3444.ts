@@ -10,7 +10,6 @@ export function t(x: f32): f32 { gv = vec3(1., 2., 3.); gv[wy(1)] += 7.; return 
 `,
       call: { fn: 't', args: [0] },
       want: 9,
-      now: { value: [47] },
       wantByReading:
         'TypeScript has no vec3: a vector is a value (OD-5), so the left side is read before the index.',
     },

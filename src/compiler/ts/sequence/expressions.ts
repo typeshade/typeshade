@@ -3,7 +3,8 @@ import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { argumentsOf, type Child } from './arguments.js';
 import { hasLateDefault, withDefaults, givenOf, writtenByDefaults } from './late-defaults.js';
-import { indexParts, readsAnOldObject } from './old-objects.js';
+import { indexParts } from './old-objects.js';
+import { readsAnOldObject } from './old-reads.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
 import {
@@ -33,7 +34,7 @@ function seqList(
     fn,
   );
   return children.map((c, i) => {
-    if (c.keptObject) return keepObject(seqPlace(c.expr, out, fn, NONE), out, fn);
+    if (c.keptObject) return keepObject(seqObject(c.expr, out, fn), out, fn);
     if (c.givenBack) return seqGivenBack(c, c.givenBack, later[i]!, out, fn);
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
@@ -41,6 +42,9 @@ function seqList(
     return r;
   });
 }
+
+const seqObject = (e: Expr, out: Stmt[], fn: Fn): Expr =>
+  readsAnOldObject(e, fn) ? seqExpr(e, out, false, fn) : seqPlace(e, out, fn, NONE);
 
 function seqArguments(children: readonly Child[], out: Stmt[], fn: Fn): Expr[] {
   if (!hasLateDefault(children)) return seqList(children, out, fn);

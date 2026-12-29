@@ -7,15 +7,12 @@ import { type LoweringScope } from '../../context.js';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { classExtends, keywordAccessVia, memberDeclarationInChain } from '../../class-names.js';
-import {
-  accessorFnName,
-  emittedMemberName,
-  isPrivateName,
-} from '../../class-names/member-names.js';
+import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import { keywordAccessOf, type KeywordAccess } from '../../class-names/member-modifiers.js';
 import { privateOwner } from '../../class-names/private-owner.js';
 import { staticFieldDeclaration } from '../../class-names/static-fields.js';
-import { classFunctionOf, methodFnName } from '../class-methods/model.js';
+import { classFunctionOf } from '../class-methods/model.js';
+import { accessorFnName, methodFnName, sourceFileOf } from '../../joined-names.js';
 import type { ClassFunction } from '../class-methods/model.js';
 import { memberSiteOf } from '../../structs/field-function.js';
 import { declaringClassOf } from '../class-methods/model.js';
@@ -182,10 +179,12 @@ export function memberFunctionOf(
   role: 'method' | 'get' | 'set',
   scope: LoweringScope,
 ): { decl: FuncDecl; cf: ClassFunction } | undefined {
+  const sourceFile = sourceFileOf(scope.calleeTable());
+  if (sourceFile === undefined) return undefined;
   const fn =
     role === 'method'
-      ? methodFnName(struct, emittedMemberName(written))
-      : accessorFnName(struct, role, written);
+      ? methodFnName(sourceFile, struct, emittedMemberName(written))
+      : accessorFnName(sourceFile, struct, role, written);
   const decl = emittedCallee(scope, fn);
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf === undefined) return undefined;
