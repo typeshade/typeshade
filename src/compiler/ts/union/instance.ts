@@ -4,7 +4,7 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { maskWhere } from './classes.js';
 import { readingOf } from './read.js';
-import { tagIn } from './test.js';
+import { tagIn } from './key-test.js';
 import { unionMembers, unionTagCount } from './registry.js';
 
 export function unionInstanceOf(

@@ -14760,9 +14760,24 @@ return x; }` needs no `return` after it. The lowering ends such a function with 
 zero value of the result, because Tint reads `for (…; true; …)` at the end of a function as a loop
 that can fall through. A loop that a constant leaves with no exit (`while (true) { if (false) {
 return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected",
-as it did before for such a loop with a `return` after it. A subclass may declare a key field with
-fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same
-key from it.
+as it did before for such a loop with a `return` after it. A discriminant that holds one of several
+keys, `kind: 'a' | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so
+after that test fails `u` may still be either member, as in TypeScript. A test and a `switch` take
+each operand, `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that
+makes the object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may
+give `undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a
+name and a path of fields from it are narrowed. A subclass or an interface may declare a key field
+with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read
+the same key from it, and a test of the field tells such members apart where the object cannot hold
+another key. With a `declare` field, a base whose method or accessor writes the field, a generic
+function or class that writes a field of that name, or an object literal that gives the field a
+value other than one of the fewer keys, the test reads the base's keys. A discriminant that may hold
+no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the same way, but only while
+`u` is not narrowed: after `u.kind === 'c'` fails and leaves one member, `u.kind === 'a'` on such a
+key is refused. One that a getter gives, or one of a union type, is read in its member alone: where
+the member may hold the key, `u.kind === 'a'` is refused, and `u instanceof C` comes first. So is
+any test of a discriminant whose getter writes a value or logs one, because the test does not run
+the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

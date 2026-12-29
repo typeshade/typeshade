@@ -17,7 +17,7 @@ import { fullMask } from './classes.js';
 import { withUnionTag } from './coerce.js';
 import { numberKind } from './mix.js';
 import { unionAbsence, unionMembers, unionSlotName, unionT, unionTagCount } from './registry.js';
-import { tagIn } from './test.js';
+import { tagIn } from './key-test.js';
 
 const isThere = (union: Expr): Expr =>
   tagIn(union, fullMask(unionMembers(union.type)!.length), unionTagCount(union.type));
