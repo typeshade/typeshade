@@ -50,7 +50,12 @@ export class DependenceState {
   }
 
   leaving(end: DependenceState): DependenceState {
-    return new DependenceState(this.variables, end.module, end.places, end.bindings);
+    return new DependenceState(
+      this.variables,
+      new Map(end.module),
+      new Map(end.places),
+      new Map(end.bindings),
+    );
   }
 
   key(): string {

@@ -10,6 +10,12 @@ export interface Dependence {
   readonly stored: Names;
 }
 
+interface CallResult {
+  readonly names: Names;
+  readonly stored: Names;
+  readonly end: DependenceState;
+}
+
 interface Run {
   state: DependenceState;
   readonly left: DependenceState[];
@@ -37,6 +43,7 @@ export class AdjointDependence {
   private readonly privates: Names;
   private readonly fixed: Names;
   private readonly known = new Map<string, Dependence>();
+  private readonly results = new Map<string, CallResult>();
   private readonly running = new Set<string>();
   private stored = new Set<string>();
 
@@ -236,13 +243,32 @@ export class AdjointDependence {
       return all;
     }
     const given = new Map(f.params.map((p, i) => [p.name, args[i] ?? new Set<string>()]));
-    const { names, end } = this.runs(f, given, run.state, guards);
+    const { names, end } = this.result(f, given, run.state, guards);
     run.state = run.state.leaving(end);
     f.params.forEach((p, i) => {
       if (p.mode === 'inout' || p.mode === 'out')
         this.write(e.args[i]!, new Set(end.ofVariable(p.name)), run, guards, false);
     });
-    return names;
+    return new Set(names);
+  }
+
+  private result(
+    f: FuncDecl,
+    args: Map<string, Names>,
+    caller: DependenceState,
+    guards: Names,
+  ): CallResult {
+    const key = `${f.name}(${[...guards].sort().join()})${caller.entering(args).key()}`;
+    let result = this.results.get(key);
+    if (result === undefined) {
+      const outer = this.stored;
+      this.stored = new Set();
+      result = { ...this.runs(f, args, caller, guards), stored: this.stored };
+      this.stored = outer;
+      this.results.set(key, result);
+    }
+    addAll(this.stored, result.stored);
+    return result;
   }
 
   private isOfItsArguments(f: FuncDecl): boolean {
