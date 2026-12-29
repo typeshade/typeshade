@@ -2,6 +2,7 @@
 import type { Backend } from '../backend.js';
 import { isBuiltinCall } from '../builtin-ids.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
+import { ioAttrOf } from '../ir/entry-io.js';
 import { stageOf } from '../ir/index.js';
 import { isMade } from '../ir/made.js';
 import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
@@ -36,9 +37,18 @@ function declaredNames(m: ModuleDecl, target: SpellTarget, withFields: boolean):
   }
   if (target === 'glsl' && withFields) {
     for (const f of m.funcs) for (const name of entryFieldNames(m, f)) names.add(name);
+    for (const name of entryInputNames(m)) names.add(name);
     for (const name of looseFieldNames(m)) names.add(name);
   }
   return names;
+}
+
+function entryInputNames(m: ModuleDecl): string[] {
+  return m.funcs
+    .filter((f) => stageOf(f) !== undefined)
+    .flatMap((f) => f.params)
+    .filter((p) => p.type.kind !== 'struct' && ioAttrOf(p).builtin === undefined)
+    .map((p) => p.name);
 }
 
 function spelledNames(plan: TargetSpellings, written: ReadonlySet<string>): string[] {

@@ -557,6 +557,26 @@ describe('renameMadeFunctions', () => {
   });
 });
 
+const CELL_HELPER = `"use typeshade";
+function c(start: f32): f32 {
+  let k = start;
+  const add = (a: f32): f32 => { k += a; return k; };
+  const g = add;
+  return g(1) + add(2);
+}
+@fragment export function fs(c_add_cells_f32_at: location<0, f32>): vec4 {
+  return vec4(c(c_add_cells_f32_at), 0, 0, 1);
+}`;
+
+describe('a function that a pass makes and an entry input that takes no struct', () => {
+  it('gives way to the input in GLSL, which declares both as globals (#3186)', () => {
+    const { glsl } = bothTake(CELL_HELPER).result;
+    expect(glsl!.fragment).toContain('in float c_add_cells_f32_at;');
+    expect(glsl!.fragment).toContain('float c_add_cells_f32_at_(');
+    expect(declaredTwice(glsl!.fragment)).toEqual([]);
+  });
+});
+
 const WAVES = 'sin(x*2.+1.)*cos(x*3.+2.)+sin(x*5.+x*4.)*cos(x*7.+6.)+sqrt(x*x+9.)*(x+3.)*(x+5.)';
 const OUTLINED = `"use typeshade";
 interface V { pos: builtin<"position">; _flow1_shared: location<0, f32>; }
