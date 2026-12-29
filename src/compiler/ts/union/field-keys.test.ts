@@ -67,3 +67,58 @@ describe.each([
     runsAsTypeScript(program(make, `if (u instanceof ${member}) { return ${read}; } return 3.;`));
   });
 });
+
+const WRITING = `"use typeshade";
+let n: f32 = 0.;
+class Other { kind: 'c' = 'c'; q: f32 = 6.; }
+function bump(): void { n += 1.; }
+function twice(v: f32): f32 { return v * 2.; }
+`;
+
+const got = (body: string, make = 'class G extends Base {}', test: string): string => `${WRITING}
+class Base { v: f32 = 1.; p: f32 = 5.; get kind(): 'a' | 'b' { ${body} } }
+${make}
+function g(x: f32): G | Other { if (x > 1.) { return new Other(); } return new G(); }
+export function f(x: f32): f32 { const u = g(x); ${test} }
+`;
+
+const READ_AFTER = `const r = u.kind === 'c' ? u.q : u.p; return r + 10. * n;`;
+
+describe('a test that does not run a getter', () => {
+  it.each([
+    ['reads a field', `return this.v > 0. ? 'a' : 'b';`],
+    ['writes a local', `let t = this.v; t += 1.; return t > 0. ? 'a' : 'b';`],
+    ['calls a function that writes nothing', `return twice(this.v) > 0. ? 'a' : 'b';`],
+  ])('is taken when the getter %s', (_, body) => {
+    runsAsTypeScript(got(body, undefined, READ_AFTER));
+  });
+
+  const refused = `"u" is "G | Other" here, and ".kind" needs one of its members. Test it first, "if (u instanceof G)" or "if (u instanceof Other)".`;
+
+  it.each([
+    ['writes a module variable', `n += 1.; return 'a';`, READ_AFTER],
+    ['calls a function that writes', `bump(); return 'a';`, READ_AFTER],
+    ['writes its object', `this.v += 1.; return 'a';`, READ_AFTER],
+    ['logs', `console.log(this.v); return 'a';`, READ_AFTER],
+    ['writes, under !==', `bump(); return 'a';`, `return u.kind !== 'c' ? u.p + n : u.q;`],
+    [
+      'writes, in a switch',
+      `bump(); return 'a';`,
+      `switch (u.kind) { case 'c': return u.q; default: return u.p + n; }`,
+    ],
+  ])('is refused when the getter %s', (_, body, test) => {
+    bothRefuse(got(body, undefined, test), 'TS8003', refused);
+  });
+
+  it('is refused when a subclass overrides the getter with one that writes', () => {
+    bothRefuse(
+      got(
+        `return 'a';`,
+        `class G extends Base { override get kind(): 'a' | 'b' { n += 1.; return 'a'; } }`,
+        READ_AFTER,
+      ),
+      'TS8003',
+      refused,
+    );
+  });
+});

@@ -16,6 +16,7 @@ import { labelsHeld, skip, switchScrutinee } from './condition.js';
 import { either, heldTest } from './key-test.js';
 import { storedReadingOf, refuseUnionUse } from './read.js';
 import { unionMembers } from './registry.js';
+import { noteGetterTest } from './getter-tests.js';
 import { isTestable, type Held } from './held.js';
 
 interface Label {
@@ -103,6 +104,7 @@ export function lowerUnionSwitch(
     refuseUnionUse(value, scrutinee.operand, sourceFile, scope, diagnostics);
     return undefined;
   }
+  if (scrutinee.kind === 'field') noteGetterTest(value, name, scrutinee.operand, sourceFile, scope);
   if (refused) return undefined;
   const indexLit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
   const scrut: Expr = byKey

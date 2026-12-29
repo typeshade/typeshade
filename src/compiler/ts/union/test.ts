@@ -11,6 +11,7 @@ import { once } from '../lower/optional-values/operands.js';
 import { fullMask } from './classes.js';
 import { heldTest, tagIn } from './key-test.js';
 import { peek } from '../lower/peek.js';
+import { noteGetterTest } from './getter-tests.js';
 import { discriminantTest, tagTest, isEquality, typeofWord } from './condition.js';
 import { storedReadingOf, refuseUnionUse } from './read.js';
 import { unionMembers, unionTagCount } from './registry.js';
@@ -47,6 +48,7 @@ export function lowerUnionTest(
     refuseUnionUse(value, operand, sourceFile, scope, diagnostics);
     return undefined;
   }
+  if (field) noteGetterTest(value, field.name, operand, sourceFile, scope);
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   return heldTest(settled, test.held, field, isUnequal(node), scope);
