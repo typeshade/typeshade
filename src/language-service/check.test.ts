@@ -9,7 +9,8 @@ import type { Diagnostic } from 'typescript/sync';
 import { withInMemoryProject } from '../compiler/ts/program/in-memory-program.js';
 import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { SHADE_DTS } from './ambient.js';
-import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
+import { checkAndCompile, checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
+import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from './service.js';
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -253,4 +254,30 @@ export function g(x: f32): f32 {
     expect(both.files).toEqual(['app.shade.ts', 'lib/util.shade.ts']);
     expect(both.errors).toBe(1);
   });
+});
+
+describe('checkAndCompile', () => {
+  const LIB = '"use typeshade";\nexport function twice(x: f32): f32 { return x * 2.; }\n';
+  const programOf = (body: string): CheckDocument => ({
+    path: 'a.shade.ts',
+    uri: '/p/a.shade.ts',
+    text: `"use typeshade";\nimport { twice } from "./lib.shade.ts";\n@fragment export function fs(uv: location<0, vec2>): vec4 { return ${body}; }\n`,
+  });
+  const readDocument = (uri: string): string | undefined =>
+    uri === '/p/lib.shade.ts' ? LIB : undefined;
+
+  it.each(['vec4(twice(uv.x), 0., 0., 1.)', 'vec4(twice(uv), 0., 0., 1.)'])(
+    'gives the report of the check and the compile of the document, not of an import: %s',
+    (body) => {
+      const doc = programOf(body);
+      const service = createTypeshadeLanguageService({ readDocument });
+      const { report, compiled } = checkAndCompile(service, doc, { readDocument });
+      const alone = compile(doc.text, { fileName: doc.uri, readDocument });
+      expect(report).toEqual(checkDocuments([doc], { readDocument }));
+      expect(report.files).toEqual(['a.shade.ts', 'lib.shade.ts']);
+      expect(compiled.module).toEqual(alone.module);
+      expect(compiled.wgsl).toEqual(alone.wgsl);
+      expect(compiled.diagnostics).toEqual(alone.diagnostics);
+    },
+  );
 });
