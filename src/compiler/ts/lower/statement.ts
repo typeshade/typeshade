@@ -91,7 +91,7 @@ export function lowerStatements(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  return scope.withBlockFunctions(statements, () => {
+  return scope.withBlockFunctions(statements[0]?.parent, () => {
     const out: Stmt[] = [];
     for (const stmt of statements) {
       const lowered = lowerStatement(stmt, sourceFile, scope, diagnostics);

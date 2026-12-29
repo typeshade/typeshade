@@ -15,8 +15,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [0] },
-      want: 5,
-      now: { value: [8] },
+      want: { refused: ['typeshade TS8099'] },
     },
     nestedObject: {
       source: `"use typeshade";
@@ -32,8 +31,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [0] },
-      want: 5,
-      now: { value: [8] },
+      want: { refused: ['typeshade TS8099'] },
     },
     wholeObjectReplaced: {
       source: `"use typeshade";
@@ -48,8 +46,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [0] },
-      want: 5,
-      now: { value: [3] },
+      want: { refused: ['typeshade TS8099'] },
     },
     inALoop: {
       source: `"use typeshade";
@@ -68,8 +65,7 @@ export function f(x: f32): f32 {
   return t;
 }`,
       call: { fn: 'f', args: [0] },
-      want: 10,
-      now: { value: [16] },
+      want: { refused: ['typeshade TS8099'] },
     },
     abstractMethod: {
       source: `"use typeshade";
@@ -87,8 +83,7 @@ export function f(x: f32): f32 {
   return b.go();
 }`,
       call: { fn: 'f', args: [0] },
-      want: 5,
-      now: { value: [8] },
+      want: { refused: ['typeshade TS8099'] },
     },
     abstractMethodAndACallThatReplaces: {
       source: `"use typeshade";
@@ -107,8 +102,7 @@ export function f(x: f32): f32 {
   return b.go();
 }`,
       call: { fn: 'f', args: [0] },
-      want: 5,
-      now: { value: [8] },
+      want: { refused: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

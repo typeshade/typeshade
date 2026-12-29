@@ -10,7 +10,7 @@ export function instructionsFor(compiler: string): string {
       'before moving on. Use `docs` to find the TypeShade name for a type, builtin function, ' +
       'attribute or builtin id instead of guessing a GLSL or HLSL spelling. Use `run` to test ' +
       'a helper or an entry point on the CPU with concrete inputs. Use `explain` to see which ' +
-      'loops and functions of a slow shader run most.',
+      'loops and functions of a slow shader run most and compute most.',
     'Lines and columns are 1-based. Paths are relative to the workspace root.',
   ].join('\n\n');
 }

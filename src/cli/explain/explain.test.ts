@@ -101,6 +101,16 @@ interface Sized {
   }[];
 }
 
+const ADDED = new Set([
+  'operations',
+  'noSourceLineOperations',
+  'operationsInOneTurn',
+  'writtenOperations',
+]);
+
+const parsedWithoutOperations = (json: string): unknown =>
+  JSON.parse(json, (key, value: unknown) => (ADDED.has(key) ? undefined : value));
+
 describe('typeshade explain', () => {
   it('finds the costly helper and the loops of the program of the issue', () => {
     const { status, stdout, stderr } = run(['explain', 'src/map.shade.ts'], FILES);
@@ -110,20 +120,22 @@ describe('typeshade explain', () => {
 
       fs, @fragment, line 15
 
-                                                WGSL  GLSL
-        characters in the functions it reaches   989   871
-        texture reads in one run, at least         0     0
-        texture reads in one run, at most          0     0
+                                                as written   WGSL   GLSL
+        math calls in one run, at most                7340   7340   7340
+        arithmetic in one run, at most               27748  27748  27748
+        characters in the functions it reaches                989    871
+        texture reads in one run, at least                      0      0
+        texture reads in one run, at most                       0      0
 
-        loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
-        line 11     12                3204  1 loop  1 loop  more than 8 turns
-        line 19   2000                2000  1 loop  1 loop  more than 8 turns
-        line 17    264                 264  1 loop  1 loop  more than 8 turns
+        loops    turns  at most in one run  math calls in one turn  arithmetic in one turn    WGSL    GLSL  why it stays a loop
+        line 17    264                 264                      20                      74  1 loop  1 loop  more than 8 turns
+        line 11     12                3204                       1                       5  1 loop  1 loop  more than 8 turns
+        line 19   2000                2000                       1                       4  1 loop  1 loop  more than 8 turns
 
-        functions             line  at most in one run      WGSL      GLSL  called at line    in the text
-        resolveColour            6                 267  508  51%  456  52%  17, 18 (3 times)  1 function
-        fs                      15                   1  481  49%  415  48%  the entry         1 function
-        no source line known                              0   0%    0   0%
+        functions             line  at most in one run  math calls  arithmetic      WGSL      GLSL  called at line    in the text
+        resolveColour            6                 267        5340       18423  508  51%  456  52%  17, 18 (3 times)  1 function
+        fs                      15                   1        2000        9325  481  49%  415  48%  the entry         1 function
+        no source line known                                     0           0    0   0%    0   0%
 
       A generic function, a member of a generic class and a function that takes a function are not listed when nothing calls them, because the compiled program does not hold them.
 
@@ -141,22 +153,25 @@ describe('typeshade explain', () => {
 
         GLSL cannot hold this entry: backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad
 
-                                                WGSL
-        characters in the functions it reaches   606
-        texture reads in one run, at least         1
-        texture reads in one run, at most          1
+                                                as written  WGSL
+        math calls, unknown loops once                  3+    3+
+        arithmetic, unknown loops once                 53+   45+
+        characters in the functions it reaches               606
+        texture reads in one run, at least                     1
+        texture reads in one run, at most                      1
 
-        loops                           turns  at most in one run         WGSL  why it stays a loop
-        line 3 of src/lib.shade.ts *       12             unknown       1 loop  more than 8 turns
-        line 5 of src/lib.shade.ts          3             unknown  written out
-        line 8                        unknown             unknown       1 loop  the compiler cannot count its turns
+        loops                           turns  at most in one run  math calls in one turn  arithmetic in one turn         WGSL  why it stays a loop
+        line 8                        unknown             unknown                       3                      45       1 loop  the compiler cannot count its turns
+        line 3 of src/lib.shade.ts *       12             unknown                       0                       3       1 loop  more than 8 turns
+        line 5 of src/lib.shade.ts          3             unknown                       -                       -  written out
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        functions                                  line  at most in one run      WGSL  called at line         in the text
-        fs                                            6                   1  238  39%  the entry              1 function
-        noise                     2 of src/lib.shade.ts             unknown  197  33%  8                      1 function
-        (arrow function, line 3)  3 of src/lib.shade.ts             unknown   10   2%  3 of src/lib.shade.ts  1 call site inlined
-        no source line known                                                 161  27%
+        no source line known has the most operations: the compiler wrote that code, or shared it with a function that this entry does not reach
+        functions                                  line  at most in one run  math calls  arithmetic      WGSL  called at line         in the text
+        (arrow function, line 3)  3 of src/lib.shade.ts             unknown           0         12+   10   2%  3 of src/lib.shade.ts  1 call site inlined
+        noise                     2 of src/lib.shade.ts             unknown          3+          5+  197  33%  8                      1 function
+        fs                                            6                   1           0          3+  238  39%  the entry              1 function
+        no source line known                                                          0         25+  161  27%
 
         unknown, line 8: the compiler cannot count its turns
 
@@ -164,21 +179,26 @@ describe('typeshade explain', () => {
 
         GLSL cannot hold this entry: backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad
 
-                                                WGSL
-        characters in the functions it reaches   483
-        texture reads in one run, at least         0
-        texture reads in one run, at most          0
+                                                as written  WGSL
+        math calls in one run, at most                   3     3
+        arithmetic in one run, at most                  50    42
+        characters in the functions it reaches               483
+        texture reads in one run, at least                     0
+        texture reads in one run, at most                      0
 
-        loops                         turns  at most in one run         WGSL  why it stays a loop
-        line 3 of src/lib.shade.ts *     12                  12       1 loop  more than 8 turns
-        line 5 of src/lib.shade.ts        3                   3  written out
+        loops                         turns  at most in one run  math calls in one turn  arithmetic in one turn         WGSL  why it stays a loop
+        line 3 of src/lib.shade.ts *     12                  12                       0                       3       1 loop  more than 8 turns
+        line 5 of src/lib.shade.ts        3                   3                       -                       -  written out
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        functions                                  line  at most in one run      WGSL  called at line         in the text
-        noise                     2 of src/lib.shade.ts                   1  197  41%  12                     1 function
-        cs                                           12                   1  115  24%  the entry              1 function
-        (arrow function, line 3)  3 of src/lib.shade.ts                  12   10   2%  3 of src/lib.shade.ts  1 call site inlined
-        no source line known                                                 161  33%
+        no source line known has the most operations: the compiler wrote that code, or shared it with a function that this entry does not reach
+        functions                                  line  at most in one run  math calls  arithmetic      WGSL  called at line         in the text
+        (arrow function, line 3)  3 of src/lib.shade.ts                  12           0          12   10   2%  3 of src/lib.shade.ts  1 call site inlined
+        noise                     2 of src/lib.shade.ts                   1           3           5  197  41%  12                     1 function
+        cs                                           12                   1           0           0  115  24%  the entry              1 function
+        no source line known                                                          0          25  161  33%
+
+      + after a number: a loop whose turns are unknown, or a recursion, counts as one turn, so the number is neither a maximum nor a minimum
 
       not reported yet: total, line 13, a function that a host calls as a kernel
 
@@ -197,7 +217,7 @@ describe('typeshade explain', () => {
   it('gives the same record as JSON with a version', () => {
     const { status, stdout } = run(['explain', '--format=json', 'src/map.shade.ts'], FILES);
     expect(status).toBe(0);
-    const report = JSON.parse(stdout) as {
+    const report = parsedWithoutOperations(stdout) as {
       version: number;
       files: { entries: { wgsl: Sized; glsl: Sized }[] }[];
     };
@@ -345,8 +365,9 @@ describe('typeshade explain', () => {
 
   it('gives null for unknown in JSON, with the line and the reason', () => {
     const { stdout } = run(['explain', '--format', 'json', 'src/mixed.shade.ts'], FILES);
-    const [file] = (JSON.parse(stdout) as { files: { entries: Record<string, unknown>[] }[] })
-      .files;
+    const [file] = (
+      parsedWithoutOperations(stdout) as { files: { entries: Record<string, unknown>[] }[] }
+    ).files;
     expect(file).toMatchInlineSnapshot(`
       {
         "entries": [
@@ -675,14 +696,16 @@ export function fs(p: builtin<"position">): vec4 {
     expect(new Set(arrows.map((f) => f.characters)).size).toBe(2);
     const { stdout } = run(['explain', 'a.shade.ts'], files);
     const shown = [
-      ...stdout.matchAll(/^  \(arrow function, line 6\) +6 +4 +(\d+) +\d+% +(\d+) /gm),
+      ...stdout.matchAll(/^  \(arrow function, line 6\) +6 +4 +\d+ +\d+ +(\d+) +\d+% +(\d+) /gm),
     ];
-    expect(shown.map((m) => [Number(m[1]), Number(m[2])])).toEqual(
-      arrows.map((f) => [f.characters, glsl.functions.find((g) => g.id === f.id)!.characters]),
+    expect(shown.map((m) => [Number(m[1]), Number(m[2])]).sort()).toEqual(
+      arrows
+        .map((f) => [f.characters, glsl.functions.find((g) => g.id === f.id)!.characters])
+        .sort(),
     );
     expect(stdout.match(/^  line 7 +\d+ +\d+ .*$/gm)).toEqual([
-      expect.stringMatching(/^  line 7 +20 +20 +1 loop +1 loop /),
-      expect.stringMatching(/^  line 7 +9 +9 +1 loop +1 loop /),
+      expect.stringMatching(/^  line 7 +20 +20 +\d+ +\d+ +1 loop +1 loop /),
+      expect.stringMatching(/^  line 7 +9 +9 +\d+ +\d+ +1 loop +1 loop /),
     ]);
   });
 
@@ -791,5 +814,89 @@ export function fs(): vec4 { return vec4(${names.map((n) => `${n}(1.)`).join(' +
   it('is in the help text, which says that a driver may still unroll a loop', () => {
     expect(USAGE).toContain('typeshade explain [--format <text|json>] [--driver fxc] <paths...>');
     expect(USAGE).toContain('a driver may still unroll a loop that TypeShade keeps');
+  });
+});
+
+const TWO_LOOPS = `"use typeshade";
+function cheap(v: vec3): vec3 { return abs(v) + v; }
+function costly(v: vec3): vec3 { return cos(sin(v)) / (1. + exp(v)); }
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  let a = vec3(uv, 1.);
+  for (let i = 0; i < 100; i++) { a = cheap(a) * 0.5; }
+  for (let i = 0; i < 100; i++) { a = costly(a); }
+  return vec4(a, 1.);
+}
+`;
+
+describe('the operations in the report of typeshade explain', () => {
+  const files = { '/p/a.shade.ts': TWO_LOOPS };
+  const json = () => JSON.parse(run(['explain', '--format', 'json', 'a.shade.ts'], files).stdout);
+
+  it('gives the entry as written and as emitted, and each function and loop', () => {
+    const { stdout } = run(['explain', 'a.shade.ts'], files);
+    expect(stdout).toMatch(/^ +as written +WGSL +GLSL$/m);
+    expect(stdout).toMatch(/^ {2}math calls in one run, at most +400 +400 +400$/m);
+    expect(stdout).toMatch(/^ {2}arithmetic in one run, at most +802 +802 +802$/m);
+    expect(stdout).toMatch(/^ {2}fs +5 +1 +0 +502 /m);
+    expect(stdout).toMatch(/^ {2}costly +3 +100 +300 +200 /m);
+    expect(stdout).toMatch(/^ {2}cheap +2 +100 +100 +100 /m);
+    expect(stdout).toMatch(/^ {2}line 8 +100 +100 +3 +4 +1 loop/m);
+    expect(stdout.indexOf('  fs  ')).toBeLessThan(stdout.indexOf('  costly  '));
+    expect(stdout.indexOf('  line 8 ')).toBeLessThan(stdout.indexOf('  line 7 '));
+  });
+
+  it('gives each number of the JSON with its value, its loops counted once and its reasons', () => {
+    const entry = json().files[0].entries[0];
+    const count = (value: number) => ({ value, countedOnce: [], unknown: [] });
+    const both = (math: number, arithmetic: number) => ({
+      mathCalls: count(math),
+      arithmetic: count(arithmetic),
+    });
+    expect(json().version).toBe(1);
+    expect(entry.writtenOperations).toEqual(both(400, 802));
+    expect(entry.wgsl.operations).toEqual(both(400, 802));
+    expect(entry.wgsl.noSourceLineOperations).toEqual(both(0, 0));
+    expect(entry.wgsl.functions.map((f: { operations: object }) => f.operations)).toContainEqual(
+      both(300, 200),
+    );
+    expect(
+      entry.wgsl.loops.map((l: { operationsInOneTurn: object }) => l.operationsInOneTurn),
+    ).toEqual([both(1, 4), both(3, 4)]);
+  });
+
+  it('keeps the order of the fields of the JSON, with each new field after them', () => {
+    const entry = json().files[0].entries[0];
+    expect(Object.keys(entry)).toEqual([
+      'id',
+      'name',
+      'file',
+      'line',
+      'stage',
+      'wgsl',
+      'glsl',
+      'writtenOperations',
+    ]);
+    expect(Object.keys(entry.wgsl)).toEqual([
+      'characters',
+      'noSourceLine',
+      'textureReads',
+      'loops',
+      'functions',
+      'operations',
+      'noSourceLineOperations',
+    ]);
+    expect(Object.keys(entry.wgsl.functions[0]).at(-1)).toBe('operations');
+    expect(Object.keys(entry.wgsl.loops[0]).at(-1)).toBe('operationsInOneTurn');
+    expect(entry.wgsl.functions.map((f: { name: string }) => f.name)).toEqual([
+      'fs',
+      'costly',
+      'cheap',
+    ]);
+  });
+
+  it('says in the help that the order of the operations is not the order of GPU time', () => {
+    expect(USAGE).toMatch(/math calls and\s+arithmetic/);
+    expect(USAGE).toMatch(/not the order of the time on a\s+GPU/);
   });
 });

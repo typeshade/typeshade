@@ -91,13 +91,20 @@ change.
 
 explain reports, for each entry of a file and for WGSL and GLSL, the loops with
 their turns and why each stays a loop, and how often each function runs at most
-in one run of the entry, with the lines that call it. It also gives the characters
-that each function adds to the emitted text, before any minifier; inlined text
-belongs to the function that holds it in the source. For the texture reads of one
-run it gives two bounds, at least and at most. A number that the compiler does not
-have is "unknown", with its line and reason. The report gives no milliseconds, except
-the link time that --driver asks for, and it gives no advice:
-a driver may still unroll a loop that TypeShade keeps.
+in one run of the entry, with the lines that call it. It counts math calls and
+arithmetic: of the entry as written and as emitted, of each function and of one
+turn of each loop. An operation on a vector counts as one, every branch counts as
+taken, and a "+" marks a number that counts a loop with unknown turns, or a
+recursion, once. The order of the operations is not the order of the time on a
+GPU: a driver compiles the text again, and a branch that a uniform turns off
+counts too.
+
+It also gives the characters that each function adds to the emitted text, before
+any minifier; inlined text belongs to the function that holds it in the source.
+For the texture reads of one run it gives two bounds, at least and at most. A
+number that the compiler does not have is "unknown", with its line and reason. The
+report gives no milliseconds, except the link time that --driver asks for, and it
+gives no advice: a driver may still unroll a loop that TypeShade keeps.
 
 With --driver fxc, on Windows with Microsoft Edge, explain also links each @fragment
 entry as WebGL2 does there, through Direct3D 11. It gives the link time on this
