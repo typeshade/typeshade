@@ -41,8 +41,12 @@ export function typescriptModule(
   return exports;
 }
 
-export const typescriptValue = (source: string, fn = 'f', args: readonly number[] = []): number =>
-  typescriptModule(source)[fn]!(...args) as number;
+export const typescriptValue = (
+  source: string,
+  fn = 'f',
+  args: readonly number[] = [],
+  shims: Readonly<Record<string, unknown>> = {},
+): number => typescriptModule(source, shims)[fn]!(...args) as number;
 
 export function takesAsTypeScript(
   source: string,
@@ -50,10 +54,21 @@ export function takesAsTypeScript(
   args: readonly number[],
   want: number,
   allowedWarnings: readonly string[] = [],
+  shims: Readonly<Record<string, unknown>> = {},
 ): BothHalves {
   const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING, ...allowedWarnings] });
-  const host = typescriptValue(source, fn, args);
+  const host = typescriptValue(source, fn, args, shims);
   if (!Object.is(host, want)) throw new Error(`TypeScript gives ${host}, not ${want}`);
+  givesOnEachEngine(halves, fn, args, want);
+  return halves;
+}
+
+export function givesOnEachEngine(
+  halves: BothHalves,
+  fn: string,
+  args: readonly number[],
+  want: number,
+): void {
   for (const level of LEVELS) {
     const module = optimizeAt(halves.result.module!, level);
     for (const [engine, run] of [
@@ -64,7 +79,6 @@ export function takesAsTypeScript(
       if (!Object.is(got, want)) throw new Error(`${level} ${engine} gives ${got}, not ${want}`);
     }
   }
-  return halves;
 }
 
 export function agreesWithTypeScript(

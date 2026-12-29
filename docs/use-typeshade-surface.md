@@ -9525,6 +9525,10 @@ the loop reaches it is read with the write:
   array itself, and the function writes its elements (§70). The name may be a parameter of function
   type, and the function that has it may be of any kind but a setter.
 
+A callback that puts another array in place, `xs = […]` or a call of a function that does so, does
+not change the walk: the method goes on over the array from before. Where the callback also writes
+an element of the array, the call is `TS8099`, not supported yet.
+
 An index on the way to the array, `cells[k].xs.some(…)`, is read once before the loop, as
 TypeScript reads the receiver once.
 
@@ -10178,6 +10182,7 @@ is a type error at the host's own line.
 | an `enum`                                    | its members as values, and a type of their numbers           |
 | a `class` (§26)                              | `export declare class C { constructor(…); … }`, a value      |
 | an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`      |
+| a `type` that names a struct with a host value, an instance of a generic class included | `export type T = S` where the view declares `S`, else `export type T = { … }` (Rule 4.2) |
 | a compute entry                              | `export declare function e(bindings, workgroups): Promise<void>` (§67) |
 | a full-screen fragment entry                 | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67) |
 | a kernel function (§65)                      | `export declare function k(…): Promise<R>`                   |
@@ -13733,7 +13738,9 @@ calls assigns the array, the loop goes on over the array from before. It is refu
 also writes an element and does not leave the loop, or, in a loop over objects, where any path
 of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
-writes an element. A loop name over objects that
+writes an element. An array method whose callback replaces the array goes on over the array from
+before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
+`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 

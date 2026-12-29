@@ -85,7 +85,7 @@ export function g(p: P_f32): P_f32 { return new P<f32>(p.a + 1.); }`;
     expect(compile(source).wgsl!.match(/struct \w+/g)).toEqual(['struct P_f32']);
     expect(
       hostFace(source, { fileName: '/app/m.shade.ts', runtime: 'typeshade/runtime' }).view,
-    ).toContain('export interface P_f32');
+    ).toContain('export type P_f32 = { a: f32 };');
   });
 
   it('keeps apart an instance and an object type with its name', () => {

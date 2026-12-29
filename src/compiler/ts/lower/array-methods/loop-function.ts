@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, i32T, u32T, voidT } from '../../../../core/ir/types.js';
 import { lowerScalarCast } from '../../numeric.js';
+import { walkingByMethod } from '../../sequence/moved.js';
 import { I32_MAX } from './loop-limits.js';
 
 export type Method =
@@ -26,6 +27,8 @@ export function loopFunction(
     readonly accName: string | undefined;
     readonly fixedLength: Expr | undefined;
     readonly kernel?: boolean;
+    readonly shown: string;
+    readonly span: Stmt['span'];
     readonly through?: readonly { readonly name: string; readonly type: ShaderType }[];
   },
 ): FuncDecl {
@@ -50,7 +53,7 @@ export function loopFunction(
     ],
     declRef: f,
   });
-  const loop = (from: number, body: Stmt[]): Stmt => ({
+  const counting = (from: number, body: Stmt[]): Stmt => ({
     s: 'for',
     init: { s: 'var', name: o.counter, type: counterT, init: lit(counterT, from) },
     cond: { op: 'compare', type: boolT, cop: '<', a: i, b: bound },
@@ -64,6 +67,12 @@ export function loopFunction(
       ? { counted: { name: o.counter, op: 'add' as const, step: 1, start: from } }
       : {}),
   });
+  const loop = (from: number, body: Stmt[]): Stmt => {
+    const s = counting(from, body);
+    if (o.kernel === true) return s;
+    const { shown, span } = o;
+    return walkingByMethod(s, arrayIn, { shown, captured: caps.length, span });
+  };
   const passed = [at(i), index, ...(arrayType.size !== undefined ? [arrayIn] : [])];
   let ret: ShaderType;
   let body: Stmt[];

@@ -466,11 +466,11 @@ describe('a choice that a later index or argument changes', () => {
     expect(expectValue(takeForm('pick(vec2(2., 3.), new R())', '', module), 0.5)).toBe(want);
   });
 
-  it('reads a component that the index writes where the object has the name of the component', () => {
+  it('reads a component from before the index that writes it, where the object has the name of the component', () => {
     const module = `class Y { d: vec2 | undefined = vec2(1.); }
 function f(): f32 { const y = new Y(); const ix = (): i32 => { if (y.d !== undefined) { y.d.y = 9.; } return 1; };
   y.d = vec2(4., 5.); return (y.d ?? vec2(3.))[ix()]; }`;
-    expect(expectValue(takeForm('f()', '', module), 0.5)).toBe(9);
+    expect(expectValue(takeForm('f()', '', module), 0.5)).toBe(5);
   });
 
   it('takes an index that writes another object beside a vector member of the choice', () => {

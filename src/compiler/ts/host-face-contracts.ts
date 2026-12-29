@@ -143,7 +143,14 @@ type Filled<K extends string> = Extract<HostExport, { readonly kind: K }> & {
   readonly fill?: HostFill;
 };
 
+export interface StructAlias {
+  readonly kind: 'alias';
+  readonly name: string;
+  readonly type: HostType & { k: 'struct' };
+}
+
 export type FaceExport =
+  | StructAlias
   | Exclude<HostExport, { readonly kind: 'function' | 'kernel' }>
   | Filled<'function'>
   | Filled<'kernel'>

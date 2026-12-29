@@ -95,4 +95,38 @@ f({ q: 1 }, { q: 1 });
 `;
     expect(errors(VECTOR, app)).toEqual(['3 TS2353']);
   });
+
+  it('keeps the runtime types apart from exported types of their names', () => {
+    const source = `${U}class S { a: f32 = 1.; }
+export type Uniform = S;
+export class Buffer { b: f32 = 0.; }
+export interface Texture { c: f32 }
+export declare const u: uniform<Buffer>;
+export declare const s: storage<array<Buffer>>;
+@compute([1]) export function step(id: builtin<"global_invocation_id">) { s[0].b = u.b; }
+export function f(x: Uniform, y: Buffer, z: Texture): f32 { return x.a + y.b + z.c; }
+`;
+    const app = `import { Buffer, f, type Uniform } from './s.shade.ts';
+const x: Uniform = { a: 1 };
+f(x, new Buffer(), { c: 1 });
+f({ q: 1 }, new Buffer(), { c: 1 });
+`;
+    expect(errors(source, app)).toEqual(['4 TS2353']);
+  });
+
+  it('reports an entry with the names that the author wrote', () => {
+    const { exports } = hostFace(
+      `${U}export class Buffer { a: f32 = 1.; }
+export class vec4 { a: f32 = 1.; }
+export declare const s: storage<array<Buffer>>;
+export declare const u: uniform<vec4>;
+@compute([1]) export function step(id: builtin<"global_invocation_id">) { s[id.x].a = u.a; }
+`,
+      { fileName: '/app/s.shade.ts', runtime: RUNTIME },
+    );
+    const step = JSON.stringify(exports?.find((e) => e.name === 'step'));
+    expect(step).toContain('waitingType');
+    expect(step).toContain('queuedType');
+    expect(step).not.toContain('$declared');
+  });
 });
