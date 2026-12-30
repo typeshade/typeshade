@@ -370,15 +370,17 @@ describe('what a later argument changes is asked of the lowered program', () => 
       G('const t = new T();', 'class T { a: f32 = 0.; constructor() { cnt += 1.; } }'),
     ],
     ['a module function constant', G('tick();', 'const tick = (): void => { cnt += 1.; };')],
-    ['an alias of a module list', G('const a = arr; a[0] += 1.;')],
   ])('refuses a getter that writes through %s', (_, getter) => {
     for (const body of [value, literal]) refuses(sourceOf(take(getter), body));
   });
 
+  it('refuses a getter that writes the list of the default through another name', () => {
+    const getter = take(G('const a = arr; a[0] += 1.;'), 'arr[0]');
+    for (const body of [value, literal]) refuses(sourceOf(getter, body));
+  });
+
   it.each([
     ['a module variable', 'return s(new C2(), undefined, cnt);'],
-    ['an element', 'return s(new C2(), undefined, arr[0]);'],
-    ['a field', 'const d = new D(); return s(new C2(), undefined, d.w);'],
     ['a call of a function', 'return s(new C2(), undefined, pure(cnt));'],
   ])('refuses a default that writes before %s is read', (_, body) => {
     refuses(sourceOf(take(G(''), 'bump(5.)'), body));
@@ -387,6 +389,8 @@ describe('what a later argument changes is asked of the lowered program', () => 
   it.each([
     ['a number of the caller', 'let a: f32 = x + 1.; return s(new C2(), undefined, a);'],
     ['a literal', 'return s(new C2(), undefined, 3.);'],
+    ['an element', 'return s(new C2(), undefined, arr[0]);'],
+    ['a field', 'const d = new D(); return s(new C2(), undefined, d.w);'],
     ['a builtin of the caller’s numbers', 'return s(new C2(), undefined, max(x, 2.));'],
   ])('takes a default that writes beside %s', (_, body) => {
     const source = sourceOf(take(G(''), 'bump(5.)'), body);
@@ -413,5 +417,29 @@ describe('a module object as a later argument', () => {
     );
     expect(halves.compiler).toEqual([early]);
     expect(halves.editor).toEqual([early]);
+  });
+});
+
+describe('a default and a later argument that share no value', () => {
+  const source = (dflt: string, body: string): string => `"use typeshade";
+let cnt: f32 = 0.;
+let other: f32 = 0.;
+class C { v: f32 = 3.; }
+class E { z: f32 = 2.; get g(): f32 { cnt += 1.; return this.z; } }
+function pure(v: f32): f32 { return v + 1.; }
+function ot(v: f32): f32 { other += 1.; return v; }
+function g(o: C, n: f32 = ${dflt}, k: f32 = 1.): f32 { return o.v + 10. * n + 100. * k; }
+export function f(x: f32): f32 { cnt = 0.; const e = new E(); ${body} }
+`;
+
+  it.each([
+    ['a call of a pure function', 'pure(2.)', 'e.g'],
+    ['another variable', 'other', 'e.g'],
+    ['a write of another variable', 'ot(5.)', 'cnt'],
+  ])('is taken for %s', (_, dflt, later) => {
+    const taken = source(dflt, `return g(new C(), undefined, ${later}) + 1000. * cnt + x;`);
+    bothTake(taken);
+    const f = compileModule(compile(taken).module!).fns['f']!;
+    for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(taken, 'f', [x]) as number);
   });
 });

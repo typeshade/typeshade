@@ -77,6 +77,29 @@ function bareObject(body: readonly Stmt[]): string | undefined {
   return value?.op === 'varref' && !isPlainValue(value.type) ? value.name : undefined;
 }
 
+const ANY_OBJECT = '';
+
+function placesOf(e: Expr, funcs: readonly FuncDecl[]): ReadonlySet<string> {
+  const places = new Set<string>();
+  const seen = new Set<FuncDecl>();
+  const inExpr = (x: Expr): void =>
+    eachExpr(x, (c) => {
+      if (c.op === 'varref' || c.op === 'param')
+        places.add(isPlainValue(c.type) ? c.name : ANY_OBJECT);
+      if (c.op !== 'call') return;
+      const callee = c.declRef ?? funcs.find((f) => f.name === c.fn);
+      if (callee === undefined || seen.has(callee)) return;
+      seen.add(callee);
+      for (const s of callee.body) inStmt(s);
+    });
+  const inStmt = (s: Stmt): void => {
+    if (s.s === 'assign') inExpr(s.target);
+    eachStmtExpr(s, inExpr, inStmt);
+  };
+  inExpr(e);
+  return places;
+}
+
 interface Later {
   readonly node: Expression;
   readonly lowered: FuncDecl | undefined;
@@ -101,16 +124,17 @@ function lowerLater(node: Expression, index: number, at: Filling): Later {
   return seen ?? { node, lowered: undefined, reads: hasEffect(node) };
 }
 
+const callOf = (decl: FuncDecl): Expr => ({
+  op: 'call',
+  type: decl.ret,
+  fn: decl.name,
+  args: [],
+  declRef: decl,
+});
+
 function changes({ node, lowered }: Later, funcs: readonly FuncDecl[]): boolean {
   if (lowered === undefined) return hasEffect(node);
-  const call: Expr = {
-    op: 'call',
-    type: lowered.ret,
-    fn: lowered.name,
-    args: [],
-    declRef: lowered,
-  };
-  return writesDirectly(node) || mustRunOnce(call, funcs);
+  return writesDirectly(node) || mustRunOnce(callOf(lowered), funcs);
 }
 
 export function refuseEarlyRead(at: Filling, fallback: Expr): void {
@@ -124,9 +148,13 @@ export function refuseEarlyRead(at: Filling, fallback: Expr): void {
     const defaultChanges = !runsAfter && mustRunOnce(fallback, funcs);
     const sees = (l: Later): boolean =>
       l.object === undefined ? l.reads : assigns(fallback, l.object, funcs, new Set());
+    const places = placesOf(fallback, funcs);
+    const meets = ({ lowered }: Later): boolean =>
+      lowered === undefined || [...placesOf(callOf(lowered), funcs)].some((p) => places.has(p));
     const unsafe = later.filter(
       (l) =>
-        (defaultChanges && sees(l)) || ((!runsAfter || hasEffect(l.node)) && changes(l, funcs)),
+        meets(l) &&
+        ((defaultChanges && sees(l)) || ((!runsAfter || hasEffect(l.node)) && changes(l, funcs))),
     );
     if (unsafe.length === 0) return [];
     const first = literal ? [] : [at.arg];
