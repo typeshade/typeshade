@@ -95,14 +95,13 @@ export function methodWritesThis(
 export function readRunsAWrite(n: PropertyAccessExpression, sourceFile: SourceFile): boolean {
   if (isCallExpression(n.parent) && n.parent.expression === n) return false;
   const reader = new Reader(sourceFile);
-  return !isPlainTarget(n) && mayRun(n.expression, n.name.text, 'get', reader).some(writesThis);
+  return runsItsGetter(n) && mayRun(n.expression, n.name.text, 'get', reader).some(writesThis);
 }
 
 export function accessorWrites(n: PropertyAccessExpression, sourceFile: SourceFile): boolean {
   if (readRunsAWrite(n, sourceFile)) return true;
-  const written = writeTargets(assignmentAround(n)).some((t) => bare(t) === n);
   const reader = new Reader(sourceFile);
-  return written && mayRun(n.expression, n.name.text, 'set', reader).some(writesThis);
+  return runsItsSetter(n) && mayRun(n.expression, n.name.text, 'set', reader).some(writesThis);
 }
 
 function assignmentAround(n: Expression): Node {
@@ -114,13 +113,13 @@ function assignmentAround(n: Expression): Node {
 const bareParent = (n: Node): boolean =>
   isParenthesizedExpression(n) || isNonNullExpression(n) || isAsExpression(n);
 
-function isPlainTarget(n: Expression): boolean {
+export const runsItsSetter = (n: Expression): boolean =>
+  writeTargets(assignmentAround(n)).some((t) => bare(t) === n);
+
+export function runsItsGetter(n: Expression): boolean {
   const at = assignmentAround(n);
-  return (
-    isBinaryExpression(at) &&
-    at.operatorToken.kind === SyntaxKind.EqualsToken &&
-    writeTargets(at).some((t) => bare(t) === n)
-  );
+  const isSet = isBinaryExpression(at) && at.operatorToken.kind === SyntaxKind.EqualsToken;
+  return !(isSet && runsItsSetter(n));
 }
 
 type RunsOnThis = Running | ArrowFunction | FunctionExpression;

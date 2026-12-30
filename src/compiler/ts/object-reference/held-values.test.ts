@@ -57,4 +57,63 @@ describe('heldValues', () => {
     expect(early[0]).toBe(0);
     expect(answer(file)).toEqual(['value']);
   });
+
+  it('keeps an answer that reads no holder, also while a holder is read', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    let reads = 0;
+    const answer = held.once((): readonly string[] => {
+      reads++;
+      return ['value'];
+    });
+    for (const name of ['first', 'second', 'third'])
+      expect(held.of(file, name, () => answer(file))).toEqual(['value']);
+    expect(reads).toBe(1);
+  });
+
+  it('keeps no answer that reads a holder through another answer', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: number[] = [];
+    const inner = held.once(() => held.of(file, 'late', () => ['value']));
+    const outer = held.once(() => inner(file));
+    held.of(file, 'first', () => {
+      early.push(outer(file).length);
+      return [];
+    });
+    expect(early[0]).toBe(0);
+    expect(outer(file)).toEqual(['value']);
+  });
+
+  it('keeps no answer that reads a holder known before but not settled', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: number[] = [];
+    const late = (): readonly string[] => held.of(file, 'late', () => ['value']);
+    const answer = held.once(late);
+    held.of(file, 'first', () => {
+      late();
+      early.push(answer(file).length);
+      return [];
+    });
+    expect(early[0]).toBe(0);
+    expect(answer(file)).toEqual(['value']);
+  });
+
+  it('keeps no answer that reads a holder with a part of its values', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: (readonly string[])[] = [];
+    const a = (): readonly string[] => held.of(file, 'a', () => ['a', ...b()]);
+    const answer = held.once(a);
+    const b = (): readonly string[] =>
+      held.of(file, 'b', () => {
+        const now = answer(file);
+        early.push(now);
+        return ['b', ...now];
+      });
+    a();
+    expect(early[0]).toEqual(['a']);
+    expect(answer(file)).toEqual(['a', 'b']);
+  });
 });

@@ -242,10 +242,11 @@ function constEntry(c: ModuleDecl['consts'][number], valueExpr: Expr | undefined
 export function constTable(
   m: ModuleDecl,
   round?: (x: number) => number,
+  readsIntegerVectors = false,
 ): ReadonlyMap<string, Components> {
   const consts = new Map<string, Components>();
   for (const c of m.consts) {
-    const v = constEntry(c, c.valueExpr, { consts, round });
+    const v = constEntry(c, c.valueExpr, { consts, round, readsIntegerVectors });
     if (v !== undefined) consts.set(c.name, v);
   }
   return consts;

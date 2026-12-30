@@ -29,6 +29,7 @@ import {
   type TargetRecord,
   type TargetTable,
 } from '../../compiler/explain/report.js';
+import { compareText } from '../../compiler/explain/text-compare.js';
 import { explainText } from '../../compiler/explain/text.js';
 
 const EXAMPLES = fileURLToPath(new URL('../../../examples/', import.meta.url));
@@ -381,6 +382,12 @@ describe('the report of each example', () => {
         ...[...wgsl.matchAll(declared)].map((m) => m[1]!),
       ];
       const generated = new Set(made.filter((n) => !written.has(n)));
+      const same = compareText(record, structuredClone(record), 'before.json');
+      expect({ file, moved: same.includes('->') || same.includes('fs, @') }).toEqual({
+        file,
+        moved: false,
+      });
+      if (record.entries.length > 0) expect(same).toContain('no number of WGSL or GLSL changed: ');
       const printed = new Set(explainText(record, Infinity).match(/\w+/g));
       expect({ file, names: [...printed].filter((w) => generated.has(w)) }).toEqual({
         file,

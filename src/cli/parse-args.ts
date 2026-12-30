@@ -10,6 +10,7 @@ interface ParsedArgs {
   readonly allowEmpty: boolean;
   readonly project?: string | undefined;
   readonly driver?: DriverName | undefined;
+  readonly against?: string | undefined;
   readonly agents?: boolean | undefined;
   readonly help: boolean;
   readonly version: boolean;
@@ -26,6 +27,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let project: string | undefined;
   let agents: boolean | undefined;
   let driver: DriverName | undefined;
+  let against: string | undefined;
   let help = false;
   let version = false;
   for (let i = 0; i < argv.length; i++) {
@@ -78,6 +80,20 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         };
       }
       format = value as CheckFormat;
+    } else if (arg === '--against' || arg.startsWith('--against=')) {
+      against = arg === '--against' ? argv[++i] : arg.slice('--against='.length);
+      if (!against)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: '--against needs the path of a report that explain --format json wrote.',
+        };
     } else if (arg === '--driver' || arg.startsWith('--driver=')) {
       const value = arg === '--driver' ? argv[++i] : arg.slice('--driver='.length);
       driver = DRIVERS.find((name) => name === value);
@@ -118,6 +134,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     project,
     agents,
     driver,
+    against,
     help,
     version,
   };

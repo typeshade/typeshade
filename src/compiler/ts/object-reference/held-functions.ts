@@ -7,6 +7,7 @@ import type {
   PropertyAccessExpression,
   SourceFile,
   TypeNode,
+  VariableDeclaration,
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
@@ -73,19 +74,25 @@ function withTheOthers(value: Expression): readonly Callee[] {
   return others(value);
 }
 
-function holdsAFunction(value: Expression): boolean {
+function holdsAFunction(value: Expression, followed: readonly Node[] = []): boolean {
   const e = bare(value);
   if (isPropertyAccessExpression(e)) return !namesAMethod(e) || !isSurelyAMethod(e);
   if (!isIdentifier(e)) return !isArrowFunction(e) && !isFunctionExpression(e);
   const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
   if (declared === undefined) return false;
-  return !(isVariableDeclaration(declared) && isLocalFunction(declared.initializer, declared));
+  return !(isVariableDeclaration(declared) && isNameOfAFunction(declared, followed));
 }
 
-const isLocalFunction = (initializer: Expression | undefined, declared: Node): boolean =>
-  initializer !== undefined &&
-  isWrittenFunction(bare(initializer)) &&
-  (declared.parent.flags & NodeFlags.Const) !== 0;
+function isNameOfAFunction(declared: VariableDeclaration, followed: readonly Node[] = []): boolean {
+  const { initializer, parent } = declared;
+  if (initializer === undefined || (parent.flags & NodeFlags.Const) === 0) return false;
+  if (isWrittenFunction(bare(initializer))) return true;
+  return (
+    isIdentifier(bare(initializer)) &&
+    !followed.includes(declared) &&
+    !holdsAFunction(initializer, [...followed, declared])
+  );
+}
 
 const isWrittenFunction = (e: Expression): boolean => isArrowFunction(e) || isFunctionExpression(e);
 
@@ -187,8 +194,7 @@ function isStored(e: Node): e is Identifier | Expression {
   if (isCallExpression(to) || isNewExpression(to))
     return putsInAnArray(to) && (to as CallExpression).expression !== at;
   if (isShorthandPropertyAssignment(to)) return to.name === at;
-  if (isVariableDeclaration(to))
-    return to.initializer === at && (isIdentifier(e) || !isLocalFunction(e, to));
+  if (isVariableDeclaration(to)) return to.initializer === at && !isNameOfAFunction(to);
   return (
     (isPropertyDeclaration(to) || isPropertyAssignment(to) || isParameterDeclaration(to)
       ? to.initializer === at

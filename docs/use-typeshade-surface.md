@@ -14787,8 +14787,9 @@ other operator, and a builtin of numbers, needs a test first in a union with a k
 and `abs(r)` are refused with the key case named. A test does not hold yet where the tested branch
 writes the variable (`r += 1.`); test a copy there, `const c = r`, and read it before the write. An
 operator or a builtin after a test reads the members that the test left: `r + 1.` takes the `i32 |
-f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call or a second name may write
-the variable or the field after the test, each member counts again. Two values of a union that holds
+f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call, an accessor or a
+second name may write the variable or the field between the test and the read, also in the rest of
+the condition or in the other arm of an early return, each member counts again. Two values of a union that holds
 a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
