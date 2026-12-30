@@ -19,6 +19,7 @@ export function logAccessFunctions(
   wg: Expr,
   memory: (root: number, word: Expr) => Expr,
   elements: (root: number) => Expr,
+  own: (name: string) => string,
 ): FuncDecl[] {
   const wordsIn = (r: number): Expr => {
     const { fixed, stride } = roots[r]!;
@@ -27,16 +28,17 @@ export function logAccessFunctions(
   const physical = (word: Expr, r: number): Expr =>
     roots[r]!.space === 'workgroup' ? bin('+', word, bin('*', wg, lit(roots[r]!.fixed))) : word;
   const key = (r: number, w: Expr): Expr => bin('|', bin('<<', lit(r), lit(KEY_WORD_BITS)), w);
-  const rootP = ref('root', u32T);
-  const wordP = ref('word', u32T);
+  const rootP = ref(own('root'), u32T);
+  const wordP = ref(own('word'), u32T);
+  const bitsP = ref(own('bits'), u32T);
   const loadBody: Stmt[] = [
     {
       s: 'switch',
       scrut: rootP,
       cases: roots.map((_, r) => {
-        const P = ref(`p${String(r)}`, u32T);
-        const K = ref(`k${String(r)}`, u32T);
-        const I = ref(`i${String(r)}`, u32T);
+        const P = ref(own(`p${String(r)}`), u32T);
+        const K = ref(own(`k${String(r)}`), u32T);
+        const I = ref(own(`i${String(r)}`), u32T);
         return {
           values: [r],
           body: [
@@ -44,11 +46,11 @@ export function logAccessFunctions(
               s: 'if',
               arms: [{ cond: cmp('>=', wordP, wordsIn(r)), body: [{ s: 'return', expr: lit(0) }] }],
             },
-            { s: 'let', name: `p${String(r)}`, expr: physical(wordP, r) },
-            { s: 'let', name: `k${String(r)}`, expr: key(r, P) },
+            { s: 'let', name: P.name, expr: physical(wordP, r) },
+            { s: 'let', name: K.name, expr: key(r, P) },
             {
               s: 'for',
-              init: { s: 'var', name: `i${String(r)}`, type: u32T, init: count },
+              init: { s: 'var', name: I.name, type: u32T, init: count },
               cond: cmp('>=', I, lit(1)),
               update: assign(I, bin('-', I, lit(1))),
               body: [
@@ -74,8 +76,8 @@ export function logAccessFunctions(
   const loadFn: FuncDecl = {
     name: '_phLoad',
     params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
+      { name: rootP.name, type: u32T },
+      { name: wordP.name, type: u32T },
     ],
     ret: u32T,
     body: loadBody,
@@ -83,9 +85,9 @@ export function logAccessFunctions(
   const storeFn: FuncDecl = {
     name: '_phStore',
     params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
-      { name: 'bits', type: u32T },
+      { name: rootP.name, type: u32T },
+      { name: wordP.name, type: u32T },
+      { name: bitsP.name, type: u32T },
     ],
     ret: { kind: 'void' },
     body: [
@@ -102,7 +104,7 @@ export function logAccessFunctions(
                   cond: cmp('<', wordP, wordsIn(r)),
                   body: [
                     assign(index(keys, count, u32T), key(r, physical(wordP, r))),
-                    assign(index(values, count, u32T), ref('bits', u32T)),
+                    assign(index(values, count, u32T), bitsP),
                     assign(count, bin('+', count, lit(1))),
                   ],
                 },

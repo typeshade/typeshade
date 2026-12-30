@@ -16,7 +16,12 @@ import { restructureCalls } from '../passes/restructure-calls.js';
 import { storageLoadReuse } from '../passes/storage-load-reuse.js';
 import { freeHostNames, sealHostSymbols } from '../passes/host-lowering.js';
 import { renameFunctions, renameTargetOf } from '../passes/rename-predeclared.js';
-import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from '../spelling-plan.js';
+import {
+  assertHostOwnedSpellable,
+  inheritSpellings,
+  reservePlanned,
+  spellingsOf,
+} from '../spelling-plan.js';
 
 export interface Fp64Passes {
   readonly lower: (m: ModuleDecl, opts?: Fp64LowerOptions) => ModuleDecl;
@@ -73,6 +78,7 @@ function lowerFrom(
     authored,
   );
   const lowered = be.preOptimize === undefined ? pre : be.preOptimize(pre);
+  if (renameFor !== undefined) reservePlanned(lowered, authored, renameFor);
   const optimized = fp64.hoistGuard(
     settleConstExprs(
       level === undefined || level === 'O2' ? be.optimize(lowered) : optimizeAt(lowered, level),

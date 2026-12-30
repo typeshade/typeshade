@@ -12,7 +12,8 @@ import { selectComposite } from '../passes/select-composite.js';
 import { specializeAndInline } from '../passes/specialize-and-inline.js';
 import { storageLoadReuse } from '../passes/storage-load-reuse.js';
 import { validate } from '../passes/validate.js';
-import { inheritSpellings } from '../spelling-plan.js';
+import { inheritSpellings, reservePlanned } from '../spelling-plan.js';
+import { renameTargetOf } from '../passes/predeclared-names.js';
 
 export type StageSink = (stage: string, ms: number) => void;
 
@@ -63,6 +64,8 @@ export function lowerTimed(
   const lowered = step('preOptimize', () =>
     be.preOptimize === undefined ? pre : be.preOptimize(pre),
   );
+  const target = renameTargetOf(be.id);
+  if (target !== undefined) reservePlanned(lowered, authored, target);
   const optimized = step('optimize', () =>
     level === undefined || level === 'O2' ? be.optimize(lowered) : optimizeAt(lowered, level),
   );

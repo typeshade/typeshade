@@ -8,7 +8,6 @@ const SENTENCES: ReadonlySet<string> = new Set([
   'layoutProblem',
   'noCpu',
   'noGpu',
-  'noWebgpu',
   'noWebgl2',
 ]);
 const TYPE_TEXTS: ReadonlySet<string> = new Set([...SENTENCES, 's', 'bases']);

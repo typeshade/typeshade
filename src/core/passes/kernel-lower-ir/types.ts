@@ -42,7 +42,7 @@ export interface KernelPlan {
   readonly subgroupModule?: ModuleDecl;
   readonly argsBinding: string;
   readonly argsStruct: string;
-  readonly noWebgpu?: string;
+  readonly scalarFields: ReadonlyMap<string, string>;
   readonly loops: readonly KernelLoopPlan[];
   readonly ranges: readonly FuncDecl[];
   readonly bindingNames: ReadonlyMap<string, string>;

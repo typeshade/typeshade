@@ -6,6 +6,7 @@ import type { ConstDecl, FuncDecl, ModuleDecl, StructDecl } from './ir/index.js'
 import { f32T } from './ir/index.js';
 import { fromPortable, toPortable } from './ir/portable.js';
 import { freshSpelling } from './passes/variable-names.js';
+import { bothTake } from '../testing/both-halves.js';
 import { UnsupportedFeatureError } from './backend.js';
 import {
   assertHostOwnedSpellable,
@@ -519,5 +520,20 @@ describe('a name that two kinds of declaration share (issue #2577)', () => {
       expect([...target.funcs]).toEqual([['A_K', 'A_K_']]);
       expect(valuesOf(target)).toEqual(['A_K_']);
     }
+  });
+});
+
+describe('a pass after the plan takes no name that the plan emits (#3108)', () => {
+  it('unrolls a loop beside a function and a parameter that are both named a_', () => {
+    const { result } = bothTake(`"use typeshade";
+function a_(x: f32): f32 { return x * 2.; }
+@fragment export function fs(a_: location<0, f32>): vec4 {
+  let a = a_;
+  for (let i = 0; i < 3; i++) { a += sin(a); }
+  return vec4(a + a_);
+}
+`);
+    expect(result.wgsl).toContain('a_1');
+    expect(result.glsl!.fragment).toContain('a_1');
   });
 });

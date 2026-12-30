@@ -1,6 +1,9 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { WGSL_RESERVED } from '../../reserved-words.js';
+import { ownNames } from '../fresh-names.js';
+import type { KernelProof } from '../parallel-loop.js';
 
 export const KERNEL_ENTRY_NAMES: ReadonlySet<string> = new Set(
   '_k _kc _live _gid _nwg _wid _out _p _c'.split(' '),
@@ -84,20 +87,23 @@ export function spellArrayBindings(
   return out;
 }
 
-export function webgpuClash(
-  structs: readonly {
-    readonly name: string;
-    readonly fields: readonly { readonly name: string }[];
-  }[],
-  argsStruct: string,
-): { readonly noWebgpu: string } | Record<string, never> {
-  const seen = new Set<string>();
-  for (const field of structs.find((s) => s.name === argsStruct)?.fields ?? []) {
-    if (seen.has(field.name))
-      return {
-        noWebgpu: `the parameter "${field.name}" has the name of a field that the call's args struct holds itself`,
-      };
-    seen.add(field.name);
-  }
-  return {};
+export function argsFieldNames(
+  scalars: readonly string[],
+  proof: KernelProof,
+  stores: boolean,
+  words: readonly { readonly field: string }[],
+): ReadonlyMap<string, string> {
+  const loops = proof.loops.flatMap((v, j) => (v.ok ? [{ v, j }] : []));
+  const parts = loops.some(
+    ({ v }) => v.reductions.length > 0 || v.writes.some((w) => w.kind === 'append'),
+  );
+  const made = new Set([
+    '_start',
+    '_n',
+    ...(parts ? ['_in', '_out'] : []),
+    ...loops.flatMap(({ v, j }) => (stores && v.reductions.length > 0 ? [`_at${String(j)}`] : [])),
+    ...words.map((w) => w.field),
+  ]);
+  const own = ownNames([...made, ...scalars]);
+  return new Map(scalars.filter((name) => made.has(name)).map((name) => [name, own(name)]));
 }
