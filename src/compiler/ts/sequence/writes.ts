@@ -85,7 +85,7 @@ export const hasWrite = (e: Expr, fn: Fn): boolean =>
 export const hasEffect = (e: Expr, fn: Fn): boolean =>
   holdsACall(e, fn.effectCache, (x) => hasOwnEffect(x, fn));
 
-function isOutOfOrder(e: Expr, fn: Fn): boolean {
+export function isOutOfOrder(e: Expr, fn: Fn): boolean {
   if (hasWrite(e, fn)) return true;
   if (!hasEffect(e, fn)) return false;
   let found = false;

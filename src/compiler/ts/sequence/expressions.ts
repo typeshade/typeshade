@@ -21,6 +21,7 @@ import {
   type Fn,
 } from './writes.js';
 import { fresh, bind, keepObject, same } from './names.js';
+import { runInItsArm, type ArmPlace } from './arm-places.js';
 import { runsTheRight } from './short-circuit.js';
 import { chosenInto, runsInAnArm } from './match-arms.js';
 import { choiceFor, writtenAs } from './receiver-choice.js';
@@ -78,10 +79,19 @@ export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string
     return same(args, p.args) ? p : { ...p, args };
   }
   if (p.op === 'select') {
-    const asked = seqExpr(p.cond, out, false, fn);
-    const cond = readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
-    const [ifTrue, ifFalse] = [p.ifTrue, p.ifFalse].map((arm) => seqPlace(arm, out, fn, after));
-    return { ...p, cond, ifTrue: ifTrue!, ifFalse: ifFalse! };
+    const conditional = [p.ifTrue, p.ifFalse].flatMap((arm) => pendingIn(arm, fn));
+    const asked = heldAcross(seqExpr(p.cond, out, false, fn), conditional, out, fn);
+    const inArm = (arm: Expr): ArmPlace => {
+      const ahead: Stmt[] = [];
+      return { ahead, place: seqPlace(arm, ahead, fn, after) };
+    };
+    const arms: [ArmPlace, ArmPlace] = [inArm(p.ifTrue), inArm(p.ifFalse)];
+    const runsInside = arms.some(({ ahead }) => ahead.length > 0);
+    const cond = runsInside || readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
+    const [ifTrue, ifFalse] = runsInside
+      ? runInItsArm(cond, arms, out, fn)
+      : [arms[0].place, arms[1].place];
+    return { ...p, cond, ifTrue, ifFalse };
   }
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
