@@ -93,7 +93,13 @@ describe('a name behind an abstract method that gives back its object (rule 5)',
       'const c = new C(); const y = c.go(); ',
       'class C extends A { b: B = new B(); me(): B { return this.b; } }\n',
     );
-    bothRefuse(source, 'TS8099', replaced('this.me().k'));
+    bothRefuse(source, 'TS8099', [
+      '"s" would name an object that "this.me().k" gives back, which may already have a name, ' +
+        'and the function writes an object after that. One object under two names is not ' +
+        'supported yet (change 0142, stage 2). Read what you need from the call first, or write ' +
+        'through the name that holds the object.',
+      replaced('this.me().k'),
+    ]);
   });
 
   it.each([

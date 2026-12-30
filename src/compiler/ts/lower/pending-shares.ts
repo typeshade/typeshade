@@ -41,7 +41,8 @@ export function heldRefusal(
 export function deferRefusal(diagnostics: TsCompilerDiagnostic[], p: Pending): void {
   let held = PENDING.get(diagnostics);
   if (held === undefined) PENDING.set(diagnostics, (held = new Map()));
-  held.set(`${p.node.getStart(p.sourceFile)}:${p.message}`, p);
+  const type = p.type === undefined ? '' : typeKey(p.type);
+  held.set(`${p.node.getStart(p.sourceFile)}:${type}:${p.message}`, p);
 }
 
 export function movePendingShares(
@@ -52,6 +53,8 @@ export function movePendingShares(
   if (held === undefined) return;
   for (const p of held.values()) deferRefusal(to, p);
   held.clear();
+  const written = WRITTEN.get(from as TsCompilerDiagnostic[]);
+  if (written !== undefined) WRITTEN.set(to, [...(WRITTEN.get(to) ?? []), ...written]);
 }
 
 export function resolvePendingShares(
@@ -63,8 +66,12 @@ export function resolvePendingShares(
   const held = PENDING.get(diagnostics);
   if (held === undefined || held.size === 0) return;
   const types = writtenTypes(funcs, constructors, structs, WRITTEN.get(diagnostics) ?? []);
+  const said = new Set<string>();
   for (const p of held.values()) {
     if (p.type !== undefined && !types.writes(p.type)) continue;
+    const refusal = `${p.node.getStart(p.sourceFile)}:${p.message}`;
+    if (said.has(refusal)) continue;
+    said.add(refusal);
     diagnostics.push(makeDiagnostic(p.sourceFile, p.node, p.message, p.code));
   }
   held.clear();

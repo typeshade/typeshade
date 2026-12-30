@@ -30,11 +30,13 @@ import {
   isObjectLiteralExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
   isReturnStatement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
+import { functionHeldBy, returnsThis as givesBackThis } from './class-names/method-shape.js';
 import { fileFunctionNamed } from './file-function.js';
 import { functionsOfHeldCall } from './function-values/held-call-members.js';
 import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
@@ -43,7 +45,7 @@ import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, isPropertyName } from './source-types.js';
-import { membersNamed } from './source-types/members.js';
+import { isPlainPlace, membersNamed } from './source-types/members.js';
 import { elementType } from './source-types/element-type.js';
 import {
   bare,
@@ -54,6 +56,7 @@ import {
 } from './object-reference/places.js';
 import { hasEffect } from './lower/hoist-order.js';
 import { readRunsAWrite } from './object-reference.js';
+import { mayReach } from './object-reference/members.js';
 import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
@@ -167,11 +170,18 @@ export function newObject(e: Expression, reader: Reader): boolean {
     if (result !== undefined) return !writesAnObject(result, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;
-  const methods = membersNamed(callee.name.text, sf).filter(isMethodDeclaration);
+  const { running, fields } = mayReach(callee.expression, callee.name.text, 'method', reader);
+  const held = fields.map(functionHeldBy).filter((fn) => fn !== undefined);
+  if (running.length === 0 && held.length > 0 && held.length === fields.length)
+    if (held.every((fn) => makesNewObject(fn, sf))) return true;
+  const members = membersNamed(callee.name.text, sf);
   return (
-    methods.length > 0 &&
-    methods.length === membersNamed(callee.name.text, sf).length &&
-    methods.every((m) => m.body !== undefined && returnsThis(m.body)) &&
+    members.length > 0 &&
+    members.every(
+      (m) =>
+        (isMethodDeclaration(m) && m.body !== undefined && returnsThis(m.body)) ||
+        (isPropertyDeclaration(m) && givesBackThis(functionHeldBy(m)?.body)),
+    ) &&
     newObject(callee.expression, reader)
   );
 }
@@ -339,15 +349,45 @@ export function givenObject(e: Expression): Expression {
   return given === undefined ? x : givenObject(given);
 }
 
+function isFieldChain(e: Expression): boolean {
+  const at = bare(e);
+  if (isIdentifier(at) || at.kind === SyntaxKind.ThisKeyword) return true;
+  return (
+    isPropertyAccessExpression(at) &&
+    isPlainPlace(at, at.getSourceFile()) &&
+    isFieldChain(at.expression)
+  );
+}
+
+function receiverGivenBackBy(call: CallExpression): Expression | undefined {
+  if (!isPropertyAccessExpression(call.expression)) return undefined;
+  const { expression, name } = call.expression;
+  const receiver = bare(expression);
+  const object = isCallExpression(receiver) ? receiverGivenBackBy(receiver) : receiver;
+  if (object === undefined || !isFieldChain(object)) return undefined;
+  const { running, fields } = mayReach(
+    receiver,
+    name.text,
+    'method',
+    new Reader(call.getSourceFile()),
+  );
+  const bodies = [...running.map((m) => m.body), ...fields.map((f) => functionHeldBy(f)?.body)];
+  return bodies.length > 0 && bodies.every(givesBackThis) ? object : undefined;
+}
+
 export function aliasedCall(
   decl: VariableDeclaration,
-): { readonly argument: Identifier; readonly call: CallExpression } | undefined {
+): { readonly argument: Expression; readonly call: CallExpression } | undefined {
   if (decl.initializer === undefined) return undefined;
   const call = bare(decl.initializer);
   if (!isCallExpression(call)) return undefined;
   const callee = fileFunction(call);
   const exact = callee === undefined ? undefined : returnsItsParameter(callee);
-  const a = exact === undefined ? undefined : call.arguments[exact];
+  if (exact === undefined) {
+    const object = receiverGivenBackBy(call);
+    return object === undefined ? undefined : { argument: bare(object), call };
+  }
+  const a = call.arguments[exact];
   if (a === undefined) return undefined;
   const argument = bare(a);
   return isIdentifier(argument) ? { argument, call } : undefined;
