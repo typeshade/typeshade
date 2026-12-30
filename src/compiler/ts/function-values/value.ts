@@ -18,7 +18,7 @@ import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
-import { resultOfNoMember } from './no-member.js';
+import { resultOfNoMember, takesTheArguments } from './no-member.js';
 import { refusesChoice } from './common-type.js';
 import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -129,6 +129,13 @@ export function heldMemberCalls(
       ),
   );
   const written = lowered === undefined && isCallExpression(node) ? node : undefined;
+  if (names.length === 0 && written !== undefined) {
+    const decl = forwardDeclaration(structName, [], signature);
+    const shown = written.expression.getText(sourceFile);
+    return takesTheArguments(node, decl, shown, signature, sourceFile, scope, diagnostics)
+      ? []
+      : undefined;
+  }
   const passed = lowered?.length ?? written?.arguments.length;
   if (signature.rest !== undefined && passed !== undefined) {
     for (const [i, decl] of decls.entries()) {
@@ -267,7 +274,8 @@ function heldCall(
   if (arms === undefined) return undefined;
   const calls = withOneResult(arms, signature.ret, node, sourceFile, scope, diagnostics);
   if (calls === undefined) return undefined;
-  if (calls.length === 0) return resultOfNoMember(signature.ret, scope);
+  if (calls.length === 0)
+    return resultOfNoMember(node, signature.ret, sourceFile, scope, diagnostics);
   if (calls.length === 1) return afterCallee(calls[0]!.call, held, scope);
   const type = calls.every((c) => typeKey(c.call.type) === typeKey(calls[0]!.call.type))
     ? calls[0]!.call.type
@@ -298,7 +306,7 @@ export function lowerHeldCallStatement(
     return { stmt: undefined };
   const body: HeldBody = (held, args, into) => {
     const calls = heldMemberCalls(node, held, sourceFile, scope, into, args, node.arguments);
-    return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;
+    return calls?.every(({ call }) => call.op === 'call') ? heldSwitch(held, calls) : undefined;
   };
   const statement = (call: Expr | undefined): { readonly stmt: Stmt | undefined } => ({
     stmt: call && { s: 'call', expr: call },
@@ -319,26 +327,27 @@ export function lowerHeldCallStatement(
     given && node.arguments,
   );
   if (calls === undefined) return { stmt: undefined };
-  if (calls.length === 0) return { stmt: undefined };
   if (calls.some(({ call }) => call.op !== 'call')) {
     found.drop();
     return undefined;
   }
-  if (calls.length > 1) return { stmt: heldSwitch(held, calls) };
+  if (calls.length !== 1) return { stmt: heldSwitch(held, calls)[0] };
   const call = afterCallee(calls[0]!.call, held, scope);
   recordLoweredExpression(sourceFile, node, call);
   return { stmt: { s: 'call', expr: call } };
 }
 
-export function heldSwitch(held: Expr, calls: readonly Arm[]): Stmt {
-  if (calls.length === 1) return { s: 'call', expr: calls[0]!.call };
+export function heldSwitch(held: Expr, calls: readonly Arm[]): readonly Stmt[] {
+  if (calls.length < 2) return calls.map(({ call }) => ({ s: 'call', expr: call }));
   const bodies = calls.map(({ call, setup }) => asOneUnit(setup, [{ s: 'call', expr: call }]));
-  return {
-    s: 'switch',
-    scrut: { op: 'member', type: u32T, base: held, field: 'tag' },
-    cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
-    defaultBody: bodies[bodies.length - 1]!,
-  };
+  return [
+    {
+      s: 'switch',
+      scrut: { op: 'member', type: u32T, base: held, field: 'tag' },
+      cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
+      defaultBody: bodies[bodies.length - 1]!,
+    },
+  ];
 }
 
 export function lowerHeldCallOf(
