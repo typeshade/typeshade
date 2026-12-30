@@ -15,7 +15,8 @@ import {
   type Place,
   type Step,
 } from './object-places.js';
-import { isReadAtCall, movedTempOf, runsFirst } from './moved.js';
+import { defaultOf, givenPartOf, hasLateDefault } from './late-defaults.js';
+import { isReadAtCall, movedTempOf, runsFirst, standsForNoArgument } from './moved.js';
 import { unitsOf, Waiting } from './waiting.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -222,11 +223,18 @@ class Walk {
       return;
     }
     if (e.op === 'call') {
+      const isLate = hasLateDefault(e.args);
       const atArgument = e.args.map((a) => {
         const before = new Map(replaced);
-        this.expr(a, replaced);
+        const part = isLate ? givenPartOf(a) : a;
+        if (part !== undefined) this.expr(part, replaced);
         return this.whereItIsRead(a, before, replaced);
       });
+      for (const a of isLate ? e.args : []) {
+        const own = defaultOf(a);
+        if (own !== undefined)
+          this.expr(own, standsForNoArgument(a) ? replaced : new Map(replaced));
+      }
       this.call(e, replaced, atArgument);
       return;
     }

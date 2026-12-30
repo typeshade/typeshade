@@ -91,6 +91,10 @@ const ELEMENTS: readonly (readonly [string, string])[] = [
     'an element beside one that an inner argument replaces',
     'return read(through(q[1], put(q)), write(q[1]));',
   ],
+  [
+    'an element from before an inner argument replaces it',
+    'return read(through(q[0], put(q)), write(q[0])) * 10. + q[0].v;',
+  ],
   ['one of two indices that the caller gives alike', 'return read(either(q, 1, 1), write(q[0]));'],
   ['an element through two functions', 'return read(firstOf(q), write(q[0]));'],
   ['an element that a held choice in the function gives', 'return read(byHeld(q), write(q[0]));'],
@@ -153,7 +157,6 @@ const UNSURE: readonly (readonly [string, string, string])[] = [
     'const a = new A(); let g: (a: A) => A = one; if (n > 3.) { g = also; }',
   ],
   ['at an index that a later argument changes', 'read(at(q, ix), write(q[next()]))', TWO],
-  ['that an inner argument replaces', 'read(through(q[0], put(q)), write(q[0]))', TWO],
   [
     'of a call that an inner argument replaces',
     'read(through(same(q)[0], put(q)), write(q[0]))',

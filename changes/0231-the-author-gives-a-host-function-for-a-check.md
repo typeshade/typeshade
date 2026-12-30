@@ -1,7 +1,7 @@
 ---
 id: '0231'
 title: 'An author gives the body of a host function to `typeshade results` and `typeshade explain`, with `--host`'
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0231, `accepted`.                                                                                                                                |
+| Identity and status           | Change 0231, `implemented`.                                                                                                                             |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session for point 2 of issue #3548, which the owner opened. This row is not an approval.              |
 | Applicability / Effectivity   | `typeshade results`, and `typeshade explain` with `--driver fxc`. No shader output changes. No release version is assigned.                             |
 | Review baseline               | `main` at `45fbc495`.                                                                                                                                   |
@@ -146,7 +146,16 @@ The rules on the saved text, on the counts of `explain`, on an `import` and on a
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing pull request and the results of the tests above.
+Pull request #3552 implements the proposal. Its commits and its checks are the record of the delivered configuration. An independent review of the implementation found five faults in the linked text of rule 11, and they were fixed before the merge. It found no wrong "the same" in `results`.
+
+Deviations, made part of the approved text here:
+
+1. Rule 11: a constant of the host file that is computed from a host value stays a folded constant in the link. The host value itself is a uniform.
+2. Rule 11: when both texts use `f64`, the text of the host follows the declaration of `_fp64` in the shader and not the header, so that it is declared once.
+3. Rule 11: the link refuses a host body that is recursive, holds a checked cast or needs an `#extension`, and the report says why.
+4. Rule 8: the lines of a report name only the definitions that its functions reach.
+
+Not verified: `--driver fxc` with `--host` on Windows. The linked text compiles and links in Chromium in the compile gate, and the command runs with a stand-in for the system.
 
 ## What it owes downstream
 

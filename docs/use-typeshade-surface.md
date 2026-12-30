@@ -14880,8 +14880,8 @@ discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
 in its member alone: where the member may hold the key, `u.kind === 'a'` is refused, and `u
-instanceof C` comes first. So is any test of a discriminant whose getter writes a value or logs one,
-because the test does not run the getter.
+instanceof C` comes first. So is any test of a discriminant whose getter writes a value, logs one or
+calls a host function with no `@pure` mark (§79), because the test does not run the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

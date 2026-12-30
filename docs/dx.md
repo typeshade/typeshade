@@ -200,7 +200,9 @@ in the source, and the texture reads of one run (change 0211). It also counts ma
 arithmetic, of the source and of the compiled program (change 0227). With `--against`, it prints
 only the numbers that an edit changed since a saved report (change 0228). The command
 `typeshade results` runs each function on the CPU with trial inputs and, with `--against`, names
-the functions whose result an edit changed (change 0229). It does not count
+the functions whose result an edit changed (change 0229). With `--host`, one `"use typeshade"`
+file gives the bodies of the host's functions for these runs and for the link of `--driver fxc`
+(change 0231). It does not count
 conversions, constructors, reads, choices between two values, atomic and subgroup operations,
 barriers or the arguments of `console.*` calls that have no effect, and the count is no time. On Windows, `--driver fxc` adds what
 FXC makes of each fragment entry: the link time on that machine and an instruction count (change

@@ -9,7 +9,7 @@ import {
   shortBlock,
 } from './layout.js';
 
-export function summaryText(results: FileResults): string {
+export function summaryText(results: FileResults, host = ''): string {
   const ran: FunctionRecord[] = [];
   const standIns: FunctionRecord[] = [];
   const notChecked: [FunctionRecord, string][] = [];
@@ -30,7 +30,7 @@ export function summaryText(results: FileResults): string {
     ...(notChecked.length > 0 ? [countLine(notChecked.length, 'not checked')] : []),
   ].join('\n');
   const blocks = [
-    results.file,
+    host === '' ? results.file : `${results.file}\n${host}`,
     counts,
     shortBlock([...ran, ...standIns]),
     placedBlock('not checked', notChecked),

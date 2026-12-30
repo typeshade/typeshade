@@ -4,6 +4,8 @@ import {
   type FileResults,
   type FunctionRecord,
 } from '../../compiler/results/record.js';
+import type { HostText } from '../host/read-host.js';
+import { printableStrings } from '../printable.js';
 import type { CliHost } from '../run.js';
 import { inputsProblem } from './inputs-file.js';
 import { list, number, readSavedJson, record, recordOf, text, type Is } from '../saved-file.js';
@@ -14,6 +16,7 @@ export interface SavedResults {
   readonly name: string;
   readonly typeshade: string;
   readonly inputs: AuthorInputs;
+  readonly host?: HostText | undefined;
   readonly files: readonly FileResults[];
   readonly withErrors: ReadonlySet<string>;
 }
@@ -61,6 +64,7 @@ const file = record({
 const saved = record({
   typeshade: text,
   inputs: (v) => inputsProblem(v, 'inputs') === undefined,
+  host: absent(record({ name: (v) => text(v) && v !== '', text })),
   files: list(file),
   diagnostics: list(record({ file: text, severity: text })),
 });
@@ -73,6 +77,7 @@ interface Head {
 interface Stored {
   readonly typeshade: string;
   readonly inputs: AuthorInputs;
+  readonly host?: HostText;
   readonly files: readonly FileResults[];
   readonly diagnostics: readonly {
     readonly file: string;
@@ -93,7 +98,9 @@ export function readSavedResults(host: CliHost, name: string): SavedResults | st
     return `${name} has version ${JSON.stringify(found.version)} of the results, and this command reads version ${String(RESULTS_VERSION)}. Write it again with this command.`;
   if (!isStored(found))
     return `${name} lacks a value that the comparison needs. Write it again with this command.`;
-  const { typeshade, inputs, files, diagnostics } = found;
+  const { host: given, ...rest } = found;
+  const { typeshade, inputs, files, diagnostics } = printableStrings(rest);
   const withErrors = new Set(diagnostics.filter((d) => d.severity === 'error').map((d) => d.file));
-  return { name, typeshade, inputs, files, withErrors };
+  const kept = given && { name: printableStrings(given.name), text: given.text };
+  return { name, typeshade, inputs, ...(kept && { host: kept }), files, withErrors };
 }

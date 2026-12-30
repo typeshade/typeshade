@@ -1,8 +1,10 @@
 import { createCodegenRuntime, type CodegenRuntime } from '../cpu-codegen-full-runtime.js';
 import { generateModuleJs } from '../cpu-codegen.js';
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
+import type { HostDefinitions } from '../host-definitions.js';
 import type { Expr, ModuleDecl, StructDecl } from '../ir/index.js';
 import { nameTable } from '../name-table.js';
+import { hostCalls } from './host-calls.js';
 import { DISCARDED, ENTERED, markBranches, REACHED, type Mark } from './marks.js';
 import { standIn, type Effects } from './stand-ins.js';
 
@@ -35,7 +37,11 @@ class TooLong extends Error {
   }
 }
 
-export function machineFor(m: ModuleDecl, isWrittenSelect: (e: Expr) => boolean): Machine {
+export function machineFor(
+  m: ModuleDecl,
+  isWrittenSelect: (e: Expr) => boolean,
+  given?: HostDefinitions,
+): Machine {
   const { module, marks } = markBranches(m, isWrittenSelect);
   const generated = generateModuleJs(module, { precision: 'f32' });
   const structs: ReadonlyMap<string, StructDecl> = new Map(
@@ -47,9 +53,15 @@ export function machineFor(m: ModuleDecl, isWrittenSelect: (e: Expr) => boolean)
   let turns = 0;
   let effects: Effects = { standIn: false, stores: new Map() };
   runtime.gpuStub = (name, ...args) => standIn(name, args, effects);
+  const turn = (): void => {
+    if (++turns > RUN_LIMIT) throw new TooLong();
+  };
   const reach = (id: CpuValue): void => {
     reached.add(id as number);
-    if (++turns > RUN_LIMIT) throw new TooLong();
+    turn();
+  };
+  const discard = (): never => {
+    throw new Discarded();
   };
   const factory = new Function('$', generated.factorySource) as (
     $: CodegenRuntime,
@@ -65,10 +77,23 @@ export function machineFor(m: ModuleDecl, isWrittenSelect: (e: Expr) => boolean)
     reach(id!);
     return 0;
   };
-  table[DISCARDED] = () => {
-    throw new Discarded();
-  };
+  table[DISCARDED] = discard;
   runtime.F = table;
+  if (given !== undefined)
+    runtime.host = hostCalls(given, {
+      stub: (name, ...args) => standIn(name, args, effects),
+      builtins: (own) => {
+        own[REACHED] = (_, value) => {
+          turn();
+          return value!;
+        };
+        own[ENTERED] = () => {
+          turn();
+          return 0;
+        };
+        own[DISCARDED] = discard;
+      },
+    });
   const zeroedVars = (): Record<string, CpuValue> => {
     const out: Record<string, CpuValue> = {};
     for (const v of generated.module.vars ?? []) out[v.name] = zeroOf(v.type, structs, overrides);
