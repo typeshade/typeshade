@@ -155,6 +155,7 @@ function linesMade(made: Expression): readonly Line[] {
 
 interface Reached {
   readonly running: readonly Running[];
+  readonly fields: readonly PropertyDeclaration[];
   readonly isCertain: boolean;
 }
 
@@ -181,6 +182,7 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
   const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m));
   return {
     running,
+    fields: [...new Set(found.filter(isPropertyDeclaration))],
     isCertain:
       !holdsAField &&
       (isKnown ||

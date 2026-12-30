@@ -44,14 +44,15 @@ import { type LoweringScope } from '../context.js';
 import { lowerExpressionStatement } from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
 import { absentUnion } from '../union/coerce.js';
+import { absentAs, holdingAbsence } from '../union/absent-states.js';
+import { isUnion } from '../union/registry.js';
+import { intoUnion } from '../union/widen.js';
 import {
   absentOf,
   absentLiteral,
   optionalAbsence,
-  type Absence,
   isOptional,
   optionalInner,
-  optionalT,
   presentOf,
 } from '../optional.js';
 import { convertOptional } from './optional-values.js';
@@ -298,16 +299,18 @@ function lowerStatementKind(
       if (into !== undefined) {
         const mask = scope.returnsAbsence() | (optionalAbsence(expr.type) ?? 0);
         const inner = optionalInner(expr.type) ?? expr.type;
-        const inferred = mask === 0 ? expr.type : optionalT(inner, mask as Absence);
+        const inferred = mask === 0 ? expr.type : holdingAbsence(inner, mask);
         (into as { ret: ShaderType }).ret = inferred;
         scope.setReturnType(inferred);
         if (inferred !== expr.type) {
           scope.fillAbsentReturns((absence) =>
-            absentOf(inferred, inner, (n) => scope.structByName(n), absence),
+            absentAs(inferred, absence, (n) => scope.structByName(n)),
           );
-          const wrapped = isOptional(expr.type)
-            ? convertOptional(expr, inferred, node.expression, sourceFile, scope, diagnostics)
-            : presentOf(inferred, expr);
+          const wrapped = isUnion(inferred)
+            ? intoUnion(expr, inferred, node.expression, sourceFile, scope, diagnostics)
+            : isOptional(expr.type)
+              ? convertOptional(expr, inferred, node.expression, sourceFile, scope, diagnostics)
+              : presentOf(inferred, expr);
           return wrapped === undefined ? undefined : { s: 'return', expr: wrapped };
         }
       }

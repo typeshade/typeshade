@@ -18,5 +18,8 @@ export function recordFunctionsThatLog(
   loggingOf.set(writes, found);
 }
 
+export const functionLogs = (name: string, writes: FnWrites): boolean =>
+  loggingOf.get(writes)?.has(name) === true;
+
 export const callLogs = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  isConsoleCall(x) || loggingOf.get(writes)?.has(x.fn) === true;
+  isConsoleCall(x) || functionLogs(x.fn, writes);

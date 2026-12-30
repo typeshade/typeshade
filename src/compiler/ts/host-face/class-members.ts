@@ -33,6 +33,7 @@ import type { ClassMember, MemberCall, Refused } from '../host-face-contracts.js
 import { REASON } from '../host-face-shared.js';
 import { hostTypeOf } from '../host-types.js';
 import { abstractBuilderText } from '../lower/class-methods/call.js';
+import { authoredParamName } from '../lower/authored-param-name.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
@@ -79,11 +80,11 @@ export function memberCall(
   if (f === undefined) return { reason: REASON.notLowered };
   const params: { name: string; type: HostType }[] = [];
   for (const p of instance ? f.params.slice(1) : f.params) {
-    if (p.mode === 'inout') return { reason: REASON.reference(p.name) };
+    if (p.mode === 'inout') return { reason: REASON.reference(authoredParamName(p)) };
     const t = hostTypeOf(p.type, c.structs);
     if ('none' in t) return { reason: `parameter "${shownParamName(p)}": ${t.none}` };
     if (t.k === 'void') return { reason: `parameter "${shownParamName(p)}" is void` };
-    params.push({ name: p.name, type: t });
+    params.push({ name: authoredParamName(p), type: t });
   }
   const result = hostTypeOf(f.ret, c.structs);
   if ('none' in result) return { reason: `its result: ${result.none}` };

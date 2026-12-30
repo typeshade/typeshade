@@ -61,9 +61,10 @@ function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boole
 }
 
 /** Seed DCE's private proof before optimization creates one-function views. @internal */
-export function prepareDce(m: ModuleDecl): void {
+export function prepareDce(m: ModuleDecl): ReadonlySet<string> {
   const writes = fnWrites(m);
-  if (discardableFunctions.has(writes)) return;
+  const known = discardableFunctions.get(writes);
+  if (known !== undefined) return known;
   const pure = new Set<string>(
     externFnsOf(m)
       .filter((h) => h.pure === true)
@@ -91,6 +92,7 @@ export function prepareDce(m: ModuleDecl): void {
     }
   }
   discardableFunctions.set(writes, pure);
+  return pure;
 }
 
 function collectExprNames(e: Expr, out: Set<string>, selfStore?: string): void {
@@ -378,8 +380,7 @@ function dceFn(f: FuncDecl, writes: FnWrites, pure: ReadonlySet<string>): FuncDe
 /** Remove dead function-local bindings, and effect-free `call` statements, throughout a
  *  module. Pure (module -> module). */
 export function dce(m: ModuleDecl): ModuleDecl {
-  prepareDce(m);
+  const pure = prepareDce(m);
   const writes = fnWrites(m);
-  const pure = discardableFunctions.get(writes)!;
   return { ...m, funcs: m.funcs.map((f) => dceFn(f, writes, pure)) };
 }

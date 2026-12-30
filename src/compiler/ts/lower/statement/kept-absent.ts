@@ -25,6 +25,7 @@ import {
   optionalInner,
   optionalT,
 } from '../../optional.js';
+import { unionAbsence } from '../../union/registry.js';
 import { numericMismatch } from '../../numeric.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -111,7 +112,8 @@ export function keptAbsentType(
   if (taken.length === 0) return undefined;
   if (taken.some((e) => takesFromPlainPlace(e, sourceFile, scope))) return undefined;
   const type = written ?? typeTaken(taken, isCleared ? undefined : init, sourceFile, scope);
-  if (type === undefined || optionalInner(type) !== undefined) return undefined;
+  if (type === undefined || optionalInner(type) !== undefined || unionAbsence(type) !== 0)
+    return undefined;
   return isObjectType(type) || !mayBeOptional(type)
     ? undefined
     : optionalT(type, absenceTaken(taken, sourceFile, scope));

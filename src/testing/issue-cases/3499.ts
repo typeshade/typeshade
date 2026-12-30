@@ -16,8 +16,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [1] },
-      want: 7,
-      now: { value: [5] },
+      want: { refused: ['typeshade TS8099'] },
     },
     aNameOfThis: {
       source: `"use typeshade";
@@ -32,8 +31,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [1] },
-      want: 7,
-      now: { value: [5] },
+      want: { refused: ['typeshade TS8099'] },
     },
     aChoice: {
       source: `"use typeshade";
@@ -48,8 +46,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [1] },
-      want: 7,
-      now: { value: [5] },
+      want: { refused: ['typeshade TS8099'] },
     },
     aGetter: {
       source: `"use typeshade";
@@ -65,8 +62,7 @@ export function f(x: f32): f32 {
   return s[0];
 }`,
       call: { fn: 'f', args: [1] },
-      want: 7,
-      now: { value: [5] },
+      want: { refused: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

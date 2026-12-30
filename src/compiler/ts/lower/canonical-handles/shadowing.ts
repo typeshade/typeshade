@@ -1,4 +1,4 @@
-import { madeNamer } from '../../../../core/ir/marked-names.js';
+import { isHeldName, madeHint, madeNamer } from '../../../../core/ir/marked-names.js';
 import { stageOf, type FuncDecl } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
@@ -22,6 +22,8 @@ function callsForHandle(f: FuncDecl, types: HandleTypes): boolean {
   return found;
 }
 
+const nameInSource = (name: string): string => (isHeldName(name) ? madeHint(name) : name);
+
 export interface ModuleNames {
   readonly all: ReadonlySet<string>;
   readonly handles: ReadonlySet<string>;
@@ -34,13 +36,15 @@ export function uncoverModuleNames(
 ): void {
   if (f.kernel === true) return;
   const isEntry = stageOf(f) !== undefined;
-  const covering = f.params.filter((p) => all.has(p.name) && (!isEntry || p.builtin !== undefined));
+  const covering = f.params.filter(
+    (p) => all.has(nameInSource(p.name)) && (!isEntry || p.builtin !== undefined),
+  );
   if (covering.length === 0) return;
   const inserts = callsForHandle(f, types);
   const renamed = covering.filter(
-    (p) => memoryOf(p.type) !== undefined || (inserts && handles.has(p.name)),
+    (p) => memoryOf(p.type) !== undefined || (inserts && handles.has(nameInSource(p.name))),
   );
   if (renamed.length === 0) return;
   const fresh = madeNamer(namesIn(f));
-  renameWithin(f, new Map(renamed.map((p) => [p.name, fresh(p.name)])));
+  renameWithin(f, new Map(renamed.map((p) => [p.name, fresh(nameInSource(p.name))])));
 }

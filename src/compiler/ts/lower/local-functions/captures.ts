@@ -19,9 +19,10 @@ import {
 import type { Receiver } from '../class-methods/model.js';
 import { closureUse, functionAround, type ClosureUse } from '../closures.js';
 import { nestView, noteThisOwner, thisOwnerOfCaptures, viewedCaptures } from '../capture-views.js';
-import { isOuterThis, thisOwnerOf, type CallersObject } from '../this-owner.js';
+import { CallersObject, isOuterThis, thisOwnerOf } from '../this-owner.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
-import { capturedLaterSentence } from './captured-later.js';
+import { variableRefused } from '../../refused-names.js';
+import { unboundCaptureSentence } from './captured-later.js';
 import { declaresFunction } from './declares-function.js';
 import { push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
@@ -108,7 +109,9 @@ export function liftCaptures(
   }
   const thisKey = (callee: string | undefined, from: Lifted): CaptureKey => {
     const owner = callee === undefined ? undefined : thisOwnerOfCaptures(file, callee);
-    return owner === undefined || owner === thisOwnerOf(from.fn.node) ? THIS_CAPTURE : owner;
+    const own = thisOwnerOf(from.fn.node);
+    const isMine = own === undefined ? owner instanceof CallersObject : owner === own;
+    return owner === undefined || isMine ? THIS_CAPTURE : owner;
   };
   for (let grew = true; grew;) {
     grew = false;
@@ -170,6 +173,8 @@ export function liftCaptures(
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     shiftParamDefaults(stub, hidden.length);
     file.captures.set(stub.name, mine);
+    if (mine.includes(THIS_CAPTURE) && thisOwnerOf(l.fn.node) === undefined)
+      noteThisOwner(file, stub.name, new CallersObject());
   }
 }
 
@@ -270,7 +275,7 @@ export function captureBindings(
 }
 
 export const unheldThis = (shown: string): string =>
-  `"${shown}" reads the "this" of the method around it, and the function that calls it here ` +
+  `${shown} reads the "this" of the method around it, and the function that calls it here ` +
   `does not hold that object. That is not supported yet (change 0166, deviation D-11).`;
 
 export function captureArguments(
@@ -291,7 +296,8 @@ export function captureArguments(
         k !== THIS_CAPTURE &&
         !isOuterThis(k) &&
         k.getSourceFile() === sourceFile &&
-        k.end <= node.pos
+        k.end <= node.pos &&
+        variableRefused(k, sourceFile, diagnostics)
       ) {
         return undefined;
       }
@@ -301,8 +307,8 @@ export function captureArguments(
         sourceFile,
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
-          ? unheldThis(written)
-          : capturedLaterSentence(written, name),
+          ? unheldThis(`"${written}"`)
+          : unboundCaptureSentence(written, name, k === THIS_CAPTURE ? undefined : k, node),
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

@@ -5,7 +5,7 @@ import { bothTake } from '../../testing/both-halves.js';
 import { emitGlslModule } from '../backends/glsl.js';
 import { emitModule } from '../backends/wgsl.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
-import type { FuncDecl, ModuleDecl } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
 import {
   bodyHasEffectfulCall,
   changesSomething,
@@ -14,7 +14,8 @@ import {
   type FnWrites,
 } from './effects.js';
 import { familyIndices, type IndexCounter } from './fresh-names.js';
-import { bodyCost, settledFn } from './inline-small-cost.js';
+import { bodyCost, settledFn, whatSettlingSees } from './inline-small-cost.js';
+import { inlineFacts } from './inline-small-facts.js';
 import {
   SMALL_BODY_COST,
   isEntry,
@@ -199,10 +200,23 @@ function h(x: f32): f32 { const t = g(x) * 2 + g(x + 1); return x * 3; }${entry(
   `return { color: vec4(uv.x, g(uv.x) + g(uv.y), h(uv.x), h(uv.y)) };`,
 )}`;
 
+const LARGE_HELPER_DROPPED_ONLY_IN_A_LATER_ROUND = `
+function z(x: f32): f32 {
+  const a = x * x + 2; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function q(x: f32): f32 { const u = p(x) * 2 + x * 3 + 1; return x * 5; }
+function t(x: f32): f32 { const u = z(x) * 2 + x * 3 + 1; return x * 3; }${entry(
+  `return { color: vec4(z(uv.x) + p(uv.x) + p(uv.y), q(uv.x) + q(uv.y), t(uv.x), t(uv.y)) };`,
+)}`;
+
 const CORPUS: readonly (readonly [string, ModuleDecl])[] = [
   ...[...examples, ...shadeExamples].map((e) => [e.id, e.module] as const),
   ['a caller before its callee', moduleOf(CALLER_BEFORE_ITS_CALLEE)],
   ['a large helper in an unused local', moduleOf(LARGE_HELPER_IN_AN_UNUSED_LOCAL)],
+  ['a large helper dropped later', moduleOf(LARGE_HELPER_DROPPED_ONLY_IN_A_LATER_ROUND)],
   ['a large helper kept', moduleOf(LARGE_HELPER_KEPT_BESIDE_ITS_UNUSED_CALL)],
   ...Array.from({ length: 48 }, (_, i) => [`generated ${i}`, generated(i)] as const),
 ];
@@ -305,5 +319,142 @@ describe('inlineSmall and a function that it does not change', () => {
   it('is a count that sees the reference read it again for each inlined function', () => {
     const [small, large] = [10, 40].map((n) => readsOfOther(n, referenceInlineSmall));
     expect(large!).toBeGreaterThan(small! * 3);
+  });
+});
+
+const LARGE = (name: string, factor: number): string => `function ${name}(x: f32): f32 {
+  const a = x * x + ${factor}; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}`;
+
+function settlingsOf(n: number, run: (m: ModuleDecl) => ModuleDecl): number {
+  const range = Array.from({ length: n }, (_, i) => i);
+  const m = lowerModule(
+    moduleOf(`${LARGE('first', 55)}
+${LARGE('kept', 77)}
+${range.map((i) => `function f${i}(x: f32): f32 { return x * ${i} + 1; }`).join('\n')}${entry(
+      `return { color: vec4(first(uv.x) + first(uv.y), kept(uv.x), kept(uv.y), ${range
+        .map((i) => `f${i}(uv.x)`)
+        .join(' + ')}) };`,
+    )}`),
+  );
+  let reads = 0;
+  let counted = 0;
+  eachBodyExpr(m.funcs.find((f) => f.name === 'kept')!.body, (e) => {
+    if (e.op !== 'lit' || Number(e.value) !== 77) return;
+    counted++;
+    Object.defineProperty(e, 'op', {
+      enumerable: true,
+      get: () => {
+        reads++;
+        return 'lit';
+      },
+    });
+  });
+  expect(counted).toBe(1);
+  expect(run(m).funcs.map((f) => f.name)).toEqual(['first', 'kept', 'fs']);
+  return reads;
+}
+
+describe('inlineSmall and a large function that it keeps', () => {
+  it('settles it as often for 40 inlined functions as for 10', () => {
+    expect(settlingsOf(40, inlineSmall)).toBe(settlingsOf(10, inlineSmall));
+  });
+
+  it('is a count that sees the reference settle it again for each inlined function', () => {
+    const [small, large] = [10, 40].map((n) => settlingsOf(n, referenceInlineSmall));
+    expect(large!).toBeGreaterThan(small! * 3);
+  });
+});
+
+const DROPS_ITS_CALL_OF_P = `
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function q(x: f32): f32 { const u = p(x) * 2 + x * 3 + 1; return x * 5; }${entry(
+  `return { color: vec4(p(uv.x) + p(uv.y), q(uv.x), q(uv.y), 1) };`,
+)}`;
+
+const HIDES_THE_FREE_NAME_OF_A_PLAN = `
+function w(x: f32): f32 {
+  const a = x * x + gain; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function q(x: f32): f32 { const hides = p(x) * 2 + x * 3 + 1; return x * 5; }
+function z(x: f32): f32 { const u = w(x) * 2 + x * 3 + 1; return x * gain; }${entry(
+  `return { color: vec4(w(uv.x) + p(uv.x) + p(uv.y), q(uv.x) + q(uv.y), z(uv.x), z(uv.y)) };`,
+)}`;
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+const renamed = <T>(value: T, from: string, to: string): T =>
+  JSON.parse(JSON.stringify(value).replaceAll(`"${from}"`, `"${to}"`)) as T;
+
+const namesOf = (m: ModuleDecl): readonly string[] => m.funcs.map((f) => f.name);
+
+describe('a settled function', () => {
+  it('is settled again where a function that it calls writes what it reads', () => {
+    const pure = lowerModule(
+      moduleOf(`let state: f32 = 1;
+function g(x: f32): f32 { return x * 2; }
+function f(x: f32): f32 { const a = state; const b = g(x); return a + b; }${entry(
+        `state = uv.x; return { color: vec4(f(uv.x), f(uv.y), 0, 1) };`,
+      )}`),
+    );
+    const f = pure.funcs.find((fn) => fn.name === 'f')!;
+    const state: Expr = { op: 'varref', type: f.ret, name: 'state' };
+    const writing: ModuleDecl = {
+      ...pure,
+      funcs: pure.funcs.map((fn) =>
+        fn.name === 'g'
+          ? { ...fn, body: [{ s: 'assign', target: state, expr: state }, ...fn.body] }
+          : fn,
+      ),
+    };
+    const facts = inlineFacts();
+    const settled = [pure, writing, pure].map((m) => facts.settled(f, m));
+    expect(settled).toEqual([pure, writing, pure].map((m) => settledFn(f, { ...m })));
+    expect(settled[1]).not.toEqual(settled[0]);
+    expect(settled[2]).toBe(settled[0]!);
+  });
+
+  it('has another key where a function that it calls logs', () => {
+    const seen = ['', 'console.log(x); '].map((log) =>
+      whatSettlingSees(
+        ['g'],
+        moduleOf(
+          `function g(x: f32): f32 { ${log}return x * 2; }${entry(
+            `return { color: vec4(g(uv.x), 0, 0, 1) };`,
+          )}`,
+        ),
+        new Set(),
+      ),
+    );
+    expect(seen[1]).not.toBe(seen[0]);
+  });
+
+  it('is settled again in another module that holds the same function objects', () => {
+    const first = lowerModule(moduleOf(DROPS_ITS_CALL_OF_P));
+    const [p, fs] = ['p', 'fs'].map((name) => first.funcs.find((f) => f.name === name)!);
+    const second: ModuleDecl = {
+      ...first,
+      funcs: [
+        renamed(p!, 'p', 'p0'),
+        ...first.funcs,
+        renamed(renamed(fs!, 'p', 'p0'), 'fs', 'other'),
+      ],
+    };
+    const alone = namesOf(inlineSmall(clone(second)));
+    expect(namesOf(inlineSmall(first))).toEqual(['p', 'fs']);
+    expect(namesOf(inlineSmall(second))).toEqual(alone);
+  });
+
+  it('is settled again where the function keeps its object through a round', () => {
+    const lowered = lowerModule(moduleOf(HIDES_THE_FREE_NAME_OF_A_PLAN));
+    const hiding = { ...lowered, funcs: renamed(lowered.funcs, 'hides', 'gain') };
+    const out = inlineSmall(hiding);
+    expect(namesOf(out)).not.toContain('q');
+    expect(out).toEqual(referenceInlineSmall(clone(hiding)));
   });
 });

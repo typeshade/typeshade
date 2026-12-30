@@ -3619,8 +3619,9 @@ emits the first loop over `i` and the second over `i_1`. A local that shadows a 
 binding or a module value is renamed the same way (`dst_1`), at the top of a function body
 or in a nested block. The module declaration's own name stays its own, so a write through
 it is still a binding write to every pass. Function parameters may shadow module values
-too; the signature retains the authored parameter name, and closures read the nearest
-declaration, as they do in TypeScript (Rule 3.2).
+too; the host's signature retains the authored parameter name, and closures read the nearest
+declaration, as they do in TypeScript (Rule 3.2). The emitted parameter keeps the name too, unless
+its function holds code that reads the module value: then it takes a fresh one (§62).
 
 **The clauses of a `switch` are one block.** A name that a clause declares without braces is in
 scope in the whole `switch` and ends with it, as in TypeScript. In
@@ -5118,7 +5119,8 @@ it; a `const` nothing writes through stays WGSL's `let`. An object literal, an a
 type's constructor build a value of their own too, so `const v = vec3(0.); v.x = 1.` is a write to
 `v`. A `const` that names a place is a second name of it (change 0142):
 `let a = new V(); const b = a; b.bump()` writes `a`, as in JavaScript, and
-`const b = h.v; b.bump()` writes the field `h.v`. A `const` that takes the result of a function
+`const b = h.v; b.bump()` writes the field `h.v`. So does `const b = a.scale(2.)`, where `scale`
+has only `return this`: `b` is `a`. A `const` that takes the result of any other function
 call is the one case left: the result may be an object that has a name, and the compiler cannot
 say which. Where the function writes an object after the declaration, the declaration is
 `TS8099` (rule 4 of §70), and the message names the remedy:
@@ -9457,6 +9459,9 @@ An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texel
 an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason.
+A helper parameter takes one too where its function holds code that reads a module variable or a
+binding of its name, such as a field initializer in a constructor: `G_1` beside `G`. A parameter of
+an entry or a kernel function keeps its name.
 So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`, `_idiv`).
 A kernel local of such a name, `typeshade_frag_pos` too, keeps the WebGL2 tier.
 A kernel scalar parameter named like
@@ -13857,7 +13862,12 @@ function mk(v: f32): P { const p = new P(); p.x = v; return p; }
 1. **A second name is the same place.** `const q = p`, `let q = p`, `const q = ps[i]`,
    `const q = h.c`, `for (const q of ps)` and `let b = f(a)`, where every `return` of `f` names
    one parameter, make `q` a name of that place. `const q = p ?? r` is `const q = p` where `p` is
-   never absent. The compiler makes no copy. It reads an index
+   never absent. `const q = p.set(1.)` is `p.set(1.); const q = p;` where each body that the
+   call may run, of a method or of a function that a field holds, has only `return this`, and
+   `p` is a name, `this`, a field of one of these or another such call. Where the call itself
+   may put another object there after it has read the place (`g.me(renew())`, `f(g, renew())`),
+   rule 5 reads that call too.
+   The compiler makes no copy. It reads an index
    in the place once, where the name is declared, so `q` stays the place when the index
    changes. A second name that is assigned whole later, or that a function inside the body
    uses, is `TS8099`.
@@ -13919,7 +13929,8 @@ export function f(): f32 {
    object that the function built and stored nowhere else. A call of a held function (§14) is a
    new object where each function of its `switch` is such a function, and so is a field of the
    result. A store of a new object is no refusal. A call of a function that may give back an
-   object that has a name is no new object.
+   object that has a name is no new object. A function that a field of a class holds counts as a
+   function of the file here.
 
 ```ts
 // accepted: rule 3. `mk(3.)` builds its result and stores it nowhere else.
@@ -14833,28 +14844,30 @@ the condition or in the other arm of an early return, each member counts again. 
 a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
-absent state. A union of an optional member takes one more tag value for the absent state. A union
-in a binding, a module variable, an override or an entry's or a kernel function's parameter or
-result is refused as not supported yet. A function whose result type does not include `undefined`
-and that has a path to the end of its body without a `return` is refused with `TS8021` in the
-compiler and in the editor. A statement after a statement that returns on every path is unreachable,
-so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
-(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
-`return` after it. The lowering ends such a function with a `return` of the zero value of the
-result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
-through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
-taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
-| 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so after that test
-fails `u` may still be either member, as in TypeScript. A test and a `switch` take each operand,
-`mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that makes the
-object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may give
-`undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a name
-and a path of fields from it are narrowed. A subclass or an interface may declare a key field with
-fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the
-same key from it, and a test of the field tells such members apart where the object cannot hold
-another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file that
-may give a field of that name a value other than one of the fewer keys, the test reads the base's keys. A
+absent state. A union of an optional member takes one more tag value for the absent state. `a.e?.r`,
+where `r` is `i32 | f32 | undefined`, is `undefined` where `a.e` is absent and where `r` is
+`undefined`. A union in a binding, a module variable, an override or an entry's or a kernel
+function's parameter or result is refused as not supported yet. A function whose result type does
+not include `undefined` and that has a path to the end of its body without a `return` is refused
+with `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
+path is unreachable, so it does not make such a path. A body that holds a loop that never exits
+(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) {
+return x; }` needs no `return` after it. The lowering ends such a function with a `return` of the
+zero value of the result, because Tint reads `for (…; true; …)` at the end of a function as a loop
+that can fall through. A loop that a constant leaves with no exit (`while (true) { if (false) {
+return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected",
+as it did before for such a loop with a `return` after it. A discriminant that holds one of several
+keys, `kind: 'a' | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so
+after that test fails `u` may still be either member, as in TypeScript. A test and a `switch` take
+each operand, `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that
+makes the object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may
+give `undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a
+name and a path of fields from it are narrowed. A subclass or an interface may declare a key field
+with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read
+the same key from it, and a test of the field tells such members apart where the object cannot hold
+another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file
+that may give a field of that name a value other than one of the fewer keys, the test reads the
+base's keys. A
 discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
@@ -15102,7 +15115,8 @@ where `e` may be absent, unless another `??` or `?.` asks about the result. A re
 reads the flag nowhere, and gives a value computed from the zero of the type (`TS8083`, below). An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
-also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state, and with
+the absent states that `d` has.
 
 A read that takes a value with no flag, where a call since its last test or assignment may have
 cleared it, is a `TS8083` warning on the read (change 0222, OD-13). The output does not change. After

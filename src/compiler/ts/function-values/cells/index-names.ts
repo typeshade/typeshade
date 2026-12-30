@@ -1,5 +1,6 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import { shownName } from '../../../../core/ir/marked-names.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
 import { renameTemps } from '../../sequence/moved.js';
 
@@ -33,7 +34,7 @@ export function nameCellIndexes(f: FuncDecl): FuncDecl {
   const names = namesIn(f);
   const given = new Map<string, string>();
   for (const name of [...names].filter((n) => n.endsWith(UNNAMED))) {
-    const base = `${name.slice(0, -UNNAMED.length).replace(/_+$/, '')}_cell`;
+    const base = `${shownName(name.slice(0, -UNNAMED.length)).replace(/_+$/, '')}_cell`;
     given.set(name, freeName(base, names));
   }
   if (given.size === 0) return f;

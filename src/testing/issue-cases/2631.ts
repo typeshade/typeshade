@@ -10,7 +10,6 @@ export function t(x: f32, y: f32): f32 { B = 5; const c = new C(x); return c.s +
 `,
       call: { fn: 't', args: [3, -1.5] },
       want: 35,
-      now: { value: [33] },
     },
   },
 } satisfies IssueCase;

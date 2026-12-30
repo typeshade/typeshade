@@ -1,5 +1,7 @@
+// Verifies: Rule 3.2
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { compileModule } from '../../../core/oracle.js';
 import { bothTake } from '../../../testing/both-halves.js';
 import {
   cpuArrays,
@@ -109,6 +111,33 @@ export function f(a: array<f32>, out: array<f32>, G: f32): void {
         [12, 10, 11, 0],
       );
       expect(kernelPlan(m).plan.ranges.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('beside a number of the kernel function, where a default reads the variable', () => {
+    gives(
+      `let G: f32 = 7.;
+function d(v: f32 = G): f32 { return v; }
+export function f(a: array<f32>, out: array<f32>, G: f32): void {
+  a.forEach((v, i) => { out[i] = d() + v + G; });
+}`,
+      [12, 10, 11, 0],
+    );
+  });
+
+  it('beside a number of the kernel function that has the name of a binding', () => {
+    const { module } = bothTake(
+      program(`declare const G: uniform<f32>;
+function m(p: f32, v: f32): f32 { return p + v + G; }
+export function f(a: array<f32>, out: array<f32>, G: f32): void { out[0] = a.reduce(m, G); }`),
+      { allowedWarnings: ['TS8070'] },
+    ).result;
+    for (const make of [compileModule, compileModuleJs]) {
+      const made = make(module);
+      made.setBinding('G', 10);
+      const out = [0];
+      made.fns['f']!([3, 1, 2] as never, out as never, 1 as never);
+      expect(out, make.name).toEqual([37]);
     }
   });
 });

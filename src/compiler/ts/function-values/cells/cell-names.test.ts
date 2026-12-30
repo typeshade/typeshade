@@ -187,3 +187,15 @@ function t(x: f32): f32 { const p: P = { k: x }; const f: F = mk(p);
     );
   });
 });
+
+describe('a parameter in a cell that has the name of a module variable', () => {
+  it('gives the index the name of the parameter as written', () => {
+    const { wgsl } = gives(
+      `${P}let G = 7.;
+function m(G: P, v: f32): f32 { const g = (a: f32): f32 => { G.k += a; return G.k; }; const h = g; return h(v) + G.k * 10.; }
+function t(x: f32): f32 { return m({ k: x }, 2.) + G; }`,
+      62,
+    );
+    expect(wgsl).toContain('fn m(G_cell: u32, v: f32) -> f32 {');
+  });
+});

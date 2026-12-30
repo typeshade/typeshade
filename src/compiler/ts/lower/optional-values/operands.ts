@@ -21,7 +21,7 @@ import {
   optionalInner,
   optionalT,
 } from '../../optional.js';
-import { unionMembers } from '../../union/registry.js';
+import { unionAbsence, unionMembers } from '../../union/registry.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
 
@@ -39,6 +39,7 @@ function keptTypeOf(
   for (const arm of armsOf(node)) {
     if (absentLiteral(arm) !== undefined) continue;
     const type = peek(arm, sourceFile, scope)?.type;
+    if (unionAbsence(type) !== 0) return undefined;
     if (type !== undefined && (isOptional(type) || mayTakeAbsent(arm, sourceFile)))
       inner ??= optionalInner(type) ?? type;
   }
