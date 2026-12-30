@@ -1,6 +1,6 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapChildren } from '../../ir/visit.js';
-import { atomicWriteRoot, fnReads, fnWrites, targetRoot } from '../effects.js';
+import { atomicWriteRoot, changesSomething, fnReads, fnWrites, targetRoot } from '../effects.js';
 import { DependenceState, type Names } from './dependence-state.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -273,11 +273,9 @@ export class AdjointDependence {
 
   private isOfItsArguments(f: FuncDecl): boolean {
     const reads = fnReads(this.m).get(f.name);
-    const writes = fnWrites(this.m).get(f.name);
     return (
       reads !== undefined &&
-      writes !== undefined &&
-      writes.size === 0 &&
+      !changesSomething(f.name, fnWrites(this.m)) &&
       [...reads].every((n) => this.fixed.has(n))
     );
   }

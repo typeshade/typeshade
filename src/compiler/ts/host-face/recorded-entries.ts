@@ -4,7 +4,7 @@ import type { ModuleDecl } from '../../../core/ir/nodes.js';
 import { calleesOf, closureOf } from '../../../core/manifest/reach.js';
 import { CONSOLE_NAMES, consoleBuffer } from '../../../core/passes/console-buffer.js';
 import { errorRecord } from '../../../core/passes/error-record.js';
-import { fnReads, fnWrites } from '../../../core/passes/effects.js';
+import { fnEffectsOf, fnReads, fnWrites } from '../../../core/passes/effects.js';
 import { inheritSpellings } from '../../../core/spelling-plan.js';
 import type { FaceExport } from '../host-face-contracts.js';
 import type { HostFaceOptions } from './contracts.js';
@@ -27,7 +27,7 @@ function reachingEntries(
   const rTouched = new Map(
     rm.funcs.map((f) => [
       f.name,
-      new Set([...(fnReads(rm).get(f.name) ?? []), ...(fnWrites(rm).get(f.name) ?? [])]),
+      new Set([...(fnReads(rm).get(f.name) ?? []), ...fnEffectsOf(f.name, fnWrites(rm)).outside]),
     ]),
   );
   const reaches = (fn: string): boolean =>

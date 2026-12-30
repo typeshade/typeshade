@@ -370,7 +370,7 @@ export function lowerArrayMethod(
       }),
   );
   if (built === undefined) return undefined;
-  if (kernelArray) KERNEL_LOOPS.add(built);
+  if (kernelArray) KERNEL_LOOPS.set(built, method);
   if (kernelArray && !EVERY_ELEMENT.has(method)) STOPS_EARLY.set(built, method);
   const leading = captureArguments(built, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;

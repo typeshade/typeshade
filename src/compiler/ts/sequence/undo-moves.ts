@@ -18,6 +18,7 @@ import {
 import { fresh } from './names.js';
 import { putBack, valuesOf, type MoveFacts } from './put-back.js';
 import type { Holds } from './reached.js';
+import { SeenOrder } from './seen-order.js';
 import { hasWrite } from './writes.js';
 
 type If = Extract<Stmt, { s: 'if' }>;
@@ -141,6 +142,18 @@ const keptBranch = ({ branch, yes, no }: Choice, declared: Stmt): Stmt[] =>
     : [declared, branch];
 
 function undoneUnit(unit: readonly Stmt[], facts: MoveFacts, isArm: boolean): Stmt[] {
+  const order = new SeenOrder(facts.fn);
+  let undone = undoneInOrder(unit, facts, isArm, order);
+  while (order.isBroken()) undone = undoneInOrder(unit, facts, isArm, order);
+  return undone;
+}
+
+function undoneInOrder(
+  unit: readonly Stmt[],
+  facts: MoveFacts,
+  isArm: boolean,
+  order: SeenOrder,
+): Stmt[] {
   const { fn, isCollective, mayNotEnd } = facts;
   const out: Stmt[] = [];
   let rest = [...unit];
@@ -149,12 +162,15 @@ function undoneUnit(unit: readonly Stmt[], facts: MoveFacts, isArm: boolean): St
   while (rest.length > 0) {
     const [first, ...later] = rest as [Stmt, ...Stmt[]];
     const back = (name: string, value: Expr, others: readonly Stmt[]): Stmt[] | undefined =>
-      hasWrite(value, fn) ? undefined : putBack(name, value, [...out, ...others], others, facts);
+      hasWrite(value, fn) || order.keeps(name)
+        ? undefined
+        : putBack(name, value, [...out, ...others], others, facts);
     const choice = choiceAt(first, later[0]);
     if (choice !== undefined) {
       const moved = movedAhead(choice, facts);
       const others = later.slice(1);
       if (moved === undefined) {
+        order.staysAhead(allValues(choice.branch));
         out.push(...keptBranch(choice, first));
         rest = others;
         continue;
@@ -162,17 +178,23 @@ function undoneUnit(unit: readonly Stmt[], facts: MoveFacts, isArm: boolean): St
       out.push(...moved.ahead);
       const { name } = choice;
       const done = back(name, moved.value, others);
-      if (done === undefined)
+      order.staysAhead(moved.ahead.flatMap(allValues));
+      if (done === undefined) {
+        order.staysAhead([moved.value]);
         out.push(
           beforeItsChoice(inTheUnitOf(choice.branch, { s: 'let', name, expr: moved.value })),
         );
+      } else order.goesBack(name, moved.value);
       rest = done ?? others;
       continue;
     }
     const mayGoBack = first.s === 'let' && isBeforeChoice(first) && !staysAhead(first.expr);
     const done =
       mayGoBack && !isCollective(first.expr) ? back(first.name, first.expr, later) : undefined;
-    if (done === undefined) out.push(asWritten(first, isCollective));
+    if (done === undefined) {
+      if (movedTempOf(first) !== undefined) order.staysAhead(allValues(first));
+      out.push(asWritten(first, isCollective));
+    } else if (first.s === 'let') order.goesBack(first.name, first.expr);
     rest = done ?? later;
   }
   return out;

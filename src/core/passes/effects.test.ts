@@ -5,6 +5,7 @@
 // emitted `main_k` body was empty.
 
 import { describe, expect, it } from 'bun:test';
+import { bothTake } from '../../testing/both-halves.js';
 import { compile } from '../../compiler/ts/compile.js';
 import {
   DISCARD_EFFECT,
@@ -15,6 +16,8 @@ import {
   fnReads,
   fnWrites,
   inheritEffects,
+  calleeWritesOf,
+  fnStores,
 } from './effects.js';
 import { fixpoint, optimizeAt } from './opt/optimize.js';
 import { dce } from './opt/dce.js';
@@ -51,10 +54,10 @@ describe('the effect table', () => {
   it('names the binding each function writes, through the functions it calls', () => {
     const m = compile(SRC).module;
     const w = fnWrites(m);
-    expect([...w.get('pure')!]).toEqual([]);
-    expect([...w.get('store')!]).toEqual(['dst']);
-    expect([...w.get('viaStore')!]).toEqual(['dst']);
-    expect([...w.get('main_k')!]).toEqual(['dst']);
+    expect(w.get('pure')).toEqual({ outside: new Set(), params: new Set() });
+    expect([...w.get('store')!.outside]).toEqual(['dst']);
+    expect([...w.get('viaStore')!.outside]).toEqual(['dst']);
+    expect([...w.get('main_k')!.outside]).toEqual(['dst']);
   });
 
   it('tells an effectful call from a pure one', () => {
@@ -80,7 +83,7 @@ describe('the effect table', () => {
     // A view nobody handed the table to computes its own, and from one function it can only
     // see the call, not the callee: this is the mistake the hand-over exists to prevent.
     const orphan: ModuleDecl = { ...m, funcs: [m.funcs.find((f) => f.name === 'main_k')!] };
-    expect([...fnWrites(orphan).get('main_k')!]).toEqual([]);
+    expect(fnWrites(orphan).get('main_k')).toEqual({ outside: new Set(), params: new Set() });
   });
 });
 
@@ -264,9 +267,9 @@ describe('synchronisation is an effect', () => {
       WG + '@compute([4, 1, 1]) export function k(): void {\n' + '  sync()\n' + '}\n',
     ).module;
     const w = fnWrites(m);
-    expect([...w.get('ld')!]).toEqual([SYNC_WRITE]);
-    expect([...w.get('sync')!]).toEqual([SYNC_WRITE]);
-    expect([...w.get('k')!]).toEqual([SYNC_WRITE]);
+    expect([...w.get('ld')!.outside]).toEqual([SYNC_WRITE]);
+    expect([...w.get('sync')!.outside]).toEqual([SYNC_WRITE]);
+    expect([...w.get('k')!.outside]).toEqual([SYNC_WRITE]);
   });
 
   it('a workgroupUniformLoad in a loop body is not replaced by the one before the loop', () => {
@@ -355,8 +358,8 @@ function pure(x: f32): f32 { return x * 2.; }
   it('for the function and for each function above it', () => {
     const writes = fnWrites(m);
     for (const name of ['clip', 'middle', 'outer', 'fs'])
-      expect([...writes.get(name)!]).toEqual([DISCARD_EFFECT]);
-    expect([...writes.get('pure')!]).toEqual([]);
+      expect([...writes.get(name)!.outside]).toEqual([DISCARD_EFFECT]);
+    expect(writes.get('pure')).toEqual({ outside: new Set(), params: new Set() });
   });
 
   it('as an effect that stores nothing', () => {
@@ -377,5 +380,37 @@ function pure(x: f32): f32 { return x * 2.; }
     inheritEffects(m, view);
     expect(fnWrites(m)).toBe(writes);
     expect(fnWrites(view)).toBe(writes);
+  });
+});
+
+describe('a store through a texture parameter is an effect of the call (#3425)', () => {
+  const TEXTURE = 'texture_storage_2d<"rgba8unorm", "write">';
+
+  const { module } = bothTake(`"use typeshade";
+declare const t: ${TEXTURE};
+function top(q: ${TEXTURE}, i: u32): void { middle(q, i); }
+function middle(q: ${TEXTURE}, i: u32): void { low(q, i); }
+function low(q: ${TEXTURE}, i: u32): void { p(i, q); }
+function p(i: u32, q: ${TEXTURE}): void { textureStore(q, vec2u(i, 0), vec4(1.)); }
+@compute([1]) export function main(id: builtin<"global_invocation_id">) { top(t, id.x); }`).result;
+  const writes = fnWrites(module);
+
+  it('at the position of the parameter, through each caller above it', () => {
+    expect(writes.get('p')).toEqual({ outside: new Set(), params: new Set([1]) });
+    for (const name of ['low', 'middle', 'top'])
+      expect(writes.get(name)).toEqual({ outside: new Set(), params: new Set([0]) });
+    expect([...writes.get('main')!.outside]).toEqual(['t']);
+  });
+
+  it('that stores, though it names nothing of the module', () => {
+    for (const name of ['p', 'low', 'middle', 'top']) expect(fnStores(name, writes)).toBe(true);
+  });
+
+  it('also where the module does not know the function', () => {
+    const main = module.funcs.find((f) => f.name === 'main')!;
+    const alone = fnWrites({ ...module, funcs: [main] });
+    const written = new Set<string>();
+    calleeWritesOf(main.body[0]!, alone, written);
+    expect([...written]).toEqual(['t']);
   });
 });

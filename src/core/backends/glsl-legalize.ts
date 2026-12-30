@@ -100,7 +100,7 @@ import { bodyHasRaw, collectLocals } from '../passes/opt/expr-utils.js';
 export function transitivelyDiscardingFns(m: ModuleDecl): ReadonlySet<string> {
   const writes = fnWrites(m);
   return new Set(
-    m.funcs.map((f) => f.name).filter((name) => writes.get(name)?.has(DISCARD_EFFECT)),
+    m.funcs.map((f) => f.name).filter((name) => writes.get(name)?.outside.has(DISCARD_EFFECT)),
   );
 }
 

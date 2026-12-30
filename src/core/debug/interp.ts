@@ -35,7 +35,7 @@ import { isPlaceholder } from '../host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
-import { fnWrites } from '../passes/effects.js';
+import { changesSomething, fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
@@ -574,7 +574,7 @@ export function makeCtx(
     overrides,
     decls: new Map(m.funcs.map((f) => [f.name, f])),
     copies: new Map(
-      m.funcs.map((f) => [f.name, copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0)]),
+      m.funcs.map((f) => [f.name, copiedParams(f.params, changesSomething(f.name, writes))]),
     ),
     bindings: nameTable(),
     vars: nameTable(),

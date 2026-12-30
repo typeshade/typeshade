@@ -5,7 +5,7 @@ level: 52
 links:
 - RULE-0506: a-7xItL9q4WlvXVNkqR6QCYOzAXeemTGxtBvVVycldA=
 - RULE-0703: dg4uzav_rg6XoVu7GPWJl1-ldfIExMJUCzfIWZ_t6i0=
-- RULE-0808: uSZZ17fww1d5eNmwgSXUXBz42aXcL6zSTKjv7wTAKXU=
+- RULE-0808: kyk0i3XJLlZh39dmZlP5oNrDEvmtZK47l3fCw-HOdkA=
 - RULE-1127: uxIYnBuU3dwHw3XxJGOskLRB-gBnalbIAh1_1LHknUU=
 normative: true
 ref: ''

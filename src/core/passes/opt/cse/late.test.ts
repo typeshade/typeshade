@@ -10,9 +10,12 @@ const marked: Expr = { op: 'call', type: f32T, fn: 'h', args: [x] };
 const discards: Expr = { op: 'call', type: boolT, fn: 'kill', args: [] };
 const yes: Expr = { op: 'param', type: boolT, name: 'c' };
 
-const writes: FnWrites = Object.assign(new Map([['kill', new Set([DISCARD_EFFECT])]]), {
-  hostCallers: NO_HOST_CALLERS,
-});
+const writes: FnWrites = Object.assign(
+  new Map([['kill', { outside: new Set([DISCARD_EFFECT]), params: new Set<number>() }]]),
+  {
+    hostCallers: NO_HOST_CALLERS,
+  },
+);
 
 const use: Stmt = { s: 'let', name: 'a', expr: marked };
 const branch = (cond: Expr, ...body: Stmt[]): Stmt => ({ s: 'if', arms: [{ cond, body }] });
