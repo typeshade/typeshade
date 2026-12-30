@@ -111,6 +111,20 @@ function placeOf(arg: Expr, prefix: string): Place | undefined {
   return { root: root.name, template, indices, key: parts.join('_') };
 }
 
+function stepsOf(e: Expr): (string | number | undefined)[] {
+  if (e.op === 'varref') return [e.name];
+  if (e.op === 'member') return [...stepsOf(e.base), e.field];
+  if (e.op !== 'index') return [undefined];
+  return [...stepsOf(e.base), e.idx.op === 'lit' ? Number(e.idx.value) : undefined];
+}
+
+function mayMeet(a: Expr, b: Expr): boolean {
+  const other = stepsOf(b);
+  return stepsOf(a).every(
+    (step, i) => i >= other.length || step === undefined || (other[i] ?? step) === step,
+  );
+}
+
 const sizeOf = (e: Expr): number | undefined | null =>
   e.type.kind === 'array' ? e.type.size : null;
 
@@ -149,6 +163,7 @@ export function lowerGlobalPlaceArguments(
   const made = new Map<string, FuncDecl>();
   /** Which function each copy was made of, so a copy's own writes are its origin's. */
   const originOf = new Map<string, string>();
+  const namedWrites = new Map<string, readonly Expr[]>();
   const order: FuncDecl[] = [...m.funcs];
 
   const fresh = (wanted: string): string => {
@@ -177,6 +192,8 @@ export function lowerGlobalPlaceArguments(
     // A read-only argument whose place may change while the callee runs stays a copy.
     const origin = originOf.get(callee.name) ?? callee.name;
     if (fnEffectsOf(origin, writes).outside.has(place.root)) return undefined;
+    if (namedWrites.get(callee.name)?.some((written) => mayMeet(written, place.template)) === true)
+      return undefined;
     for (const [j, q] of callee.params.entries()) {
       if (j === at || q.mode !== 'inout') continue;
       const other = call.args[j];
@@ -214,6 +231,8 @@ export function lowerGlobalPlaceArguments(
     const copy = markMade({ ...callee, name, params, body });
     made.set(key, copy);
     originOf.set(name, originOf.get(callee.name) ?? callee.name);
+    const inherited = namedWrites.get(callee.name) ?? [];
+    namedWrites.set(name, p.mode === 'inout' ? [...inherited, place.template] : inherited);
     byName.set(name, copy);
     const after = order.indexOf(callee);
     order.splice(after + 1, 0, copy);

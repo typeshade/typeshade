@@ -58,6 +58,7 @@ import { f32OriginOf, markChosenBinding } from '../../chosen-f32/origin.js';
 import { inferredFieldUp, untypedFieldRead } from '../../structs/untyped-field-read.js';
 import { buildsFreshValueOfPattern, writtenElement } from './pattern-element-source.js';
 import { becomesVarOnWrite } from './var-on-write.js';
+import { isObjectType } from '../../object-type.js';
 
 export function lowerBindingPattern(
   pattern: BindingPattern,
@@ -245,8 +246,7 @@ function lowerPatternInto(
       continue;
     }
     if (
-      (read.type.kind === 'struct' ||
-        (read.type.kind === 'array' && read.type.size !== undefined)) &&
+      isObjectType(read.type) &&
       !copyOfObject(site.node, element.name, isConst, sourceFile, diagnostics, read.type, scope)
     )
       return false;

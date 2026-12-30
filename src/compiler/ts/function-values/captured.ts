@@ -18,7 +18,6 @@ import { capturedName, captureArguments } from '../lower/local-functions/capture
 import { functionAround } from '../lower/closures.js';
 import { isOuterThis } from '../lower/this-owner.js';
 import { writesOf, writtenAfter } from '../object-classes/captures.js';
-import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
 import { heldSlotTypes, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
@@ -34,23 +33,7 @@ import {
   writtenInBody,
   writtenInLoop,
 } from './shared-capture.js';
-
-export function isValueType(t: ShaderType): boolean {
-  switch (t.kind) {
-    case 'scalar':
-    case 'f64':
-    case 'vec':
-    case 'vec64':
-    case 'mat':
-      return true;
-    case 'struct': {
-      const inner = optionalInner(t);
-      return inner === undefined ? isFunctionValue(t) : isValueType(inner);
-    }
-    default:
-      return false;
-  }
-}
+import { isValueType } from '../object-type.js';
 
 export interface HeldCapture {
   readonly name: string;

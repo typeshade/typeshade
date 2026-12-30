@@ -48,7 +48,7 @@ import { keyFlow } from '../key-flow.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
-import { isObjectType } from '../new-object.js';
+import { isObjectType } from '../object-type.js';
 import { referenceOf } from '../object-reference/written.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';

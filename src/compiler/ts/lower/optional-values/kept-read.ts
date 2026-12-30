@@ -4,6 +4,7 @@ import { isBinaryExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { keepsAbsent } from '../../binding-model.js';
+import { isFunctionValue } from '../../function-values/registry.js';
 import type { Binding, LoweringScope } from '../../context.js';
 import {
   isOptional,
@@ -18,8 +19,11 @@ import { takenAlone } from './taken-alone.js';
 import { optionalBindingOf, rawRead, skipParens } from './bindings.js';
 
 export function readKeptLocal(id: Identifier, b: Binding, scope: LoweringScope): Expr {
-  const value = takenAlone(valueOf(rawRead(b), optionalInner(b.type)!), id);
-  return givesItsStateAway(id, scope) ? withoutItsState(value) : value;
+  const inner = optionalInner(b.type)!;
+  const read = valueOf(rawRead(b), inner);
+  if (b.namesAPlace === true) return read;
+  const value = takenAlone(read, id);
+  return !isFunctionValue(inner) && givesItsStateAway(id, scope) ? withoutItsState(value) : value;
 }
 
 function givesItsStateAway(node: Expression, scope: LoweringScope): boolean {
@@ -43,7 +47,8 @@ export function clearedLocalOf(
   }
   if (!isIdentifier(at)) return undefined;
   const b = optionalBindingOf(at, scope);
-  if (b !== undefined && keepsAbsent(b)) return at;
+  if (b !== undefined && keepsAbsent(b))
+    return isFunctionValue(optionalInner(b.type)) ? undefined : at;
   const readsItsState = b !== undefined && skipParens(outer) === at;
   return !readsItsState && mayTakeAbsent(at, sourceFile) ? at : undefined;
 }

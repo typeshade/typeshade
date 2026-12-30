@@ -1,11 +1,11 @@
 import type { Node } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { cellIndexName } from '../function-values/cells/index-names.js';
 import type { StructLookup } from '../optional/values.js';
 import { TAG_FIELD } from '../tagged/hierarchy.js';
 import { placeOf } from './lowered-places.js';
+import { isObjectOrList } from '../object-type.js';
 
 export interface Named {
   readonly f: FuncDecl;
@@ -30,9 +30,6 @@ export type Use = { readonly at: number; readonly loop: number } & (
 );
 
 type Kind = Use extends infer U ? (U extends Use ? Omit<U, 'at' | 'loop'> : never) : never;
-
-export const isStructOrArray = (t: ShaderType): boolean =>
-  t.kind === 'struct' || t.kind === 'array';
 
 const isPlace = (e: Expr): boolean =>
   e.op === 'member' || e.op === 'index' || e.op === 'varref' || e.op === 'param';
@@ -68,11 +65,11 @@ export function usesOf({ f, name }: Named, lowered: Lowered): readonly Use[] {
       e.op === 'member' &&
       e.base.type.kind === 'struct' &&
       captureOf(e.base.type.name, e.field, lowered) !== undefined;
-    note({ kind: isStructOrArray(e.type) && !isCopyInLiteral ? 'not understood' : 'number' });
+    note({ kind: isObjectOrList(e.type) && !isCopyInLiteral ? 'not understood' : 'number' });
   };
   let dropped: Expr | undefined;
   const argument = (call: Expr & { readonly op: 'call' }, a: Expr, i: number): void => {
-    if (!isRooted(a) || !isStructOrArray(a.type)) return value(a);
+    if (!isRooted(a) || !isObjectOrList(a.type)) return value(a);
     indexes(a);
     const callee = lowered.funcs.get(call.fn);
     const param = callee?.params[i];
@@ -84,7 +81,7 @@ export function usesOf({ f, name }: Named, lowered: Lowered): readonly Use[] {
   const field = (struct: string, a: Expr, i: number): void => {
     const by = captureOf(struct, lowered.structs(struct)?.fields[i]?.name ?? '', lowered);
     const isCell = a.op === 'varref' && a.name === cellIndexName(name);
-    const isObject = isRooted(a) && isStructOrArray(a.type);
+    const isObject = isRooted(a) && isObjectOrList(a.type);
     if (by === undefined || (!isObject && !isCell)) return value(a);
     indexes(a);
     note(by.length === 0 ? { kind: 'not understood' } : { kind: 'captured', by });
@@ -105,7 +102,7 @@ export function usesOf({ f, name }: Named, lowered: Lowered): readonly Use[] {
     indexes(target);
     value(expr);
     if (isRooted(target))
-      note(isStructOrArray(target.type) ? { kind: 'filled', value: expr } : { kind: 'number' });
+      note(isObjectOrList(target.type) ? { kind: 'filled', value: expr } : { kind: 'number' });
   };
   const statement = (s: Stmt): void => {
     at += 1;
@@ -114,7 +111,7 @@ export function usesOf({ f, name }: Named, lowered: Lowered): readonly Use[] {
     else if (s.s === 'assign' || s.s === 'assignOp') store(s.target, s.expr);
     else if (s.s === 'return' && s.expr !== undefined && isRooted(s.expr)) {
       indexes(s.expr);
-      note({ kind: isStructOrArray(s.expr.type) ? 'returned' : 'number' });
+      note({ kind: isObjectOrList(s.expr.type) ? 'returned' : 'number' });
     } else {
       if (s.s === 'call') dropped = s.expr;
       if (s.s === 'for') loop = at;

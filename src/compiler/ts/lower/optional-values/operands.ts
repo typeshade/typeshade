@@ -8,7 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { isListTarget } from '../../narrowing/list-targets.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
-import { isObjectType } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import { peek } from '../peek.js';
 import { absenceTaken, takesFromPlainPlace } from './absence-taken.js';
 import { mayTakeAbsent } from './asks.js';

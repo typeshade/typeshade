@@ -40,7 +40,7 @@ import { functionHeldBy, returnsThis as givesBackThis } from './class-names/meth
 import { fileFunctionNamed } from './file-function.js';
 import { functionsOfHeldCall } from './function-values/held-call-members.js';
 import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
-import { optionalInner } from './optional.js';
+import { isObjectType } from './object-type.js';
 import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
@@ -112,12 +112,6 @@ function isFieldOfHeldCall(x: PropertyAccessExpression, sourceFile: SourceFile):
 
 export const isAbsent = (e: Expression): boolean =>
   e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
-
-export function isObjectType(t: ShaderType): boolean {
-  const inner = optionalInner(t);
-  if (inner !== undefined) return isObjectType(inner);
-  return t.kind === 'struct' || (t.kind === 'array' && t.size !== undefined);
-}
 
 export function newObject(e: Expression, reader: Reader): boolean {
   const x = bare(e);

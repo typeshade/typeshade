@@ -23,7 +23,6 @@ import { celledIn, isCelled, noteCelled, wantCell } from '../function-values/cel
 import { functionAround } from '../lower/closures.js';
 import { safeCopyOfThis, bindingRef } from './captured-this.js';
 import { noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
-import { isStructOrArray } from './known-uses.js';
 import { partsOf } from './lowered-places.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -39,6 +38,7 @@ import { heldForMethod } from './held-for-method.js';
 import { noteHeldCopy } from './held-copies.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
+import { isObjectOrList } from '../object-type.js';
 
 interface LiteralField {
   readonly name: string;
@@ -168,7 +168,7 @@ function noteObject(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): void {
-  if (!isStructOrArray(binding.type)) return;
+  if (!isObjectOrList(binding.type)) return;
   noteCopiedCapture(sourceFile, {
     owner: scope.owner()!.name,
     irName: irNameOf(binding),
@@ -297,7 +297,7 @@ export function lowerLiteralClass(
       name: c.name,
       decl: c.decl,
       facts: factsAt(c.decl, scope),
-      ...(isStructOrArray(expr.type) && mayBeWritten(cell) ? { copyOfShared: true } : {}),
+      ...(isObjectOrList(expr.type) && mayBeWritten(cell) ? { copyOfShared: true } : {}),
     });
     if (binding !== undefined)
       noteObject(c, binding, { cellable: cell !== undefined, isInCell: false }, sourceFile, scope);
