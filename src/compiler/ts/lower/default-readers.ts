@@ -29,9 +29,10 @@ function readerOf(value: Expr, name: string): FuncDecl {
   return reader;
 }
 
-function isHidden(value: Expr, scope: LoweringScope): boolean {
-  return readsAName(value, new Set(scope.owner()?.params.map((p) => p.name)));
-}
+const ownParams = (scope: LoweringScope): FuncDecl['params'] => scope.owner()?.params ?? [];
+
+const isHidden = (value: Expr, params: FuncDecl['params']): boolean =>
+  readsAName(value, new Set(params.map((p) => p.name)));
 
 export function refuseHiddenReference(
   decl: FuncDecl,
@@ -44,19 +45,25 @@ export function refuseHiddenReference(
 ): boolean {
   const param = decl.params[i]!;
   const value = paramDefault(decl, i, (n) => scope.structByName(n));
-  if (param.mode !== 'inout' || value === undefined || !isHidden(value, scope)) return false;
+  if (param.mode !== 'inout' || value === undefined || !isHidden(value, ownParams(scope)))
+    return false;
   const message =
-    `"${shown}" writes the object that "${param.name}" takes by default, and that default reads a ` +
+    `"${shown}" writes the object that "${authoredParamName(param)}" takes by default, and that default reads a ` +
     'name that a parameter of this function hides: not supported yet (change 0142). Rename the ' +
     'parameter of this function.';
   pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
   return true;
 }
 
-export function defaultInScope(decl: FuncDecl, i: number, scope: LoweringScope): Expr | undefined {
+export function defaultInScope(
+  decl: FuncDecl,
+  i: number,
+  scope: LoweringScope,
+  hiding: FuncDecl['params'] = ownParams(scope),
+): Expr | undefined {
   const value = paramDefault(decl, i, (n) => scope.structByName(n));
   if (value === undefined) return undefined;
-  if (!isHidden(value, scope)) return value;
+  if (!isHidden(value, hiding)) return value;
   const reader = readerOf(value, `${decl.name}_default_${authoredParamName(decl.params[i]!)}`);
   return { op: 'call', type: reader.ret, fn: reader.name, args: [], declRef: reader };
 }

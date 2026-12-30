@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { NOT_LISTED } from '../../compiler/explain/report.js';
-import { runCli, USAGE, type CliHost } from '../run.js';
+import { runCli, type CliHost } from '../run.js';
+import { USAGE } from '../usage.js';
 
 const REPLICA = `"use typeshade";
 class U { steps: i32; res: vec2; k: f32; }
@@ -310,8 +311,10 @@ describe('typeshade explain', () => {
                       "atMostInOneRun": 3204,
                       "byCompiler": false,
                       "copies": 1,
+                      "depth": 1,
                       "file": "src/map.shade.ts",
                       "form": "loop",
+                      "inFunction": 2,
                       "line": 11,
                       "turns": 12,
                       "unknown": [],
@@ -322,8 +325,10 @@ describe('typeshade explain', () => {
                       "atMostInOneRun": 2000,
                       "byCompiler": false,
                       "copies": 1,
+                      "depth": 1,
                       "file": "src/map.shade.ts",
                       "form": "loop",
+                      "inFunction": 1,
                       "line": 19,
                       "turns": 2000,
                       "unknown": [],
@@ -334,8 +339,10 @@ describe('typeshade explain', () => {
                       "atMostInOneRun": 264,
                       "byCompiler": false,
                       "copies": 1,
+                      "depth": 1,
                       "file": "src/map.shade.ts",
                       "form": "loop",
+                      "inFunction": 1,
                       "line": 17,
                       "turns": 264,
                       "unknown": [],
@@ -358,6 +365,7 @@ describe('typeshade explain', () => {
           },
         ],
         "notListed": "A generic function, a member of a generic class and a function that takes a function are not listed when nothing calls them, because the compiled program does not hold them.",
+        "typeshade": "9.9.9",
         "version": 1,
       }
     `);
@@ -451,8 +459,10 @@ describe('typeshade explain', () => {
                   "atMostInOneRun": null,
                   "byCompiler": true,
                   "copies": 1,
+                  "depth": 1,
                   "file": "src/lib.shade.ts",
                   "form": "loop",
+                  "inFunction": null,
                   "line": 3,
                   "turns": 12,
                   "unknown": [
@@ -469,8 +479,10 @@ describe('typeshade explain', () => {
                   "atMostInOneRun": null,
                   "byCompiler": false,
                   "copies": 0,
+                  "depth": 1,
                   "file": "src/lib.shade.ts",
                   "form": "written-out",
+                  "inFunction": 2,
                   "line": 5,
                   "turns": 3,
                   "unknown": [
@@ -487,8 +499,10 @@ describe('typeshade explain', () => {
                   "atMostInOneRun": null,
                   "byCompiler": false,
                   "copies": 1,
+                  "depth": 1,
                   "file": "src/mixed.shade.ts",
                   "form": "loop",
+                  "inFunction": 1,
                   "line": 8,
                   "turns": null,
                   "unknown": [
@@ -578,8 +592,10 @@ describe('typeshade explain', () => {
                   "atMostInOneRun": 12,
                   "byCompiler": true,
                   "copies": 1,
+                  "depth": 1,
                   "file": "src/lib.shade.ts",
                   "form": "loop",
+                  "inFunction": null,
                   "line": 3,
                   "turns": 12,
                   "unknown": [],
@@ -590,8 +606,10 @@ describe('typeshade explain', () => {
                   "atMostInOneRun": 3,
                   "byCompiler": false,
                   "copies": 0,
+                  "depth": 1,
                   "file": "src/lib.shade.ts",
                   "form": "written-out",
+                  "inFunction": 2,
                   "line": 5,
                   "turns": 3,
                   "unknown": [],

@@ -14786,8 +14786,9 @@ other operator, and a builtin of numbers, needs a test first in a union with a k
 and `abs(r)` are refused with the key case named. A test does not hold yet where the tested branch
 writes the variable (`r += 1.`); test a copy there, `const c = r`, and read it before the write. An
 operator or a builtin after a test reads the members that the test left: `r + 1.` takes the `i32 |
-f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call or a second name may write
-the variable or the field after the test, each member counts again. Two values of a union that holds
+f32` that `typeof r === "number"` leaves of `K | i32 | f32`. Where a call, an accessor or a
+second name may write the variable or the field between the test and the read, also in the rest of
+the condition or in the other arm of an early return, each member counts again. Two values of a union that holds
 a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
@@ -14802,8 +14803,23 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it. A subclass may declare a key field with fewer keys than
-its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it.
+for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
+| 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so after that test
+fails `u` may still be either member, as in TypeScript. A test and a `switch` take each operand,
+`mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that makes the
+object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may give
+`undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a name
+and a path of fields from it are narrowed. A subclass or an interface may declare a key field with
+fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the
+same key from it, and a test of the field tells such members apart where the object cannot hold
+another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file that
+may give a field of that name a value other than one of the fewer keys, the test reads the base's keys. A
+discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the
+same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
+`u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
+in its member alone: where the member may hold the key, `u.kind === 'a'` is refused, and `u
+instanceof C` comes first. So is any test of a discriminant whose getter writes a value or logs one,
+because the test does not run the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

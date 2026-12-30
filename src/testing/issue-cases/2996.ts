@@ -16,7 +16,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 20,
-      now: { value: [1] },
     },
     callResult: {
       source: `"use typeshade";
@@ -32,7 +31,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 10,
-      now: { value: [1] },
     },
   },
 } satisfies IssueCase;

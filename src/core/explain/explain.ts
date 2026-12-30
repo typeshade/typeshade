@@ -73,7 +73,7 @@ function mostFirst<T>(
   });
 }
 
-const ownerFor = (f: FuncDecl): Owner => (f.span === undefined ? NO_LINE : keyOf(f.span));
+export const ownerFor = (f: FuncDecl): Owner => (f.span === undefined ? NO_LINE : keyOf(f.span));
 
 function notIn(entries: readonly EntryCost[], funcs: readonly FuncDecl[]): readonly FuncDecl[] {
   const seen = new Set(entries.flatMap((e) => e.reached.map(ownerFor)));

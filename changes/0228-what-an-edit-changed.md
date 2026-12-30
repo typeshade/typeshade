@@ -1,7 +1,7 @@
 ---
 id: '0228'
 title: An author sees what an edit changed, with `typeshade explain --against`
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0228, `accepted`.                                                                                                                          |
+| Identity and status           | Change 0228, `implemented`.                                                                                                                       |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session after the owner chose the work and answered its questions. This row is not an approval. |
 | Applicability / Effectivity   | `src/cli/` and `src/compiler/explain/`, for every entry that `typeshade explain` reports. No release version is assigned.                         |
 | Review baseline               | `main` at `1d1764b0`.                                                                                                                             |
@@ -182,6 +182,20 @@ Third review, 2026-12-30 (KST), of the implementation at `62c1820b`, by another 
 The owner approved the order "speed, then the comparison before and after, then the check that the result stayed the same" on 2026-12-29 (KST): "네". The agent then showed the numbers of example 1 in a shorter layout and asked the two questions above, with `--against` and the saved report as the recommendation. It said that it writes the proposal and implements it on that answer. The owner answered on 2026-12-30 (KST): "추천대로". The answer covers the merge of this proposal and of an implementation that adds no other name (OD-14, change 4).
 
 The agent decided rules 2 to 14 after that, from a prototype on the two examples and on the forest engine. The layout above differs from the one that the owner saw: it has both targets, and it uses the columns of the existing report.
+
+### Configuration and validation record
+
+**Where each rule is.** Rules 1 and 11: `src/cli/explain/earlier-report.ts`. Rules 2 and 10: `src/cli/explain/comparison-text.ts`. Rules 3 and 4: `src/compiler/explain/compare.ts`, with the function and the depth of a loop from `src/core/explain/runs.ts`. Rules 5 to 9: `src/compiler/explain/text-compare.ts`. Rules 12 and 13: `src/cli/explain/explain.ts` and `src/cli/run.ts`. Rule 14: `README.md`.
+
+**Tests**, on 2026-12-29 (UTC), with Bun 1.5.0 in a Linux container with 4 cores, before the commit of this record: the test files of `src/cli/`, `src/core/explain/`, `src/compiler/explain/`, `src/mcp/` and `packages/mcp/src/` (725 pass), and the policy tests with `src/api-surface.test.ts` (3407 pass). `src/cli/explain/against.test.ts` holds the rules, and `src/cli/explain/examples.test.ts` compares each example with itself. `bun run lint`, `bun run format:check`, `bun run docs:refs`, `bun run gate:boundary` and both type checks pass. The whole test suite did not run here. The pull request records its required checks.
+
+**Deviations and observations.**
+
+| Difference                                                                                                                                                                                                                                      | Disposition |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `src/cli/explain/comparison-text.ts` is a new file that "What it touches" does not name.                                                                                                                                                        | Closed      |
+| A file outside the working directory has an absolute path and one inside has a relative path. When a shader and its import are on two sides of that line, their functions can be shown as gone and new after a change of the working directory. | Open        |
+| Windows paths and PowerShell were read in the code, and did not run.                                                                                                                                                                            | Open        |
 
 ## What it owes downstream
 

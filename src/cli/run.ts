@@ -12,6 +12,8 @@ import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './i
 import { openDriver } from './explain/driver.js';
 import { explain } from './explain/explain.js';
 import type { SystemHost } from './explain/system.js';
+import { USAGE } from './usage.js';
+import { readEarlierReport } from './explain/earlier-report.js';
 import { initializeProject } from './init.js';
 import { migrateSource } from './migrate.js';
 import { unwrittenView } from './unwritten-view.js';
@@ -54,90 +56,6 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.git']);
 
 /** The file suffix a directory walk collects, the same default filter the Vite plugin uses. */
 const SHADE_SUFFIX = '.shade.ts';
-
-export const USAGE = `Usage: typeshade check [options] [paths...]
-       typeshade sync [--check] [--allow-empty] [paths...]
-       typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
-       typeshade migrate [--check] [paths...]
-       typeshade explain [--format <text|json>] [--driver fxc] <paths...>
-
-Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
-backends the way compile() does. A directory is searched for *.shade.ts files
-(node_modules, dist and .git are skipped, and so is a path a .gitignore excludes);
-a file is checked whatever its name. With no path, the working directory is searched.
-
-The .gitignore files are read as Git reads them: from the root of the repository (the
-nearest directory with a .git) down to each directory searched. A path named on the
-command line is searched even when a .gitignore excludes it. .git/info/exclude and the
-global ignore file are not read. A symbolic link to a directory that no .gitignore
-excludes is followed.
-
-sync writes the host view of each *.shade.ts beside it, name.shade.typeshade.ts,
-which a host tsconfig with moduleSuffixes [".typeshade", ""] reads for an import of
-the module (the Vite plugin rewrites them as modules change). Run it before tsc on
-a clean checkout; its home is the "prepare" script. With --check it writes
-nothing and fails when a view is missing or stale.
-
-migrate rewrites each *.shade.ts to the language's own forms (changes 0130,
-0135 and 0137): a stage attribute for each stage call ("@vertex export function
-vs" for "export const vs = vertex(function vs"), a named entry for an "export
-default" one, an attribute type for each @builtin or @location, builtin<N> for
-a built-in value's written type that WGSL fixes ("builtin<"vertex_index">" for
-"builtin<"vertex_index", u32>"), "v: T" for "v: inout<T>", and no "!" on
-a field or a local. It keeps every other byte and
-names, by line, a form it leaves as written. With --check it writes nothing and
-fails when a file would
-change.
-
-explain reports, for each entry of a file and for WGSL and GLSL, the loops with
-their turns and why each stays a loop, and how often each function runs at most
-in one run of the entry, with the lines that call it. It counts math calls and
-arithmetic: of the entry as written and as emitted, of each function and of one
-turn of each loop. An operation on a vector counts as one, every branch counts as
-taken, and a "+" marks a number that counts a loop with unknown turns, or a
-recursion, once. The order of the operations is not the order of the time on a
-GPU: a driver compiles the text again, and a branch that a uniform turns off
-counts too.
-
-It also gives the characters that each function adds to the emitted text, before
-any minifier; inlined text belongs to the function that holds it in the source.
-For the texture reads of one run it gives two bounds, at least and at most. A
-number that the compiler does not have is "unknown", with its line and reason. The
-report gives no milliseconds, except the link time that --driver asks for, and it
-gives no advice: a driver may still unroll a loop that TypeShade keeps.
-
-With --driver fxc, on Windows with Microsoft Edge, explain also links each @fragment
-entry as WebGL2 does there, through Direct3D 11. It gives the link time on this
-machine and the instruction slots of FXC, Microsoft's shader compiler. An instruction
-slot is FXC's own unit, not a time on a GPU. The count uses the flags that the link
-tries first; when the link had to try other flags, the count describes another
-compile. One entry can take minutes: the limit is 5 minutes for the link and 5 for
-the count. Nothing is drawn or downloaded, and the shader stays on this machine.
-
-init configures a Vite project explicitly, preserves unrelated settings and comments,
-and refuses conflicts before writing. Repeating it makes no changes. The first set-up
-also writes a marked section for coding agents in AGENTS.md; a later run renews the
-section that is there. It never edits a CLAUDE.md.
-
-Options:
-  --allow-empty               check/sync: succeed when no shader file exists yet
-  --project <path>            init: select the host tsconfig within the project
-  --agents                    init: add the AGENTS.md section to a set-up project
-  --no-agents                 init: leave AGENTS.md as it is
-  --check                     sync: check the views instead of writing them
-                              migrate: report the files instead of rewriting them
-  --format <text|short|json>  text (default): each diagnostic with its source line
-                              short: one line per diagnostic
-                              json: the report as data (one-based lines and columns)
-                              explain takes text or json
-  --driver fxc                explain: add what FXC makes of each fragment entry
-  --deprecations              also report deprecation warnings (none today)
-  -h, --help                  show this help
-  -v, --version               show the version
-
-Exit status: 0 when no error was found, 1 when at least one was, 2 when the
-command itself could not run (a bad option, a missing path, no files to check).
-`;
 
 /**
  * Collects the `*.shade.ts` files below `dir` into `out`. `inherited` holds the rules of the
@@ -187,6 +105,10 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr('typeshade: --driver belongs to typeshade explain.\n');
     return 2;
   }
+  if (args.against !== undefined && args.command !== 'explain') {
+    host.stderr('typeshade: --against belongs to typeshade explain.\n');
+    return 2;
+  }
   if (args.command === 'init') {
     if (
       args.paths.length > 1 ||
@@ -220,12 +142,23 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       host.stderr('typeshade explain: use paths and optional --format <text|json>.\n');
       return 2;
     }
+    if (args.against !== undefined && (args.format === 'json' || args.driver !== undefined)) {
+      host.stderr(
+        'typeshade explain: --against prints text, with no --format json and no --driver.\n',
+      );
+      return 2;
+    }
   }
   if (!['check', 'explain', 'sync', 'migrate'].includes(args.command)) {
     host.stderr(`typeshade: unknown command ${JSON.stringify(args.command)}.\n\n${USAGE}`);
     return 2;
   }
 
+  const earlier = args.against === undefined ? undefined : readEarlierReport(host, args.against);
+  if (typeof earlier === 'string') {
+    host.stderr(`typeshade explain: --against: ${earlier}\n`);
+    return 2;
+  }
   const driver = args.driver === undefined ? undefined : openDriver(host, host.system);
   if (typeof driver === 'string') {
     host.stderr(`typeshade explain: ${driver}\n`);
@@ -258,7 +191,12 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   }
 
   if (args.command === 'explain')
-    return explain(unique, host, args.format === 'json' ? 'json' : 'text', driver);
+    return explain(unique, host, {
+      format: args.format === 'json' ? 'json' : 'text',
+      typeshade: info.version,
+      driver,
+      earlier,
+    });
   if (args.command === 'sync') return sync(unique, host, args.check);
   if (args.command === 'migrate') return migrate(unique, host, args.check);
 
