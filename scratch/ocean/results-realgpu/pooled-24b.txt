@@ -1,0 +1,4 @@
+error-table-24b full p0 block: n 720 | R 3.16 / 2.81 | G 3.81 / 3.15 | B 3.21 / 2.07 | noise 0.37 / 1.45 / 2.05
+error-table-24b full p0 pixel: n 50543 | R 4.34 / 2.63 | G 8.38 / 3.19 | B 9.85 / 2.63 | noise 1.84 / 9.09 / 12.17
+error-table-24b full p1 block: n 720 | R 3.17 / 2.78 | G 3.83 / 3.13 | B 3.22 / 2.05 | noise 0.37 / 1.45 / 2.05
+error-table-24b full p1 pixel: n 50543 | R 4.36 / 2.58 | G 8.40 / 3.14 | B 9.86 / 2.59 | noise 1.84 / 9.09 / 12.17

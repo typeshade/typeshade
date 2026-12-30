@@ -1,0 +1,16 @@
+frametime C20prof: 1920x1080, 900 frames, post taa, 3 submissions per frame (their sum, so 3 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 12.70 ms, p95 15.40 ms, max 17.70 ms
+host work before submit: median 0.60 ms, p95 0.80 ms, max 2.00 ms
+host + submit to done: median 13.40 ms, p95 16.00 ms, max 18.90 ms
+floor: a frame that only clears: median 4.20 ms, p95 7.20 ms, max 7.70 ms
+frames above 8 ms 899, above 10 ms 760; host + submit above 16.6 ms 19
+queue submissions in the frame phase: 2700 for 900 frames
+skip 0, frame: median 14.10 ms, p95 16.40 ms, max 17.30 ms; water bands: median 11.00 ms, p95 13.00 ms, max 13.70 ms
+skip 1, frame: median 13.80 ms, p95 16.00 ms, max 17.60 ms; water bands: median 10.70 ms, p95 12.40 ms, max 14.70 ms
+skip 2, frame: median 13.90 ms, p95 15.80 ms, max 17.30 ms; water bands: median 10.70 ms, p95 12.80 ms, max 13.60 ms
+skip 4, frame: median 10.20 ms, p95 12.40 ms, max 12.70 ms; water bands: median 7.00 ms, p95 8.90 ms, max 9.70 ms
+skip 8, frame: median 13.80 ms, p95 15.50 ms, max 17.70 ms; water bands: median 10.60 ms, p95 12.20 ms, max 13.10 ms
+skip 16, frame: median 12.10 ms, p95 14.40 ms, max 14.90 ms; water bands: median 9.10 ms, p95 11.70 ms, max 12.10 ms
+skip 32, frame: median 12.40 ms, p95 14.70 ms, max 15.40 ms; water bands: median 9.60 ms, p95 11.70 ms, max 12.30 ms
+skip 64, frame: median 13.40 ms, p95 15.20 ms, max 17.00 ms; water bands: median 10.50 ms, p95 12.30 ms, max 13.20 ms
+skip 127, frame: median 9.40 ms, p95 11.40 ms, max 12.90 ms; water bands: median 6.20 ms, p95 7.90 ms, max 8.30 ms

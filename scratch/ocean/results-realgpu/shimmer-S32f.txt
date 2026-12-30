@@ -1,0 +1,6 @@
+shimmer S32f: 1920x1080, 32 frames after 24, sea frozen, water pixels 1720860; luminance 0..255 of the displayed frame
+skip 0 near 0.5 filter 0: variance 9.53, second difference 3.836, pixels with deviation above 6 5.47%, mean 170.50
+skip 0 near 0.5 filter 2.29: variance 3.66, second difference 1.954, pixels with deviation above 6 2.24%, mean 170.74
+skip 131072 near 0.5 filter 2.29: variance 3.65, second difference 1.945, pixels with deviation above 6 2.23%, mean 170.92
+skip 4096 near 0.5 filter 2.29: variance 4.58, second difference 2.149, pixels with deviation above 6 2.91%, mean 146.54
+skip 12 near 0.5 filter 2.29: variance 0.32, second difference 0.840, pixels with deviation above 6 0.03%, mean 163.93

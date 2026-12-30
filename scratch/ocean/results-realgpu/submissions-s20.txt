@@ -1,0 +1,46 @@
+per run: phase count/max ms/above 8 ms/above 10 ms
+s20-beforeS1.log: warm 41/7.7/0/0, upload 268/4.3/0/0, wet 130/4.6/0/0, still 65/8.6/5/0
+s20-beforeS2.log: warm 41/8.3/1/0, upload 246/5/0/0, wet 130/4.5/0/0, still 65/8.7/2/0
+s20-beforeS3.log: warm 41/8.5/1/0, upload 253/5.7/0/0, wet 130/3.8/0/0, still 65/8.9/11/0
+s20-demo.log: setup 126/7.6/0/0, sim 1505/4.9/0/0, warm 20/5.3/0/0, frame 900/5.2/0/0
+s20-final2A.log: warm 42/7.3/0/0, upload 252/5.8/0/0, wet 130/4.6/0/0, still 97/6/0/0
+s20-final2B.log: warm 42/8.1/1/0, upload 260/4/0/0, wet 131/5/0/0, still 97/5.7/0/0
+s20-final2C.log: warm 42/8.9/1/0, upload 247/4.4/0/0, wet 131/5.3/0/0, still 97/5.9/0/0
+s20-finalA.log: warm 42/8.1/1/0, upload 254/4.7/0/0, wet 131/5.2/0/0, still 97/6.2/0/0
+s20-finalB.log: warm 42/7.4/0/0, upload 249/4.3/0/0, wet 131/5.3/0/0, still 97/5.8/0/0
+s20-finalC.log: warm 42/7.7/0/0, upload 251/4.2/0/0, wet 130/4.4/0/0, still 97/6.1/0/0
+s20-finalD.log: warm 42/7.7/0/0, upload 256/4.4/0/0, wet 131/6/0/0, still 97/4.5/0/0
+s20-finalS2.log: warm 42/7.8/0/0, upload 251/5/0/0, wet 131/5.1/0/0, still 97/6.8/0/0
+s20-finalS3.log: warm 42/9.3/1/0, upload 253/4.4/0/0, wet 131/5/0/0, still 97/8.3/1/0
+s20-ft0-trial.log: warm 41/7.9/0/0, upload 249/4.9/0/0, floor 180/5/0/0, frame 300/7.5/0/0
+s20-ft1trial.log: warm 41/7.6/0/0, upload 253/4.4/0/0, floor 180/4.2/0/0, frame 600/7.1/0/0
+s20-ft2C.log: warm 41/8.1/1/0, upload 253/4.9/0/0, floor 180/4.5/0/0, frame 1800/7.4/0/0
+s20-ft3C.log: warm 41/7.7/0/0, upload 252/8.5/1/0, floor 120/4.4/0/0, frame 400/8.2/1/0
+s20-ft4A.log: warm 41/8.4/1/0, upload 254/6.9/0/0, floor 120/4.2/0/0, frame 1200/8.4/1/0
+s20-ft4B.log: warm 41/9/1/0, upload 250/4.7/0/0, floor 120/4.4/0/0, frame 1200/7.1/0/0
+s20-ft4C.log: warm 41/7.8/0/0, upload 244/4.5/0/0, floor 120/4.2/0/0, frame 1200/7.7/0/0
+s20-ft5S3trial.log: warm 42/8/0/0, upload 243/4.3/0/0, floor 180/3.9/0/0, frame 300/9.2/7/0
+s20-ft6S3.log: warm 42/7.5/0/0, upload 253/4.6/0/0, floor 180/3.9/0/0, frame 450/8.4/2/0
+s20-ft7A.log: warm 42/7.3/0/0, upload 244/4.3/0/0, floor 180/4.3/0/0, frame 1800/7.7/0/0
+s20-ft7B.log: warm 42/8.4/1/0, upload 252/4.7/0/0, floor 180/3.9/0/0, frame 1800/6.4/0/0
+s20-ft7C.log: warm 42/8/0/0, upload 250/4.2/0/0, floor 180/4/0/0, frame 1800/6.5/0/0
+s20-ft7S1.log: warm 42/7.8/0/0, upload 243/5.7/0/0, floor 180/4/0/0, frame 1800/8.2/2/0
+s20-ft7S3.log: warm 42/8.1/1/0, upload 249/4.8/0/0, floor 180/4/0/0, frame 1800/8.3/1/0
+s20-optA.log: warm 41/7.6/0/0, upload 251/7.8/0/0, still 65/8.4/1/0
+s20-optC.log: warm 41/7.9/0/0, upload 253/6.9/0/0, still 65/7.9/0/0
+s20-prof-C.log: warm 41/9.6/1/0, upload 247/4.8/0/0, floor 180/4.4/0/0, frame 2700/8/0/0
+s20-prof-S3.log: warm 42/7.9/0/0, upload 245/5.1/0/0, floor 180/4.2/0/0, frame 600/8.6/2/0
+s20-prof2-C.log: warm 41/7.7/0/0, upload 244/4/0/0, floor 180/4.3/0/0, frame 1800/7/0/0
+s20-prof3-C.log: warm 41/7.7/0/0, upload 254/5.1/0/0, floor 180/4.2/0/0, frame 1800/7.6/0/0
+s20-seq0.log: warm 42/8.1/1/0, upload 246/4.2/0/0, wet 131/6.7/0/0, still 97/8.3/1/0
+s20-seq2.1.log: warm 42/7.9/0/0, upload 264/4.8/0/0, wet 131/5.4/0/0, still 97/8.8/7/0
+s20-seq4.3.log: warm 42/8.1/1/0, upload 262/4.8/0/0, wet 131/5/0/0, still 97/8.1/1/0
+s20-surf2S2.log: warm 41/7.8/0/0, upload 247/4.5/0/0, wet 130/4.2/0/0, still 65/9.6/3/0
+s20-surf2S3.log: warm 41/8.5/1/0, upload 259/4.4/0/0, wet 131/5.1/0/0, still 3/10.2/3/1
+s20-surf3S1.log: warm 42/7.8/0/0, upload 263/5.6/0/0, wet 130/4.5/0/0, still 97/8.5/3/0
+s20-surf3S2.log: warm 42/8.1/1/0, upload 263/4.2/0/0, wet 131/5.2/0/0, still 97/7/0/0
+s20-surf3S3.log: warm 42/7.4/0/0, upload 251/4.2/0/0, wet 130/4.3/0/0, still 97/7.7/0/0
+s20-surfS1.log: warm 41/7.5/0/0, upload 270/6.2/0/0, wet 130/4.2/0/0, still 65/9.4/8/0
+s20-surfS2.log: warm 41/7.8/0/0, upload 267/6.2/0/0, wet 130/3.9/0/0, still 65/8.2/1/0
+s20-tintA.log: warm 41/7.7/0/0, upload 254/5.1/0/0, still 65/8.2/2/0
+s20-tintC.log: warm 41/8/0/0, upload 246/4.7/0/0, still 65/7.9/0/0

@@ -1,0 +1,3 @@
+[33m[plugin vite:reporter] 
+(!) D:/typeshade-realgpu/scratch/ocean/physics.ts is dynamically imported by D:/typeshade-realgpu/scratch/ocean/refcheck.ts but also statically imported by D:/typeshade-realgpu/scratch/ocean/errormap.ts, D:/typeshade-realgpu/scratch/ocean/ptcommon.ts, D:/typeshade-realgpu/scratch/ocean/refcheck.ts, D:/typeshade-realgpu/scratch/ocean/scene.ts, D:/typeshade-realgpu/scratch/ocean/validate.ts, dynamic import will not move module into another chunk.
+[39m

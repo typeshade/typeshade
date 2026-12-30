@@ -1,0 +1,5 @@
+shimmer A1f: 1920x1080, 32 frames after 24, sea frozen, water pixels 1260009; luminance 0..255 of the displayed frame
+skip 0 near 0.5: variance 9.62, second difference 4.331, pixels with deviation above 6 3.21%, mean 119.26
+skip 0 near 0.2: variance 3.23, second difference 1.759, pixels with deviation above 6 1.03%, mean 119.20
+skip 0 near 0.1: variance 2.14, second difference 1.018, pixels with deviation above 6 0.65%, mean 119.12
+skip 12 near 0.2: variance 0.92, second difference 1.423, pixels with deviation above 6 0.15%, mean 116.24

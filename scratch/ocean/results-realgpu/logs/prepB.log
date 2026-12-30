@@ -1,0 +1,33 @@
+[page] Failed to load resource: the server responded with a status of 404 (Not Found)
+[page] map probe vs cascades: {"samples":524288,"maxHeight":0.0344008207321167,"meanHeight":0.003571235885626578,"maxNormal":0.4171104431152344,"meanNormal":0.06271830073728779,"texel":0.25,"note":"sampled at random points of the map interior: |height(cascades) - height(map)| in m, |normal(cascades) - normal(map)| as a vector length"}
+[page] phase terrain: 405 submissions, mean 3.74 ms, max 6.00 ms, over budget 0, busy 1513 ms, wall 8911 ms, tile 64x64
+[page] phase sim: 200 submissions, mean 3.06 ms, max 5.60 ms, over budget 0, busy 611 ms, wall 8214 ms, tile 64x64
+[page] phase mapbake: 47 submissions, mean 2.46 ms, max 6.80 ms, over budget 0, busy 115 ms, wall 1385 ms, tile 1024x512
+[page] phase pyramid1: 35 submissions, mean 1.77 ms, max 4.60 ms, over budget 0, busy 62 ms, wall 1183 ms, tile 512x256
+[page] phase pyramid2: 23 submissions, mean 2.33 ms, max 3.80 ms, over budget 0, busy 54 ms, wall 1072 ms, tile 256x128
+[page] phase pyramid3: 11 submissions, mean 3.15 ms, max 3.90 ms, over budget 0, busy 35 ms, wall 977 ms, tile 128x64
+[page] phase pyramid4: 4 submissions, mean 3.03 ms, max 3.80 ms, over budget 0, busy 12 ms, wall 912 ms, tile 64x64
+[page] phase pyramid5: 1 submissions, mean 2.60 ms, max 2.60 ms, over budget 0, busy 3 ms, wall 888 ms, tile 64x64
+[page] phase pyramid6: 1 submissions, mean 2.70 ms, max 2.70 ms, over budget 0, busy 3 ms, wall 883 ms, tile 64x64
+[page] phase probe: 8 submissions, mean 3.16 ms, max 3.60 ms, over budget 0, busy 25 ms, wall 877 ms, tile 64x64
+[page] phase read: 5 submissions, mean 40.72 ms, max 118.60 ms, over budget 4, busy 204 ms, wall 781 ms, tile 64x64
+[page] phase export-layer: 27 submissions, mean 1.68 ms, max 4.60 ms, over budget 0, busy 45 ms, wall 734 ms, tile 256x256
+[page] phase wet+surf tiles: 114 submissions, mean 2.74 ms, max 4.50 ms, over budget 0, busy 313 ms, wall 5200 ms, tile 512x512
+[page] phase sky: 8 submissions, mean 2.38 ms, max 3.20 ms, over budget 0, busy 19 ms, wall 5200 ms, tile 128x64
+cache scene-B: 10 files written, every sha256 verified on disk
+prepare scene-B: t=10, map 2048x2048 at 0.25 m, 6 levels, page 8.9 s, 10 files
+phase terrain: 405 submissions, mean 3.74 ms, max 6.00 ms, over budget 0, busy 1513 ms, wall 8911 ms, tile 64x64
+phase sim: 200 submissions, mean 3.06 ms, max 5.60 ms, over budget 0, busy 611 ms, wall 8214 ms, tile 64x64
+phase mapbake: 47 submissions, mean 2.46 ms, max 6.80 ms, over budget 0, busy 115 ms, wall 1385 ms, tile 1024x512
+phase pyramid1: 35 submissions, mean 1.77 ms, max 4.60 ms, over budget 0, busy 62 ms, wall 1183 ms, tile 512x256
+phase pyramid2: 23 submissions, mean 2.33 ms, max 3.80 ms, over budget 0, busy 54 ms, wall 1072 ms, tile 256x128
+phase pyramid3: 11 submissions, mean 3.15 ms, max 3.90 ms, over budget 0, busy 35 ms, wall 977 ms, tile 128x64
+phase pyramid4: 4 submissions, mean 3.03 ms, max 3.80 ms, over budget 0, busy 12 ms, wall 912 ms, tile 64x64
+phase pyramid5: 1 submissions, mean 2.60 ms, max 2.60 ms, over budget 0, busy 3 ms, wall 888 ms, tile 64x64
+phase pyramid6: 1 submissions, mean 2.70 ms, max 2.70 ms, over budget 0, busy 3 ms, wall 883 ms, tile 64x64
+phase probe: 8 submissions, mean 3.16 ms, max 3.60 ms, over budget 0, busy 25 ms, wall 877 ms, tile 64x64
+phase read: 5 submissions, mean 40.72 ms, max 118.60 ms, over budget 4, busy 204 ms, wall 781 ms, tile 64x64
+phase export-layer: 27 submissions, mean 1.68 ms, max 4.60 ms, over budget 0, busy 45 ms, wall 734 ms, tile 256x256
+phase wet+surf tiles: 114 submissions, mean 2.74 ms, max 4.50 ms, over budget 0, busy 313 ms, wall 5200 ms, tile 512x512
+phase sky: 8 submissions, mean 2.38 ms, max 3.20 ms, over budget 0, busy 19 ms, wall 5200 ms, tile 128x64
+{"tier":"webgpu","terrainMs":2509.7999999970198,"blobs":{"terrain.f32":4194304,"disp.f32":3145728,"slope.f32":3145728,"foam.f32":16777216,"wet.f32":4194304,"surf.f32":4194304,"sky.f32":524288,"map.f32":67108864,"pyramid.f32":16515072,"manifest.json":10862},"cacheDir":"scene-B","report":["prepare scene-B: t=10, map 2048x2048 at 0.25 m, 6 levels, page 8.9 s, 10 files","phase terrain: 405 submissions, mean 3.74 ms, max 6.00 ms, over budget 0, busy 1513 ms, wall 8911 ms, tile 64x64","phase sim: 200 submissions, mean 3.06 ms, max 5.60 ms, over budget 0, busy 611 ms, wall 8214 ms, tile 64x64","phase mapbake: 47 submissions, mean 2.46 ms, max 6.80 ms, over budget 0, busy 115 ms, wall 1385 ms, tile 1024x512","phase pyramid1: 35 submissions, mean 1.77 ms, max 4.60 ms, over budget 0, busy 62 ms, wall 1183 ms, tile 512x256","phase pyramid2: 23 submissions, mean 2.33 ms, max 3.80 ms, over budget 0, busy 54 ms, wall 1072 ms, tile 256x128","phase pyramid3: 11 submissions, mean 3.15 ms, max 3.90 ms, over budget 0, busy 35 ms, wall 977 ms, tile 128x64","phase pyramid4: 4 submissions, mean 3.03 ms, max 3.80 ms, over budget 0, busy 12 ms, wall 912 ms, tile 64x64","phase pyramid5: 1 submissions, mean 2.60 ms, max 2.60 ms, over budget 0, busy 3 ms, wall 888 ms, tile 64x64","phase pyramid6: 1 submissions, mean 2.70 ms, max 2.70 ms, over budget 0, busy 3 ms, wall 883 ms, tile 64x64","phase probe: 8 submissions, mean 3.16 ms, max 3.60 ms, over budget 0, busy 25 ms, wall 877 ms, tile 64x64","phase read: 5 submissions, mean 40.72 ms, max 118.60 ms, over budget 4, busy 204 ms, wall 781 ms, tile 64x64","phase export-layer: 27 submissions, mean 1.68 ms, max 4.60 ms, over budget 0, busy 45 ms, wall 734 ms, tile 256x256","phase wet+surf tiles: 114 submissions, mean 2.74 ms, max 4.50 ms, over budget 0, busy 313 ms, wall 5200 ms, tile 512x512","phase sky: 8 submissions, mean 2.38 ms, max 3.20 ms, over budget 0, busy 19 ms, wall 5200 ms, tile 128x64"],"done":true}

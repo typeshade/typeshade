@@ -1,0 +1,12 @@
+frametime gtsB-S3: 1920x1080, 200 frames, post taa, 3 submissions per frame (their sum, so 3 submit floors), adapter nvidia / turing
+submit to done (GPU, with the submit floor): median 17.30 ms, p95 22.20 ms, max 24.80 ms
+submission 1: median 6.80 ms, p95 9.20 ms, max 11.70 ms
+submission 2: median 5.10 ms, p95 7.50 ms, max 8.50 ms
+submission 3: median 5.10 ms, p95 7.20 ms, max 8.40 ms
+host work before submit: median 1.30 ms, p95 1.90 ms, max 4.80 ms
+host + submit to done: median 18.70 ms, p95 23.50 ms, max 26.90 ms
+floor: a frame that only clears: median 10.10 ms, p95 12.60 ms, max 14.80 ms
+frames above 8 ms 200, above 10 ms 200; host + submit above 16.6 ms 158
+queue submissions in the frame phase: 600 for 200 frames
+render passes of a frame: 5, in order: scene (sky, terrain), water bands, resolve
+GPU skip 0: passes median 2.05 1.75 2.66 2.40 0.23 ms; sum median 9.89, p95 13.75, max 15.51 ms (200 frames)

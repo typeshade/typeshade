@@ -1,0 +1,23 @@
+per run: phase count/max ms/above 8 ms/above 10 ms
+s22-1A.log: warm 41/8.2/1/0, upload 268/5.1/0/0, floor 120/4.4/0/0, frame 1200/6.9/0/0
+s22-1B.log: warm 41/9.6/1/0, upload 284/4.9/0/0, floor 120/4.4/0/0, frame 1200/6.3/0/0
+s22-1C.log: warm 41/8.1/1/0, upload 270/4.7/0/0, floor 120/4.8/0/0, frame 1200/6.8/0/0
+s22-1S1.log: warm 41/8.6/1/0, upload 298/7.1/0/0, floor 120/4.7/0/0, frame 1200/8.7/2/0
+s22-1S3.log: warm 41/8.7/1/0, upload 274/4.5/0/0, floor 120/4.4/0/0, frame 1200/8.3/2/0
+s22-2A.log: warm 41/8/0/0, upload 259/5.1/0/0, floor 120/4.5/0/0, frame 1200/7.2/0/0
+s22-2B.log: warm 41/8.1/1/0, upload 271/7.1/0/0, floor 120/4.5/0/0, frame 1200/6.3/0/0
+s22-2C.log: warm 41/8.9/1/0, upload 256/8.1/1/0, floor 120/5/0/0, frame 1200/7.4/0/0
+s22-2S1.log: warm 41/8.5/1/0, upload 264/7.2/0/0, floor 120/5.1/0/0, frame 1200/8/0/0
+s22-2S3.log: warm 41/7.9/0/0, upload 280/7.2/0/0, floor 120/4.5/0/0, frame 1200/8.2/1/0
+s22-stillS1.log: warm 40/8/0/0, upload 256/7.1/0/0, wet 130/4.1/0/0, still 3/5.9/0/0
+s22-stillS1taa.log: warm 41/8.6/1/0, upload 263/7.3/0/0, wet 132/4.9/0/0, still 65/7.5/0/0
+s22-stillS2.log: warm 40/7.7/0/0, upload 282/4.9/0/0, wet 130/4.5/0/0, still 3/6.1/0/0
+s22-stillS2taa.log: warm 41/7.6/0/0, upload 278/7.7/0/0, wet 130/4.7/0/0, still 65/6.6/0/0
+s22-trial.log: warm 41/7.8/0/0, upload 299/9.6/1/0, floor 120/4.5/0/0, frame 1200/8.4/1/0
+runs 15
+total warm: submissions 613, max 9.6 ms, above 8 ms 9, above 10 ms 0, above 25 ms 0
+total upload: submissions 4102, max 9.6 ms, above 8 ms 2, above 10 ms 0, above 25 ms 0
+total floor: submissions 1320, max 5.1 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total frame: submissions 13200, max 8.7 ms, above 8 ms 6, above 10 ms 0, above 25 ms 0
+total wet: submissions 522, max 4.9 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total still: submissions 136, max 7.5 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0

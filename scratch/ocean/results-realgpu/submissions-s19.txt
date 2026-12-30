@@ -1,0 +1,44 @@
+per run: phase count/max ms/above 8 ms/above 10 ms
+s19-aB.log: warm 40/7.8/0/0, upload 254/7.1/0/0, still 65/7.9/0/0
+s19-aD.log: warm 40/7.4/0/0, upload 252/8.9/1/0, still 65/6.9/0/0
+s19-b2B.log: warm 40/7.3/0/0, upload 264/4.8/0/0, still 65/8.5/1/0
+s19-bAccum.log: warm 40/7.8/0/0, upload 259/4.5/0/0, still 129/8.1/1/0
+s19-bB.log: warm 40/7.8/0/0, upload 260/4.4/0/0, still 65/7.9/0/0
+s19-cB.log: warm 40/8.5/2/0, upload 245/4.2/0/0, still 65/8.7/3/0
+s19-cC.log: warm 40/7.6/0/0, upload 255/4.3/0/0, still 65/8.7/2/0
+s19-cov2B.log: warm 40/7.6/0/0, upload 253/5.6/0/0, still 4/3.8/0/0
+s19-cov2C.log: warm 40/9.4/1/0, upload 248/5/0/0, still 4/4.3/0/0
+s19-cov2D.log: warm 40/7.9/0/0, upload 251/4.8/0/0, still 4/4.3/0/0
+s19-covB.log: warm 40/7.3/0/0, upload 245/4.5/0/0, still 4/4.4/0/0
+s19-covC.log: warm 40/8.3/1/0, upload 252/8.9/1/0, still 4/4.3/0/0
+s19-covD.log: warm 40/7.9/0/0, upload 247/5.6/0/0, still 4/4.3/0/0
+s19-covOldB.log: warm 39/7.7/0/0, upload 249/5.3/0/0, still 3/4.5/0/0
+s19-covOldC.log: warm 39/9.4/1/0, upload 270/4/0/0, still 3/5.4/0/0
+s19-covOldD.log: warm 39/7.3/0/0, upload 259/7.4/0/0, still 3/4.3/0/0
+s19-d2C.log: warm 41/7.9/0/0, upload 255/4.5/0/0, still 97/7.8/0/0
+s19-d3C.log: warm 41/9/1/0, upload 247/4.7/0/0, still 97/7.9/0/0
+s19-dB.log: warm 41/8.5/1/0, upload 252/4.7/0/0, still 97/7.3/0/0
+s19-dC.log: warm 41/7.5/0/0, upload 248/4.4/0/0, still 97/8.4/1/0
+s19-dTrial2C.log: warm 41/9.2/1/0, upload 249/4.1/0/0, still 4/5.6/0/0
+s19-dTrialC.log: no census
+s19-dbg3.log: warm 40/7.7/0/0, upload 254/4.3/0/0, still 4/7.5/0/0
+s19-dbg8.log: warm 40/7.5/0/0, upload 266/4.7/0/0, still 4/6.8/0/0
+s19-finalA.log: warm 41/7.4/0/0, upload 267/6.5/0/0, still 97/7.8/0/0
+s19-finalB.log: warm 41/7.9/0/0, upload 259/5.1/0/0, still 97/7.7/0/0
+s19-finalC.log: warm 41/7.9/0/0, upload 250/6/0/0, still 97/8/0/0
+s19-finalC2.log: warm 41/7.9/0/0, upload 254/5.3/0/0, still 97/7.8/0/0
+s19-finalD.log: warm 41/8.2/1/0, upload 254/4.6/0/0, still 97/7.3/0/0
+s19-ft2trial.log: warm 41/9.2/1/0, upload 253/4.5/0/0, floor 180/4.8/0/0, frame 1800/8.2/1/0
+s19-ftA.log: warm 41/7.7/0/0, upload 248/7.9/0/0, floor 180/4.4/0/0, frame 1800/7.6/0/0
+s19-ftB.log: warm 41/7.6/0/0, upload 253/4.4/0/0, floor 180/4/0/0, frame 1800/7.9/0/0
+s19-ftC.log: warm 41/9.1/1/0, upload 248/4.9/0/0, floor 180/3.9/0/0, frame 1800/7.7/0/0
+s19-ftTrial.log: warm 41/8.8/1/0, upload 252/4.3/0/0, floor 180/4.3/0/0, frame 600/7.3/0/0
+s19-sweepB.log: warm 40/7.7/0/0, upload 247/4.8/0/0, still 18/8.3/2/0
+s19-sweepD.log: warm 40/7.6/0/0, upload 252/4.3/0/0, still 18/7.5/0/0
+s19-trialB.log: warm 40/8.3/1/0, upload 253/4.6/0/0, still 6/6.6/0/0
+runs 36
+total warm: submissions 1452, max 9.4 ms, above 8 ms 13, above 10 ms 0, above 25 ms 0
+total upload: submissions 9124, max 8.9 ms, above 8 ms 2, above 10 ms 0, above 25 ms 0
+total still: submissions 1479, max 8.7 ms, above 8 ms 10, above 10 ms 0, above 25 ms 0
+total floor: submissions 900, max 4.8 ms, above 8 ms 0, above 10 ms 0, above 25 ms 0
+total frame: submissions 7800, max 8.2 ms, above 8 ms 1, above 10 ms 0, above 25 ms 0

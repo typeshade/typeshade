@@ -1,0 +1,2 @@
+shimmer trial: 1920x1080, 6 frames after 24, sea running, water pixels 1260009; luminance 0..255 of the displayed frame
+skip 0 near 0.5: variance 44.26, second difference 5.688, pixels with deviation above 6 25.88%, mean 120.46
