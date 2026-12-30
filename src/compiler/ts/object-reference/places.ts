@@ -61,7 +61,7 @@ function startsAtANamespace(name: QualifiedName): boolean {
   return false;
 }
 
-function namesATypeParameter(name: Identifier): boolean {
+export function namesATypeParameter(name: Identifier): boolean {
   for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
     const declared =
       isCodeSignature(at) || isClassLikeDeclaration(at) || isTypeAliasDeclaration(at)

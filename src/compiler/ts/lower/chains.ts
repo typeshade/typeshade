@@ -22,6 +22,7 @@ import type { LoweringScope } from '../context.js';
 import { lowerCall } from './expression-call.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
 import { memberFunctionOf } from './class-access/checks.js';
+import { isReplacedByRunning } from '../object-share/replaced-by-index.js';
 
 const unparen = (e: Expression): Expression =>
   isParenthesizedExpression(e) ? unparen(e.expression) : e;
@@ -86,7 +87,7 @@ export function lowerChainPrelude(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] | undefined | 'not-a-chain' {
-  const calls: CallExpression[] = [];
+  let calls: CallExpression[] = [];
   let root = receiverOf(expr);
   if (root === undefined) return 'not-a-chain';
   while (isMemberCall(root)) {
@@ -110,6 +111,12 @@ export function lowerChainPrelude(
     const name = ((unparen(expr) as CallExpression).expression as PropertyAccessExpression).name
       .text;
     if (memberFunctionOf(struct, name, 'method', scope)?.cf.mutates !== true) return 'not-a-chain';
+  }
+  if (!isNew) {
+    const place = root;
+    const replacing = calls.findIndex((c) => isReplacedByRunning([c], place, sourceFile));
+    if (replacing === 0) return 'not-a-chain';
+    if (replacing > 0) calls = calls.slice(0, replacing);
   }
   const prelude: Stmt[] = [];
   let make: () => Expr;
