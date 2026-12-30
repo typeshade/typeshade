@@ -1,7 +1,8 @@
 // Implements: Rule 7.9, Rule 8.8 (docs/language-design.md; traced in reqs/).
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
+  isCallExpression,
   isElementAccessExpression,
   isPropertyAccessExpression,
   isVariableDeclaration,
@@ -49,6 +50,18 @@ export function isReplacedByItsIndex(place: Expression, sourceFile: SourceFile):
     mayReplaceIn(at.argumentExpression, at.expression, reader) ||
     isReplacedByItsIndex(at.expression, sourceFile)
   );
+}
+
+export function placeReplacedInChain(
+  last: CallExpression,
+  sourceFile: SourceFile,
+): Expression | undefined {
+  let root: Expression = last;
+  while (isCallExpression(root)) {
+    if (!isPropertyAccessExpression(root.expression)) return undefined;
+    root = bare(root.expression.expression);
+  }
+  return isReplacedByRunning([last], root, sourceFile) ? root : undefined;
 }
 
 export const isReplacedByRunning = (
