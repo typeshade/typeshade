@@ -1,44 +1,48 @@
-import { describe, expect, it } from 'bun:test';
-import type { CallExpression, Node } from 'typescript/ast';
-import { isCallExpression } from 'typescript/ast/is';
-import { parseSourceFile } from '../program/source-file.js';
-import { calleesOf } from './callees.js';
+// Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
+import { it } from 'bun:test';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
-function callsOf(source: string): readonly CallExpression[] {
-  const calls: CallExpression[] = [];
-  const visit = (n: Node): void => {
-    if (isCallExpression(n)) calls.push(n);
-    n.forEachChild(visit);
-  };
-  visit(parseSourceFile('m.shade.ts', source));
-  return calls;
-}
+const program = (declared: string, body: string): string => `"use typeshade";
+${declared}
+export function f(x: f32): f32 { ${body} }
+`;
 
-describe('calleesOf', () => {
-  it('finds the callees of a call once', () => {
-    const [ofAFunction, ofAParameter] = callsOf(`
-      const twice = (x: f32): f32 => x * 2.;
-      function run(f: (x: f32) => f32, x: f32): f32 { return f(x); }
-      const y = run(twice, 1.);
-    `);
-    for (const call of [ofAFunction!, ofAParameter!]) {
-      const callees = calleesOf(call);
-      expect(callees).toHaveLength(1);
-      expect(calleesOf(call)).toBe(callees);
-    }
-  });
+const again = (self: string): string => `(a: f32, b: f32): f32 => b == 0. ? a : ${self}(b, a % b)`;
 
-  it('gives a held function that is found only when another holder settles', () => {
-    const calls = callsOf(`
-      const twice = (x: f32): f32 => x * 2.;
-      const apply = (g: (x: f32) => f32, x: f32): f32 => g(x);
-      function use(h: (g: (x: f32) => f32, x: f32) => f32, x: f32): f32 { return h(twice, x); }
-      const y = use(apply, 1.);
-    `);
-    const [throughG, throughH] = ['g', 'h'].map((name) =>
-      calls.find((c) => c.expression.getText() === name)!,
-    );
-    expect(calleesOf(throughG!)).toHaveLength(1);
-    expect(calleesOf(throughH!)).toHaveLength(1);
-  });
+it.each([
+  [
+    'a field',
+    `class H { k: f32 = 0.; gcd = ${again('this.gcd')}; }`,
+    'const h = new H(); const s = h.gcd(12., 8.); return s;',
+  ],
+  [
+    'a static field',
+    `class H { static gcd = ${again('H.gcd')}; }`,
+    'const s = H.gcd(12., 8.); return s;',
+  ],
+  [
+    'a name of a namespace',
+    `namespace N { export const gcd = ${again('N.gcd')}; }`,
+    'const s = N.gcd(12., 8.); return s;',
+  ],
+  [
+    'a parameter',
+    `const g = ${again('g')};
+function ap(k: (a: f32, b: f32) => f32, a: f32, b: f32): f32 { const s = k(a, b); return s; }`,
+    'return ap(g, 12., 8.);',
+  ],
+  [
+    'two fields that call each other',
+    `class H { k: f32 = 0.; p = ${again('this.q')}; q = ${again('this.p')}; }`,
+    'const h = new H(); const s = h.p(12., 8.); return s;',
+  ],
+  [
+    'a field that gives back a function',
+    `type F = (a: f32, b: f32) => f32;
+class H { k: f32 = 0.; pick = (a: f32, b: f32): F => b == 0. ? ((a: f32, b: f32): f32 => a) : this.pick(b, a % b); }`,
+    'const h = new H(); const s = h.pick(12., 8.); return s(1., 2.);',
+  ],
+])('names the result of a recursive function with an expression body: %s', (_, declared, body) => {
+  const source = program(declared, body);
+  takesAsTypeScript(source, 'f', [1], typescriptValue(source, 'f', [1]));
 });
