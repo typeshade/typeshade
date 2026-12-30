@@ -1,3 +1,4 @@
+import { bothRefuse } from '../../../testing/both-halves.js';
 import { describe, expect, it } from 'bun:test';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
@@ -118,6 +119,8 @@ function dl(a: f32 = wr(3.), l: array<f32, 2> = gv()): f32 { return l[0]; }
 function de(a: f32 = wr(3.), c: f32 = rep(7.), l: array<f32, 2> = ga): f32 { return l[0]; }
 function th(a: f32 = rep(3.), l: array<f32, 2>, c: f32 = wr(1.)): f32 { return l[0] + a * 10. + c * 100.; }
 function same(l: array<f32, 2>, a: f32): array<f32, 2> { return l; }
+function mk(): array<f32, 2> { return [ga[0], 5.]; }
+function de2(a: f32 = rep(3.), l: array<f32, 2>): f32 { return l[0]; }
 function pick(k: f32): array<f32, 2> { return k > 0. ? ga : gb; }
 function wb(k: f32): f32 { ga[1] = ga[1] + k; return k; }
 function tb(a: f32 = wb(3.), l: array<f32, 2>): f32 { return l[0] * 10. + a; }
@@ -150,11 +153,60 @@ describe('an object beside the defaults of a call', () => {
     ['is the new one for a write too', 'const a = o ?? rep(3.); return io(a, ga);', 36],
     ['is live beside a value that is always there', 'return th(2., ga);', 122],
     ['is written beside a value that is always there', 'return io(2., ga);', 22],
-    ['keeps the object that a call gives back', 'return tb(o, same(ga, rep(5.)));', 13],
     ['sees a write into one of two objects', 'return tg(o, pick(x));', 43],
   ] as const)('%s', (_, body, want) => {
     const source = onObjects(body);
     expect(typescriptValue(source, 't', [3])).toBe(want);
     takesAsTypeScript(source, 't', [3], want);
+  });
+});
+
+describe('a written object and a later argument beside a default', () => {
+  it.each([
+    ['is read after the default that writes it', 'return tb(o, ga) + ga[1];', 'ga[1] = 5'],
+    [
+      'is read after it where an element is indexed',
+      'return tg(o, ga) * 10. + ga[0];',
+      'ga[0] = 4',
+    ],
+    ['is read after it beside a later argument that writes', 'return iw(ga, rep(5.), o);', ''],
+  ] as const)('%s', (_, body) => {
+    const source = onObjects(body);
+    takesAsTypeScript(source, 't', [3], typescriptValue(source, 't', [3]) as number);
+  });
+
+  const refused = (call: string): string =>
+    `"${call}" passes an object that a default writes, and a later argument shares what a ` +
+    'default reads or writes. The default would run before that argument: that is not supported ' +
+    'yet (change 0162). Take the later argument, or a copy of it, in a const on a line of its ' +
+    'own first.';
+
+  it.each([
+    ['a call builds an object from what the default writes', 'tb(o, mk())'],
+    ['a later argument writes beside an object that a call gives', 'tb(o, same(ga, rep(5.)))'],
+    ['the default replaces the object that a later argument names', 'de2(o, ga)'],
+  ] as const)('is refused where %s', (_, call) => {
+    bothRefuse(onObjects(`return ${call};`), 'TS8099', refused(call));
+  });
+});
+
+const WRITTEN = `"use typeshade";
+let G: f32 = 7.;
+let A: array<f32, 2> = [1., 2.];
+function sg(): f32 { G = 50.; return 1.; }
+function dr(): f32 { A[0] = A[0] + G; return A[0]; }
+function m(c: array<f32, 2>, a: f32 | undefined = dr(), k: f32 = 1.): f32 { return (a ?? 2.) * 10. + k + c[0]; }
+function by(x: f32): f32 | undefined { return x > 9. ? x : undefined; }
+class J { z: f32 = 1.; m(c: array<f32, 2>, a: f32 | undefined = dr(), k: f32 = 1.): f32 { return (a ?? 2.) * 10. + k + c[0] + this.z; } }
+`;
+
+describe('a module array that a default writes, passed beside a later argument', () => {
+  it.each([
+    ['for a function', 'return m(A, by(x), sg());'],
+    ['for a method', 'return new J().m(A, by(x), sg());'],
+    ['in a loop', 'let r = 0.; for (let i = 0; i < 2; i++) { r += m(A, by(x), sg()); } return r;'],
+  ] as const)('runs the default after that argument %s', (_, body) => {
+    const source = `${WRITTEN}export function t(x: f32): f32 { G = 7.; A = [x, 2.]; ${body} }\n`;
+    takesAsTypeScript(source, 't', [3], typescriptValue(source, 't', [3]) as number);
   });
 });

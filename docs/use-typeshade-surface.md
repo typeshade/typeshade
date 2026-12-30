@@ -2183,7 +2183,11 @@ be given the default yet, and are `TS8099`: one whose possibly absent argument i
 function writes, so declare the parameter without the default and give the absent case an object
 inside the function; one through a base class that passes `null` to a method that takes no `null`, or
 `undefined` to one that takes only `null`; and one where the default would be read before a later
-argument that changes it, in a loop's test or beside an object that the default writes.
+argument that changes it, in a loop's test or beside an object that the default writes. An array or
+a struct that a default writes can be passed beside later arguments where the argument names it: it
+is read after the default, as TypeScript reads a reference. Where a call builds the object from what
+the default writes, or the default puts another one in its place, and a later argument shares what
+the default reads or writes, the call is `TS8099`.
 
 A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
 function and a constructor. It is lowered

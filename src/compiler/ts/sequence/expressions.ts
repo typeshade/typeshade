@@ -3,8 +3,8 @@ import { mapChildren } from '../../../core/ir/visit.js';
 import { isBuiltUnion } from './union-slots.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
-import { argumentsOf, type Child } from './arguments.js';
-import { hasLateDefault, withDefaults, givenOf, writtenByDefaults } from './late-defaults.js';
+import { argumentsOf, refuseOvertakenDefault, type Child } from './arguments.js';
+import { lateDefaults, withDefaults, givenOf, writtenByDefaults } from './late-defaults.js';
 import { indexParts } from './old-objects.js';
 import { readsAnOldObject } from './old-reads.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
@@ -48,8 +48,11 @@ function seqList(
 const seqObject = (e: Expr, out: Stmt[], fn: Fn): Expr =>
   readsAnOldObject(e, fn) ? seqExpr(e, out, false, fn) : seqPlace(e, out, fn, NONE);
 
-function seqArguments(children: readonly Child[], out: Stmt[], fn: Fn): Expr[] {
-  if (!hasLateDefault(children, fn)) return seqList(children, out, fn);
+function seqArguments(call: Call, out: Stmt[], fn: Fn): Expr[] {
+  const children = argumentsOf(call, fn);
+  const order = lateDefaults(children, fn);
+  if (order === 'refused') refuseOvertakenDefault(call, fn);
+  if (order !== 'late') return seqList(children, out, fn);
   const taken = seqList(givenOf(children), out, fn, writtenByDefaults(children, fn));
   return seqList(withDefaults(children, taken), out, fn);
 }
@@ -133,7 +136,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       runMoved([e.name], out, fn);
       return e;
     case 'call': {
-      const args = seqArguments(argumentsOf(e, fn), out, fn);
+      const args = seqArguments(e, out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
       return bind(call, out, fn);

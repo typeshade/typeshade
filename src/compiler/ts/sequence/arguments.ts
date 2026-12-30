@@ -106,16 +106,33 @@ const writesUnsure =
   `from before, which is not supported yet here. To write into the new object, take the index in ` +
   `a const on a line of its own first.`;
 
-function refuseLostObject(call: Call, fn: Fn, reason: string): void {
+const written = (call: Call, fn: Fn): string => {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
-  const message = `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` + reason;
+  return text === undefined ? 'A call' : `"${text}"`;
+};
+
+function refuseAtCall(call: Call, fn: Fn, message: string): void {
+  const span = call.span;
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(
     diagnosticAtSpan(fn.sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
   );
 }
+
+const refuseLostObject = (call: Call, fn: Fn, reason: string): void =>
+  refuseAtCall(call, fn, `${written(call, fn)} passes an object, and ` + reason);
+
+export const refuseOvertakenDefault = (call: Call, fn: Fn): void =>
+  refuseAtCall(
+    call,
+    fn,
+    `${written(call, fn)} passes an object that a default writes, and a later argument shares ` +
+      'what a default reads or writes. The default would run before that argument: that is not ' +
+      'supported yet (change 0162). Take the later argument, or a copy of it, in a const on a line of ' +
+      'its own first.',
+  );
 
 const rootOf = (e: Expr): string | undefined =>
   e.op === 'member' || e.op === 'index'
