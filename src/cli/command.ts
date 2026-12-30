@@ -7,6 +7,7 @@ interface NodeFs extends LinkFs {
   writeFileSync(path: string, text: string): void;
   realpathSync(path: string): string;
   mkdtempSync(prefix: string): string;
+  mkdirSync(path: string): unknown;
   readdirSync(path: string): string[];
   statSync(
     path: string,
@@ -110,6 +111,7 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
       platform: proc.platform,
       env: proc.env,
       newTemporaryFolder: () => fs.mkdtempSync(`${tmpdir()}/typeshade-driver-`).replace(/\\/g, '/'),
+      makeFolder: (path) => void fs.mkdirSync(path),
       removeFolder: (path) => removeInChild(spawnSync, proc.execPath, proc.env, path),
       fileUrl: (path) => pathToFileURL(path).href,
       run: (request) => runLimited(spawnSync, proc.execPath, proc.env, request),
