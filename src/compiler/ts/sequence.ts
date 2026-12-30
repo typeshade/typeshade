@@ -10,7 +10,7 @@ import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
 import { factsOf, passStateOf } from './sequence/pass-state.js';
-import { NONE, hasWrite, readsAny, isPlace, type Fn } from './sequence/writes.js';
+import { NONE, hasEffect, readsAny, isPlace, type Fn } from './sequence/writes.js';
 import { bind, noteNames } from './sequence/names.js';
 import { readsAnOldValue } from './sequence/old-reads.js';
 import { quietChoices } from './sequence/receiver-choice.js';
@@ -149,7 +149,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
         { cond, body: seqBody(first.body, fn) },
       ];
       for (const [k, arm] of rest.entries()) {
-        if (hasWrite(arm.cond, fn) || pendingIn(arm.cond, fn).length > 0) {
+        if (hasEffect(arm.cond, fn) || pendingIn(arm.cond, fn).length > 0) {
           const elseBody: Stmt[] = [];
           const tail: Stmt =
             s.elseBody !== undefined

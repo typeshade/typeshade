@@ -319,7 +319,8 @@ export function lowerSourceFunctions(
     [callees, fns.generics, refused, localTemplates],
     [structs.map((st) => st.decl), consts, bindings, overrides, vars],
   );
-  const names = { refused, isTaken };
+  const { builtName, copiedName, liftedName, localName } = freeNames(sourceFile, isTaken);
+  const names = { refused, localName };
   const seeLocals = (
     decls: readonly LocalFunctionDecl[],
     ownerName: string,
@@ -576,11 +577,8 @@ export function lowerSourceFunctions(
     const hasLocals =
       body !== undefined && isBlock(body) && declarationsIn(body).some(declaresFunction);
     const taken = (n: string): boolean =>
-      callees.has(n) ||
-      refused.has(n) ||
-      (hasLocals && [...callees.keys(), ...refused].some((c) => c.startsWith(`${n}_`)));
-    let name = base;
-    for (let n = 1; taken(name); n++) name = `${base}_${String(n)}`;
+      hasLocals && [...callees.keys(), ...refused].some((c) => c.startsWith(`${n}_`));
+    const name = builtName(copyKey('result', o.stub.name, typeKey(t)), base, taken);
     const copy: FuncDecl = {
       ...o.stub,
       name,
@@ -838,7 +836,6 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const { freshName, builtName } = freeNames(sourceFile, isTaken);
   const built = new Map<string, FuncDecl>();
   fns.build = (key, base, shown, captures, build): FuncDecl => {
     const had = built.get(key);
@@ -940,7 +937,7 @@ export function lowerSourceFunctions(
         const copy = { name, written: generic.node, shown: name };
         if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
         const parts = [instanceName(name, types), ...handedNames];
-        const emitted = copyName(name, parts, [callees, refused], isTaken);
+        const emitted = copyName(name, parts, [callees, refused], () => copiedName(key, parts));
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
         const signatureSaid = diags.slice(signatureFrom);
@@ -1094,11 +1091,7 @@ export function lowerSourceFunctions(
     const copy = { name, written: fn.node, shown: fn.localName, local: true } as const;
     if (copies.refuses(copy, targets.length > 0, node, sf, diags)) return undefined;
     const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
-    const emitted = freshName(
-      [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
-        .filter((part) => part !== '')
-        .join('_'),
-    );
+    const emitted = copiedName(key, [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]);
     const stub: FuncDecl = {
       name: emitted,
       params: ownLocalParameters(fn, fnAt, widths, { sf, diags, structs }),
@@ -1264,11 +1257,9 @@ export function lowerSourceFunctions(
     }
     const copy = { name: cf.stub.name, written: member, shown: cf.shown };
     if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
-    const emitted = freshName(
-      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name), declared.suffix()]
-        .filter((part) => part !== '')
-        .join('_'),
-    );
+    const handedNames = targets.map((t) => t.fn.name);
+    const named = [cf.stub.name, widths?.suffix ?? '', ...handedNames, declared.suffix()];
+    const emitted = copiedName(key, named);
     const receiverParams = cf.kind === 'method' ? cf.stub.params.slice(0, 1) : [];
     const ownParams = ownMemberParameters(typed, fnAt, widths, { sf, diags, structs });
     const isStatic = cf.kind === 'static';
@@ -1401,7 +1392,7 @@ export function lowerSourceFunctions(
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
   ): FuncDecl | undefined => {
-    const name = freshName(`${owner.name}_${hint}`);
+    const name = liftedName(owner, made, hint);
     const stub = stubOfMade(made, name, shape, sf, scope);
     callees.set(name, stub);
     const keys = capturesOfReads(made.site, made.reads, scope);
@@ -1444,7 +1435,7 @@ export function lowerSourceFunctions(
   ): FuncDecl | undefined => {
     const signature = argumentSignature(node, shape, sf, diags);
     if (signature === undefined) return undefined;
-    const name = freshName(`${owner.name}_${hint}`);
+    const name = liftedName(owner, node, hint);
     const stub: FuncDecl = {
       name,
       params: signature.params,

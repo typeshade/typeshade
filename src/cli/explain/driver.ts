@@ -5,6 +5,8 @@ import {
   edgeVersion,
   findEdge,
   isDirect3D11,
+  LOCAL_STATE,
+  NO_SIGN_IN_PROBE,
   powershell,
   profileOf,
   type EdgeVersion,
@@ -133,6 +135,8 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
     const { running, folder } = found;
     const profile = `${work}/profile`;
     const page = `${work}/link.html`;
+    system.makeFolder(profile);
+    host.writeFile(`${profile}/${LOCAL_STATE}`, NO_SIGN_IN_PROBE);
     host.writeFile(page, linkPage(pair.vertex, pair.fragment));
     host.stderr(asking(pair.entry, at, of));
     const ran = system.run({
@@ -141,8 +145,7 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
       limitMs: LIMIT_MS,
     });
     const unused =
-      ran.outcome !== 'not-started' &&
-      (host.kind(profile) !== 'directory' || host.list(profile).length === 0);
+      ran.outcome !== 'not-started' && host.list(profile).every((name) => name === LOCAL_STATE);
     if (unused && !noted) host.stderr(POLICY_NOTE);
     noted ||= unused;
     const link = ran.outcome === 'limit' ? undefined : readLink(ran.stdout);

@@ -6,6 +6,7 @@ import { compileModule } from '../core/oracle.js';
 import { optimizeAt } from '../core/passes/opt/optimize.js';
 import { emitModuleAt } from '../core/backends/wgsl.js';
 import { bothTake } from './both-halves.js';
+import { localsReadOutOfScope } from './names-in-scope.js';
 import { typescriptModule } from './typescript-value.js';
 
 export const RW = 'texture_storage_2d<"r32float", "read_write">';
@@ -119,6 +120,7 @@ export function agreesWithJavaScript(
   const want = names.map((name) => inJavaScript(source, name, given));
   for (const level of LEVELS) {
     const m = optimizeAt(module, level);
+    expect(m.funcs.flatMap(localsReadOutOfScope), `out of scope at ${level}`).toEqual([]);
     for (const engine of [compileModule, compileModuleJs as typeof compileModule])
       for (const [i, name] of names.entries())
         expect([level, engine.name, name, onTheCpu(m, name, engine, given)]).toEqual([

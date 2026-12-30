@@ -171,6 +171,18 @@ describe('the report with --driver fxc', () => {
     expect(ran.pages[0]).not.toBe(ran.pages[1]);
   });
 
+  it('tells Edge that the sign-in with a blank password was already tried', () => {
+    const { seeds } = run(ONLY_FRAGMENTS);
+    expect(seeds).toHaveLength(2);
+    for (const seed of seeds)
+      expect(JSON.parse(seed!)).toEqual({
+        password_manager: {
+          os_password_blank: false,
+          os_password_last_changed: '9223372036854775807',
+        },
+      });
+  });
+
   it('keeps the numbers of an entry beside one that GLSL cannot hold', () => {
     const ran = run(ONE_REFUSED);
     expect(ran.status).toBe(0);

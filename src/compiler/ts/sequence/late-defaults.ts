@@ -6,7 +6,7 @@ import { unionMembers } from '../union/registry.js';
 import type { Child } from './arguments.js';
 import { isLateDefault, standsForNoArgument } from './moved.js';
 import { pendingIn, writesOfPending } from './pending.js';
-import { writesIn, type Fn } from './writes.js';
+import { effectsIn, type Fn } from './writes.js';
 
 interface Late {
   readonly given: Expr;
@@ -69,7 +69,7 @@ export function writtenByDefaults(children: readonly Child[], fn: Fn): ReadonlyS
     standsForNoArgument(expr) ? [expr] : (lateOf(expr)?.fallback ?? []),
   );
   return new Set([
-    ...defaults.flatMap((d) => [...writesIn(d, fn)]),
+    ...defaults.flatMap((d) => [...effectsIn(d, fn)]),
     ...writesOfPending(
       defaults.flatMap((d) => pendingIn(d, fn)),
       fn,

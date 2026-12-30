@@ -1,11 +1,11 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { fresh } from './names.js';
-import { hasWrite, type Fn } from './writes.js';
+import { hasEffect, type Fn } from './writes.js';
 
 type Match = Extract<Expr, { op: 'matchExpr' }>;
 
 export const runsInAnArm = (e: Match, fn: Fn): boolean =>
-  [...e.cases.map(([, value]) => value), e.default].some((value) => hasWrite(value, fn));
+  [...e.cases.map(([, value]) => value), e.default].some((value) => hasEffect(value, fn));
 
 export function chosenInto(e: Match, out: Stmt[], fn: Fn): Expr {
   const name = fresh(fn);

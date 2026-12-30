@@ -38,6 +38,7 @@ export function passStateOf(
     next: 0,
     callCache: new WeakMap(),
     writeCache: new WeakMap(),
+    effectCache: new WeakMap(),
     done: new WeakMap(),
     pending: new Map(),
     runStatement,
