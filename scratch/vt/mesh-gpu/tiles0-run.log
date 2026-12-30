@@ -1,0 +1,9 @@
+=== 01-T512-mp-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=90 archive=5851488
+=== 01-T512-h600-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=90 archive=5851488
+=== 05-T512-mp-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=95 archive=6212238
+=== 05-T512-h600-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=95 archive=6212238
+ALLDONE0

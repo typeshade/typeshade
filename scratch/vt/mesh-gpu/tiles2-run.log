@@ -1,0 +1,25 @@
+=== 01-T1-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-T1-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-T1-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-T1-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 01-T2-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-T2-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-T2-mp-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-T2-mp-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+ALLDONE2

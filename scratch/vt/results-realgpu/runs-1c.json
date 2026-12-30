@@ -1,0 +1,10055 @@
+{
+ "base-heavy-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "level",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.0033,
+  "openMs": 125.09999999403954,
+  "tailReadyMs": 561.7000000178814,
+  "frames": 5248,
+  "fps": 174.9140927831272,
+  "fallbackFrames": 2075,
+  "unacceptableFrames": 177,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9379626506504763,
+  "listedTiles": 275721,
+  "readbacks": 5247,
+  "requests": 217,
+  "bytes": 5607488,
+  "requestsPerSecond": 7.232537754180374,
+  "bytesPerSecond": 186895.7081387714,
+  "maxInFlight": 6,
+  "meanFetchMs": 203.6059907832728,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 826.5999999940395,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.399999916553497,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 4731.599999999999,
+  "currentMs": {
+   "count": 255,
+   "p50": 240.90000000596046,
+   "p95": 971.2000000178814,
+   "p99": 1204.800000011921,
+   "max": 1303
+  },
+  "tail": [
+   {
+    "ms": 622,
+    "currentMs": 622,
+    "level": 1,
+    "queueMs": 400,
+    "fullMs": 398,
+    "fetchMs": 223,
+    "left": false
+   },
+   {
+    "ms": 634,
+    "currentMs": 634,
+    "level": 1,
+    "queueMs": 378,
+    "fullMs": 376,
+    "fetchMs": 256,
+    "left": false
+   },
+   {
+    "ms": 678,
+    "currentMs": 510,
+    "level": 1,
+    "queueMs": 257,
+    "fullMs": 257,
+    "fetchMs": 253,
+    "left": true
+   },
+   {
+    "ms": 685,
+    "currentMs": 470,
+    "level": 1,
+    "queueMs": 223,
+    "fullMs": 223,
+    "fetchMs": 247,
+    "left": true
+   },
+   {
+    "ms": 719,
+    "currentMs": 719,
+    "level": 1,
+    "queueMs": 237,
+    "fullMs": 235,
+    "fetchMs": 482,
+    "left": false
+   },
+   {
+    "ms": 719,
+    "currentMs": 719,
+    "level": 1,
+    "queueMs": 237,
+    "fullMs": 235,
+    "fetchMs": 482,
+    "left": false
+   },
+   {
+    "ms": 719,
+    "currentMs": 719,
+    "level": 1,
+    "queueMs": 237,
+    "fullMs": 235,
+    "fetchMs": 482,
+    "left": false
+   },
+   {
+    "ms": 766,
+    "currentMs": 766,
+    "level": 0,
+    "queueMs": 632,
+    "fullMs": 630,
+    "fetchMs": 134,
+    "left": false
+   },
+   {
+    "ms": 766,
+    "currentMs": 766,
+    "level": 0,
+    "queueMs": 632,
+    "fullMs": 630,
+    "fetchMs": 134,
+    "left": false
+   },
+   {
+    "ms": 816,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 622,
+    "fullMs": 620,
+    "fetchMs": 194,
+    "left": true
+   },
+   {
+    "ms": 816,
+    "currentMs": 816,
+    "level": 0,
+    "queueMs": 622,
+    "fullMs": 620,
+    "fetchMs": 194,
+    "left": false
+   },
+   {
+    "ms": 867,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 678,
+    "fullMs": 676,
+    "fetchMs": 190,
+    "left": true
+   },
+   {
+    "ms": 885,
+    "currentMs": 885,
+    "level": 0,
+    "queueMs": 683,
+    "fullMs": 681,
+    "fetchMs": 202,
+    "left": false
+   },
+   {
+    "ms": 959,
+    "currentMs": 959,
+    "level": 0,
+    "queueMs": 719,
+    "fullMs": 717,
+    "fetchMs": 240,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 209,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 971,
+    "currentMs": 971,
+    "level": 0,
+    "queueMs": 762,
+    "fullMs": 759,
+    "fetchMs": 210,
+    "left": false
+   },
+   {
+    "ms": 1012,
+    "currentMs": 1012,
+    "level": 1,
+    "queueMs": 387,
+    "fullMs": 386,
+    "fetchMs": 625,
+    "left": false
+   },
+   {
+    "ms": 1012,
+    "currentMs": 1012,
+    "level": 1,
+    "queueMs": 387,
+    "fullMs": 386,
+    "fetchMs": 625,
+    "left": false
+   },
+   {
+    "ms": 1012,
+    "currentMs": 1012,
+    "level": 1,
+    "queueMs": 387,
+    "fullMs": 386,
+    "fetchMs": 625,
+    "left": false
+   },
+   {
+    "ms": 1012,
+    "currentMs": 1012,
+    "level": 1,
+    "queueMs": 387,
+    "fullMs": 386,
+    "fetchMs": 625,
+    "left": false
+   },
+   {
+    "ms": 1012,
+    "currentMs": 820,
+    "level": 1,
+    "queueMs": 195,
+    "fullMs": 194,
+    "fetchMs": 625,
+    "left": true
+   },
+   {
+    "ms": 1110,
+    "currentMs": 1110,
+    "level": 0,
+    "queueMs": 1007,
+    "fullMs": 1005,
+    "fetchMs": 103,
+    "left": false
+   },
+   {
+    "ms": 1145,
+    "currentMs": 1145,
+    "level": 0,
+    "queueMs": 956,
+    "fullMs": 954,
+    "fetchMs": 189,
+    "left": false
+   },
+   {
+    "ms": 1145,
+    "currentMs": 1145,
+    "level": 0,
+    "queueMs": 956,
+    "fullMs": 954,
+    "fetchMs": 189,
+    "left": false
+   },
+   {
+    "ms": 1205,
+    "currentMs": 1205,
+    "level": 0,
+    "queueMs": 969,
+    "fullMs": 967,
+    "fetchMs": 236,
+    "left": false
+   },
+   {
+    "ms": 1221,
+    "currentMs": 1221,
+    "level": 0,
+    "queueMs": 961,
+    "fullMs": 959,
+    "fetchMs": 260,
+    "left": false
+   },
+   {
+    "ms": 1303,
+    "currentMs": 1303,
+    "level": 0,
+    "queueMs": 1110,
+    "fullMs": 1108,
+    "fetchMs": 193,
+    "left": false
+   },
+   {
+    "ms": 507,
+    "currentMs": 507,
+    "level": 0,
+    "queueMs": 313,
+    "fullMs": 313,
+    "fetchMs": 193,
+    "left": false
+   },
+   {
+    "ms": 1425,
+    "currentMs": 92,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 92,
+    "left": true
+   },
+   {
+    "ms": 1425,
+    "currentMs": 92,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 92,
+    "left": true
+   },
+   {
+    "ms": 1488,
+    "currentMs": 146,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 146,
+    "left": true
+   },
+   {
+    "ms": 1488,
+    "currentMs": 146,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 146,
+    "left": true
+   },
+   {
+    "ms": 1745,
+    "currentMs": 403,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 403,
+    "left": true
+   },
+   {
+    "ms": 1745,
+    "currentMs": 403,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 403,
+    "left": true
+   },
+   {
+    "ms": 505,
+    "currentMs": 505,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 505,
+    "left": false
+   },
+   {
+    "ms": 2166,
+    "currentMs": 133,
+    "level": 1,
+    "queueMs": 83,
+    "fullMs": 83,
+    "fetchMs": 50,
+    "left": true
+   },
+   {
+    "ms": 2172,
+    "currentMs": 138,
+    "level": 1,
+    "queueMs": 22,
+    "fullMs": 22,
+    "fetchMs": 116,
+    "left": true
+   },
+   {
+    "ms": 553,
+    "currentMs": 553,
+    "level": 2,
+    "queueMs": 235,
+    "fullMs": 235,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 539,
+    "currentMs": 539,
+    "level": 2,
+    "queueMs": 221,
+    "fullMs": 221,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 2210,
+    "currentMs": 166,
+    "level": 1,
+    "queueMs": 82,
+    "fullMs": 82,
+    "fetchMs": 84,
+    "left": true
+   },
+   {
+    "ms": 2266,
+    "currentMs": 221,
+    "level": 1,
+    "queueMs": 121,
+    "fullMs": 120,
+    "fetchMs": 101,
+    "left": true
+   },
+   {
+    "ms": 529,
+    "currentMs": 529,
+    "level": 0,
+    "queueMs": 160,
+    "fullMs": 160,
+    "fetchMs": 368,
+    "left": false
+   },
+   {
+    "ms": 529,
+    "currentMs": 529,
+    "level": 0,
+    "queueMs": 160,
+    "fullMs": 160,
+    "fetchMs": 368,
+    "left": false
+   },
+   {
+    "ms": 505,
+    "currentMs": 505,
+    "level": 1,
+    "queueMs": 145,
+    "fullMs": 145,
+    "fetchMs": 361,
+    "left": false
+   },
+   {
+    "ms": 531,
+    "currentMs": 531,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 531,
+    "left": false
+   },
+   {
+    "ms": 1010,
+    "currentMs": 1010,
+    "level": 0,
+    "queueMs": 114,
+    "fullMs": 114,
+    "fetchMs": 896,
+    "left": false
+   },
+   {
+    "ms": 1010,
+    "currentMs": 1010,
+    "level": 0,
+    "queueMs": 114,
+    "fullMs": 114,
+    "fetchMs": 896,
+    "left": false
+   },
+   {
+    "ms": 582,
+    "currentMs": 137,
+    "level": 0,
+    "queueMs": 45,
+    "fullMs": 45,
+    "fetchMs": 93,
+    "left": true
+   },
+   {
+    "ms": 960,
+    "currentMs": 960,
+    "level": 0,
+    "queueMs": 816,
+    "fullMs": 815,
+    "fetchMs": 145,
+    "left": false
+   },
+   {
+    "ms": 960,
+    "currentMs": 960,
+    "level": 0,
+    "queueMs": 816,
+    "fullMs": 815,
+    "fetchMs": 145,
+    "left": false
+   },
+   {
+    "ms": 599,
+    "currentMs": 177,
+    "level": 0,
+    "queueMs": 32,
+    "fullMs": 32,
+    "fetchMs": 145,
+    "left": true
+   },
+   {
+    "ms": 627,
+    "currentMs": 182,
+    "level": 0,
+    "queueMs": 37,
+    "fullMs": 37,
+    "fetchMs": 145,
+    "left": true
+   },
+   {
+    "ms": 795,
+    "currentMs": 282,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 282,
+    "left": true
+   },
+   {
+    "ms": 530,
+    "currentMs": 530,
+    "level": 1,
+    "queueMs": 8,
+    "fullMs": 8,
+    "fetchMs": 522,
+    "left": false
+   },
+   {
+    "ms": 505,
+    "currentMs": 505,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 505,
+    "left": false
+   },
+   {
+    "ms": 590,
+    "currentMs": 590,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 590,
+    "left": false
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 0,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 279,
+   "p50": 271.5,
+   "p95": 1145,
+   "p99": 2171.5999999940395,
+   "max": 2266
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5247,
+    "median": 0.0277,
+    "p95": 0.0318,
+    "p99": 0.0329,
+    "max": 0.0389
+   },
+   "submitToDoneMs": {
+    "n": 5247,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 136
+   },
+   "frameMs": {
+    "n": 5275,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 102
+   }
+  }
+ },
+ "base-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "level",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.002799999988078,
+  "openMs": 78.90000000596046,
+  "tailReadyMs": 587.9000000059605,
+  "frames": 5316,
+  "fps": 177.18346287686856,
+  "fallbackFrames": 1568,
+  "unacceptableFrames": 95,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9690714270376282,
+  "listedTiles": 279418,
+  "readbacks": 5315,
+  "requests": 229,
+  "bytes": 5625984,
+  "requestsPerSecond": 7.632620955380531,
+  "bytesPerSecond": 187515.29857220777,
+  "maxInFlight": 6,
+  "meanFetchMs": 106.87554585165853,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 784.2000000178814,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 7.199999660253525,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 1233.5,
+  "currentMs": {
+   "count": 263,
+   "p50": 111.2999999821186,
+   "p95": 525.5,
+   "p99": 558.9000000059605,
+   "max": 603.3000000119209
+  },
+  "tail": [
+   {
+    "ms": 509,
+    "currentMs": 509,
+    "level": 0,
+    "queueMs": 405,
+    "fullMs": 404,
+    "fetchMs": 103,
+    "left": false
+   },
+   {
+    "ms": 509,
+    "currentMs": 509,
+    "level": 0,
+    "queueMs": 405,
+    "fullMs": 404,
+    "fetchMs": 104,
+    "left": false
+   },
+   {
+    "ms": 520,
+    "currentMs": 520,
+    "level": 0,
+    "queueMs": 396,
+    "fullMs": 394,
+    "fetchMs": 124,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 525,
+    "currentMs": 525,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 404,
+    "fullMs": 402,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 0,
+    "queueMs": 477,
+    "fullMs": 475,
+    "fetchMs": 60,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 1,
+    "queueMs": 219,
+    "fullMs": 218,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 1,
+    "queueMs": 219,
+    "fullMs": 218,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 1,
+    "queueMs": 219,
+    "fullMs": 218,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 1,
+    "queueMs": 219,
+    "fullMs": 218,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 322,
+    "level": 1,
+    "queueMs": 4,
+    "fullMs": 4,
+    "fetchMs": 318,
+    "left": true
+   },
+   {
+    "ms": 559,
+    "currentMs": 559,
+    "level": 0,
+    "queueMs": 504,
+    "fullMs": 503,
+    "fetchMs": 55,
+    "left": false
+   },
+   {
+    "ms": 598,
+    "currentMs": 598,
+    "level": 0,
+    "queueMs": 517,
+    "fullMs": 515,
+    "fetchMs": 81,
+    "left": false
+   },
+   {
+    "ms": 603,
+    "currentMs": 603,
+    "level": 0,
+    "queueMs": 483,
+    "fullMs": 481,
+    "fetchMs": 120,
+    "left": false
+   },
+   {
+    "ms": 1419,
+    "currentMs": 54,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 53,
+    "left": true
+   },
+   {
+    "ms": 1419,
+    "currentMs": 54,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 53,
+    "left": true
+   },
+   {
+    "ms": 1570,
+    "currentMs": 205,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 205,
+    "left": true
+   },
+   {
+    "ms": 1570,
+    "currentMs": 205,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 205,
+    "left": true
+   },
+   {
+    "ms": 2088,
+    "currentMs": 30,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 30,
+    "left": true
+   },
+   {
+    "ms": 2126,
+    "currentMs": 51,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 51,
+    "left": true
+   },
+   {
+    "ms": 2215,
+    "currentMs": 140,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 140,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 0,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 277,
+   "p50": 119.90000000596046,
+   "p95": 536.9000000059605,
+   "p99": 2087.5,
+   "max": 2215.4000000059605
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5315,
+    "median": 0.0275,
+    "p95": 0.0315,
+    "p99": 0.0328,
+    "max": 0.0377
+   },
+   "submitToDoneMs": {
+    "n": 5315,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 110.8
+   },
+   "frameMs": {
+    "n": 5347,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 400.4
+   }
+  }
+ },
+ "base-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "level",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00069999998808,
+  "openMs": 320.90000000596046,
+  "tailReadyMs": 512.3000000119209,
+  "frames": 5306,
+  "fps": 176.86253987413988,
+  "fallbackFrames": 1401,
+  "unacceptableFrames": 65,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9708319736648653,
+  "listedTiles": 278867,
+  "readbacks": 5305,
+  "requests": 233,
+  "bytes": 5625984,
+  "requestsPerSecond": 7.76648544867595,
+  "bytesPerSecond": 187528.42433684,
+  "maxInFlight": 6,
+  "meanFetchMs": 97.09957081514366,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 927.7000000178814,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.399999886751175,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 913.0999999999999,
+  "currentMs": {
+   "count": 271,
+   "p50": 106.2000000178814,
+   "p95": 512.5999999940395,
+   "p99": 512.8999999761581,
+   "max": 546.0999999940395
+  },
+  "tail": [
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 513,
+    "currentMs": 513,
+    "level": 0,
+    "queueMs": 399,
+    "fullMs": 397,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 546,
+    "currentMs": 546,
+    "level": 0,
+    "queueMs": 424,
+    "fullMs": 422,
+    "fetchMs": 122,
+    "left": false
+   },
+   {
+    "ms": 546,
+    "currentMs": 546,
+    "level": 0,
+    "queueMs": 474,
+    "fullMs": 471,
+    "fetchMs": 73,
+    "left": false
+   },
+   {
+    "ms": 1418,
+    "currentMs": 46,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 46,
+    "left": true
+   },
+   {
+    "ms": 1424,
+    "currentMs": 58,
+    "level": 1,
+    "queueMs": 1,
+    "fullMs": 0,
+    "fetchMs": 57,
+    "left": true
+   },
+   {
+    "ms": 1424,
+    "currentMs": 58,
+    "level": 1,
+    "queueMs": 1,
+    "fullMs": 0,
+    "fetchMs": 57,
+    "left": true
+   },
+   {
+    "ms": 1430,
+    "currentMs": 58,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 1464,
+    "currentMs": 98,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 98,
+    "left": true
+   },
+   {
+    "ms": 1517,
+    "currentMs": 151,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 151,
+    "left": true
+   },
+   {
+    "ms": 2099,
+    "currentMs": 41,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 41,
+    "left": true
+   },
+   {
+    "ms": 2121,
+    "currentMs": 47,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 47,
+    "left": true
+   },
+   {
+    "ms": 2166,
+    "currentMs": 92,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 91,
+    "left": true
+   },
+   {
+    "ms": 2244,
+    "currentMs": 187,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 186,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 0,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 280,
+   "p50": 114.5,
+   "p95": 512.8999999761581,
+   "p99": 2121.2000000178814,
+   "max": 2244.4000000059605
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5305,
+    "median": 0.0277,
+    "p95": 0.0314,
+    "p99": 0.0328,
+    "max": 0.0372
+   },
+   "submitToDoneMs": {
+    "n": 5305,
+    "median": 3.4,
+    "p95": 4.5,
+    "p99": 4.6,
+    "max": 109.4
+   },
+   "frameMs": {
+    "n": 5355,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 49.9
+   }
+  }
+ },
+ "base-pareto-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "level",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.003000000011923,
+  "openMs": 105.19999998807907,
+  "tailReadyMs": 557.0999999940395,
+  "frames": 5269,
+  "fps": 175.61577175608792,
+  "fallbackFrames": 1505,
+  "unacceptableFrames": 39,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9738014903559894,
+  "listedTiles": 277115,
+  "readbacks": 5268,
+  "requests": 228,
+  "bytes": 5625984,
+  "requestsPerSecond": 7.599240075989381,
+  "bytesPerSecond": 187514.04859506598,
+  "maxInFlight": 6,
+  "meanFetchMs": 102.82280701777914,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 768,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.799999862909317,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 1218.5,
+  "currentMs": {
+   "count": 257,
+   "p50": 88.19999998807907,
+   "p95": 413.5,
+   "p99": 435.2000000178814,
+   "max": 643.6999999880791
+  },
+  "tail": [
+   {
+    "ms": 1444,
+    "currentMs": 76,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 75,
+    "left": true
+   },
+   {
+    "ms": 1444,
+    "currentMs": 76,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 75,
+    "left": true
+   },
+   {
+    "ms": 1456,
+    "currentMs": 88,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 88,
+    "left": true
+   },
+   {
+    "ms": 1611,
+    "currentMs": 240,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 240,
+    "left": true
+   },
+   {
+    "ms": 559,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 559,
+    "left": true
+   },
+   {
+    "ms": 2148,
+    "currentMs": 73,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 73,
+    "left": true
+   },
+   {
+    "ms": 2148,
+    "currentMs": 73,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 73,
+    "left": true
+   },
+   {
+    "ms": 2251,
+    "currentMs": 187,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 187,
+    "left": true
+   },
+   {
+    "ms": 644,
+    "currentMs": 644,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 643,
+    "left": false
+   },
+   {
+    "ms": 644,
+    "currentMs": 644,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 643,
+    "left": false
+   },
+   {
+    "ms": 1068,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1068,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 0,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 277,
+   "p50": 94.30000001192093,
+   "p95": 429.90000000596046,
+   "p99": 2148.0999999940395,
+   "max": 2250.699999988079
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5268,
+    "median": 0.0276,
+    "p95": 0.0319,
+    "p99": 0.0331,
+    "max": 0.0387
+   },
+   "submitToDoneMs": {
+    "n": 5268,
+    "median": 3.4,
+    "p95": 4.5,
+    "p99": 4.6,
+    "max": 108.1
+   },
+   "frameMs": {
+    "n": 5296,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 344.1
+   }
+  }
+ },
+ "base-pareto-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "level",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00170000000596,
+  "openMs": 289.09999999403954,
+  "tailReadyMs": 468,
+  "frames": 5229,
+  "fps": 174.29012355963033,
+  "fallbackFrames": 1512,
+  "unacceptableFrames": 47,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9724094999563153,
+  "listedTiles": 274696,
+  "readbacks": 5228,
+  "requests": 230,
+  "bytes": 5625984,
+  "requestsPerSecond": 7.666232246837823,
+  "bytesPerSecond": 187522.1737434506,
+  "maxInFlight": 6,
+  "meanFetchMs": 102.22521739109703,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 767.7999999821186,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.29999977350235,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 906.9000000000015,
+  "currentMs": {
+   "count": 265,
+   "p50": 93.90000000596046,
+   "p95": 436.59999999403954,
+   "p99": 526,
+   "max": 830
+  },
+  "tail": [
+   {
+    "ms": 521,
+    "currentMs": 521,
+    "level": 0,
+    "queueMs": 435,
+    "fullMs": 433,
+    "fetchMs": 85,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 423,
+    "fullMs": 421,
+    "fetchMs": 103,
+    "left": false
+   },
+   {
+    "ms": 532,
+    "currentMs": 532,
+    "level": 0,
+    "queueMs": 283,
+    "fullMs": 281,
+    "fetchMs": 249,
+    "left": false
+   },
+   {
+    "ms": 1437,
+    "currentMs": 70,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 1437,
+    "currentMs": 70,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 1443,
+    "currentMs": 70,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 1443,
+    "currentMs": 76,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 76,
+    "left": true
+   },
+   {
+    "ms": 2135,
+    "currentMs": 59,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 59,
+    "left": true
+   },
+   {
+    "ms": 2164,
+    "currentMs": 100,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 100,
+    "left": true
+   },
+   {
+    "ms": 2164,
+    "currentMs": 89,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 89,
+    "left": true
+   },
+   {
+    "ms": 646,
+    "currentMs": 99,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 99,
+    "left": true
+   },
+   {
+    "ms": 830,
+    "currentMs": 830,
+    "level": 2,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 830,
+    "left": false
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 0,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 280,
+   "p50": 97.5,
+   "p95": 477.69999998807907,
+   "p99": 2134.800000011921,
+   "max": 2164
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5228,
+    "median": 0.0276,
+    "p95": 0.032,
+    "p99": 0.0331,
+    "max": 0.04
+   },
+   "submitToDoneMs": {
+    "n": 5228,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 106.9
+   },
+   "frameMs": {
+    "n": 5252,
+    "median": 5.6,
+    "p95": 6.3,
+    "p99": 6.6,
+    "max": 100.6
+   }
+  }
+ },
+ "chunk256-heavy-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 256,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00340000000596,
+  "openMs": 808.7999999821186,
+  "tailReadyMs": 956.7999999821186,
+  "frames": 5246,
+  "fps": 174.84685069022038,
+  "fallbackFrames": 393,
+  "unacceptableFrames": 73,
+  "aborted": 5,
+  "regionRequests": 0,
+  "hitRate": 0.9833856277509042,
+  "listedTiles": 275364,
+  "readbacks": 5245,
+  "requests": 45,
+  "bytes": 10485760,
+  "requestsPerSecond": 1.4998300192641854,
+  "bytesPerSecond": 349485.72495110275,
+  "maxInFlight": 6,
+  "meanFetchMs": 229.47333333293597,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 1194,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.1999998688697815,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 966.8,
+  "currentMs": {
+   "count": 65,
+   "p50": 386.30000001192093,
+   "p95": 635.1999999880791,
+   "p99": 938.5,
+   "max": 938.5
+  },
+  "tail": [
+   {
+    "ms": 510,
+    "currentMs": 510,
+    "level": 0,
+    "queueMs": 421,
+    "fullMs": 418,
+    "fetchMs": 89,
+    "left": false
+   },
+   {
+    "ms": 612,
+    "currentMs": 612,
+    "level": 0,
+    "queueMs": 273,
+    "fullMs": 270,
+    "fetchMs": 339,
+    "left": false
+   },
+   {
+    "ms": 618,
+    "currentMs": 618,
+    "level": 0,
+    "queueMs": 273,
+    "fullMs": 270,
+    "fetchMs": 345,
+    "left": false
+   },
+   {
+    "ms": 635,
+    "currentMs": 635,
+    "level": 2,
+    "queueMs": 522,
+    "fullMs": 519,
+    "fetchMs": 113,
+    "left": false
+   },
+   {
+    "ms": 715,
+    "currentMs": 715,
+    "level": 0,
+    "queueMs": 401,
+    "fullMs": 398,
+    "fetchMs": 314,
+    "left": false
+   },
+   {
+    "ms": 715,
+    "currentMs": 715,
+    "level": 0,
+    "queueMs": 401,
+    "fullMs": 398,
+    "fetchMs": 314,
+    "left": false
+   },
+   {
+    "ms": 752,
+    "currentMs": 558,
+    "level": 1,
+    "queueMs": 339,
+    "fullMs": 339,
+    "fetchMs": 220,
+    "left": true
+   },
+   {
+    "ms": 762,
+    "currentMs": 519,
+    "level": 1,
+    "queueMs": 289,
+    "fullMs": 289,
+    "fetchMs": 230,
+    "left": true
+   },
+   {
+    "ms": 939,
+    "currentMs": 939,
+    "level": 0,
+    "queueMs": 377,
+    "fullMs": 374,
+    "fetchMs": 561,
+    "left": false
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 944,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 944,
+    "fullMs": 638,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1527,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1527,
+    "fullMs": 630,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1527,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1527,
+    "fullMs": 630,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1544,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1544,
+    "fullMs": 630,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1657,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1542,
+    "fullMs": 630,
+    "fetchMs": 115,
+    "left": true
+   },
+   {
+    "ms": 887,
+    "currentMs": 176,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 176,
+    "left": true
+   }
+  ],
+  "wasteBytes": 4881472,
+  "preempted": 0,
+  "memoryHits": 182,
+  "predictedPasses": 5243,
+  "p99RequestMs": 569,
+  "unusedBytes": 4881472,
+  "latencyMs": {
+   "count": 76,
+   "p50": 402.5,
+   "p95": 1527.4000000059605,
+   "p99": 1657.300000011921,
+   "max": 1657.300000011921
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5245,
+    "median": 0.0441,
+    "p95": 0.0489,
+    "p99": 0.0509,
+    "max": 0.0514
+   },
+   "submitToDoneMs": {
+    "n": 5245,
+    "median": 3.4,
+    "p95": 4.5,
+    "p99": 4.6,
+    "max": 110.7
+   },
+   "frameMs": {
+    "n": 5366,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 28
+   }
+  }
+ },
+ "chunk256-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 256,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.003499999982118,
+  "openMs": 420.7000000178814,
+  "tailReadyMs": 603,
+  "frames": 5310,
+  "fps": 176.9793524089911,
+  "fallbackFrames": 162,
+  "unacceptableFrames": 45,
+  "aborted": 2,
+  "regionRequests": 0,
+  "hitRate": 0.9899875920732714,
+  "listedTiles": 278854,
+  "readbacks": 5309,
+  "requests": 43,
+  "bytes": 10747904,
+  "requestsPerSecond": 1.4331661306189487,
+  "bytesPerSecond": 358221.67413823074,
+  "maxInFlight": 6,
+  "meanFetchMs": 141.230232556892,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 795.5999999940395,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.199999898672104,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 509.0999999999999,
+  "currentMs": {
+   "count": 58,
+   "p50": 222.2999999821186,
+   "p95": 425.19999998807907,
+   "p99": 509.59999999403954,
+   "max": 509.59999999403954
+  },
+  "tail": [
+   {
+    "ms": 510,
+    "currentMs": 510,
+    "level": 0,
+    "queueMs": 214,
+    "fullMs": 211,
+    "fetchMs": 296,
+    "left": false
+   },
+   {
+    "ms": 1075,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1075,
+    "fullMs": 360,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1075,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1075,
+    "fullMs": 360,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1081,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1081,
+    "fullMs": 360,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1081,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 104,
+    "fullMs": 102,
+    "fetchMs": 976,
+    "left": true
+   },
+   {
+    "ms": 1081,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1081,
+    "fullMs": 360,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1081,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 104,
+    "fullMs": 102,
+    "fetchMs": 976,
+    "left": true
+   },
+   {
+    "ms": 1747,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1747,
+    "fullMs": 355,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1747,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 97,
+    "fullMs": 97,
+    "fetchMs": 1650,
+    "left": true
+   },
+   {
+    "ms": 1764,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1764,
+    "fullMs": 355,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1820,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1761,
+    "fullMs": 355,
+    "fetchMs": 59,
+    "left": true
+   }
+  ],
+  "wasteBytes": 5125120,
+  "preempted": 0,
+  "memoryHits": 183,
+  "predictedPasses": 5285,
+  "p99RequestMs": 480.39999997615814,
+  "unusedBytes": 5125120,
+  "latencyMs": {
+   "count": 70,
+   "p50": 234.2999999821186,
+   "p95": 1747.300000011921,
+   "p99": 1820.0999999940395,
+   "max": 1820.0999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5309,
+    "median": 0.0441,
+    "p95": 0.0491,
+    "p99": 0.0509,
+    "max": 0.0516
+   },
+   "submitToDoneMs": {
+    "n": 5309,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 109.6
+   },
+   "frameMs": {
+    "n": 5340,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 349
+   }
+  }
+ },
+ "chunk256-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 256,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00089999999404,
+  "openMs": 94.80000001192093,
+  "tailReadyMs": 339.80000001192093,
+  "frames": 5264,
+  "fps": 175.46140282461678,
+  "fallbackFrames": 85,
+  "unacceptableFrames": 77,
+  "aborted": 0,
+  "regionRequests": 0,
+  "hitRate": 0.9887168949936874,
+  "listedTiles": 276431,
+  "readbacks": 5263,
+  "requests": 41,
+  "bytes": 10747904,
+  "requestsPerSecond": 1.3666256678969013,
+  "bytesPerSecond": 358252.7190851653,
+  "maxInFlight": 6,
+  "meanFetchMs": 127.33414634262643,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 754.0999999940395,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 4.799999922513962,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 490.9,
+  "currentMs": {
+   "count": 57,
+   "p50": 253.60000002384186,
+   "p95": 463.5,
+   "p99": 475.59999999403954,
+   "max": 475.59999999403954
+  },
+  "tail": [
+   {
+    "ms": 978,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 978,
+    "fullMs": 414,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 978,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 978,
+    "fullMs": 414,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 984,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 984,
+    "fullMs": 414,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 984,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 47,
+    "fullMs": 44,
+    "fetchMs": 937,
+    "left": true
+   },
+   {
+    "ms": 984,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 984,
+    "fullMs": 414,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 984,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 47,
+    "fullMs": 44,
+    "fetchMs": 937,
+    "left": true
+   },
+   {
+    "ms": 1637,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1637,
+    "fullMs": 410,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1637,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 40,
+    "fullMs": 40,
+    "fetchMs": 1597,
+    "left": true
+   },
+   {
+    "ms": 1654,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1654,
+    "fullMs": 410,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1717,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1652,
+    "fullMs": 410,
+    "fetchMs": 66,
+    "left": true
+   }
+  ],
+  "wasteBytes": 5125120,
+  "preempted": 0,
+  "memoryHits": 185,
+  "predictedPasses": 5243,
+  "p99RequestMs": 427.69999998807907,
+  "unusedBytes": 5125120,
+  "latencyMs": {
+   "count": 67,
+   "p50": 312.19999998807907,
+   "p95": 1636.6000000238419,
+   "p99": 1717.2000000178814,
+   "max": 1717.2000000178814
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5263,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.0511,
+    "max": 0.0516
+   },
+   "submitToDoneMs": {
+    "n": 5263,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 113
+   },
+   "frameMs": {
+    "n": 5288,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 105.6
+   }
+  }
+ },
+ "chunk256-pareto-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 256,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00089999999404,
+  "openMs": 325.30000001192093,
+  "tailReadyMs": 571.6000000238419,
+  "frames": 5269,
+  "fps": 175.6280644914335,
+  "fallbackFrames": 152,
+  "unacceptableFrames": 42,
+  "aborted": 2,
+  "regionRequests": 0,
+  "hitRate": 0.990509834770089,
+  "listedTiles": 277129,
+  "readbacks": 5268,
+  "requests": 43,
+  "bytes": 10747904,
+  "requestsPerSecond": 1.4332903346235795,
+  "bytesPerSecond": 358252.7190851653,
+  "maxInFlight": 6,
+  "meanFetchMs": 128.86046511697214,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 792.1999999880791,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.099999815225601,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 425.70000000000005,
+  "currentMs": {
+   "count": 60,
+   "p50": 222.10000002384186,
+   "p95": 358,
+   "p99": 421.80000001192093,
+   "max": 421.80000001192093
+  },
+  "tail": [
+   {
+    "ms": 1151,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1151,
+    "fullMs": 353,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1151,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1151,
+    "fullMs": 353,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1156,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1156,
+    "fullMs": 353,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1156,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 67,
+    "fullMs": 64,
+    "fetchMs": 1090,
+    "left": true
+   },
+   {
+    "ms": 1156,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1156,
+    "fullMs": 353,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1156,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 67,
+    "fullMs": 64,
+    "fetchMs": 1090,
+    "left": true
+   },
+   {
+    "ms": 1835,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1835,
+    "fullMs": 349,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1835,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 60,
+    "fullMs": 60,
+    "fetchMs": 1774,
+    "left": true
+   },
+   {
+    "ms": 1852,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1852,
+    "fullMs": 349,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1931,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1850,
+    "fullMs": 349,
+    "fetchMs": 81,
+    "left": true
+   }
+  ],
+  "wasteBytes": 5125120,
+  "preempted": 0,
+  "memoryHits": 184,
+  "predictedPasses": 5228,
+  "p99RequestMs": 452.40000000596046,
+  "unusedBytes": 5125120,
+  "latencyMs": {
+   "count": 71,
+   "p50": 238.80000001192093,
+   "p95": 1834.7000000178814,
+   "p99": 1930.9000000059605,
+   "max": 1930.9000000059605
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5268,
+    "median": 0.0441,
+    "p95": 0.049,
+    "p99": 0.0508,
+    "max": 0.0515
+   },
+   "submitToDoneMs": {
+    "n": 5268,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 113.5
+   },
+   "frameMs": {
+    "n": 5300,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 379.6
+   }
+  }
+ },
+ "chunk256-pareto-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 256,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00469999999404,
+  "openMs": 140.09999999403954,
+  "tailReadyMs": 451.80000001192093,
+  "frames": 5265,
+  "fps": 175.47250930691013,
+  "fallbackFrames": 169,
+  "unacceptableFrames": 56,
+  "aborted": 2,
+  "regionRequests": 0,
+  "hitRate": 0.9898842363285345,
+  "listedTiles": 276598,
+  "readbacks": 5264,
+  "requests": 43,
+  "bytes": 10747904,
+  "requestsPerSecond": 1.4331088129529221,
+  "bytesPerSecond": 358207.34751562704,
+  "maxInFlight": 6,
+  "meanFetchMs": 126.61162790933321,
+  "tilesUploaded": 304,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 756.6999999880791,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.899999767541885,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 459.1,
+  "currentMs": {
+   "count": 63,
+   "p50": 185.2999999821186,
+   "p95": 397.69999998807907,
+   "p99": 409,
+   "max": 409
+  },
+  "tail": [
+   {
+    "ms": 1086,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1086,
+    "fullMs": 327,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1086,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1086,
+    "fullMs": 327,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1092,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1092,
+    "fullMs": 327,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1092,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 128,
+    "fullMs": 125,
+    "fetchMs": 964,
+    "left": true
+   },
+   {
+    "ms": 1092,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1092,
+    "fullMs": 327,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1092,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 128,
+    "fullMs": 125,
+    "fetchMs": 964,
+    "left": true
+   },
+   {
+    "ms": 1763,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1763,
+    "fullMs": 323,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1763,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 121,
+    "fullMs": 120,
+    "fetchMs": 1642,
+    "left": true
+   },
+   {
+    "ms": 1774,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1774,
+    "fullMs": 323,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1838,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1772,
+    "fullMs": 323,
+    "fetchMs": 66,
+    "left": true
+   },
+   {
+    "ms": 751,
+    "currentMs": 36,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 36,
+    "left": true
+   }
+  ],
+  "wasteBytes": 5125120,
+  "preempted": 0,
+  "memoryHits": 183,
+  "predictedPasses": 5237,
+  "p99RequestMs": 395.90000000596046,
+  "unusedBytes": 5125120,
+  "latencyMs": {
+   "count": 74,
+   "p50": 239.09999999403954,
+   "p95": 1762.7000000178814,
+   "p99": 1838.4000000059605,
+   "max": 1838.4000000059605
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5264,
+    "median": 0.044,
+    "p95": 0.0491,
+    "p99": 0.0509,
+    "max": 0.0512
+   },
+   "submitToDoneMs": {
+    "n": 5264,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 109.7
+   },
+   "frameMs": {
+    "n": 5289,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 103
+   }
+  }
+ },
+ "chunk64-heavy-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 64,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.002399999982117,
+  "openMs": 131.69999998807907,
+  "tailReadyMs": 521.3000000119209,
+  "frames": 5262,
+  "fps": 175.38596912257475,
+  "fallbackFrames": 852,
+  "unacceptableFrames": 207,
+  "aborted": 19,
+  "regionRequests": 0,
+  "hitRate": 0.9564440780434185,
+  "listedTiles": 276564,
+  "readbacks": 5261,
+  "requests": 138,
+  "bytes": 7815168,
+  "requestsPerSecond": 4.599632029440387,
+  "bytesPerSecond": 260484.76121925772,
+  "maxInFlight": 7,
+  "meanFetchMs": 179.5456521735675,
+  "tilesUploaded": 297,
+  "evictions": 0,
+  "wastedBytes": 81920,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 755.8000000119209,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.599999845027924,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 2556.5,
+  "currentMs": {
+   "count": 108,
+   "p50": 383,
+   "p95": 1341.199999988079,
+   "p99": 1508.800000011921,
+   "max": 2124.9000000059605
+  },
+  "tail": [
+   {
+    "ms": 585,
+    "currentMs": 585,
+    "level": 0,
+    "queueMs": 382,
+    "fullMs": 380,
+    "fetchMs": 203,
+    "left": false
+   },
+   {
+    "ms": 619,
+    "currentMs": 619,
+    "level": 0,
+    "queueMs": 388,
+    "fullMs": 386,
+    "fetchMs": 231,
+    "left": false
+   },
+   {
+    "ms": 619,
+    "currentMs": 619,
+    "level": 0,
+    "queueMs": 388,
+    "fullMs": 386,
+    "fetchMs": 231,
+    "left": false
+   },
+   {
+    "ms": 624,
+    "currentMs": 624,
+    "level": 0,
+    "queueMs": 388,
+    "fullMs": 386,
+    "fetchMs": 236,
+    "left": false
+   },
+   {
+    "ms": 624,
+    "currentMs": 624,
+    "level": 0,
+    "queueMs": 388,
+    "fullMs": 386,
+    "fetchMs": 236,
+    "left": false
+   },
+   {
+    "ms": 731,
+    "currentMs": 731,
+    "level": 0,
+    "queueMs": 511,
+    "fullMs": 508,
+    "fetchMs": 220,
+    "left": false
+   },
+   {
+    "ms": 737,
+    "currentMs": 737,
+    "level": 0,
+    "queueMs": 621,
+    "fullMs": 618,
+    "fetchMs": 116,
+    "left": false
+   },
+   {
+    "ms": 737,
+    "currentMs": 737,
+    "level": 0,
+    "queueMs": 621,
+    "fullMs": 618,
+    "fetchMs": 116,
+    "left": false
+   },
+   {
+    "ms": 783,
+    "currentMs": 783,
+    "level": 0,
+    "queueMs": 584,
+    "fullMs": 582,
+    "fetchMs": 198,
+    "left": false
+   },
+   {
+    "ms": 845,
+    "currentMs": 845,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 842,
+    "left": false
+   },
+   {
+    "ms": 845,
+    "currentMs": 845,
+    "level": 1,
+    "queueMs": 287,
+    "fullMs": 285,
+    "fetchMs": 557,
+    "left": false
+   },
+   {
+    "ms": 879,
+    "currentMs": 879,
+    "level": 0,
+    "queueMs": 782,
+    "fullMs": 780,
+    "fetchMs": 96,
+    "left": false
+   },
+   {
+    "ms": 879,
+    "currentMs": 879,
+    "level": 0,
+    "queueMs": 782,
+    "fullMs": 780,
+    "fetchMs": 96,
+    "left": false
+   },
+   {
+    "ms": 884,
+    "currentMs": 884,
+    "level": 0,
+    "queueMs": 782,
+    "fullMs": 780,
+    "fetchMs": 102,
+    "left": false
+   },
+   {
+    "ms": 901,
+    "currentMs": 901,
+    "level": 0,
+    "queueMs": 735,
+    "fullMs": 733,
+    "fetchMs": 166,
+    "left": false
+   },
+   {
+    "ms": 901,
+    "currentMs": 901,
+    "level": 0,
+    "queueMs": 735,
+    "fullMs": 733,
+    "fetchMs": 166,
+    "left": false
+   },
+   {
+    "ms": 901,
+    "currentMs": 901,
+    "level": 0,
+    "queueMs": 782,
+    "fullMs": 780,
+    "fetchMs": 119,
+    "left": false
+   },
+   {
+    "ms": 901,
+    "currentMs": 901,
+    "level": 0,
+    "queueMs": 735,
+    "fullMs": 733,
+    "fetchMs": 166,
+    "left": false
+   },
+   {
+    "ms": 964,
+    "currentMs": 964,
+    "level": 0,
+    "queueMs": 900,
+    "fullMs": 898,
+    "fetchMs": 64,
+    "left": false
+   },
+   {
+    "ms": 970,
+    "currentMs": 970,
+    "level": 0,
+    "queueMs": 900,
+    "fullMs": 898,
+    "fetchMs": 69,
+    "left": false
+   },
+   {
+    "ms": 1055,
+    "currentMs": 1055,
+    "level": 0,
+    "queueMs": 844,
+    "fullMs": 841,
+    "fetchMs": 211,
+    "left": false
+   },
+   {
+    "ms": 1094,
+    "currentMs": 1094,
+    "level": 0,
+    "queueMs": 730,
+    "fullMs": 727,
+    "fetchMs": 365,
+    "left": false
+   },
+   {
+    "ms": 1186,
+    "currentMs": 1186,
+    "level": 0,
+    "queueMs": 967,
+    "fullMs": 964,
+    "fetchMs": 220,
+    "left": false
+   },
+   {
+    "ms": 1186,
+    "currentMs": 1186,
+    "level": 0,
+    "queueMs": 967,
+    "fullMs": 964,
+    "fetchMs": 220,
+    "left": false
+   },
+   {
+    "ms": 1215,
+    "currentMs": 1215,
+    "level": 3,
+    "queueMs": 880,
+    "fullMs": 878,
+    "fetchMs": 335,
+    "left": false
+   },
+   {
+    "ms": 1220,
+    "currentMs": 1220,
+    "level": 3,
+    "queueMs": 880,
+    "fullMs": 878,
+    "fetchMs": 340,
+    "left": false
+   },
+   {
+    "ms": 1319,
+    "currentMs": 1319,
+    "level": 1,
+    "queueMs": 80,
+    "fullMs": 77,
+    "fetchMs": 1239,
+    "left": false
+   },
+   {
+    "ms": 1341,
+    "currentMs": 1341,
+    "level": 0,
+    "queueMs": 1049,
+    "fullMs": 1046,
+    "fetchMs": 293,
+    "left": false
+   },
+   {
+    "ms": 1405,
+    "currentMs": 1190,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1190,
+    "left": true
+   },
+   {
+    "ms": 1422,
+    "currentMs": 1225,
+    "level": 1,
+    "queueMs": 1140,
+    "fullMs": 1140,
+    "fetchMs": 84,
+    "left": true
+   },
+   {
+    "ms": 1428,
+    "currentMs": 61,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 61,
+    "left": true
+   },
+   {
+    "ms": 1439,
+    "currentMs": 1224,
+    "level": 1,
+    "queueMs": 1105,
+    "fullMs": 1104,
+    "fetchMs": 119,
+    "left": true
+   },
+   {
+    "ms": 1445,
+    "currentMs": 1445,
+    "level": 1,
+    "queueMs": 1320,
+    "fullMs": 1317,
+    "fetchMs": 125,
+    "left": false
+   },
+   {
+    "ms": 1496,
+    "currentMs": 1496,
+    "level": 0,
+    "queueMs": 1091,
+    "fullMs": 1089,
+    "fetchMs": 405,
+    "left": false
+   },
+   {
+    "ms": 672,
+    "currentMs": 672,
+    "level": 0,
+    "queueMs": 266,
+    "fullMs": 266,
+    "fetchMs": 405,
+    "left": false
+   },
+   {
+    "ms": 660,
+    "currentMs": 660,
+    "level": 0,
+    "queueMs": 249,
+    "fullMs": 249,
+    "fetchMs": 411,
+    "left": false
+   },
+   {
+    "ms": 718,
+    "currentMs": 718,
+    "level": 0,
+    "queueMs": 593,
+    "fullMs": 593,
+    "fetchMs": 125,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 730,
+    "level": 0,
+    "queueMs": 617,
+    "fullMs": 617,
+    "fetchMs": 113,
+    "left": false
+   },
+   {
+    "ms": 1561,
+    "currentMs": 193,
+    "level": 1,
+    "queueMs": 37,
+    "fullMs": 37,
+    "fetchMs": 156,
+    "left": true
+   },
+   {
+    "ms": 1559,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1397,
+    "fullMs": 1396,
+    "fetchMs": 162,
+    "left": true
+   },
+   {
+    "ms": 1567,
+    "currentMs": 1325,
+    "level": 1,
+    "queueMs": 1163,
+    "fullMs": 1162,
+    "fetchMs": 162,
+    "left": true
+   },
+   {
+    "ms": 1438,
+    "currentMs": 1438,
+    "level": 2,
+    "queueMs": 1341,
+    "fullMs": 1341,
+    "fetchMs": 97,
+    "left": false
+   },
+   {
+    "ms": 1643,
+    "currentMs": 275,
+    "level": 1,
+    "queueMs": 226,
+    "fullMs": 226,
+    "fetchMs": 49,
+    "left": true
+   },
+   {
+    "ms": 1643,
+    "currentMs": 275,
+    "level": 1,
+    "queueMs": 226,
+    "fullMs": 226,
+    "fetchMs": 49,
+    "left": true
+   },
+   {
+    "ms": 1641,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1585,
+    "fullMs": 1585,
+    "fetchMs": 56,
+    "left": true
+   },
+   {
+    "ms": 1509,
+    "currentMs": 1509,
+    "level": 2,
+    "queueMs": 1391,
+    "fullMs": 1390,
+    "fetchMs": 118,
+    "left": false
+   },
+   {
+    "ms": 921,
+    "currentMs": 921,
+    "level": 3,
+    "queueMs": 702,
+    "fullMs": 702,
+    "fetchMs": 219,
+    "left": false
+   },
+   {
+    "ms": 676,
+    "currentMs": 676,
+    "level": 0,
+    "queueMs": 223,
+    "fullMs": 223,
+    "fetchMs": 453,
+    "left": false
+   },
+   {
+    "ms": 2184,
+    "currentMs": 109,
+    "level": 1,
+    "queueMs": 14,
+    "fullMs": 13,
+    "fetchMs": 96,
+    "left": true
+   },
+   {
+    "ms": 2322,
+    "currentMs": 2125,
+    "level": 1,
+    "queueMs": 1118,
+    "fullMs": 1118,
+    "fetchMs": 1007,
+    "left": true
+   },
+   {
+    "ms": 2322,
+    "currentMs": 955,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 955,
+    "left": true
+   },
+   {
+    "ms": 2322,
+    "currentMs": 955,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 955,
+    "left": true
+   },
+   {
+    "ms": 2314,
+    "currentMs": 256,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 256,
+    "left": true
+   },
+   {
+    "ms": 1429,
+    "currentMs": -1,
+    "level": 2,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1429,
+    "left": true
+   },
+   {
+    "ms": 503,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 503,
+    "left": true
+   },
+   {
+    "ms": 6975,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 6599,
+    "left": true
+   },
+   {
+    "ms": 694,
+    "currentMs": 194,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 194,
+    "left": true
+   },
+   {
+    "ms": 12713,
+    "currentMs": -1,
+    "level": 2,
+    "queueMs": 12713,
+    "fullMs": 3157,
+    "fetchMs": 0,
+    "left": true
+   }
+  ],
+  "wasteBytes": 2321856,
+  "preempted": 4,
+  "memoryHits": 82,
+  "predictedPasses": 5258,
+  "p99RequestMs": 1006.4000000059605,
+  "unusedBytes": 2321856,
+  "latencyMs": {
+   "count": 114,
+   "p50": 585,
+   "p95": 2314.4000000059605,
+   "p99": 6975.299999982119,
+   "max": 12713
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5261,
+    "median": 0.0442,
+    "p95": 0.0492,
+    "p99": 0.0512,
+    "max": 0.053
+   },
+   "submitToDoneMs": {
+    "n": 5261,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.7,
+    "max": 108.5
+   },
+   "frameMs": {
+    "n": 5284,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 317.6
+   }
+  }
+ },
+ "chunk64-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 64,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.004299999988078,
+  "openMs": 83.5,
+  "tailReadyMs": 556.8000000119209,
+  "frames": 5315,
+  "fps": 177.14127641711727,
+  "fallbackFrames": 503,
+  "unacceptableFrames": 95,
+  "aborted": 8,
+  "regionRequests": 0,
+  "hitRate": 0.9805299019151269,
+  "listedTiles": 279146,
+  "readbacks": 5314,
+  "requests": 129,
+  "bytes": 7946240,
+  "requestsPerSecond": 4.299383754996826,
+  "bytesPerSecond": 264836.70673880604,
+  "maxInFlight": 7,
+  "meanFetchMs": 101.63178294642951,
+  "tilesUploaded": 302,
+  "evictions": 0,
+  "wastedBytes": 16384,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 751.1000000238419,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.099999785423279,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 1259.1,
+  "currentMs": {
+   "count": 63,
+   "p50": 435.2000000178814,
+   "p95": 756,
+   "p99": 1062.6000000238419,
+   "max": 1062.6000000238419
+  },
+  "tail": [
+   {
+    "ms": 514,
+    "currentMs": 514,
+    "level": 0,
+    "queueMs": 426,
+    "fullMs": 423,
+    "fetchMs": 88,
+    "left": false
+   },
+   {
+    "ms": 514,
+    "currentMs": 514,
+    "level": 0,
+    "queueMs": 426,
+    "fullMs": 423,
+    "fetchMs": 88,
+    "left": false
+   },
+   {
+    "ms": 514,
+    "currentMs": 514,
+    "level": 0,
+    "queueMs": 426,
+    "fullMs": 423,
+    "fetchMs": 88,
+    "left": false
+   },
+   {
+    "ms": 514,
+    "currentMs": 514,
+    "level": 0,
+    "queueMs": 428,
+    "fullMs": 425,
+    "fetchMs": 86,
+    "left": false
+   },
+   {
+    "ms": 536,
+    "currentMs": 536,
+    "level": 0,
+    "queueMs": 481,
+    "fullMs": 478,
+    "fetchMs": 55,
+    "left": false
+   },
+   {
+    "ms": 542,
+    "currentMs": 542,
+    "level": 0,
+    "queueMs": 435,
+    "fullMs": 432,
+    "fetchMs": 107,
+    "left": false
+   },
+   {
+    "ms": 553,
+    "currentMs": 553,
+    "level": 0,
+    "queueMs": 513,
+    "fullMs": 510,
+    "fetchMs": 40,
+    "left": false
+   },
+   {
+    "ms": 553,
+    "currentMs": 553,
+    "level": 0,
+    "queueMs": 513,
+    "fullMs": 510,
+    "fetchMs": 40,
+    "left": false
+   },
+   {
+    "ms": 575,
+    "currentMs": 575,
+    "level": 0,
+    "queueMs": 384,
+    "fullMs": 381,
+    "fetchMs": 191,
+    "left": false
+   },
+   {
+    "ms": 608,
+    "currentMs": 608,
+    "level": 1,
+    "queueMs": 72,
+    "fullMs": 69,
+    "fetchMs": 536,
+    "left": false
+   },
+   {
+    "ms": 608,
+    "currentMs": 608,
+    "level": 1,
+    "queueMs": 72,
+    "fullMs": 69,
+    "fetchMs": 536,
+    "left": false
+   },
+   {
+    "ms": 608,
+    "currentMs": 394,
+    "level": 1,
+    "queueMs": 330,
+    "fullMs": 329,
+    "fetchMs": 64,
+    "left": true
+   },
+   {
+    "ms": 682,
+    "currentMs": 682,
+    "level": 0,
+    "queueMs": 538,
+    "fullMs": 535,
+    "fetchMs": 144,
+    "left": false
+   },
+   {
+    "ms": 688,
+    "currentMs": 688,
+    "level": 0,
+    "queueMs": 572,
+    "fullMs": 569,
+    "fetchMs": 116,
+    "left": false
+   },
+   {
+    "ms": 688,
+    "currentMs": 688,
+    "level": 0,
+    "queueMs": 538,
+    "fullMs": 535,
+    "fetchMs": 150,
+    "left": false
+   },
+   {
+    "ms": 688,
+    "currentMs": 688,
+    "level": 0,
+    "queueMs": 572,
+    "fullMs": 569,
+    "fetchMs": 116,
+    "left": false
+   },
+   {
+    "ms": 722,
+    "currentMs": 722,
+    "level": 3,
+    "queueMs": 552,
+    "fullMs": 549,
+    "fetchMs": 171,
+    "left": false
+   },
+   {
+    "ms": 728,
+    "currentMs": 728,
+    "level": 3,
+    "queueMs": 552,
+    "fullMs": 549,
+    "fetchMs": 176,
+    "left": false
+   },
+   {
+    "ms": 584,
+    "currentMs": 584,
+    "level": 2,
+    "queueMs": 534,
+    "fullMs": 534,
+    "fetchMs": 49,
+    "left": false
+   },
+   {
+    "ms": 750,
+    "currentMs": 536,
+    "level": 1,
+    "queueMs": 472,
+    "fullMs": 472,
+    "fetchMs": 63,
+    "left": true
+   },
+   {
+    "ms": 756,
+    "currentMs": 756,
+    "level": 1,
+    "queueMs": 687,
+    "fullMs": 684,
+    "fetchMs": 69,
+    "left": false
+   },
+   {
+    "ms": 756,
+    "currentMs": 756,
+    "level": 0,
+    "queueMs": 607,
+    "fullMs": 604,
+    "fetchMs": 149,
+    "left": false
+   },
+   {
+    "ms": 634,
+    "currentMs": 634,
+    "level": 2,
+    "queueMs": 570,
+    "fullMs": 569,
+    "fetchMs": 65,
+    "left": false
+   },
+   {
+    "ms": 807,
+    "currentMs": 608,
+    "level": 1,
+    "queueMs": 559,
+    "fullMs": 558,
+    "fetchMs": 49,
+    "left": true
+   },
+   {
+    "ms": 829,
+    "currentMs": 586,
+    "level": 1,
+    "queueMs": 498,
+    "fullMs": 498,
+    "fetchMs": 87,
+    "left": true
+   },
+   {
+    "ms": 846,
+    "currentMs": 846,
+    "level": 2,
+    "queueMs": 789,
+    "fullMs": 786,
+    "fetchMs": 57,
+    "left": false
+   },
+   {
+    "ms": 852,
+    "currentMs": 852,
+    "level": 0,
+    "queueMs": 645,
+    "fullMs": 641,
+    "fetchMs": 207,
+    "left": false
+   },
+   {
+    "ms": 1004,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1004,
+    "fullMs": 888,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1004,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1004,
+    "fullMs": 888,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1026,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 996,
+    "fullMs": 888,
+    "fetchMs": 30,
+    "left": true
+   },
+   {
+    "ms": 1026,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 996,
+    "fullMs": 888,
+    "fetchMs": 30,
+    "left": true
+   },
+   {
+    "ms": 1262,
+    "currentMs": 1063,
+    "level": 1,
+    "queueMs": 554,
+    "fullMs": 554,
+    "fetchMs": 508,
+    "left": true
+   },
+   {
+    "ms": 1262,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1262,
+    "fullMs": 888,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1262,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1262,
+    "fullMs": 888,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1572,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1572,
+    "fullMs": 882,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1572,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1572,
+    "fullMs": 882,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1583,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1583,
+    "fullMs": 882,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1650,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1583,
+    "fullMs": 882,
+    "fetchMs": 67,
+    "left": true
+   },
+   {
+    "ms": 1124,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1124,
+    "left": true
+   },
+   {
+    "ms": 1102,
+    "currentMs": 594,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 594,
+    "left": true
+   }
+  ],
+  "wasteBytes": 2360448,
+  "preempted": 3,
+  "memoryHits": 123,
+  "predictedPasses": 5311,
+  "p99RequestMs": 508.09999999403954,
+  "unusedBytes": 2360448,
+  "latencyMs": {
+   "count": 75,
+   "p50": 513.8000000119209,
+   "p95": 1571.5,
+   "p99": 1649.5999999940395,
+   "max": 1649.5999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5314,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.0511,
+    "max": 0.0525
+   },
+   "submitToDoneMs": {
+    "n": 5314,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 112.6
+   },
+   "frameMs": {
+    "n": 5342,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 347.5
+   }
+  }
+ },
+ "chunk64-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 64,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00310000000596,
+  "openMs": 129.19999998807907,
+  "tailReadyMs": 336.09999999403954,
+  "frames": 5290,
+  "fps": 176.3151141048408,
+  "fallbackFrames": 414,
+  "unacceptableFrames": 63,
+  "aborted": 6,
+  "regionRequests": 0,
+  "hitRate": 0.9813633304905125,
+  "listedTiles": 277893,
+  "readbacks": 5289,
+  "requests": 128,
+  "bytes": 7979008,
+  "requestsPerSecond": 4.266225823330742,
+  "bytesPerSecond": 265939.4529231451,
+  "maxInFlight": 7,
+  "meanFetchMs": 102.23437499953434,
+  "tilesUploaded": 302,
+  "evictions": 0,
+  "wastedBytes": 49152,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 749.4000000059605,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.3999998569488525,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 782.7,
+  "currentMs": {
+   "count": 62,
+   "p50": 429.09999999403954,
+   "p95": 651.5999999940395,
+   "p99": 772.1999999880791,
+   "max": 772.1999999880791
+  },
+  "tail": [
+   {
+    "ms": 506,
+    "currentMs": 506,
+    "level": 0,
+    "queueMs": 387,
+    "fullMs": 384,
+    "fetchMs": 119,
+    "left": false
+   },
+   {
+    "ms": 506,
+    "currentMs": 506,
+    "level": 0,
+    "queueMs": 387,
+    "fullMs": 384,
+    "fetchMs": 119,
+    "left": false
+   },
+   {
+    "ms": 506,
+    "currentMs": 506,
+    "level": 0,
+    "queueMs": 387,
+    "fullMs": 384,
+    "fetchMs": 119,
+    "left": false
+   },
+   {
+    "ms": 524,
+    "currentMs": 524,
+    "level": 0,
+    "queueMs": 435,
+    "fullMs": 432,
+    "fetchMs": 89,
+    "left": false
+   },
+   {
+    "ms": 524,
+    "currentMs": 524,
+    "level": 0,
+    "queueMs": 435,
+    "fullMs": 432,
+    "fetchMs": 89,
+    "left": false
+   },
+   {
+    "ms": 524,
+    "currentMs": 524,
+    "level": 0,
+    "queueMs": 390,
+    "fullMs": 387,
+    "fetchMs": 134,
+    "left": false
+   },
+   {
+    "ms": 529,
+    "currentMs": 529,
+    "level": 0,
+    "queueMs": 390,
+    "fullMs": 387,
+    "fetchMs": 139,
+    "left": false
+   },
+   {
+    "ms": 529,
+    "currentMs": 529,
+    "level": 0,
+    "queueMs": 390,
+    "fullMs": 387,
+    "fetchMs": 139,
+    "left": false
+   },
+   {
+    "ms": 529,
+    "currentMs": 529,
+    "level": 0,
+    "queueMs": 390,
+    "fullMs": 387,
+    "fetchMs": 139,
+    "left": false
+   },
+   {
+    "ms": 562,
+    "currentMs": 562,
+    "level": 3,
+    "queueMs": 512,
+    "fullMs": 509,
+    "fetchMs": 50,
+    "left": false
+   },
+   {
+    "ms": 562,
+    "currentMs": 562,
+    "level": 3,
+    "queueMs": 512,
+    "fullMs": 509,
+    "fetchMs": 50,
+    "left": false
+   },
+   {
+    "ms": 573,
+    "currentMs": 573,
+    "level": 0,
+    "queueMs": 527,
+    "fullMs": 525,
+    "fetchMs": 46,
+    "left": false
+   },
+   {
+    "ms": 579,
+    "currentMs": 579,
+    "level": 1,
+    "queueMs": 55,
+    "fullMs": 52,
+    "fetchMs": 525,
+    "left": false
+   },
+   {
+    "ms": 602,
+    "currentMs": 602,
+    "level": 0,
+    "queueMs": 473,
+    "fullMs": 471,
+    "fetchMs": 129,
+    "left": false
+   },
+   {
+    "ms": 602,
+    "currentMs": 602,
+    "level": 0,
+    "queueMs": 473,
+    "fullMs": 471,
+    "fetchMs": 129,
+    "left": false
+   },
+   {
+    "ms": 602,
+    "currentMs": 602,
+    "level": 0,
+    "queueMs": 523,
+    "fullMs": 520,
+    "fetchMs": 79,
+    "left": false
+   },
+   {
+    "ms": 607,
+    "currentMs": 607,
+    "level": 0,
+    "queueMs": 523,
+    "fullMs": 520,
+    "fetchMs": 84,
+    "left": false
+   },
+   {
+    "ms": 646,
+    "currentMs": 429,
+    "level": 1,
+    "queueMs": 359,
+    "fullMs": 359,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 652,
+    "currentMs": 652,
+    "level": 1,
+    "queueMs": 576,
+    "fullMs": 573,
+    "fetchMs": 76,
+    "left": false
+   },
+   {
+    "ms": 686,
+    "currentMs": 686,
+    "level": 0,
+    "queueMs": 575,
+    "fullMs": 572,
+    "fetchMs": 111,
+    "left": false
+   },
+   {
+    "ms": 570,
+    "currentMs": 570,
+    "level": 2,
+    "queueMs": 494,
+    "fullMs": 494,
+    "fetchMs": 76,
+    "left": false
+   },
+   {
+    "ms": 731,
+    "currentMs": 731,
+    "level": 2,
+    "queueMs": 649,
+    "fullMs": 647,
+    "fetchMs": 82,
+    "left": false
+   },
+   {
+    "ms": 742,
+    "currentMs": 543,
+    "level": 1,
+    "queueMs": 475,
+    "fullMs": 474,
+    "fetchMs": 68,
+    "left": true
+   },
+   {
+    "ms": 766,
+    "currentMs": 522,
+    "level": 1,
+    "queueMs": 482,
+    "fullMs": 482,
+    "fetchMs": 40,
+    "left": true
+   },
+   {
+    "ms": 642,
+    "currentMs": 642,
+    "level": 2,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 642,
+    "left": false
+   },
+   {
+    "ms": 772,
+    "currentMs": 772,
+    "level": 2,
+    "queueMs": 7,
+    "fullMs": 5,
+    "fetchMs": 765,
+    "left": false
+   },
+   {
+    "ms": 628,
+    "currentMs": 628,
+    "level": 2,
+    "queueMs": 534,
+    "fullMs": 534,
+    "fetchMs": 94,
+    "left": false
+   },
+   {
+    "ms": 783,
+    "currentMs": 584,
+    "level": 1,
+    "queueMs": 531,
+    "fullMs": 531,
+    "fetchMs": 53,
+    "left": true
+   },
+   {
+    "ms": 1127,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1127,
+    "fullMs": 782,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1127,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1127,
+    "fullMs": 782,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1127,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1127,
+    "fullMs": 782,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1127,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1127,
+    "fullMs": 782,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1310,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1120,
+    "fullMs": 782,
+    "fetchMs": 190,
+    "left": true
+   },
+   {
+    "ms": 1310,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1120,
+    "fullMs": 782,
+    "fetchMs": 190,
+    "left": true
+   },
+   {
+    "ms": 1799,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1799,
+    "fullMs": 778,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1800,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1800,
+    "fullMs": 778,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1818,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1818,
+    "fullMs": 778,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 2314,
+    "currentMs": 238,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 238,
+    "left": true
+   },
+   {
+    "ms": 766,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 766,
+    "left": true
+   },
+   {
+    "ms": 577,
+    "currentMs": 77,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 77,
+    "left": true
+   }
+  ],
+  "wasteBytes": 2393216,
+  "preempted": 4,
+  "memoryHits": 124,
+  "predictedPasses": 5282,
+  "p99RequestMs": 495.90000000596046,
+  "unusedBytes": 2393216,
+  "latencyMs": {
+   "count": 73,
+   "p50": 523.5999999940395,
+   "p95": 1799.4000000059605,
+   "p99": 2314.2999999821186,
+   "max": 2314.2999999821186
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5289,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.051,
+    "max": 0.0526
+   },
+   "submitToDoneMs": {
+    "n": 5289,
+    "median": 3.4,
+    "p95": 4.5,
+    "p99": 4.6,
+    "max": 112.6
+   },
+   "frameMs": {
+    "n": 5312,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 106.9
+   }
+  }
+ },
+ "chunk64-pareto-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 64,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00259999999404,
+  "openMs": 102.09999999403954,
+  "tailReadyMs": 527,
+  "frames": 5250,
+  "fps": 174.98483464769862,
+  "fallbackFrames": 578,
+  "unacceptableFrames": 62,
+  "aborted": 8,
+  "regionRequests": 0,
+  "hitRate": 0.9811718441072226,
+  "listedTiles": 275651,
+  "readbacks": 5249,
+  "requests": 129,
+  "bytes": 7979008,
+  "requestsPerSecond": 4.299627365629166,
+  "bytesPerSecond": 265943.8848633647,
+  "maxInFlight": 7,
+  "meanFetchMs": 102.81395348837209,
+  "tilesUploaded": 301,
+  "evictions": 0,
+  "wastedBytes": 49152,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 741.4000000059605,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.7999997437000275,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 1826.1000000000001,
+  "currentMs": {
+   "count": 63,
+   "p50": 419.2999999821186,
+   "p95": 659.0999999940395,
+   "p99": 1633.699999988079,
+   "max": 1633.699999988079
+  },
+  "tail": [
+   {
+    "ms": 504,
+    "currentMs": 504,
+    "level": 0,
+    "queueMs": 428,
+    "fullMs": 426,
+    "fetchMs": 75,
+    "left": false
+   },
+   {
+    "ms": 520,
+    "currentMs": 520,
+    "level": 0,
+    "queueMs": 409,
+    "fullMs": 407,
+    "fetchMs": 111,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 0,
+    "queueMs": 409,
+    "fullMs": 407,
+    "fetchMs": 116,
+    "left": false
+   },
+   {
+    "ms": 548,
+    "currentMs": 548,
+    "level": 0,
+    "queueMs": 428,
+    "fullMs": 426,
+    "fetchMs": 120,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 506,
+    "fullMs": 503,
+    "fetchMs": 59,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 506,
+    "fullMs": 503,
+    "fetchMs": 59,
+    "left": false
+   },
+   {
+    "ms": 576,
+    "currentMs": 576,
+    "level": 1,
+    "queueMs": 76,
+    "fullMs": 73,
+    "fetchMs": 500,
+    "left": false
+   },
+   {
+    "ms": 576,
+    "currentMs": 576,
+    "level": 1,
+    "queueMs": 76,
+    "fullMs": 73,
+    "fetchMs": 500,
+    "left": false
+   },
+   {
+    "ms": 576,
+    "currentMs": 576,
+    "level": 1,
+    "queueMs": 76,
+    "fullMs": 73,
+    "fetchMs": 500,
+    "left": false
+   },
+   {
+    "ms": 598,
+    "currentMs": 598,
+    "level": 3,
+    "queueMs": 504,
+    "fullMs": 502,
+    "fetchMs": 94,
+    "left": false
+   },
+   {
+    "ms": 598,
+    "currentMs": 598,
+    "level": 0,
+    "queueMs": 523,
+    "fullMs": 521,
+    "fetchMs": 75,
+    "left": false
+   },
+   {
+    "ms": 604,
+    "currentMs": 604,
+    "level": 3,
+    "queueMs": 504,
+    "fullMs": 502,
+    "fetchMs": 100,
+    "left": false
+   },
+   {
+    "ms": 648,
+    "currentMs": 433,
+    "level": 1,
+    "queueMs": 360,
+    "fullMs": 359,
+    "fetchMs": 73,
+    "left": true
+   },
+   {
+    "ms": 648,
+    "currentMs": 648,
+    "level": 1,
+    "queueMs": 575,
+    "fullMs": 572,
+    "fetchMs": 73,
+    "left": false
+   },
+   {
+    "ms": 659,
+    "currentMs": 659,
+    "level": 2,
+    "queueMs": 6,
+    "fullMs": 3,
+    "fetchMs": 654,
+    "left": false
+   },
+   {
+    "ms": 676,
+    "currentMs": 676,
+    "level": 0,
+    "queueMs": 568,
+    "fullMs": 565,
+    "fetchMs": 108,
+    "left": false
+   },
+   {
+    "ms": 538,
+    "currentMs": 538,
+    "level": 2,
+    "queueMs": 446,
+    "fullMs": 445,
+    "fetchMs": 92,
+    "left": false
+   },
+   {
+    "ms": 706,
+    "currentMs": 706,
+    "level": 2,
+    "queueMs": 607,
+    "fullMs": 604,
+    "fetchMs": 98,
+    "left": false
+   },
+   {
+    "ms": 757,
+    "currentMs": 561,
+    "level": 1,
+    "queueMs": 460,
+    "fullMs": 460,
+    "fetchMs": 101,
+    "left": true
+   },
+   {
+    "ms": 618,
+    "currentMs": 618,
+    "level": 2,
+    "queueMs": 513,
+    "fullMs": 512,
+    "fetchMs": 105,
+    "left": false
+   },
+   {
+    "ms": 852,
+    "currentMs": 609,
+    "level": 1,
+    "queueMs": 454,
+    "fullMs": 453,
+    "fetchMs": 155,
+    "left": true
+   },
+   {
+    "ms": 987,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 987,
+    "fullMs": 818,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 987,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 987,
+    "fullMs": 818,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1168,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 979,
+    "fullMs": 818,
+    "fetchMs": 189,
+    "left": true
+   },
+   {
+    "ms": 1174,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 979,
+    "fullMs": 818,
+    "fetchMs": 194,
+    "left": true
+   },
+   {
+    "ms": 1643,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1643,
+    "fullMs": 863,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1655,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1655,
+    "fullMs": 863,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1739,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1654,
+    "fullMs": 863,
+    "fetchMs": 85,
+    "left": true
+   },
+   {
+    "ms": 1830,
+    "currentMs": 1634,
+    "level": 1,
+    "queueMs": 451,
+    "fullMs": 451,
+    "fetchMs": 1182,
+    "left": true
+   },
+   {
+    "ms": 1830,
+    "currentMs": 462,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 462,
+    "left": true
+   },
+   {
+    "ms": 1830,
+    "currentMs": 462,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 462,
+    "left": true
+   },
+   {
+    "ms": 1825,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1825,
+    "fullMs": 870,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 6826,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 6444,
+    "left": true
+   },
+   {
+    "ms": 851,
+    "currentMs": 345,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 345,
+    "left": true
+   }
+  ],
+  "wasteBytes": 2411712,
+  "preempted": 3,
+  "memoryHits": 115,
+  "predictedPasses": 5246,
+  "p99RequestMs": 1181.5999999940395,
+  "unusedBytes": 2411712,
+  "latencyMs": {
+   "count": 72,
+   "p50": 448.09999999403954,
+   "p95": 1829.7999999821186,
+   "p99": 6825.5999999940395,
+   "max": 6825.5999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5249,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.0512,
+    "max": 0.0526
+   },
+   "submitToDoneMs": {
+    "n": 5249,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 111.6
+   },
+   "frameMs": {
+    "n": 5273,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 324.2
+   }
+  }
+ },
+ "chunk64-pareto-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 64,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.0005,
+  "openMs": 98.30000001192093,
+  "tailReadyMs": 590.4000000059605,
+  "frames": 5264,
+  "fps": 175.46374227096214,
+  "fallbackFrames": 694,
+  "unacceptableFrames": 48,
+  "aborted": 9,
+  "regionRequests": 0,
+  "hitRate": 0.9805948219080914,
+  "listedTiles": 276318,
+  "readbacks": 5263,
+  "requests": 131,
+  "bytes": 8077312,
+  "requestsPerSecond": 4.366593890101832,
+  "bytesPerSecond": 269239.2460125665,
+  "maxInFlight": 7,
+  "meanFetchMs": 122.09999999858951,
+  "tilesUploaded": 302,
+  "evictions": 0,
+  "wastedBytes": 81920,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 895,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.899999707937241,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 2020.1,
+  "currentMs": {
+   "count": 64,
+   "p50": 382.5,
+   "p95": 939.5999999940395,
+   "p99": 2022.2999999821186,
+   "max": 2022.2999999821186
+  },
+  "tail": [
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 3,
+    "queueMs": 454,
+    "fullMs": 451,
+    "fetchMs": 83,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 3,
+    "queueMs": 454,
+    "fullMs": 451,
+    "fetchMs": 83,
+    "left": false
+   },
+   {
+    "ms": 554,
+    "currentMs": 554,
+    "level": 0,
+    "queueMs": 482,
+    "fullMs": 479,
+    "fetchMs": 72,
+    "left": false
+   },
+   {
+    "ms": 554,
+    "currentMs": 554,
+    "level": 0,
+    "queueMs": 482,
+    "fullMs": 479,
+    "fetchMs": 72,
+    "left": false
+   },
+   {
+    "ms": 581,
+    "currentMs": 581,
+    "level": 0,
+    "queueMs": 486,
+    "fullMs": 483,
+    "fetchMs": 95,
+    "left": false
+   },
+   {
+    "ms": 587,
+    "currentMs": 587,
+    "level": 0,
+    "queueMs": 282,
+    "fullMs": 279,
+    "fetchMs": 305,
+    "left": false
+   },
+   {
+    "ms": 627,
+    "currentMs": 627,
+    "level": 1,
+    "queueMs": 478,
+    "fullMs": 475,
+    "fetchMs": 149,
+    "left": false
+   },
+   {
+    "ms": 644,
+    "currentMs": 644,
+    "level": 2,
+    "queueMs": 9,
+    "fullMs": 7,
+    "fetchMs": 634,
+    "left": false
+   },
+   {
+    "ms": 666,
+    "currentMs": 666,
+    "level": 2,
+    "queueMs": 588,
+    "fullMs": 585,
+    "fetchMs": 78,
+    "left": false
+   },
+   {
+    "ms": 510,
+    "currentMs": 510,
+    "level": 2,
+    "queueMs": 432,
+    "fullMs": 431,
+    "fetchMs": 78,
+    "left": false
+   },
+   {
+    "ms": 671,
+    "currentMs": 454,
+    "level": 1,
+    "queueMs": 321,
+    "fullMs": 320,
+    "fetchMs": 133,
+    "left": true
+   },
+   {
+    "ms": 677,
+    "currentMs": 677,
+    "level": 1,
+    "queueMs": 538,
+    "fullMs": 535,
+    "fetchMs": 139,
+    "left": false
+   },
+   {
+    "ms": 683,
+    "currentMs": 481,
+    "level": 1,
+    "queueMs": 421,
+    "fullMs": 421,
+    "fetchMs": 60,
+    "left": true
+   },
+   {
+    "ms": 566,
+    "currentMs": 566,
+    "level": 2,
+    "queueMs": 491,
+    "fullMs": 490,
+    "fetchMs": 75,
+    "left": false
+   },
+   {
+    "ms": 721,
+    "currentMs": 520,
+    "level": 1,
+    "queueMs": 440,
+    "fullMs": 439,
+    "fetchMs": 80,
+    "left": true
+   },
+   {
+    "ms": 795,
+    "currentMs": 550,
+    "level": 1,
+    "queueMs": 420,
+    "fullMs": 419,
+    "fetchMs": 130,
+    "left": true
+   },
+   {
+    "ms": 1070,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1070,
+    "fullMs": 721,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1070,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1070,
+    "fullMs": 721,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1070,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1070,
+    "fullMs": 721,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1070,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1070,
+    "fullMs": 721,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1243,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1059,
+    "fullMs": 721,
+    "fetchMs": 184,
+    "left": true
+   },
+   {
+    "ms": 1244,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1059,
+    "fullMs": 721,
+    "fetchMs": 185,
+    "left": true
+   },
+   {
+    "ms": 1503,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1503,
+    "fullMs": 781,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1503,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1503,
+    "fullMs": 781,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1516,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1516,
+    "fullMs": 781,
+    "fetchMs": 0,
+    "left": true
+   },
+   {
+    "ms": 1435,
+    "currentMs": 1435,
+    "level": 1,
+    "queueMs": 1435,
+    "fullMs": 159,
+    "fetchMs": 0,
+    "left": false
+   },
+   {
+    "ms": 1458,
+    "currentMs": 1458,
+    "level": 1,
+    "queueMs": 1458,
+    "fullMs": 159,
+    "fetchMs": 0,
+    "left": false
+   },
+   {
+    "ms": 940,
+    "currentMs": 940,
+    "level": 1,
+    "queueMs": 940,
+    "fullMs": 159,
+    "fetchMs": 0,
+    "left": false
+   },
+   {
+    "ms": 4092,
+    "currentMs": 2022,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 2022,
+    "left": true
+   },
+   {
+    "ms": 594,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 594,
+    "left": true
+   },
+   {
+    "ms": 6875,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 6497,
+    "left": true
+   }
+  ],
+  "wasteBytes": 2491520,
+  "preempted": 3,
+  "memoryHits": 120,
+  "predictedPasses": 5260,
+  "p99RequestMs": 2574.4000000059605,
+  "unusedBytes": 2491520,
+  "latencyMs": {
+   "count": 79,
+   "p50": 417.09999999403954,
+   "p95": 1503.199999988079,
+   "p99": 6874.799999982119,
+   "max": 6874.799999982119
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5263,
+    "median": 0.0441,
+    "p95": 0.049,
+    "p99": 0.0509,
+    "max": 0.0527
+   },
+   "submitToDoneMs": {
+    "n": 5263,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 112
+   },
+   "frameMs": {
+    "n": 5291,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 399.3
+   }
+  }
+ },
+ "nopre-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 0,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00320000000596,
+  "openMs": 78.2000000178814,
+  "tailReadyMs": 528.8000000119209,
+  "frames": 5316,
+  "fps": 177.18110068255865,
+  "fallbackFrames": 1673,
+  "unacceptableFrames": 51,
+  "aborted": 14,
+  "regionRequests": 0,
+  "hitRate": 0.9667537861157853,
+  "listedTiles": 279310,
+  "readbacks": 5315,
+  "requests": 248,
+  "bytes": 5607488,
+  "requestsPerSecond": 8.26578498293351,
+  "bytesPerSecond": 186896.33105798333,
+  "maxInFlight": 8,
+  "meanFetchMs": 100.19959677443389,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 720.7999999821186,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.899999797344208,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 1768.6,
+  "currentMs": {
+   "count": 278,
+   "p50": 119.19999998807907,
+   "p95": 495.40000000596046,
+   "p99": 600.2000000178814,
+   "max": 645.2000000178814
+  },
+  "tail": [
+   {
+    "ms": 510,
+    "currentMs": 510,
+    "level": 1,
+    "queueMs": 442,
+    "fullMs": 439,
+    "fetchMs": 68,
+    "left": false
+   },
+   {
+    "ms": 543,
+    "currentMs": 543,
+    "level": 3,
+    "queueMs": 429,
+    "fullMs": 426,
+    "fetchMs": 115,
+    "left": false
+   },
+   {
+    "ms": 543,
+    "currentMs": 543,
+    "level": 3,
+    "queueMs": 429,
+    "fullMs": 426,
+    "fetchMs": 115,
+    "left": false
+   },
+   {
+    "ms": 549,
+    "currentMs": 549,
+    "level": 0,
+    "queueMs": 491,
+    "fullMs": 488,
+    "fetchMs": 58,
+    "left": false
+   },
+   {
+    "ms": 600,
+    "currentMs": 600,
+    "level": 1,
+    "queueMs": 485,
+    "fullMs": 483,
+    "fetchMs": 115,
+    "left": false
+   },
+   {
+    "ms": 618,
+    "currentMs": 618,
+    "level": 2,
+    "queueMs": 494,
+    "fullMs": 491,
+    "fetchMs": 124,
+    "left": false
+   },
+   {
+    "ms": 645,
+    "currentMs": 645,
+    "level": 2,
+    "queueMs": 507,
+    "fullMs": 505,
+    "fetchMs": 138,
+    "left": false
+   },
+   {
+    "ms": 673,
+    "currentMs": 457,
+    "level": 1,
+    "queueMs": 399,
+    "fullMs": 399,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 673,
+    "currentMs": 430,
+    "level": 1,
+    "queueMs": 301,
+    "fullMs": 301,
+    "fetchMs": 129,
+    "left": true
+   },
+   {
+    "ms": 673,
+    "currentMs": 474,
+    "level": 1,
+    "queueMs": 416,
+    "fullMs": 416,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 536,
+    "currentMs": 536,
+    "level": 2,
+    "queueMs": 444,
+    "fullMs": 444,
+    "fetchMs": 92,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 513,
+    "level": 1,
+    "queueMs": 427,
+    "fullMs": 427,
+    "fetchMs": 86,
+    "left": true
+   },
+   {
+    "ms": 758,
+    "currentMs": 559,
+    "level": 1,
+    "queueMs": 429,
+    "fullMs": 428,
+    "fetchMs": 131,
+    "left": true
+   },
+   {
+    "ms": 1416,
+    "currentMs": 52,
+    "level": 1,
+    "queueMs": 1,
+    "fullMs": 0,
+    "fetchMs": 51,
+    "left": true
+   },
+   {
+    "ms": 1416,
+    "currentMs": 52,
+    "level": 1,
+    "queueMs": 1,
+    "fullMs": 0,
+    "fetchMs": 51,
+    "left": true
+   },
+   {
+    "ms": 1439,
+    "currentMs": 75,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 75,
+    "left": true
+   },
+   {
+    "ms": 1445,
+    "currentMs": 80,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 80,
+    "left": true
+   },
+   {
+    "ms": 1573,
+    "currentMs": 209,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 208,
+    "left": true
+   },
+   {
+    "ms": 1573,
+    "currentMs": 209,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 208,
+    "left": true
+   },
+   {
+    "ms": 2093,
+    "currentMs": 31,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 30,
+    "left": true
+   },
+   {
+    "ms": 2126,
+    "currentMs": 64,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 64,
+    "left": true
+   },
+   {
+    "ms": 2143,
+    "currentMs": 69,
+    "level": 1,
+    "queueMs": 18,
+    "fullMs": 18,
+    "fetchMs": 51,
+    "left": true
+   },
+   {
+    "ms": 2210,
+    "currentMs": 137,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 137,
+    "left": true
+   },
+   {
+    "ms": 523,
+    "currentMs": 523,
+    "level": 0,
+    "queueMs": 72,
+    "fullMs": 72,
+    "fetchMs": 450,
+    "left": false
+   },
+   {
+    "ms": 523,
+    "currentMs": 523,
+    "level": 0,
+    "queueMs": 72,
+    "fullMs": 72,
+    "fetchMs": 451,
+    "left": false
+   },
+   {
+    "ms": 2526,
+    "currentMs": 58,
+    "level": 3,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 2526,
+    "currentMs": 58,
+    "level": 3,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 2953,
+    "currentMs": 47,
+    "level": 3,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 47,
+    "left": true
+   },
+   {
+    "ms": 728,
+    "currentMs": 103,
+    "level": 0,
+    "queueMs": 2,
+    "fullMs": 2,
+    "fetchMs": 101,
+    "left": true
+   },
+   {
+    "ms": 7757,
+    "currentMs": 90,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 90,
+    "left": true
+   },
+   {
+    "ms": 577,
+    "currentMs": 72,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 72,
+    "left": true
+   },
+   {
+    "ms": 897,
+    "currentMs": 166,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 166,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 2,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 295,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 278,
+   "p50": 138.90000000596046,
+   "p95": 1416,
+   "p99": 2525.5,
+   "max": 7756.5999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5315,
+    "median": 0.0277,
+    "p95": 0.0318,
+    "p99": 0.0331,
+    "max": 0.0424
+   },
+   "submitToDoneMs": {
+    "n": 5315,
+    "median": 3.4,
+    "p95": 4.5,
+    "p99": 4.6,
+    "max": 112.4
+   },
+   "frameMs": {
+    "n": 5339,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 338.1
+   }
+  }
+ },
+ "nopre-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 0,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00110000001192,
+  "openMs": 319.69999998807907,
+  "tailReadyMs": 469.19999998807907,
+  "frames": 5252,
+  "fps": 175.06024779084478,
+  "fallbackFrames": 1535,
+  "unacceptableFrames": 43,
+  "aborted": 12,
+  "regionRequests": 0,
+  "hitRate": 0.9715928011930445,
+  "listedTiles": 276268,
+  "readbacks": 5251,
+  "requests": 246,
+  "bytes": 5619648,
+  "requestsPerSecond": 8.199699344354116,
+  "bytesPerSecond": 187314.73179309315,
+  "maxInFlight": 8,
+  "meanFetchMs": 93.47235772292304,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 12160,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 882.7999999821186,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 4.999999761581421,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 921.7000000000003,
+  "currentMs": {
+   "count": 274,
+   "p50": 111.5,
+   "p95": 374.5,
+   "p99": 509.59999999403954,
+   "max": 585
+  },
+  "tail": [
+   {
+    "ms": 504,
+    "currentMs": 504,
+    "level": 3,
+    "queueMs": 358,
+    "fullMs": 355,
+    "fetchMs": 146,
+    "left": false
+   },
+   {
+    "ms": 510,
+    "currentMs": 510,
+    "level": 3,
+    "queueMs": 358,
+    "fullMs": 355,
+    "fetchMs": 152,
+    "left": false
+   },
+   {
+    "ms": 527,
+    "currentMs": 527,
+    "level": 2,
+    "queueMs": 435,
+    "fullMs": 432,
+    "fetchMs": 92,
+    "left": false
+   },
+   {
+    "ms": 527,
+    "currentMs": 308,
+    "level": 1,
+    "queueMs": 257,
+    "fullMs": 256,
+    "fetchMs": 51,
+    "left": true
+   },
+   {
+    "ms": 585,
+    "currentMs": 585,
+    "level": 2,
+    "queueMs": 438,
+    "fullMs": 434,
+    "fetchMs": 147,
+    "left": false
+   },
+   {
+    "ms": 591,
+    "currentMs": 388,
+    "level": 1,
+    "queueMs": 301,
+    "fullMs": 300,
+    "fetchMs": 87,
+    "left": true
+   },
+   {
+    "ms": 1426,
+    "currentMs": 59,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 1426,
+    "currentMs": 59,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 58,
+    "left": true
+   },
+   {
+    "ms": 1426,
+    "currentMs": 55,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 55,
+    "left": true
+   },
+   {
+    "ms": 1516,
+    "currentMs": 149,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 149,
+    "left": true
+   },
+   {
+    "ms": 2106,
+    "currentMs": 42,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 42,
+    "left": true
+   },
+   {
+    "ms": 2123,
+    "currentMs": 47,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 47,
+    "left": true
+   },
+   {
+    "ms": 2178,
+    "currentMs": 103,
+    "level": 1,
+    "queueMs": 9,
+    "fullMs": 9,
+    "fetchMs": 94,
+    "left": true
+   },
+   {
+    "ms": 2251,
+    "currentMs": 186,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 186,
+    "left": true
+   },
+   {
+    "ms": 2545,
+    "currentMs": 76,
+    "level": 3,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 76,
+    "left": true
+   },
+   {
+    "ms": 2545,
+    "currentMs": 76,
+    "level": 3,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 76,
+    "left": true
+   },
+   {
+    "ms": 635,
+    "currentMs": 88,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 88,
+    "left": true
+   },
+   {
+    "ms": 734,
+    "currentMs": 104,
+    "level": 0,
+    "queueMs": 8,
+    "fullMs": 8,
+    "fetchMs": 96,
+    "left": true
+   },
+   {
+    "ms": 510,
+    "currentMs": 219,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 219,
+    "left": true
+   },
+   {
+    "ms": 7773,
+    "currentMs": 109,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 109,
+    "left": true
+   },
+   {
+    "ms": 784,
+    "currentMs": 55,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 55,
+    "left": true
+   }
+  ],
+  "wasteBytes": 15360,
+  "preempted": 2,
+  "memoryHits": 0,
+  "predictedPasses": 0,
+  "p99RequestMs": 354,
+  "unusedBytes": 15360,
+  "latencyMs": {
+   "count": 277,
+   "p50": 127.09999999403954,
+   "p95": 634.9000000059605,
+   "p99": 2545.4000000059605,
+   "max": 7772.5
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5251,
+    "median": 0.0276,
+    "p95": 0.0315,
+    "p99": 0.0328,
+    "max": 0.0372
+   },
+   "submitToDoneMs": {
+    "n": 5251,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 109.5
+   },
+   "frameMs": {
+    "n": 5312,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 53
+   }
+  }
+ },
+ "region-heavy-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt3",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.0053,
+  "openMs": 174.59999999403954,
+  "tailReadyMs": 546.9000000059605,
+  "frames": 5255,
+  "fps": 175.13572602173616,
+  "fallbackFrames": 396,
+  "unacceptableFrames": 143,
+  "aborted": 28,
+  "regionRequests": 0,
+  "hitRate": 0.9631432065700609,
+  "listedTiles": 275553,
+  "readbacks": 5254,
+  "requests": 101,
+  "bytes": 10507712,
+  "requestsPerSecond": 3.366071993947736,
+  "bytesPerSecond": 350195.1988482035,
+  "maxInFlight": 7,
+  "meanFetchMs": 202.6168316826962,
+  "tilesUploaded": 481,
+  "evictions": 31,
+  "wastedBytes": 1996352,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 782.8000000119209,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 8.499999731779099,
+  "codec": 3,
+  "archiveVersion": 3,
+  "longestFallbackMs": 2145.2,
+  "currentMs": {
+   "count": 81,
+   "p50": 745.8000000119209,
+   "p95": 1243,
+   "p99": 1673.699999988079,
+   "max": 1673.699999988079
+  },
+  "tail": [
+   {
+    "ms": 519,
+    "currentMs": 519,
+    "level": 1,
+    "queueMs": 164,
+    "fullMs": 161,
+    "fetchMs": 355,
+    "left": false
+   },
+   {
+    "ms": 564,
+    "currentMs": 318,
+    "level": 1,
+    "queueMs": 146,
+    "fullMs": 146,
+    "fetchMs": 172,
+    "left": true
+   },
+   {
+    "ms": 564,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 392,
+    "fullMs": 389,
+    "fetchMs": 172,
+    "left": true
+   },
+   {
+    "ms": 564,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 392,
+    "fullMs": 389,
+    "fetchMs": 172,
+    "left": true
+   },
+   {
+    "ms": 576,
+    "currentMs": 576,
+    "level": 2,
+    "queueMs": 386,
+    "fullMs": 383,
+    "fetchMs": 189,
+    "left": false
+   },
+   {
+    "ms": 576,
+    "currentMs": 380,
+    "level": 1,
+    "queueMs": 191,
+    "fullMs": 191,
+    "fetchMs": 189,
+    "left": true
+   },
+   {
+    "ms": 576,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 386,
+    "fullMs": 383,
+    "fetchMs": 189,
+    "left": true
+   },
+   {
+    "ms": 576,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 386,
+    "fullMs": 383,
+    "fetchMs": 189,
+    "left": true
+   },
+   {
+    "ms": 571,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 377,
+    "fullMs": 377,
+    "fetchMs": 194,
+    "left": true
+   },
+   {
+    "ms": 604,
+    "currentMs": 604,
+    "level": 2,
+    "queueMs": 471,
+    "fullMs": 468,
+    "fetchMs": 132,
+    "left": false
+   },
+   {
+    "ms": 610,
+    "currentMs": 610,
+    "level": 1,
+    "queueMs": 471,
+    "fullMs": 468,
+    "fetchMs": 139,
+    "left": false
+   },
+   {
+    "ms": 746,
+    "currentMs": 746,
+    "level": 2,
+    "queueMs": 518,
+    "fullMs": 515,
+    "fetchMs": 228,
+    "left": false
+   },
+   {
+    "ms": 746,
+    "currentMs": 746,
+    "level": 1,
+    "queueMs": 518,
+    "fullMs": 515,
+    "fetchMs": 228,
+    "left": false
+   },
+   {
+    "ms": 763,
+    "currentMs": 763,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 760,
+    "left": false
+   },
+   {
+    "ms": 768,
+    "currentMs": 768,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 765,
+    "left": false
+   },
+   {
+    "ms": 768,
+    "currentMs": 768,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 765,
+    "left": false
+   },
+   {
+    "ms": 768,
+    "currentMs": 550,
+    "level": 1,
+    "queueMs": 30,
+    "fullMs": 30,
+    "fetchMs": 520,
+    "left": true
+   },
+   {
+    "ms": 768,
+    "currentMs": 768,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 765,
+    "left": false
+   },
+   {
+    "ms": 779,
+    "currentMs": 779,
+    "level": 0,
+    "queueMs": 722,
+    "fullMs": 718,
+    "fetchMs": 58,
+    "left": false
+   },
+   {
+    "ms": 785,
+    "currentMs": 785,
+    "level": 0,
+    "queueMs": 722,
+    "fullMs": 718,
+    "fetchMs": 64,
+    "left": false
+   },
+   {
+    "ms": 853,
+    "currentMs": 853,
+    "level": 0,
+    "queueMs": 579,
+    "fullMs": 576,
+    "fetchMs": 274,
+    "left": false
+   },
+   {
+    "ms": 858,
+    "currentMs": 858,
+    "level": 0,
+    "queueMs": 579,
+    "fullMs": 576,
+    "fetchMs": 279,
+    "left": false
+   },
+   {
+    "ms": 858,
+    "currentMs": 858,
+    "level": 0,
+    "queueMs": 1,
+    "fullMs": 0,
+    "fetchMs": 857,
+    "left": false
+   },
+   {
+    "ms": 858,
+    "currentMs": 858,
+    "level": 0,
+    "queueMs": 579,
+    "fullMs": 576,
+    "fetchMs": 279,
+    "left": false
+   },
+   {
+    "ms": 864,
+    "currentMs": 864,
+    "level": 0,
+    "queueMs": 213,
+    "fullMs": 210,
+    "fetchMs": 651,
+    "left": false
+   },
+   {
+    "ms": 864,
+    "currentMs": 864,
+    "level": 0,
+    "queueMs": 750,
+    "fullMs": 747,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 864,
+    "currentMs": 864,
+    "level": 0,
+    "queueMs": 750,
+    "fullMs": 747,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 864,
+    "currentMs": 864,
+    "level": 0,
+    "queueMs": 750,
+    "fullMs": 747,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 864,
+    "currentMs": 864,
+    "level": 0,
+    "queueMs": 750,
+    "fullMs": 747,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 870,
+    "currentMs": 870,
+    "level": 0,
+    "queueMs": 750,
+    "fullMs": 747,
+    "fetchMs": 120,
+    "left": false
+   },
+   {
+    "ms": 875,
+    "currentMs": 875,
+    "level": 0,
+    "queueMs": 772,
+    "fullMs": 768,
+    "fetchMs": 103,
+    "left": false
+   },
+   {
+    "ms": 881,
+    "currentMs": 881,
+    "level": 0,
+    "queueMs": 772,
+    "fullMs": 768,
+    "fetchMs": 109,
+    "left": false
+   },
+   {
+    "ms": 881,
+    "currentMs": 881,
+    "level": 0,
+    "queueMs": 772,
+    "fullMs": 768,
+    "fetchMs": 109,
+    "left": false
+   },
+   {
+    "ms": 881,
+    "currentMs": 881,
+    "level": 0,
+    "queueMs": 772,
+    "fullMs": 768,
+    "fetchMs": 109,
+    "left": false
+   },
+   {
+    "ms": 881,
+    "currentMs": 881,
+    "level": 0,
+    "queueMs": 772,
+    "fullMs": 768,
+    "fetchMs": 109,
+    "left": false
+   },
+   {
+    "ms": 939,
+    "currentMs": 939,
+    "level": 0,
+    "queueMs": 783,
+    "fullMs": 780,
+    "fetchMs": 156,
+    "left": false
+   },
+   {
+    "ms": 984,
+    "currentMs": 984,
+    "level": 3,
+    "queueMs": 857,
+    "fullMs": 854,
+    "fetchMs": 127,
+    "left": false
+   },
+   {
+    "ms": 990,
+    "currentMs": 990,
+    "level": 3,
+    "queueMs": 857,
+    "fullMs": 854,
+    "fetchMs": 132,
+    "left": false
+   },
+   {
+    "ms": 1121,
+    "currentMs": 1121,
+    "level": 0,
+    "queueMs": 934,
+    "fullMs": 931,
+    "fetchMs": 187,
+    "left": false
+   },
+   {
+    "ms": 1127,
+    "currentMs": 1127,
+    "level": 0,
+    "queueMs": 934,
+    "fullMs": 931,
+    "fetchMs": 193,
+    "left": false
+   },
+   {
+    "ms": 1133,
+    "currentMs": 1133,
+    "level": 0,
+    "queueMs": 884,
+    "fullMs": 880,
+    "fetchMs": 249,
+    "left": false
+   },
+   {
+    "ms": 1133,
+    "currentMs": 1133,
+    "level": 0,
+    "queueMs": 884,
+    "fullMs": 880,
+    "fetchMs": 249,
+    "left": false
+   },
+   {
+    "ms": 1179,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 608,
+    "fullMs": 605,
+    "fetchMs": 571,
+    "left": true
+   },
+   {
+    "ms": 1225,
+    "currentMs": 1225,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 1223,
+    "left": false
+   },
+   {
+    "ms": 1231,
+    "currentMs": 1231,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 1229,
+    "left": false
+   },
+   {
+    "ms": 1231,
+    "currentMs": 1013,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1013,
+    "left": true
+   },
+   {
+    "ms": 1231,
+    "currentMs": 1231,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 1229,
+    "left": false
+   },
+   {
+    "ms": 1237,
+    "currentMs": 1042,
+    "level": 1,
+    "queueMs": 150,
+    "fullMs": 150,
+    "fetchMs": 892,
+    "left": true
+   },
+   {
+    "ms": 1238,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 345,
+    "fullMs": 342,
+    "fetchMs": 893,
+    "left": true
+   },
+   {
+    "ms": 1243,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 345,
+    "fullMs": 342,
+    "fetchMs": 898,
+    "left": true
+   },
+   {
+    "ms": 1234,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 336,
+    "fullMs": 336,
+    "fetchMs": 898,
+    "left": true
+   },
+   {
+    "ms": 1243,
+    "currentMs": 1243,
+    "level": 1,
+    "queueMs": 164,
+    "fullMs": 161,
+    "fetchMs": 1079,
+    "left": false
+   },
+   {
+    "ms": 1147,
+    "currentMs": 1147,
+    "level": 2,
+    "queueMs": 1005,
+    "fullMs": 1005,
+    "fetchMs": 142,
+    "left": false
+   },
+   {
+    "ms": 1269,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1127,
+    "fullMs": 1127,
+    "fetchMs": 142,
+    "left": true
+   },
+   {
+    "ms": 1214,
+    "currentMs": 1214,
+    "level": 2,
+    "queueMs": 1098,
+    "fullMs": 1098,
+    "fetchMs": 115,
+    "left": false
+   },
+   {
+    "ms": 1512,
+    "currentMs": 1512,
+    "level": 2,
+    "queueMs": 1378,
+    "fullMs": 1374,
+    "fetchMs": 134,
+    "left": false
+   },
+   {
+    "ms": 1395,
+    "currentMs": 1395,
+    "level": 2,
+    "queueMs": 1094,
+    "fullMs": 1093,
+    "fetchMs": 302,
+    "left": false
+   },
+   {
+    "ms": 1557,
+    "currentMs": 1557,
+    "level": 2,
+    "queueMs": 1283,
+    "fullMs": 1279,
+    "fetchMs": 274,
+    "left": false
+   },
+   {
+    "ms": 1674,
+    "currentMs": 1674,
+    "level": 2,
+    "queueMs": 1042,
+    "fullMs": 1042,
+    "fetchMs": 631,
+    "left": false
+   },
+   {
+    "ms": 1796,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1164,
+    "fullMs": 1164,
+    "fetchMs": 631,
+    "left": true
+   }
+  ],
+  "wasteBytes": 4903424,
+  "preempted": 9,
+  "memoryHits": 0,
+  "predictedPasses": 5251,
+  "p99RequestMs": 636.4000000059605,
+  "unusedBytes": 1611136,
+  "latencyMs": {
+   "count": 92,
+   "p50": 768.3000000119209,
+   "p95": 1395.300000011921,
+   "p99": 1795.699999988079,
+   "max": 1795.699999988079
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5254,
+    "median": 0.0441,
+    "p95": 0.0489,
+    "p99": 0.0507,
+    "max": 0.0526
+   },
+   "submitToDoneMs": {
+    "n": 5254,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.7,
+    "max": 113.3
+   },
+   "frameMs": {
+    "n": 5302,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 29.3
+   }
+  }
+ },
+ "region-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt3",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.000800000005963,
+  "openMs": 104.69999998807907,
+  "tailReadyMs": 540.0999999940395,
+  "frames": 5312,
+  "fps": 177.0619450147644,
+  "fallbackFrames": 186,
+  "unacceptableFrames": 69,
+  "aborted": 36,
+  "regionRequests": 0,
+  "hitRate": 0.9813505191960973,
+  "listedTiles": 278989,
+  "readbacks": 5311,
+  "requests": 104,
+  "bytes": 10336064,
+  "requestsPerSecond": 3.4665742246866524,
+  "bytesPerSecond": 344526.2792991502,
+  "maxInFlight": 7,
+  "meanFetchMs": 106.19230769202113,
+  "tilesUploaded": 481,
+  "evictions": 31,
+  "wastedBytes": 1898688,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 730.4000000059605,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 8.799999624490738,
+  "codec": 3,
+  "archiveVersion": 3,
+  "longestFallbackMs": 1053.3000000000002,
+  "currentMs": {
+   "count": 60,
+   "p50": 448.59999999403954,
+   "p95": 773.1999999880791,
+   "p99": 923.4000000059605,
+   "max": 923.4000000059605
+  },
+  "tail": [
+   {
+    "ms": 581,
+    "currentMs": 581,
+    "level": 0,
+    "queueMs": 484,
+    "fullMs": 481,
+    "fetchMs": 96,
+    "left": false
+   },
+   {
+    "ms": 586,
+    "currentMs": 586,
+    "level": 0,
+    "queueMs": 484,
+    "fullMs": 481,
+    "fetchMs": 102,
+    "left": false
+   },
+   {
+    "ms": 592,
+    "currentMs": 592,
+    "level": 0,
+    "queueMs": 465,
+    "fullMs": 461,
+    "fetchMs": 127,
+    "left": false
+   },
+   {
+    "ms": 592,
+    "currentMs": 592,
+    "level": 0,
+    "queueMs": 465,
+    "fullMs": 461,
+    "fetchMs": 127,
+    "left": false
+   },
+   {
+    "ms": 638,
+    "currentMs": 638,
+    "level": 0,
+    "queueMs": 348,
+    "fullMs": 344,
+    "fetchMs": 290,
+    "left": false
+   },
+   {
+    "ms": 655,
+    "currentMs": 655,
+    "level": 3,
+    "queueMs": 584,
+    "fullMs": 581,
+    "fetchMs": 71,
+    "left": false
+   },
+   {
+    "ms": 655,
+    "currentMs": 655,
+    "level": 3,
+    "queueMs": 584,
+    "fullMs": 581,
+    "fetchMs": 71,
+    "left": false
+   },
+   {
+    "ms": 683,
+    "currentMs": 683,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 681,
+    "left": false
+   },
+   {
+    "ms": 683,
+    "currentMs": 683,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 681,
+    "left": false
+   },
+   {
+    "ms": 683,
+    "currentMs": 465,
+    "level": 1,
+    "queueMs": 279,
+    "fullMs": 279,
+    "fetchMs": 186,
+    "left": true
+   },
+   {
+    "ms": 689,
+    "currentMs": 689,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 686,
+    "left": false
+   },
+   {
+    "ms": 734,
+    "currentMs": 734,
+    "level": 2,
+    "queueMs": 659,
+    "fullMs": 655,
+    "fetchMs": 75,
+    "left": false
+   },
+   {
+    "ms": 630,
+    "currentMs": 630,
+    "level": 2,
+    "queueMs": 557,
+    "fullMs": 556,
+    "fetchMs": 74,
+    "left": false
+   },
+   {
+    "ms": 753,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 680,
+    "fullMs": 679,
+    "fetchMs": 74,
+    "left": true
+   },
+   {
+    "ms": 773,
+    "currentMs": 773,
+    "level": 2,
+    "queueMs": 633,
+    "fullMs": 630,
+    "fetchMs": 140,
+    "left": false
+   },
+   {
+    "ms": 784,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 450,
+    "fullMs": 447,
+    "fetchMs": 334,
+    "left": true
+   },
+   {
+    "ms": 790,
+    "currentMs": 790,
+    "level": 1,
+    "queueMs": 178,
+    "fullMs": 175,
+    "fetchMs": 612,
+    "left": false
+   },
+   {
+    "ms": 688,
+    "currentMs": 688,
+    "level": 2,
+    "queueMs": 623,
+    "fullMs": 622,
+    "fetchMs": 64,
+    "left": false
+   },
+   {
+    "ms": 767,
+    "currentMs": 767,
+    "level": 2,
+    "queueMs": 611,
+    "fullMs": 610,
+    "fetchMs": 157,
+    "left": false
+   },
+   {
+    "ms": 923,
+    "currentMs": 923,
+    "level": 2,
+    "queueMs": 605,
+    "fullMs": 605,
+    "fetchMs": 318,
+    "left": false
+   },
+   {
+    "ms": 1052,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 728,
+    "fullMs": 728,
+    "fetchMs": 324,
+    "left": true
+   },
+   {
+    "ms": 1106,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 205,
+    "fullMs": 202,
+    "fetchMs": 902,
+    "left": true
+   },
+   {
+    "ms": 1112,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 205,
+    "fullMs": 202,
+    "fetchMs": 907,
+    "left": true
+   },
+   {
+    "ms": 1103,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 196,
+    "fullMs": 196,
+    "fetchMs": 907,
+    "left": true
+   }
+  ],
+  "wasteBytes": 4713280,
+  "preempted": 10,
+  "memoryHits": 0,
+  "predictedPasses": 5273,
+  "p99RequestMs": 332.69999998807907,
+  "unusedBytes": 1439488,
+  "latencyMs": {
+   "count": 71,
+   "p50": 448.59999999403954,
+   "p95": 1051.800000011921,
+   "p99": 1111.8999999761581,
+   "max": 1111.8999999761581
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5311,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.051,
+    "max": 0.053
+   },
+   "submitToDoneMs": {
+    "n": 5311,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 113.1
+   },
+   "frameMs": {
+    "n": 5336,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 320.8
+   }
+  }
+ },
+ "region-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt3",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00460000001192,
+  "openMs": 53.70000001788139,
+  "tailReadyMs": 321.09999999403954,
+  "frames": 5259,
+  "fps": 175.27312478746296,
+  "fallbackFrames": 216,
+  "unacceptableFrames": 76,
+  "aborted": 34,
+  "regionRequests": 0,
+  "hitRate": 0.980643923487931,
+  "listedTiles": 276244,
+  "readbacks": 5258,
+  "requests": 109,
+  "bytes": 10505664,
+  "requestsPerSecond": 3.6327763076313864,
+  "bytesPerSecond": 350135.1126159264,
+  "maxInFlight": 7,
+  "meanFetchMs": 119.71651376059296,
+  "tilesUploaded": 485,
+  "evictions": 35,
+  "wastedBytes": 1975808,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 739.4000000059605,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 7.899999886751175,
+  "codec": 3,
+  "archiveVersion": 3,
+  "longestFallbackMs": 969.3,
+  "currentMs": {
+   "count": 61,
+   "p50": 451.2000000178814,
+   "p95": 711.4000000059605,
+   "p99": 813.5,
+   "max": 813.5
+  },
+  "tail": [
+   {
+    "ms": 507,
+    "currentMs": 507,
+    "level": 0,
+    "queueMs": 452,
+    "fullMs": 449,
+    "fetchMs": 55,
+    "left": false
+   },
+   {
+    "ms": 541,
+    "currentMs": 541,
+    "level": 0,
+    "queueMs": 474,
+    "fullMs": 470,
+    "fetchMs": 68,
+    "left": false
+   },
+   {
+    "ms": 541,
+    "currentMs": 541,
+    "level": 0,
+    "queueMs": 474,
+    "fullMs": 470,
+    "fetchMs": 68,
+    "left": false
+   },
+   {
+    "ms": 563,
+    "currentMs": 563,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 561,
+    "left": false
+   },
+   {
+    "ms": 563,
+    "currentMs": 351,
+    "level": 1,
+    "queueMs": 281,
+    "fullMs": 280,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 569,
+    "currentMs": 569,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 566,
+    "left": false
+   },
+   {
+    "ms": 599,
+    "currentMs": 599,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 596,
+    "left": false
+   },
+   {
+    "ms": 599,
+    "currentMs": 599,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 596,
+    "left": false
+   },
+   {
+    "ms": 604,
+    "currentMs": 392,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 392,
+    "left": true
+   },
+   {
+    "ms": 604,
+    "currentMs": 604,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 601,
+    "left": false
+   },
+   {
+    "ms": 621,
+    "currentMs": 621,
+    "level": 0,
+    "queueMs": 440,
+    "fullMs": 437,
+    "fetchMs": 181,
+    "left": false
+   },
+   {
+    "ms": 638,
+    "currentMs": 638,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 635,
+    "left": false
+   },
+   {
+    "ms": 678,
+    "currentMs": 678,
+    "level": 2,
+    "queueMs": 637,
+    "fullMs": 633,
+    "fetchMs": 41,
+    "left": false
+   },
+   {
+    "ms": 689,
+    "currentMs": 689,
+    "level": 0,
+    "queueMs": 606,
+    "fullMs": 603,
+    "fetchMs": 83,
+    "left": false
+   },
+   {
+    "ms": 711,
+    "currentMs": 711,
+    "level": 2,
+    "queueMs": 617,
+    "fullMs": 613,
+    "fetchMs": 95,
+    "left": false
+   },
+   {
+    "ms": 728,
+    "currentMs": 728,
+    "level": 3,
+    "queueMs": 504,
+    "fullMs": 501,
+    "fetchMs": 223,
+    "left": false
+   },
+   {
+    "ms": 728,
+    "currentMs": 728,
+    "level": 3,
+    "queueMs": 504,
+    "fullMs": 501,
+    "fetchMs": 223,
+    "left": false
+   },
+   {
+    "ms": 583,
+    "currentMs": 583,
+    "level": 2,
+    "queueMs": 532,
+    "fullMs": 531,
+    "fetchMs": 52,
+    "left": false
+   },
+   {
+    "ms": 680,
+    "currentMs": 680,
+    "level": 2,
+    "queueMs": 599,
+    "fullMs": 598,
+    "fetchMs": 81,
+    "left": false
+   },
+   {
+    "ms": 811,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 725,
+    "fullMs": 724,
+    "fetchMs": 86,
+    "left": true
+   },
+   {
+    "ms": 823,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 571,
+    "fullMs": 567,
+    "fetchMs": 253,
+    "left": true
+   },
+   {
+    "ms": 697,
+    "currentMs": 697,
+    "level": 2,
+    "queueMs": 583,
+    "fullMs": 582,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 822,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 708,
+    "fullMs": 707,
+    "fetchMs": 114,
+    "left": true
+   },
+   {
+    "ms": 814,
+    "currentMs": 814,
+    "level": 2,
+    "queueMs": 530,
+    "fullMs": 529,
+    "fetchMs": 284,
+    "left": false
+   }
+  ],
+  "wasteBytes": 4882880,
+  "preempted": 11,
+  "memoryHits": 0,
+  "predictedPasses": 5231,
+  "p99RequestMs": 453.09999999403954,
+  "unusedBytes": 1535104,
+  "latencyMs": {
+   "count": 72,
+   "p50": 451.2000000178814,
+   "p95": 811.0999999940395,
+   "p99": 823.2000000178814,
+   "max": 823.2000000178814
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5258,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.0511,
+    "max": 0.0524
+   },
+   "submitToDoneMs": {
+    "n": 5258,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 113.2
+   },
+   "frameMs": {
+    "n": 5281,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 105.5
+   }
+  }
+ },
+ "region-pareto-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt3",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.004900000000003,
+  "openMs": 184.59999999403954,
+  "tailReadyMs": 544.5,
+  "frames": 5256,
+  "fps": 175.17138867318337,
+  "fallbackFrames": 197,
+  "unacceptableFrames": 55,
+  "aborted": 33,
+  "regionRequests": 0,
+  "hitRate": 0.9832173453352548,
+  "listedTiles": 276178,
+  "readbacks": 5255,
+  "requests": 105,
+  "bytes": 10469184,
+  "requestsPerSecond": 3.499428426690307,
+  "bytesPerSecond": 348915.81041763176,
+  "maxInFlight": 8,
+  "meanFetchMs": 116.95428571275302,
+  "tilesUploaded": 485,
+  "evictions": 35,
+  "wastedBytes": 1809856,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 755.4000000059605,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 7.799999713897705,
+  "codec": 3,
+  "archiveVersion": 3,
+  "longestFallbackMs": 993.1000000000001,
+  "currentMs": {
+   "count": 64,
+   "p50": 382.19999998807907,
+   "p95": 738.7999999821186,
+   "p99": 860.1999999880791,
+   "max": 860.1999999880791
+  },
+  "tail": [
+   {
+    "ms": 538,
+    "currentMs": 538,
+    "level": 0,
+    "queueMs": 379,
+    "fullMs": 375,
+    "fetchMs": 159,
+    "left": false
+   },
+   {
+    "ms": 543,
+    "currentMs": 543,
+    "level": 3,
+    "queueMs": 482,
+    "fullMs": 478,
+    "fetchMs": 61,
+    "left": false
+   },
+   {
+    "ms": 543,
+    "currentMs": 543,
+    "level": 3,
+    "queueMs": 482,
+    "fullMs": 478,
+    "fetchMs": 61,
+    "left": false
+   },
+   {
+    "ms": 554,
+    "currentMs": 554,
+    "level": 0,
+    "queueMs": 401,
+    "fullMs": 398,
+    "fetchMs": 153,
+    "left": false
+   },
+   {
+    "ms": 554,
+    "currentMs": 554,
+    "level": 0,
+    "queueMs": 401,
+    "fullMs": 398,
+    "fetchMs": 153,
+    "left": false
+   },
+   {
+    "ms": 616,
+    "currentMs": 616,
+    "level": 0,
+    "queueMs": 389,
+    "fullMs": 385,
+    "fetchMs": 227,
+    "left": false
+   },
+   {
+    "ms": 621,
+    "currentMs": 621,
+    "level": 2,
+    "queueMs": 560,
+    "fullMs": 556,
+    "fetchMs": 61,
+    "left": false
+   },
+   {
+    "ms": 627,
+    "currentMs": 627,
+    "level": 1,
+    "queueMs": 149,
+    "fullMs": 146,
+    "fetchMs": 478,
+    "left": false
+   },
+   {
+    "ms": 632,
+    "currentMs": 632,
+    "level": 2,
+    "queueMs": 547,
+    "fullMs": 543,
+    "fetchMs": 85,
+    "left": false
+   },
+   {
+    "ms": 553,
+    "currentMs": 553,
+    "level": 2,
+    "queueMs": 475,
+    "fullMs": 474,
+    "fetchMs": 78,
+    "left": false
+   },
+   {
+    "ms": 559,
+    "currentMs": 559,
+    "level": 2,
+    "queueMs": 484,
+    "fullMs": 483,
+    "fetchMs": 75,
+    "left": false
+   },
+   {
+    "ms": 739,
+    "currentMs": 739,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 736,
+    "left": false
+   },
+   {
+    "ms": 744,
+    "currentMs": 527,
+    "level": 1,
+    "queueMs": 258,
+    "fullMs": 258,
+    "fetchMs": 269,
+    "left": true
+   },
+   {
+    "ms": 744,
+    "currentMs": 744,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 741,
+    "left": false
+   },
+   {
+    "ms": 844,
+    "currentMs": 844,
+    "level": 2,
+    "queueMs": 498,
+    "fullMs": 497,
+    "fetchMs": 346,
+    "left": false
+   },
+   {
+    "ms": 970,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 624,
+    "fullMs": 624,
+    "fetchMs": 346,
+    "left": true
+   },
+   {
+    "ms": 860,
+    "currentMs": 860,
+    "level": 2,
+    "queueMs": 480,
+    "fullMs": 479,
+    "fetchMs": 380,
+    "left": false
+   },
+   {
+    "ms": 987,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 607,
+    "fullMs": 606,
+    "fetchMs": 380,
+    "left": true
+   }
+  ],
+  "wasteBytes": 4846400,
+  "preempted": 9,
+  "memoryHits": 0,
+  "predictedPasses": 5230,
+  "p99RequestMs": 406.09999999403954,
+  "unusedBytes": 1498624,
+  "latencyMs": {
+   "count": 74,
+   "p50": 376.69999998807907,
+   "p95": 843.5999999940395,
+   "p99": 986.6999999880791,
+   "max": 986.6999999880791
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5255,
+    "median": 0.0442,
+    "p95": 0.0491,
+    "p99": 0.0512,
+    "max": 0.0529
+   },
+   "submitToDoneMs": {
+    "n": 5255,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 112.6
+   },
+   "frameMs": {
+    "n": 5303,
+    "median": 5.5,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 333.3
+   }
+  }
+ },
+ "region-pareto-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt3",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00260000001192,
+  "openMs": 264.40000000596046,
+  "tailReadyMs": 459.59999999403954,
+  "frames": 5236,
+  "fps": 174.51820842186743,
+  "fallbackFrames": 193,
+  "unacceptableFrames": 54,
+  "aborted": 38,
+  "regionRequests": 0,
+  "hitRate": 0.9835633375152275,
+  "listedTiles": 274995,
+  "readbacks": 5235,
+  "requests": 109,
+  "bytes": 10504640,
+  "requestsPerSecond": 3.6330184717310066,
+  "bytesPerSecond": 350124.32255857246,
+  "maxInFlight": 8,
+  "meanFetchMs": 118.86330275169206,
+  "tilesUploaded": 491,
+  "evictions": 41,
+  "wastedBytes": 1919296,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 762,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 10.199999779462814,
+  "codec": 3,
+  "archiveVersion": 3,
+  "longestFallbackMs": 875.9000000000001,
+  "currentMs": {
+   "count": 61,
+   "p50": 319.40000000596046,
+   "p95": 773.9000000059605,
+   "p99": 791.5,
+   "max": 791.5
+  },
+  "tail": [
+   {
+    "ms": 514,
+    "currentMs": 514,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 511,
+    "left": false
+   },
+   {
+    "ms": 514,
+    "currentMs": 297,
+    "level": 1,
+    "queueMs": 197,
+    "fullMs": 197,
+    "fetchMs": 100,
+    "left": true
+   },
+   {
+    "ms": 520,
+    "currentMs": 520,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 517,
+    "left": false
+   },
+   {
+    "ms": 531,
+    "currentMs": 531,
+    "level": 1,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 529,
+    "left": false
+   },
+   {
+    "ms": 537,
+    "currentMs": 319,
+    "level": 1,
+    "queueMs": 255,
+    "fullMs": 254,
+    "fetchMs": 65,
+    "left": true
+   },
+   {
+    "ms": 537,
+    "currentMs": 537,
+    "level": 0,
+    "queueMs": 3,
+    "fullMs": 0,
+    "fetchMs": 534,
+    "left": false
+   },
+   {
+    "ms": 599,
+    "currentMs": 599,
+    "level": 0,
+    "queueMs": 373,
+    "fullMs": 370,
+    "fetchMs": 225,
+    "left": false
+   },
+   {
+    "ms": 599,
+    "currentMs": 599,
+    "level": 0,
+    "queueMs": 373,
+    "fullMs": 370,
+    "fetchMs": 225,
+    "left": false
+   },
+   {
+    "ms": 610,
+    "currentMs": 610,
+    "level": 0,
+    "queueMs": 233,
+    "fullMs": 230,
+    "fetchMs": 377,
+    "left": false
+   },
+   {
+    "ms": 617,
+    "currentMs": 617,
+    "level": 0,
+    "queueMs": 233,
+    "fullMs": 230,
+    "fetchMs": 384,
+    "left": false
+   },
+   {
+    "ms": 554,
+    "currentMs": 554,
+    "level": 2,
+    "queueMs": 481,
+    "fullMs": 481,
+    "fetchMs": 73,
+    "left": false
+   },
+   {
+    "ms": 681,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 608,
+    "fullMs": 607,
+    "fetchMs": 73,
+    "left": true
+   },
+   {
+    "ms": 712,
+    "currentMs": 712,
+    "level": 2,
+    "queueMs": 603,
+    "fullMs": 600,
+    "fetchMs": 108,
+    "left": false
+   },
+   {
+    "ms": 774,
+    "currentMs": 774,
+    "level": 0,
+    "queueMs": 521,
+    "fullMs": 518,
+    "fetchMs": 253,
+    "left": false
+   },
+   {
+    "ms": 774,
+    "currentMs": 774,
+    "level": 0,
+    "queueMs": 521,
+    "fullMs": 518,
+    "fetchMs": 253,
+    "left": false
+   },
+   {
+    "ms": 774,
+    "currentMs": 774,
+    "level": 2,
+    "queueMs": 540,
+    "fullMs": 537,
+    "fetchMs": 234,
+    "left": false
+   },
+   {
+    "ms": 792,
+    "currentMs": 792,
+    "level": 3,
+    "queueMs": 449,
+    "fullMs": 445,
+    "fetchMs": 343,
+    "left": false
+   },
+   {
+    "ms": 792,
+    "currentMs": 792,
+    "level": 3,
+    "queueMs": 449,
+    "fullMs": 445,
+    "fetchMs": 343,
+    "left": false
+   },
+   {
+    "ms": 680,
+    "currentMs": 680,
+    "level": 2,
+    "queueMs": 580,
+    "fullMs": 580,
+    "fetchMs": 100,
+    "left": false
+   },
+   {
+    "ms": 806,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 707,
+    "fullMs": 706,
+    "fetchMs": 100,
+    "left": true
+   },
+   {
+    "ms": 709,
+    "currentMs": 709,
+    "level": 2,
+    "queueMs": 535,
+    "fullMs": 535,
+    "fetchMs": 174,
+    "left": false
+   },
+   {
+    "ms": 721,
+    "currentMs": 721,
+    "level": 2,
+    "queueMs": 622,
+    "fullMs": 622,
+    "fetchMs": 98,
+    "left": false
+   }
+  ],
+  "wasteBytes": 4881856,
+  "preempted": 9,
+  "memoryHits": 0,
+  "predictedPasses": 5231,
+  "p99RequestMs": 589.1999999880791,
+  "unusedBytes": 1423104,
+  "latencyMs": {
+   "count": 71,
+   "p50": 309,
+   "p95": 773.9000000059605,
+   "p99": 806.3000000119209,
+   "max": 806.3000000119209
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5235,
+    "median": 0.0441,
+    "p95": 0.0491,
+    "p99": 0.051,
+    "max": 0.0517
+   },
+   "submitToDoneMs": {
+    "n": 5235,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 110.1
+   },
+   "frameMs": {
+    "n": 5257,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 107.1
+   }
+  }
+ },
+ "sched2-heavy-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00499999998808,
+  "openMs": 124.89999997615814,
+  "tailReadyMs": 566.3999999761581,
+  "frames": 5252,
+  "fps": 175.03749375111104,
+  "fallbackFrames": 954,
+  "unacceptableFrames": 139,
+  "aborted": 24,
+  "regionRequests": 0,
+  "hitRate": 0.9460240649652645,
+  "listedTiles": 276086,
+  "readbacks": 5251,
+  "requests": 220,
+  "bytes": 5570496,
+  "requestsPerSecond": 7.332111314783782,
+  "bytesPerSecond": 185652.25795708093,
+  "maxInFlight": 8,
+  "meanFetchMs": 182.78000000146304,
+  "tilesUploaded": 301,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 803.1999999880791,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.799999833106995,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 4089,
+  "currentMs": {
+   "count": 160,
+   "p50": 368.2000000178814,
+   "p95": 1104.0999999940395,
+   "p99": 1524.9000000059605,
+   "max": 1552.9000000059605
+  },
+  "tail": [
+   {
+    "ms": 532,
+    "currentMs": 532,
+    "level": 1,
+    "queueMs": 271,
+    "fullMs": 268,
+    "fetchMs": 261,
+    "left": false
+   },
+   {
+    "ms": 560,
+    "currentMs": 560,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 322,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 328,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 328,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 328,
+    "left": false
+   },
+   {
+    "ms": 565,
+    "currentMs": 565,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 328,
+    "left": false
+   },
+   {
+    "ms": 572,
+    "currentMs": 572,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 335,
+    "left": false
+   },
+   {
+    "ms": 572,
+    "currentMs": 572,
+    "level": 0,
+    "queueMs": 238,
+    "fullMs": 235,
+    "fetchMs": 335,
+    "left": false
+   },
+   {
+    "ms": 662,
+    "currentMs": 662,
+    "level": 0,
+    "queueMs": 425,
+    "fullMs": 422,
+    "fetchMs": 237,
+    "left": false
+   },
+   {
+    "ms": 724,
+    "currentMs": 724,
+    "level": 0,
+    "queueMs": 568,
+    "fullMs": 565,
+    "fetchMs": 156,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 730,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 243,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 730,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 243,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 730,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 243,
+    "left": false
+   },
+   {
+    "ms": 730,
+    "currentMs": 730,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 243,
+    "left": false
+   },
+   {
+    "ms": 735,
+    "currentMs": 735,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 248,
+    "left": false
+   },
+   {
+    "ms": 735,
+    "currentMs": 735,
+    "level": 0,
+    "queueMs": 487,
+    "fullMs": 484,
+    "fetchMs": 248,
+    "left": false
+   },
+   {
+    "ms": 764,
+    "currentMs": 764,
+    "level": 0,
+    "queueMs": 528,
+    "fullMs": 525,
+    "fetchMs": 236,
+    "left": false
+   },
+   {
+    "ms": 849,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 660,
+    "fullMs": 657,
+    "fetchMs": 189,
+    "left": true
+   },
+   {
+    "ms": 855,
+    "currentMs": 855,
+    "level": 0,
+    "queueMs": 760,
+    "fullMs": 757,
+    "fetchMs": 95,
+    "left": false
+   },
+   {
+    "ms": 855,
+    "currentMs": 855,
+    "level": 0,
+    "queueMs": 660,
+    "fullMs": 657,
+    "fetchMs": 195,
+    "left": false
+   },
+   {
+    "ms": 866,
+    "currentMs": 866,
+    "level": 0,
+    "queueMs": 733,
+    "fullMs": 730,
+    "fetchMs": 133,
+    "left": false
+   },
+   {
+    "ms": 866,
+    "currentMs": 866,
+    "level": 0,
+    "queueMs": 733,
+    "fullMs": 730,
+    "fetchMs": 133,
+    "left": false
+   },
+   {
+    "ms": 889,
+    "currentMs": 889,
+    "level": 1,
+    "queueMs": 271,
+    "fullMs": 268,
+    "fetchMs": 618,
+    "left": false
+   },
+   {
+    "ms": 889,
+    "currentMs": 889,
+    "level": 1,
+    "queueMs": 271,
+    "fullMs": 268,
+    "fetchMs": 618,
+    "left": false
+   },
+   {
+    "ms": 895,
+    "currentMs": 895,
+    "level": 1,
+    "queueMs": 271,
+    "fullMs": 268,
+    "fetchMs": 624,
+    "left": false
+   },
+   {
+    "ms": 895,
+    "currentMs": 895,
+    "level": 1,
+    "queueMs": 271,
+    "fullMs": 268,
+    "fetchMs": 624,
+    "left": false
+   },
+   {
+    "ms": 895,
+    "currentMs": 675,
+    "level": 1,
+    "queueMs": 52,
+    "fullMs": 51,
+    "fetchMs": 624,
+    "left": true
+   },
+   {
+    "ms": 923,
+    "currentMs": 923,
+    "level": 0,
+    "queueMs": 720,
+    "fullMs": 717,
+    "fetchMs": 203,
+    "left": false
+   },
+   {
+    "ms": 1025,
+    "currentMs": 1025,
+    "level": 0,
+    "queueMs": 920,
+    "fullMs": 916,
+    "fetchMs": 105,
+    "left": false
+   },
+   {
+    "ms": 1042,
+    "currentMs": 1042,
+    "level": 3,
+    "queueMs": 851,
+    "fullMs": 847,
+    "fetchMs": 191,
+    "left": false
+   },
+   {
+    "ms": 1048,
+    "currentMs": 1048,
+    "level": 3,
+    "queueMs": 851,
+    "fullMs": 847,
+    "fetchMs": 197,
+    "left": false
+   },
+   {
+    "ms": 1048,
+    "currentMs": 1048,
+    "level": 0,
+    "queueMs": 862,
+    "fullMs": 859,
+    "fetchMs": 186,
+    "left": false
+   },
+   {
+    "ms": 1048,
+    "currentMs": 1048,
+    "level": 0,
+    "queueMs": 862,
+    "fullMs": 859,
+    "fetchMs": 186,
+    "left": false
+   },
+   {
+    "ms": 1150,
+    "currentMs": 1150,
+    "level": 0,
+    "queueMs": 893,
+    "fullMs": 890,
+    "fetchMs": 257,
+    "left": false
+   },
+   {
+    "ms": 1015,
+    "currentMs": 1015,
+    "level": 2,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1015,
+    "left": false
+   },
+   {
+    "ms": 1020,
+    "currentMs": 1020,
+    "level": 2,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 1020,
+    "left": false
+   },
+   {
+    "ms": 1045,
+    "currentMs": 1045,
+    "level": 2,
+    "queueMs": 865,
+    "fullMs": 864,
+    "fetchMs": 180,
+    "left": false
+   },
+   {
+    "ms": 1281,
+    "currentMs": 1281,
+    "level": 1,
+    "queueMs": 1153,
+    "fullMs": 1149,
+    "fetchMs": 129,
+    "left": false
+   },
+   {
+    "ms": 1300,
+    "currentMs": 1104,
+    "level": 1,
+    "queueMs": 851,
+    "fullMs": 850,
+    "fetchMs": 253,
+    "left": true
+   },
+   {
+    "ms": 1311,
+    "currentMs": 1311,
+    "level": 2,
+    "queueMs": 1044,
+    "fullMs": 1040,
+    "fetchMs": 267,
+    "left": false
+   },
+   {
+    "ms": 1159,
+    "currentMs": 1159,
+    "level": 2,
+    "queueMs": 886,
+    "fullMs": 886,
+    "fetchMs": 273,
+    "left": false
+   },
+   {
+    "ms": 526,
+    "currentMs": 526,
+    "level": 3,
+    "queueMs": 426,
+    "fullMs": 425,
+    "fetchMs": 100,
+    "left": false
+   },
+   {
+    "ms": 1401,
+    "currentMs": 1153,
+    "level": 1,
+    "queueMs": 904,
+    "fullMs": 903,
+    "fetchMs": 249,
+    "left": true
+   },
+   {
+    "ms": 1525,
+    "currentMs": 1525,
+    "level": 1,
+    "queueMs": 1300,
+    "fullMs": 1296,
+    "fetchMs": 225,
+    "left": false
+   },
+   {
+    "ms": 1553,
+    "currentMs": 1553,
+    "level": 2,
+    "queueMs": 1311,
+    "fullMs": 1308,
+    "fetchMs": 242,
+    "left": false
+   },
+   {
+    "ms": 739,
+    "currentMs": 739,
+    "level": 0,
+    "queueMs": 365,
+    "fullMs": 364,
+    "fetchMs": 375,
+    "left": false
+   },
+   {
+    "ms": 739,
+    "currentMs": 739,
+    "level": 0,
+    "queueMs": 365,
+    "fullMs": 364,
+    "fetchMs": 375,
+    "left": false
+   },
+   {
+    "ms": 1675,
+    "currentMs": 303,
+    "level": 1,
+    "queueMs": 160,
+    "fullMs": 160,
+    "fetchMs": 144,
+    "left": true
+   },
+   {
+    "ms": 1675,
+    "currentMs": 303,
+    "level": 1,
+    "queueMs": 160,
+    "fullMs": 160,
+    "fetchMs": 144,
+    "left": true
+   },
+   {
+    "ms": 1892,
+    "currentMs": 526,
+    "level": 1,
+    "queueMs": 429,
+    "fullMs": 428,
+    "fetchMs": 97,
+    "left": true
+   },
+   {
+    "ms": 1892,
+    "currentMs": 526,
+    "level": 1,
+    "queueMs": 429,
+    "fullMs": 428,
+    "fetchMs": 97,
+    "left": true
+   },
+   {
+    "ms": 1950,
+    "currentMs": 578,
+    "level": 1,
+    "queueMs": 177,
+    "fullMs": 177,
+    "fetchMs": 401,
+    "left": true
+   },
+   {
+    "ms": 1950,
+    "currentMs": 578,
+    "level": 1,
+    "queueMs": 177,
+    "fullMs": 177,
+    "fetchMs": 401,
+    "left": true
+   },
+   {
+    "ms": 691,
+    "currentMs": 691,
+    "level": 0,
+    "queueMs": 380,
+    "fullMs": 380,
+    "fetchMs": 311,
+    "left": false
+   },
+   {
+    "ms": 594,
+    "currentMs": 594,
+    "level": 2,
+    "queueMs": 274,
+    "fullMs": 274,
+    "fetchMs": 319,
+    "left": false
+   },
+   {
+    "ms": 582,
+    "currentMs": 582,
+    "level": 2,
+    "queueMs": 262,
+    "fullMs": 262,
+    "fetchMs": 319,
+    "left": false
+   },
+   {
+    "ms": 2311,
+    "currentMs": 252,
+    "level": 1,
+    "queueMs": 198,
+    "fullMs": 198,
+    "fetchMs": 54,
+    "left": true
+   },
+   {
+    "ms": 651,
+    "currentMs": 651,
+    "level": 2,
+    "queueMs": 158,
+    "fullMs": 158,
+    "fetchMs": 492,
+    "left": false
+   },
+   {
+    "ms": 2334,
+    "currentMs": 276,
+    "level": 1,
+    "queueMs": 161,
+    "fullMs": 161,
+    "fetchMs": 115,
+    "left": true
+   },
+   {
+    "ms": 2351,
+    "currentMs": 275,
+    "level": 1,
+    "queueMs": 195,
+    "fullMs": 194,
+    "fetchMs": 81,
+    "left": true
+   },
+   {
+    "ms": 2402,
+    "currentMs": 327,
+    "level": 1,
+    "queueMs": 230,
+    "fullMs": 230,
+    "fetchMs": 96,
+    "left": true
+   },
+   {
+    "ms": 586,
+    "currentMs": 586,
+    "level": 0,
+    "queueMs": 216,
+    "fullMs": 216,
+    "fetchMs": 369,
+    "left": false
+   },
+   {
+    "ms": 586,
+    "currentMs": 586,
+    "level": 0,
+    "queueMs": 216,
+    "fullMs": 216,
+    "fetchMs": 369,
+    "left": false
+   },
+   {
+    "ms": 542,
+    "currentMs": 542,
+    "level": 1,
+    "queueMs": 180,
+    "fullMs": 180,
+    "fetchMs": 362,
+    "left": false
+   },
+   {
+    "ms": 519,
+    "currentMs": 519,
+    "level": 1,
+    "queueMs": 158,
+    "fullMs": 158,
+    "fetchMs": 362,
+    "left": false
+   },
+   {
+    "ms": 541,
+    "currentMs": 541,
+    "level": 0,
+    "queueMs": 282,
+    "fullMs": 282,
+    "fetchMs": 260,
+    "left": false
+   },
+   {
+    "ms": 1079,
+    "currentMs": -1,
+    "level": 0,
+    "queueMs": 181,
+    "fullMs": 180,
+    "fetchMs": 898,
+    "left": true
+   },
+   {
+    "ms": 1079,
+    "currentMs": 1079,
+    "level": 0,
+    "queueMs": 181,
+    "fullMs": 180,
+    "fetchMs": 898,
+    "left": false
+   },
+   {
+    "ms": 866,
+    "currentMs": 866,
+    "level": 1,
+    "queueMs": 338,
+    "fullMs": 338,
+    "fetchMs": 528,
+    "left": false
+   },
+   {
+    "ms": 591,
+    "currentMs": 81,
+    "level": 0,
+    "queueMs": 16,
+    "fullMs": 15,
+    "fetchMs": 66,
+    "left": true
+   },
+   {
+    "ms": 615,
+    "currentMs": 173,
+    "level": 0,
+    "queueMs": 81,
+    "fullMs": 81,
+    "fetchMs": 91,
+    "left": true
+   },
+   {
+    "ms": 668,
+    "currentMs": 242,
+    "level": 0,
+    "queueMs": 63,
+    "fullMs": 63,
+    "fetchMs": 179,
+    "left": true
+   },
+   {
+    "ms": 697,
+    "currentMs": 254,
+    "level": 0,
+    "queueMs": 75,
+    "fullMs": 75,
+    "fetchMs": 179,
+    "left": true
+   },
+   {
+    "ms": 521,
+    "currentMs": 521,
+    "level": 1,
+    "queueMs": 262,
+    "fullMs": 262,
+    "fetchMs": 259,
+    "left": false
+   },
+   {
+    "ms": 811,
+    "currentMs": 302,
+    "level": 0,
+    "queueMs": 17,
+    "fullMs": 17,
+    "fetchMs": 285,
+    "left": true
+   },
+   {
+    "ms": 2099,
+    "currentMs": -1,
+    "level": 3,
+    "queueMs": 1760,
+    "fullMs": 1759,
+    "fetchMs": 339,
+    "left": true
+   },
+   {
+    "ms": 2104,
+    "currentMs": -1,
+    "level": 3,
+    "queueMs": 1653,
+    "fullMs": 1652,
+    "fetchMs": 344,
+    "left": true
+   },
+   {
+    "ms": 1271,
+    "currentMs": -1,
+    "level": 2,
+    "queueMs": 192,
+    "fullMs": 192,
+    "fetchMs": 1079,
+    "left": true
+   },
+   {
+    "ms": 1367,
+    "currentMs": -1,
+    "level": 2,
+    "queueMs": 1214,
+    "fullMs": 1213,
+    "fetchMs": 153,
+    "left": true
+   },
+   {
+    "ms": 1446,
+    "currentMs": -1,
+    "level": 2,
+    "queueMs": 1184,
+    "fullMs": 1183,
+    "fetchMs": 262,
+    "left": true
+   },
+   {
+    "ms": 746,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 104,
+    "fullMs": 104,
+    "fetchMs": 642,
+    "left": true
+   },
+   {
+    "ms": 769,
+    "currentMs": 135,
+    "level": 0,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 135,
+    "left": true
+   },
+   {
+    "ms": 7155,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 9,
+    "fullMs": 9,
+    "fetchMs": 6766,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 2,
+  "memoryHits": 0,
+  "predictedPasses": 5247,
+  "p99RequestMs": 586.3000000119209,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 172,
+   "p50": 486.30000001192093,
+   "p95": 1949.9000000059605,
+   "p99": 2402.2000000178814,
+   "max": 7155.0999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5251,
+    "median": 0.0442,
+    "p95": 0.0489,
+    "p99": 0.0511,
+    "max": 0.0517
+   },
+   "submitToDoneMs": {
+    "n": 5251,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.7,
+    "max": 110.9
+   },
+   "frameMs": {
+    "n": 5274,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 106.5
+   }
+  }
+ },
+ "sched2-lognormal-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.003299999988077,
+  "openMs": 79,
+  "tailReadyMs": 526.9000000059605,
+  "frames": 5318,
+  "fps": 177.24716947809452,
+  "fallbackFrames": 295,
+  "unacceptableFrames": 50,
+  "aborted": 25,
+  "regionRequests": 0,
+  "hitRate": 0.9839296141459518,
+  "listedTiles": 279147,
+  "readbacks": 5317,
+  "requests": 256,
+  "bytes": 5607488,
+  "requestsPerSecond": 8.532394769912035,
+  "bytesPerSecond": 186895.7081388457,
+  "maxInFlight": 8,
+  "meanFetchMs": 94.28789062448777,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 721.5999999940395,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 6.699999809265137,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 748.5,
+  "currentMs": {
+   "count": 73,
+   "p50": 299.30000001192093,
+   "p95": 556.8000000119209,
+   "p99": 634.7000000178814,
+   "max": 634.7000000178814
+  },
+  "tail": [
+   {
+    "ms": 520,
+    "currentMs": 520,
+    "level": 3,
+    "queueMs": 408,
+    "fullMs": 405,
+    "fetchMs": 112,
+    "left": false
+   },
+   {
+    "ms": 520,
+    "currentMs": 520,
+    "level": 3,
+    "queueMs": 408,
+    "fullMs": 405,
+    "fetchMs": 112,
+    "left": false
+   },
+   {
+    "ms": 548,
+    "currentMs": 548,
+    "level": 0,
+    "queueMs": 492,
+    "fullMs": 489,
+    "fetchMs": 56,
+    "left": false
+   },
+   {
+    "ms": 584,
+    "currentMs": 584,
+    "level": 1,
+    "queueMs": 470,
+    "fullMs": 467,
+    "fetchMs": 114,
+    "left": false
+   },
+   {
+    "ms": 618,
+    "currentMs": 618,
+    "level": 2,
+    "queueMs": 494,
+    "fullMs": 491,
+    "fetchMs": 124,
+    "left": false
+   },
+   {
+    "ms": 635,
+    "currentMs": 635,
+    "level": 2,
+    "queueMs": 497,
+    "fullMs": 494,
+    "fetchMs": 138,
+    "left": false
+   },
+   {
+    "ms": 663,
+    "currentMs": 450,
+    "level": 1,
+    "queueMs": 394,
+    "fullMs": 394,
+    "fetchMs": 56,
+    "left": true
+   },
+   {
+    "ms": 663,
+    "currentMs": 471,
+    "level": 1,
+    "queueMs": 415,
+    "fullMs": 414,
+    "fetchMs": 56,
+    "left": true
+   },
+   {
+    "ms": 674,
+    "currentMs": 434,
+    "level": 1,
+    "queueMs": 306,
+    "fullMs": 305,
+    "fetchMs": 128,
+    "left": true
+   },
+   {
+    "ms": 528,
+    "currentMs": 528,
+    "level": 2,
+    "queueMs": 432,
+    "fullMs": 431,
+    "fetchMs": 97,
+    "left": false
+   },
+   {
+    "ms": 720,
+    "currentMs": 508,
+    "level": 1,
+    "queueMs": 421,
+    "fullMs": 420,
+    "fetchMs": 87,
+    "left": true
+   },
+   {
+    "ms": 749,
+    "currentMs": 557,
+    "level": 1,
+    "queueMs": 423,
+    "fullMs": 422,
+    "fetchMs": 134,
+    "left": true
+   },
+   {
+    "ms": 1155,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1102,
+    "fullMs": 712,
+    "fetchMs": 53,
+    "left": true
+   },
+   {
+    "ms": 1155,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1102,
+    "fullMs": 712,
+    "fetchMs": 53,
+    "left": true
+   },
+   {
+    "ms": 1172,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1102,
+    "fullMs": 712,
+    "fetchMs": 70,
+    "left": true
+   },
+   {
+    "ms": 1250,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1107,
+    "fullMs": 712,
+    "fetchMs": 142,
+    "left": true
+   },
+   {
+    "ms": 1312,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1108,
+    "fullMs": 712,
+    "fetchMs": 204,
+    "left": true
+   },
+   {
+    "ms": 1312,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1108,
+    "fullMs": 712,
+    "fetchMs": 204,
+    "left": true
+   },
+   {
+    "ms": 1773,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1742,
+    "fullMs": 953,
+    "fetchMs": 31,
+    "left": true
+   },
+   {
+    "ms": 1790,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1725,
+    "fullMs": 936,
+    "fetchMs": 65,
+    "left": true
+   },
+   {
+    "ms": 1812,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1769,
+    "fullMs": 980,
+    "fetchMs": 44,
+    "left": true
+   },
+   {
+    "ms": 1841,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1786,
+    "fullMs": 997,
+    "fetchMs": 54,
+    "left": true
+   },
+   {
+    "ms": 7473,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 7090,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 3,
+  "memoryHits": 0,
+  "predictedPasses": 5285,
+  "p99RequestMs": 295.7999999821186,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 88,
+   "p50": 333.2000000178814,
+   "p95": 1773.2000000178814,
+   "p99": 7472.5,
+   "max": 7472.5
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5317,
+    "median": 0.0441,
+    "p95": 0.0492,
+    "p99": 0.0511,
+    "max": 0.0523
+   },
+   "submitToDoneMs": {
+    "n": 5317,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 117.5
+   },
+   "frameMs": {
+    "n": 5349,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 336.5
+   }
+  }
+ },
+ "sched2-lognormal-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00329999998212,
+  "openMs": 319.30000001192093,
+  "tailReadyMs": 471.80000001192093,
+  "frames": 5292,
+  "fps": 176.38059813431036,
+  "fallbackFrames": 208,
+  "unacceptableFrames": 38,
+  "aborted": 23,
+  "regionRequests": 0,
+  "hitRate": 0.9869815167018404,
+  "listedTiles": 278143,
+  "readbacks": 5291,
+  "requests": 253,
+  "bytes": 5613312,
+  "requestsPerSecond": 8.432405768703802,
+  "bytesPerSecond": 187089.82011989833,
+  "maxInFlight": 7,
+  "meanFetchMs": 89.53596837859851,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 5824,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 888.6000000238419,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.099999725818634,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 595.4,
+  "currentMs": {
+   "count": 67,
+   "p50": 273,
+   "p95": 487.19999998807907,
+   "p99": 599.1999999880791,
+   "max": 599.1999999880791
+  },
+  "tail": [
+   {
+    "ms": 538,
+    "currentMs": 538,
+    "level": 2,
+    "queueMs": 446,
+    "fullMs": 443,
+    "fetchMs": 92,
+    "left": false
+   },
+   {
+    "ms": 566,
+    "currentMs": 324,
+    "level": 1,
+    "queueMs": 274,
+    "fullMs": 274,
+    "fetchMs": 49,
+    "left": true
+   },
+   {
+    "ms": 572,
+    "currentMs": 372,
+    "level": 1,
+    "queueMs": 284,
+    "fullMs": 283,
+    "fetchMs": 88,
+    "left": true
+   },
+   {
+    "ms": 599,
+    "currentMs": 599,
+    "level": 2,
+    "queueMs": 450,
+    "fullMs": 447,
+    "fetchMs": 150,
+    "left": false
+   },
+   {
+    "ms": 1208,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 86,
+    "fullMs": 84,
+    "fetchMs": 1122,
+    "left": true
+   },
+   {
+    "ms": 1208,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1151,
+    "fullMs": 636,
+    "fetchMs": 57,
+    "left": true
+   },
+   {
+    "ms": 1208,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1151,
+    "fullMs": 636,
+    "fetchMs": 57,
+    "left": true
+   },
+   {
+    "ms": 1214,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1157,
+    "fullMs": 636,
+    "fetchMs": 57,
+    "left": true
+   },
+   {
+    "ms": 1250,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 86,
+    "fullMs": 84,
+    "fetchMs": 1163,
+    "left": true
+   },
+   {
+    "ms": 1300,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1151,
+    "fullMs": 636,
+    "fetchMs": 150,
+    "left": true
+   },
+   {
+    "ms": 1873,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1832,
+    "fullMs": 863,
+    "fetchMs": 41,
+    "left": true
+   },
+   {
+    "ms": 1929,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1858,
+    "fullMs": 888,
+    "fetchMs": 72,
+    "left": true
+   },
+   {
+    "ms": 1952,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1860,
+    "fullMs": 890,
+    "fetchMs": 92,
+    "left": true
+   },
+   {
+    "ms": 2019,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1833,
+    "fullMs": 863,
+    "fetchMs": 186,
+    "left": true
+   },
+   {
+    "ms": 932,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 932,
+    "left": true
+   },
+   {
+    "ms": 7423,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1,
+    "fullMs": 1,
+    "fetchMs": 7043,
+    "left": true
+   },
+   {
+    "ms": 514,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 514,
+    "left": true
+   }
+  ],
+  "wasteBytes": 9024,
+  "preempted": 1,
+  "memoryHits": 0,
+  "predictedPasses": 5255,
+  "p99RequestMs": 353.30000001192093,
+  "unusedBytes": 9024,
+  "latencyMs": {
+   "count": 83,
+   "p50": 283.7999999821186,
+   "p95": 1873.2000000178814,
+   "p99": 7423.299999982119,
+   "max": 7423.299999982119
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5291,
+    "median": 0.0441,
+    "p95": 0.0489,
+    "p99": 0.0509,
+    "max": 0.0514
+   },
+   "submitToDoneMs": {
+    "n": 5291,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.6,
+    "max": 110.3
+   },
+   "frameMs": {
+    "n": 5354,
+    "median": 5.5,
+    "p95": 6.1,
+    "p99": 6.5,
+    "max": 49.6
+   }
+  }
+ },
+ "sched2-pareto-s1": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.004100000023843,
+  "openMs": 104.5,
+  "tailReadyMs": 563.5,
+  "frames": 5251,
+  "fps": 175.00941537975902,
+  "fallbackFrames": 360,
+  "unacceptableFrames": 38,
+  "aborted": 27,
+  "regionRequests": 0,
+  "hitRate": 0.9878665685161749,
+  "listedTiles": 275767,
+  "readbacks": 5250,
+  "requests": 255,
+  "bytes": 5611200,
+  "requestsPerSecond": 8.498838492065996,
+  "bytesPerSecond": 187014.44135953224,
+  "maxInFlight": 6,
+  "meanFetchMs": 93.6882352938839,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 3712,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 779.0999999940395,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 7.699999690055847,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 694.5000000000001,
+  "currentMs": {
+   "count": 68,
+   "p50": 274.40000000596046,
+   "p95": 420.19999998807907,
+   "p99": 695.3000000119209,
+   "max": 695.3000000119209
+  },
+  "tail": [
+   {
+    "ms": 561,
+    "currentMs": 368,
+    "level": 1,
+    "queueMs": 226,
+    "fullMs": 226,
+    "fetchMs": 142,
+    "left": true
+   },
+   {
+    "ms": 695,
+    "currentMs": 695,
+    "level": 2,
+    "queueMs": 361,
+    "fullMs": 358,
+    "fetchMs": 334,
+    "left": false
+   },
+   {
+    "ms": 1103,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 85,
+    "fullMs": 82,
+    "fetchMs": 1018,
+    "left": true
+   },
+   {
+    "ms": 1120,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1043,
+    "fullMs": 595,
+    "fetchMs": 77,
+    "left": true
+   },
+   {
+    "ms": 1120,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1043,
+    "fullMs": 595,
+    "fetchMs": 77,
+    "left": true
+   },
+   {
+    "ms": 1131,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1043,
+    "fullMs": 595,
+    "fetchMs": 88,
+    "left": true
+   },
+   {
+    "ms": 1291,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1053,
+    "fullMs": 604,
+    "fetchMs": 239,
+    "left": true
+   },
+   {
+    "ms": 1634,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1528,
+    "fullMs": 955,
+    "fetchMs": 106,
+    "left": true
+   },
+   {
+    "ms": 1709,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1641,
+    "fullMs": 1068,
+    "fetchMs": 68,
+    "left": true
+   },
+   {
+    "ms": 1721,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1632,
+    "fullMs": 1058,
+    "fetchMs": 89,
+    "left": true
+   },
+   {
+    "ms": 1733,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1546,
+    "fullMs": 972,
+    "fetchMs": 187,
+    "left": true
+   },
+   {
+    "ms": 617,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 617,
+    "left": true
+   },
+   {
+    "ms": 7736,
+    "currentMs": 76,
+    "level": 1,
+    "queueMs": 0,
+    "fullMs": 0,
+    "fetchMs": 76,
+    "left": true
+   }
+  ],
+  "wasteBytes": 6912,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 5248,
+  "p99RequestMs": 511.09999999403954,
+  "unusedBytes": 6912,
+  "latencyMs": {
+   "count": 83,
+   "p50": 280.40000000596046,
+   "p95": 1633.9000000059605,
+   "p99": 7735.9000000059605,
+   "max": 7735.9000000059605
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5250,
+    "median": 0.0441,
+    "p95": 0.049,
+    "p99": 0.051,
+    "max": 0.0522
+   },
+   "submitToDoneMs": {
+    "n": 5250,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.7,
+    "max": 115.3
+   },
+   "frameMs": {
+    "n": 5280,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.6,
+    "max": 381.9
+   }
+  }
+ },
+ "sched2-pareto-s2": {
+  "config": {
+   "archive": "/assets/sand-4k.tsvt2",
+   "mode": "path",
+   "pose": "close",
+   "debug": 0,
+   "duration": 30000,
+   "width": 640,
+   "height": 360,
+   "layers": 2,
+   "atlasSize": 2048,
+   "concurrency": 6,
+   "mergeGap": 0,
+   "uploadsPerFrame": 16,
+   "feedbackDivisor": 8,
+   "planeSize": 8,
+   "skip": "",
+   "tailMaxTiles": 16,
+   "sched": "v2",
+   "regionMode": "need",
+   "chunks": 0,
+   "capBytes": 131072,
+   "reserve": 1,
+   "prefetch": 1,
+   "variant": 0,
+   "trace": 0,
+   "shots": []
+  },
+  "seconds": 30.00519999998808,
+  "openMs": 290.09999999403954,
+  "tailReadyMs": 478.09999999403954,
+  "frames": 5245,
+  "fps": 174.8030341408184,
+  "fallbackFrames": 329,
+  "unacceptableFrames": 39,
+  "aborted": 25,
+  "regionRequests": 0,
+  "hitRate": 0.9865974139183495,
+  "listedTiles": 275320,
+  "readbacks": 5244,
+  "requests": 252,
+  "bytes": 5607488,
+  "requestsPerSecond": 8.398544252332933,
+  "bytesPerSecond": 186883.87346200753,
+  "maxInFlight": 6,
+  "meanFetchMs": 95.66269841116099,
+  "tilesUploaded": 303,
+  "evictions": 0,
+  "wastedBytes": 0,
+  "uploadStalls": 0,
+  "slotCount": 450,
+  "firstFrame": {
+   "ms": 783.6000000238419,
+   "bytes": 262144,
+   "requests": 1
+  },
+  "decodeMs": 0,
+  "uploadMs": 5.099999934434891,
+  "codec": 3,
+  "archiveVersion": 2,
+  "longestFallbackMs": 688.1999999999999,
+  "currentMs": {
+   "count": 65,
+   "p50": 262.90000000596046,
+   "p95": 534.3000000119209,
+   "p99": 648.0999999940395,
+   "max": 648.0999999940395
+  },
+  "tail": [
+   {
+    "ms": 502,
+    "currentMs": 502,
+    "level": 1,
+    "queueMs": 443,
+    "fullMs": 440,
+    "fetchMs": 59,
+    "left": false
+   },
+   {
+    "ms": 519,
+    "currentMs": 519,
+    "level": 1,
+    "queueMs": 460,
+    "fullMs": 457,
+    "fetchMs": 58,
+    "left": false
+   },
+   {
+    "ms": 552,
+    "currentMs": 552,
+    "level": 2,
+    "queueMs": 492,
+    "fullMs": 490,
+    "fetchMs": 60,
+    "left": false
+   },
+   {
+    "ms": 575,
+    "currentMs": 575,
+    "level": 0,
+    "queueMs": 326,
+    "fullMs": 323,
+    "fetchMs": 249,
+    "left": false
+   },
+   {
+    "ms": 603,
+    "currentMs": 360,
+    "level": 1,
+    "queueMs": 275,
+    "fullMs": 275,
+    "fetchMs": 85,
+    "left": true
+   },
+   {
+    "ms": 625,
+    "currentMs": 427,
+    "level": 1,
+    "queueMs": 366,
+    "fullMs": 366,
+    "fetchMs": 61,
+    "left": true
+   },
+   {
+    "ms": 648,
+    "currentMs": 648,
+    "level": 2,
+    "queueMs": 501,
+    "fullMs": 498,
+    "fetchMs": 147,
+    "left": false
+   },
+   {
+    "ms": 534,
+    "currentMs": 534,
+    "level": 2,
+    "queueMs": 390,
+    "fullMs": 389,
+    "fetchMs": 145,
+    "left": false
+   },
+   {
+    "ms": 960,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 894,
+    "fullMs": 666,
+    "fetchMs": 66,
+    "left": true
+   },
+   {
+    "ms": 960,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 894,
+    "fullMs": 666,
+    "fetchMs": 66,
+    "left": true
+   },
+   {
+    "ms": 1085,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 901,
+    "fullMs": 666,
+    "fetchMs": 184,
+    "left": true
+   },
+   {
+    "ms": 1085,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 901,
+    "fullMs": 666,
+    "fetchMs": 184,
+    "left": true
+   },
+   {
+    "ms": 1604,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1548,
+    "fullMs": 857,
+    "fetchMs": 55,
+    "left": true
+   },
+   {
+    "ms": 1638,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1538,
+    "fullMs": 857,
+    "fetchMs": 100,
+    "left": true
+   },
+   {
+    "ms": 1638,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1548,
+    "fullMs": 857,
+    "fetchMs": 90,
+    "left": true
+   },
+   {
+    "ms": 1655,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 1537,
+    "fullMs": 857,
+    "fetchMs": 118,
+    "left": true
+   },
+   {
+    "ms": 7269,
+    "currentMs": -1,
+    "level": 1,
+    "queueMs": 8,
+    "fullMs": 8,
+    "fetchMs": 6881,
+    "left": true
+   }
+  ],
+  "wasteBytes": 3200,
+  "preempted": 0,
+  "memoryHits": 0,
+  "predictedPasses": 5224,
+  "p99RequestMs": 827.5,
+  "unusedBytes": 3200,
+  "latencyMs": {
+   "count": 82,
+   "p50": 284.90000000596046,
+   "p95": 1603.7000000178814,
+   "p99": 7268.5999999940395,
+   "max": 7268.5999999940395
+  },
+  "errors": [],
+  "gpu": {
+   "adapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "device": "0x1e87",
+    "description": "NVIDIA GeForce RTX 2080"
+   },
+   "bc": true,
+   "timestamps": true,
+   "submissionMs": {
+    "n": 5244,
+    "median": 0.0441,
+    "p95": 0.0491,
+    "p99": 0.0509,
+    "max": 0.0525
+   },
+   "submitToDoneMs": {
+    "n": 5244,
+    "median": 3.4,
+    "p95": 4.4,
+    "p99": 4.7,
+    "max": 111.7
+   },
+   "frameMs": {
+    "n": 5267,
+    "median": 5.6,
+    "p95": 6.2,
+    "p99": 6.5,
+    "max": 100.6
+   }
+  }
+ }
+}

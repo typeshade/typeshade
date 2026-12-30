@@ -1,0 +1,21 @@
+=== 01-base-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=90 archive=5851488
+=== 05-base-0ms
+mesh-gpu server :8123 protocol=h1 dist=const latency=0 median=0 sigma=0.5 seed=1 bandwidth=unlimited chunks=95 archive=6212238
+=== 01-base-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 01-base-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=90 archive=5851488
+exit 0
+=== 05-base-s1
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=1 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+=== 05-base-s2
+mesh-gpu server :8123 protocol=h1 dist=lognormal latency=0 median=80 sigma=0.6 seed=2 bandwidth=12500000 chunks=95 archive=6212238
+exit 0
+BASEDONE
+
+real	2m47.620s
+user	0m0.569s
+sys	0m0.855s
