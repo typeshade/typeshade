@@ -2,7 +2,15 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { isHandleVariable } from '../../../../core/passes/handle-variables.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { HandleFlow, joined, MANY, type HandleName, type Root, type Source } from './flow.js';
+import {
+  HandleFlow,
+  joined,
+  MANY,
+  type HandleName,
+  type ModuleHolder,
+  type Root,
+  type Source,
+} from './flow.js';
 import { type HandleTypes, isUnder, stepOf, type Steps } from './parts.js';
 
 export type { HandleName } from './flow.js';
@@ -22,12 +30,15 @@ export function placeOf(e: Expr): { readonly root: Expr; readonly steps: Steps }
   return { root, steps: [...steps, stepOf(e)] };
 }
 
+const storesOf = (holder: string): string => `${holder}#stores`;
+
 export interface Callees {
   readonly of: (x: Expr & { op: 'call' }) => FuncDecl | undefined;
   readonly resultOf: (f: FuncDecl, part: Steps) => Root;
   readonly keepsParts?: (f: FuncDecl, p: Param) => boolean;
   readonly givenAs?: (p: Param, part: Steps) => HandleName | undefined;
   readonly argumentOf?: (f: FuncDecl, name: string) => Argument | undefined;
+  readonly moduleHolders?: ReadonlyMap<string, ModuleHolder>;
 }
 
 type Param = FuncDecl['params'][number];
@@ -54,6 +65,7 @@ export class HandleRoots {
     this.variables = new Set(f.params.filter(isHandleVariable).map((p) => p.name));
     this.returned = types.partsOf(f.ret);
     for (const p of f.params) this.receive(p);
+    for (const [name, holder] of callees.moduleHolders ?? []) this.share(name, holder);
     f.body.forEach((s) => this.declare(s));
     f.body.forEach((s) => this.collect(s));
   }
@@ -73,8 +85,29 @@ export class HandleRoots {
     return root === MANY ? undefined : root;
   }
 
+  givenBy(e: Expr, part: Steps): Root {
+    return this.sourcesOf(e, part)
+      .map((source) => this.flow.valueOf(source))
+      .reduce<Root>(joined, undefined);
+  }
+
   resultOf(part: Steps): Root {
     return this.flow.valueOf({ at: nodeOf(RESULT, part) }) ?? MANY;
+  }
+
+  storedIn(name: string, part: Steps): Root {
+    return this.flow.valueOf({ at: nodeOf(storesOf(name), part) });
+  }
+
+  private share(name: string, { type, rootOf }: ModuleHolder): void {
+    const parts = this.types.partsOf(type);
+    this.parts.set(name, parts);
+    this.parts.set(storesOf(name), parts);
+    for (const part of parts) {
+      const root = rootOf(part);
+      const isHidden = typeof root === 'object' && this.hidden.has(root.name);
+      if (root !== undefined) this.flow.give(nodeOf(name, part), isHidden ? MANY : root);
+    }
   }
 
   private receive(p: Param): void {
@@ -125,9 +158,13 @@ export class HandleRoots {
     if (!this.isLocal(name)) return;
     for (const part of this.types.partsOf(type)) {
       const sources = this.sourcesOf(value, part);
-      for (const at of this.nodesUnder(name, [...steps, ...part]))
+      for (const at of this.nodesUnder(this.storedTo(name), [...steps, ...part]))
         for (const source of sources) this.flow.give(at, source);
     }
+  }
+
+  private storedTo(name: string): string {
+    return this.isLocal(storesOf(name)) ? storesOf(name) : name;
   }
 
   private lendParts(x: Expr & { op: 'call' }): void {
@@ -145,7 +182,8 @@ export class HandleRoots {
   }
 
   private loseParts(name: string, steps: Steps): void {
-    for (const at of this.nodesUnder(name, steps)) this.flow.give(at, MANY);
+    for (const place of new Set([name, this.storedTo(name)]))
+      for (const at of this.nodesUnder(place, steps)) this.flow.give(at, MANY);
   }
 
   private nodesUnder(name: string, place: Steps): string[] {
@@ -163,6 +201,7 @@ export class HandleRoots {
       return nodes.length === 0 ? [MANY] : nodes.map((at) => ({ at }));
     }
     const [step, ...rest] = steps;
+    if (e.op === 'construct' && step === undefined) return [];
     if (e.op === 'construct' && step !== undefined) {
       const given = this.types.givenTo(e, step);
       return given.flatMap((a) => (a === undefined ? [MANY] : this.sourcesOf(a, rest)));

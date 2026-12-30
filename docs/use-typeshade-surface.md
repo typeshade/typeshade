@@ -1928,6 +1928,10 @@ The emitted function takes each texture as a parameter of its own. A function th
 return such an object or list, `load(mk(2.).t)`: it runs once and in its place. A kernel function on
 the CPU tier may do all of this.
 
+A function value may capture such an object, as in `new F((x) => l.go(x))`, where `l` holds a texture.
+Where the value fields of the object change after the capture, the value sees the change. Every
+captured object of that class must hold the same texture then, or it is `TS8099` with the text above.
+
 Two parameters may be one texture, as in `g(tex, tex)`. A read through one and a store through the
 other keep the order of TypeScript.
 

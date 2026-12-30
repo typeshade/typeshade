@@ -1,10 +1,16 @@
 import { voidT } from '../../../core/ir/types.js';
-import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { mapBlock } from '../../../core/passes/kernel-lower-ir/walk.js';
 import { placeOf } from '../lower/canonical-handles/resolve.js';
 import { KernelAccess } from '../lower/kernel-access.js';
 import { SplitExpressions } from './split-expr.js';
+import {
+  type ModuleHolders,
+  resolvedHolders,
+  sameHolders,
+  unresolvedHolders,
+} from './module-holders.js';
 import { SplitPlan } from './split-plan.js';
 import { type Names, ValueTypes } from './value-types.js';
 
@@ -176,6 +182,27 @@ function holdsAnything({ funcs }: ModuleDecl, types: ValueTypes): boolean {
   return found;
 }
 
+function holdersOf(m: ModuleDecl, names: Names, whole: ReadonlySet<string>): ModuleHolders {
+  const types = new ValueTypes(m.structs, names);
+  let holders = unresolvedHolders(m, types);
+  for (let before: ModuleHolders | undefined; !sameHolders(before, holders, types);) {
+    before = holders;
+    const stores = new SplitPlan(m, types, whole, names.reserved, holders);
+    holders = resolvedHolders(m, types, holders, {
+      rootsIn: (f) => stores.rootsIn(f),
+      argumentOf: (f, name) => stores.argumentOf(f, name),
+    });
+  }
+  return holders;
+}
+
+function variableLeft(v: ModuleVarDecl, plan: SplitPlan): ModuleVarDecl[] {
+  const holder = plan.holders.get(v.name);
+  if (holder === undefined || !plan.isHolderSplit(v.name, holder)) return [v];
+  const type = plan.types.valueOf(v.type);
+  return type === undefined ? [] : [{ ...v, type }];
+}
+
 export function splitHolders(m: ModuleDecl, names: Names): ModuleDecl {
   if (!holdsAnything(m, new ValueTypes(m.structs, names))) return m;
   const access = new KernelAccess();
@@ -183,8 +210,10 @@ export function splitHolders(m: ModuleDecl, names: Names): ModuleDecl {
     access.ofStatement({ s: 'return', expr }).writes.length === 0;
   for (let whole: ReadonlySet<string> = new Set(); ;) {
     const types = new ValueTypes(m.structs, names);
-    const plan = new SplitPlan(m, types, whole, names.reserved);
+    const holders = holdersOf(m, names, whole);
+    const plan = new SplitPlan(m, types, whole, names.reserved, holders);
     const funcs = m.funcs.map((f) => new SplitBody(f, plan, isQuiet).rewritten());
+    const vars = (m.vars ?? []).flatMap((v) => variableLeft(v, plan));
     const next = plan.wholeNext();
     if (next.size > whole.size) {
       whole = next;
@@ -197,6 +226,7 @@ export function splitHolders(m: ModuleDecl, names: Names): ModuleDecl {
     return {
       ...m,
       funcs: withDeclarations(funcs),
+      vars,
       structs: [...m.structs, ...types.made.values()],
     };
   }

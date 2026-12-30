@@ -4,10 +4,8 @@ import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../../.
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
 import { inTheUnitOf, isReadAtCall, readAtCall } from '../../sequence/moved.js';
-import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
-import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
 import { renamedOf } from '../../host-functions/registry.js';
 import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
@@ -22,6 +20,7 @@ import {
 } from './registry.js';
 import { cellIndexName, nameCellIndexes } from './index-names.js';
 import { shownCallee } from '../state.js';
+import { cellBytes, Declarations } from './cell-size.js';
 import { noteCaptureStores } from './capture-stores.js';
 import { nameCells } from './cell-names.js';
 import { allocationCounts } from './capacity.js';
@@ -119,27 +118,6 @@ function writeBack(funcs: FuncDecl[], rewritten: readonly FuncDecl[], helpers: F
   funcs.forEach((f, i) => Object.assign(f, rewritten[i]));
   funcs.push(...added);
   funcs.unshift(...helpers);
-}
-
-class Declarations extends Map<string, StructDecl> {
-  override get(name: string): StructDecl | undefined {
-    return super.get(name) ?? optionalDeclOf(name);
-  }
-}
-
-function isCollected(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): boolean {
-  if (type.kind === 'array') return isCollected(type.elem, structs);
-  if (type.kind !== 'struct') return true;
-  const fields = structs.get(type.name)?.fields;
-  return fields !== undefined && fields.every((f) => isCollected(f.type, structs));
-}
-
-function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): number {
-  const inner = optionalInner(type);
-  if (inner !== undefined) return cellBytes(inner, structs) + 16;
-  if (!isCollected(type, structs)) return 0;
-  const { size, align } = typeLayout(type, 'std430', structs);
-  return Math.ceil(size / align) * align;
 }
 
 const isError = (d: TsCompilerDiagnostic): boolean => d.category === 'error';

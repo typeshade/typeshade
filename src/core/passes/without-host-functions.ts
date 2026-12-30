@@ -1,7 +1,7 @@
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { withoutKernels } from '../ir/kernels.js';
-import { structsWithHandles } from './caller-memory.js';
+import { holdsHandle, structsWithHandles } from './caller-memory.js';
 import { keepsHandle } from './held-handles.js';
 import { bodyHasRaw } from './opt/expr-utils.js';
 import { reachFrom } from './stage-bindings.js';
@@ -17,7 +17,11 @@ export function withoutHostFunctions(authored: ModuleDecl): ModuleDecl {
   const m =
     holders.size === 0
       ? kept
-      : { ...kept, structs: kept.structs.filter((s) => !holders.has(s.name)) };
+      : {
+          ...kept,
+          structs: kept.structs.filter((s) => !holders.has(s.name)),
+          ...(kept.vars && { vars: kept.vars.filter((v) => !holdsHandle(v.type, holders)) }),
+        };
   const keeping = m.funcs.filter((f) => keepsHandle(f, holders)).map((f) => f.name);
   const reachesOne = (f: FuncDecl): boolean => {
     const { fns } = reachFrom(m, [f]);

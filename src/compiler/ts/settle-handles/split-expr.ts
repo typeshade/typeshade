@@ -33,7 +33,8 @@ export class SplitExpressions {
   }
 
   place(e: Expr): Expr {
-    return this.isPartOfHolder(e) ? this.partOfHolder(e) : this.read(e);
+    if (this.isSplitPlace(e)) return this.isPartOfHolder(e) ? this.partOfHolder(e) : this.read(e);
+    return isPart(e) ? this.partOf(e, this.place(e.base), e.type) : e;
   }
 
   canDivide(e: Expr): boolean {

@@ -360,7 +360,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = settleModule(sourceFile, shape(), funcs, consts);
   vars = [...lowerCallCycles(sourceFile, funcs, shape(), structs, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
-  settleHandles(sourceFile, shape(), { funcs, structs }, diagnostics);
+  vars = settleHandles(sourceFile, shape(), { funcs, structs }, diagnostics);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;

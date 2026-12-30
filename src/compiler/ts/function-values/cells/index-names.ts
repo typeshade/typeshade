@@ -8,6 +8,9 @@ const UNNAMED = '#cell';
 
 export const cellIndexName = (irName: string): string => `${irName}${UNNAMED}`;
 
+export const cellOwnerName = (name: string): string =>
+  name.endsWith(UNNAMED) ? name.slice(0, -UNNAMED.length) : name;
+
 export function freeName(base: string, taken: Set<string>): string {
   let free = base;
   for (let n = 1; taken.has(free); n++) free = `${base.replace(/_+$/, '')}_${String(n)}`;
@@ -34,7 +37,7 @@ export function nameCellIndexes(f: FuncDecl): FuncDecl {
   const names = namesIn(f);
   const given = new Map<string, string>();
   for (const name of [...names].filter((n) => n.endsWith(UNNAMED))) {
-    const base = `${shownName(name.slice(0, -UNNAMED.length)).replace(/_+$/, '')}_cell`;
+    const base = `${shownName(cellOwnerName(name)).replace(/_+$/, '')}_cell`;
     given.set(name, freeName(base, names));
   }
   if (given.size === 0) return f;

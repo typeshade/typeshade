@@ -2,6 +2,7 @@
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
+import { isHandle } from '../../../../core/passes/caller-memory.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isValueType } from '../../object-type.js';
@@ -88,6 +89,8 @@ export function isWritten(
   return [...reachedObjects(type, structs)].some((key) => written.has(key));
 }
 
+const isObject = (type: ShaderType): boolean => !isValueType(type) && !isHandle(type);
+
 export function escapes(
   funcs: ReadonlyMap<string, FuncDecl>,
   fn: string,
@@ -101,17 +104,17 @@ export function escapes(
   let out = false;
   const read = (e: Expr, kept: boolean): void => {
     if ((e.op === 'varref' || e.op === 'param') && e.name === name) {
-      if (kept && !isValueType(e.type)) out = true;
+      if (kept && isObject(e.type)) out = true;
       return;
     }
     if (e.op === 'member' || e.op === 'index') {
-      read(e.base, kept && !isValueType(e.type));
+      read(e.base, kept && isObject(e.type));
       if (e.op === 'index') read(e.idx, true);
       return;
     }
     if (e.op === 'call') {
       e.args.forEach((a, i) => {
-        if (rootName(a) !== name || isValueType(a.type)) return read(a, true);
+        if (rootName(a) !== name || !isObject(a.type)) return read(a, true);
         const param = funcs.get(calledFunction(e) ?? '')?.params[i]?.name;
         if (param === undefined || escapes(funcs, e.fn, param, seen)) out = true;
       });

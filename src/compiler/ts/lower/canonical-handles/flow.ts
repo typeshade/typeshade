@@ -1,4 +1,6 @@
 import type { Expr } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import type { Steps } from './parts.js';
 
 export type HandleName = Expr & { op: 'varref' | 'param' | 'constref' };
 
@@ -6,9 +8,14 @@ export const MANY = 'many';
 
 export type Root = HandleName | typeof MANY | undefined;
 
+export interface ModuleHolder {
+  readonly type: ShaderType;
+  readonly rootOf: (part: Steps) => Root;
+}
+
 export type Source = { readonly at: string } | HandleName | typeof MANY;
 
-const isOne = (a: Root, b: Root): boolean =>
+export const isOne = (a: Root, b: Root): boolean =>
   a === b || (typeof a === 'object' && typeof b === 'object' && a.op === b.op && a.name === b.name);
 
 export function joined(a: Root, b: Root): Root {
