@@ -267,4 +267,33 @@ export function f(x: f32): f32 { const u = g(x); return u.kind === 'a' ? u.v : 1
       ofUnion('SB | OA'),
     );
   });
+
+  const spreadInto = (literal: string): string => `"use typeshade";
+interface T { kind: 'a' | 'b'; v: f32 }
+interface W extends T { kind: 'b'; z: f32 }
+interface Q { kind: 'a'; v: f32 }
+function g(x: f32): W | Q {
+  if (x > 1.) { return { kind: 'a', v: 7. }; }
+  const t: T = { kind: 'a', v: 3. };
+  const w: W = ${literal};
+  return w;
+}
+export function f(x: f32): f32 { const u = g(x); if (u.kind === 'a') { return u.v; } return 100.; }
+`;
+
+  it.each(['{ ...t, z: 1. } as W', '{ z: 1., ...t } as W'])(
+    'refuses the read where %s spreads another key into the narrow type',
+    (literal) => {
+      const said =
+        '"u" is "W | Q" here, and ".v" needs one of its members. Test it first, "if (u.kind === "a")".';
+      bothRefuse(spreadInto(literal), 'TS8003', said);
+    },
+  );
+
+  it('takes the read where the key is written after the spread', () => {
+    const source = spreadInto("{ ...t, kind: 'b', z: 1. }");
+    bothTake(source);
+    const f = compileModule(compile(source).module!).fns['f']!;
+    for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
+  });
 });
