@@ -79,8 +79,11 @@ describe('explain', () => {
     );
     const { tools } = setup({ 'large.shade.ts': readFileSync(file, 'utf8') });
     const text = tools.explain({ file: 'large.shade.ts' });
-    expect(text).toMatch(/Noise\.hash12 +168 +32668 /);
-    expect(text).not.toContain('--format');
+    expect(text).toMatch(/Noise\.hash12 +168 +7790 /);
+    const rows = text.split('one run, by branch')[1]!.split('\n\n')[0]!;
+    expect(rows).toMatch(
+      /\n {2}and 23 more branches.*; the command "typeshade explain --format json" gives all$/,
+    );
   });
 
   it('takes source text, and imports from the root', () => {

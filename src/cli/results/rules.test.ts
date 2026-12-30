@@ -321,6 +321,22 @@ describe('rule 8 of change 0229: what no run reached', () => {
     });
     expect(ran.stdout).not.toContain('no run came here');
   });
+
+  it('does not name an argument of select() in a method, and still names an arm of ?: there', () => {
+    const lines = (body: string): string =>
+      runCommand(['results', 'a.shade.ts'], {
+        '/p/a.shade.ts': shader(`class Tone {
+  k: f32 = 2.;
+  of(x: f32): f32 {
+    return ${body};
+  }
+}
+function f(x: f32): f32 { const t = new Tone(); return t.of(x); }
+`),
+      }).stdout;
+    expect(lines('select(0., this.k, x > 1e9)')).not.toContain('no run came here');
+    expect(lines('x > 1e9 ? this.k : 0.')).toContain('no run came here\n  a.shade.ts:5  ');
+  });
 });
 
 describe('rules 9 to 11 of change 0229: what was not checked, and the limits', () => {

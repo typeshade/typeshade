@@ -122,19 +122,27 @@ describe('typeshade explain', () => {
       fs, @fragment, line 15
 
                                                 as written   WGSL   GLSL
-        math calls in one run, at most                7340   7340   7340
-        arithmetic in one run, at most               27748  27748  27748
+        math calls in one run, at most                6272   6272   6272
+        arithmetic in one run, at most               26947  26947  26947
         characters in the functions it reaches                989    871
         texture reads in one run, at least                      0      0
         texture reads in one run, at most                       0      0
 
+        one run, by branch     in             math calls  arithmetic
+        line 8   if            resolveColour        6272       26947
+        line 8   else if       resolveColour        6005       26680
+        line 8   else          resolveColour        6272       26413
+        line 10  if            resolveColour        3068       10927
+        line 10  if not taken  resolveColour        6272       26947
+        and 1 branch with no operation; --format json gives all
+
         loops    turns  at most in one run  math calls in one turn  arithmetic in one turn    WGSL    GLSL  why it stays a loop
-        line 17    264                 264                      20                      74  1 loop  1 loop  more than 8 turns
+        line 17    264                 264                      16                      71  1 loop  1 loop  more than 8 turns
         line 11     12                3204                       1                       5  1 loop  1 loop  more than 8 turns
         line 19   2000                2000                       1                       4  1 loop  1 loop  more than 8 turns
 
         functions             line  at most in one run  math calls  arithmetic      WGSL      GLSL  called at line    in the text
-        resolveColour            6                 267        5340       18423  508  51%  456  52%  17, 18 (3 times)  1 function
+        resolveColour            6                 267        4272       17622  508  51%  456  52%  17, 18 (3 times)  1 function
         fs                      15                   1        2000        9325  481  49%  415  48%  the entry         1 function
         no source line known                                     0           0    0   0%    0   0%
 
@@ -222,7 +230,7 @@ describe('typeshade explain', () => {
       version: number;
       files: { entries: { wgsl: Sized; glsl: Sized }[] }[];
     };
-    expect(report.version).toBe(1);
+    expect(report.version).toBe(2);
     const [entry] = report.files[0]!.entries;
     const sizes = ({ characters, noSourceLine, functions }: Sized) => ({
       characters,
@@ -357,6 +365,70 @@ describe('typeshade explain', () => {
                     "unknown": [],
                   },
                 },
+                "writtenBranches": [
+                  {
+                    "arms": [
+                      {
+                        "column": 3,
+                        "kind": "if",
+                        "line": 8,
+                      },
+                      {
+                        "column": 55,
+                        "kind": "else if",
+                        "line": 8,
+                      },
+                      {
+                        "column": 99,
+                        "kind": "else",
+                        "line": 8,
+                      },
+                    ],
+                    "column": 3,
+                    "file": "src/map.shade.ts",
+                    "function": 2,
+                    "kind": "if",
+                    "line": 8,
+                  },
+                  {
+                    "arms": [
+                      {
+                        "column": 3,
+                        "kind": "if",
+                        "line": 10,
+                      },
+                      {
+                        "column": 3,
+                        "kind": "if not taken",
+                        "line": 10,
+                      },
+                    ],
+                    "column": 3,
+                    "file": "src/map.shade.ts",
+                    "function": 2,
+                    "kind": "if",
+                    "line": 10,
+                  },
+                  {
+                    "arms": [
+                      {
+                        "column": 75,
+                        "kind": "if",
+                        "line": 17,
+                      },
+                      {
+                        "column": 75,
+                        "kind": "if not taken",
+                        "line": 17,
+                      },
+                    ],
+                    "column": 75,
+                    "file": "src/map.shade.ts",
+                    "function": 1,
+                    "kind": "if",
+                    "line": 17,
+                  },
+                ],
               },
             ],
             "file": "src/map.shade.ts",
@@ -366,7 +438,7 @@ describe('typeshade explain', () => {
         ],
         "notListed": "A generic function, a member of a generic class and a function that takes a function are not listed when nothing calls them, because the compiled program does not hold them.",
         "typeshade": "9.9.9",
-        "version": 1,
+        "version": 2,
       }
     `);
   });
@@ -523,6 +595,7 @@ describe('typeshade explain', () => {
                 "unknown": [],
               },
             },
+            "writtenBranches": [],
           },
           {
             "file": "src/mixed.shade.ts",
@@ -624,6 +697,7 @@ describe('typeshade explain', () => {
                 "unknown": [],
               },
             },
+            "writtenBranches": [],
           },
         ],
         "file": "src/mixed.shade.ts",
@@ -871,7 +945,7 @@ describe('the operations in the report of typeshade explain', () => {
       mathCalls: count(math),
       arithmetic: count(arithmetic),
     });
-    expect(json().version).toBe(1);
+    expect(json().version).toBe(2);
     expect(entry.writtenOperations).toEqual(both(400, 802));
     expect(entry.wgsl.operations).toEqual(both(400, 802));
     expect(entry.wgsl.noSourceLineOperations).toEqual(both(0, 0));
@@ -894,6 +968,7 @@ describe('the operations in the report of typeshade explain', () => {
       'wgsl',
       'glsl',
       'writtenOperations',
+      'writtenBranches',
     ]);
     expect(Object.keys(entry.wgsl)).toEqual([
       'characters',

@@ -30,6 +30,7 @@ import { callWrittenFunction } from './written-call.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { retargetIntLit } from '../lit-coerce.js';
 import { logicalTypeKey } from '../optional.js';
+import { branchWrittenAs } from '../sequence/written-branch.js';
 import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
 import { selectArmRefusal } from '../lower/expression-call/select-arm-refusal.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
@@ -222,7 +223,8 @@ function valueOf(
     diagnostics.push(makeDiagnostic(sourceFile, site, refusal, TS_CODES.TYPE_MISMATCH));
     return undefined;
   }
-  return { op: 'select', type: ifTrue.type, cond: body.param(tree.name), ifTrue, ifFalse };
+  const cond = body.param(tree.name);
+  return branchWrittenAs({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse }, node);
 }
 
 export function tooManyParameters(

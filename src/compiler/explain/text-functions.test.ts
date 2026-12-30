@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import { costIn, explained } from '../../testing/explained.js';
-import { namesFrom } from './names.js';
+import { factsFrom } from './names.js';
 import { fileRecord } from './report.js';
 import { explainText } from './text.js';
 
 const textOf = (source: string, atLeast = 12): string => {
-  const nameOf = namesFrom(() => source);
+  const facts = factsFrom(() => source);
   return explainText(
-    fileRecord('a.shade.ts', explained(source), nameOf, () => 'a.shade.ts'),
+    fileRecord('a.shade.ts', explained(source), facts, () => 'a.shade.ts'),
     atLeast,
   );
 };

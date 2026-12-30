@@ -3,6 +3,7 @@ import { mapChildren } from '../../../core/ir/visit.js';
 import { isBuiltUnion } from './union-slots.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
+import { sameBranchAs } from './written-branch.js';
 import { argumentsOf, inRunOrder } from './argument-order.js';
 import type { Child } from './arguments.js';
 import {
@@ -111,7 +112,7 @@ export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string
     const runsInside = arms.some(({ ahead }) => ahead.length > 0);
     const cond = runsInside || readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
     const [ifTrue, ifFalse] = runsInside
-      ? runInItsArm(cond, arms, out, fn)
+      ? runInItsArm({ ...p, cond }, arms, out, fn)
       : [arms[0].place, arms[1].place];
     return { ...p, cond, ifTrue, ifFalse };
   }
@@ -239,7 +240,11 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       const otherwise: Stmt[] = [];
       assignInto(t, e.ifTrue, then, fn);
       assignInto(t, e.ifFalse, otherwise, fn);
-      const branch: Stmt = { s: 'if', arms: [{ cond, body: then }], elseBody: otherwise };
+      const branch = sameBranchAs<Stmt>(e, {
+        s: 'if',
+        arms: [{ cond, body: then }],
+        elseBody: otherwise,
+      });
       fn.built.set(branch, writtenAs(e));
       out.push(branch);
       return t;

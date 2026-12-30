@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
+import { writtenForms } from '../../compiler/explain/written-forms.js';
 import { cycleOf } from '../passes/recursion.js';
 import { emitModule } from '../backends/wgsl.js';
 import { costIn, explained, mostRunFirst, said } from '../../testing/explained.js';
@@ -155,7 +156,7 @@ export function fs(p: builtin<"position">): vec4 { return vec4(f32(go(i32(p.x)))
   it('changes no emitted byte, and counts the loops of the text', () => {
     for (const source of [RETURNS, MUTUAL]) {
       const { module, wgsl } = compile(source, { fileName: '/p/a.shade.ts' });
-      expect(emitModule(markOrigins(module).module)).toBe(wgsl!);
+      expect(emitModule(markOrigins(module, writtenForms).module)).toBe(wgsl!);
       const { loops } = costIn(explained(source), 'wgsl');
       expect(loops.reduce((n, l) => n + l.copies, 0)).toBe(emittedLoops(wgsl!).length);
     }
@@ -164,12 +165,12 @@ export function fs(p: builtin<"position">): vec4 { return vec4(f32(go(i32(p.x)))
   it('stops with an internal error when a copy lost the functions or a loop as written', () => {
     for (const source of [RETURNS, MUTUAL]) {
       const { module } = compile(source, { fileName: '/p/a.shade.ts' });
-      expect(() => markOrigins(structuredClone(module))).toThrow(LOST_RECURSION);
+      expect(() => markOrigins(structuredClone(module), writtenForms)).toThrow(LOST_RECURSION);
     }
     const { module } = compile(MUTUAL, { fileName: '/p/a.shade.ts' });
     const funcs = module.funcs.map((f) =>
       cycleOf(f) === undefined ? f : { ...f, body: structuredClone(f.body) },
     );
-    expect(() => markOrigins({ ...module, funcs })).toThrow(LOST_RECURSION);
+    expect(() => markOrigins({ ...module, funcs }, writtenForms)).toThrow(LOST_RECURSION);
   });
 });

@@ -1,11 +1,15 @@
 import type { Expr, FuncDecl, SourceSpan, Stmt } from '../ir/index.js';
 import { mapChildren } from '../ir/visit.js';
 import { cycleOf } from '../passes/recursion.js';
-import { keyOf, type Marked, type MarkedProgram } from './origins.js';
+import { isChoiceCall } from './operations.js';
+import { keyOf, type Marked, type MarkedProgram, type Origin } from './origins.js';
 
 export type Owner = string;
 
 export const NO_LINE: Owner = '';
+
+export const ownerFor = (f: FuncDecl | undefined): Owner =>
+  f?.span === undefined ? NO_LINE : keyOf(f.span);
 
 export interface Owners {
   readonly ofFunction: (f: FuncDecl) => Owner;
@@ -41,26 +45,31 @@ function valueOf(s: Stmt): Expr | undefined {
   }
 }
 
-function innermostFunction(program: MarkedProgram): (at: SourceSpan) => Owner {
-  const spans = program.written.flatMap(({ span }) => (span === undefined ? [] : [span]));
-  return (at) => {
-    const around = spans.filter(
-      (s) => s.file === at.file && s.start <= at.start && at.start < s.start + s.length,
-    );
-    const inner = around.sort((a, b) => a.length - b.length)[0];
-    return inner === undefined ? NO_LINE : keyOf(inner);
-  };
+export function functionAround(program: MarkedProgram): (at: SourceSpan) => FuncDecl | undefined {
+  const functions = program.written
+    .flatMap((f) => (f.span === undefined ? [] : [{ f: program.originOf(f)!.fn, span: f.span }]))
+    .sort((a, b) => a.span.length - b.span.length);
+  return (at) =>
+    functions.find(
+      ({ span: s }) => s.file === at.file && s.start <= at.start && at.start < s.start + s.length,
+    )?.f;
 }
 
+const isMadeFromABranch = (node: Marked, { form }: Origin): boolean => {
+  if (!('op' in node)) return false;
+  if (node.op === 'select') return form.from === 'statement';
+  return node.op === 'call' && isChoiceCall(node) && form.from !== undefined;
+};
+
 export function ownersIn(program: MarkedProgram): Owners {
-  const functionAround = innermostFunction(program);
+  const around = functionAround(program);
   const traced = (node: Marked): Owner | undefined => {
     const origin = program.originOf(node);
-    if (origin === undefined) return undefined;
+    if (origin === undefined || isMadeFromABranch(node, origin)) return undefined;
     if (origin.fn.span !== undefined) return keyOf(origin.fn.span);
     const inRecursion = cycleOf(origin.fn) !== undefined;
     return inRecursion && origin.writtenIn !== undefined
-      ? functionAround(origin.writtenIn)
+      ? ownerFor(around(origin.writtenIn))
       : NO_LINE;
   };
   const onlyOwners = new WeakMap<Expr, { readonly owner: Owner | undefined }>();

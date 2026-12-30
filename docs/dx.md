@@ -197,7 +197,8 @@ proven parallel kernel loops (0013), and explicit WebGPU/WebGL2 programs
 The command `typeshade explain <file>` gives the first part of the `explain` report: the
 loops of each entry, how often its functions run and how much text each one adds, by their lines
 in the source, and the texture reads of one run (change 0211). It also counts math calls and
-arithmetic, of the source and of the compiled program (change 0227). With `--against`, it prints
+arithmetic, of the source and of the compiled program (change 0227). Of the arms of a branch it
+counts the largest one, and it gives the cost of one run for each arm (change 0230). With `--against`, it prints
 only the numbers that an edit changed since a saved report (change 0228). The command
 `typeshade results` runs each function on the CPU with trial inputs and, with `--against`, names
 the functions whose result an edit changed (change 0229). With `--host`, one `"use typeshade"`
