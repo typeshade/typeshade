@@ -9877,8 +9877,10 @@ WGSL cannot record, and the call still reaches the sink on the CPU:
 - the module declares `_console`, `_Console`, `_console_inv` or `_console_reserve`, the names of
   the buffer and of what writes it.
 
-A local or a parameter of one of these four names does not stop the recording: the compiled
-shader spells it anew (Rule 3.2).
+A local, or a parameter of a helper, of one of these four names does not stop the recording: the
+compiled shader spells it anew in every function (Rule 3.2). A parameter of an entry keeps its
+name, since the host and the other stage read it. So an entry that takes a parameter of one of the
+four names records nothing, and each call that it reaches is `TS8071`.
 
 A GLSL ES 3.00 program that `compile()` emits records nothing, with no diagnostic. Recording a
 console on the WebGL2 tier is not supported yet (§69, Rule 11.11). A discarded fragment

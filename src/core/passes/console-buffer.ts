@@ -15,6 +15,7 @@ import {
 } from './fresh-names.js';
 import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { giveWay } from './console-buffer/own-names.js';
+import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
 import { isConsoleCall } from '../ir/console-calls.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
@@ -124,8 +125,10 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
   const wanted: ReadonlySet<string> = new Set(Object.values(CONSOLE_NAMES));
   const declared = moduleDeclaredNames(m);
   const taken = [...wanted].find((n) => declared.has(n));
-  const freeName = ownNames(namesInModule(m));
-  const local = m.funcs.map((f) => giveWay(f, wanted, freeName));
+  const used = new Set([...namesInModule(m), ...plannedNames(spellingsOf(m).wgsl)]);
+  const freeName = ownNames(used);
+  const renames = new Map([...wanted].map((n) => [n, freeName(n)]));
+  const local = m.funcs.map((f) => giveWay(f, wanted, (n) => renames.get(n)!));
   let invocationParam: string | undefined;
 
   const storageCount = (e: FuncDecl): number =>
@@ -142,6 +145,11 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     const full = by.find((e) => storageCount(e) >= DEFAULT_STORAGE_BUFFERS_PER_STAGE);
     if (full)
       return `"${full.name}" already binds ${storageCount(full)} storage buffers, WebGPU's default limit for a stage`;
+    for (const e of by) {
+      const p = e.params.find((p) => wanted.has(p.name));
+      if (p)
+        return `the entry "${e.name}" takes a parameter "${p.name}", a name the console buffer takes`;
+    }
     if (by.length === 0) return 'no entry reaches it';
     return undefined;
   };
@@ -150,10 +158,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
   const recordedIn = new Set<string>();
   const temps: IndexCounter = {
     n: 0,
-    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, [
-      ...namesInModule(m),
-      ...namesInModule({ ...m, funcs: local }),
-    ]),
+    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, [...used, ...renames.values()]),
   };
 
   const lowerCall = (

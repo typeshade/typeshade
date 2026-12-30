@@ -1,5 +1,6 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../ir/index.js';
+import { stageOf } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { collectLocals } from '../opt/expr-utils.js';
 
@@ -8,12 +9,14 @@ export function giveWay(
   wanted: ReadonlySet<string>,
   own: (name: string) => string,
 ): FuncDecl {
-  const declared = new Set(f.params.map((p) => p.name));
+  const entry = stageOf(f) !== undefined;
+  const declared = new Set(entry ? [] : f.params.map((p) => p.name));
   collectLocals(f.body, declared);
   const renames = new Map([...declared].filter((n) => wanted.has(n)).map((n) => [n, own(n)]));
   if (renames.size === 0) return f;
   const expression = (e: Expr): Expr => {
-    const to = e.op === 'param' || e.op === 'varref' ? renames.get(e.name) : undefined;
+    const named = e.op === 'varref' || (e.op === 'param' && !entry);
+    const to = named ? renames.get(e.name) : undefined;
     return mapChildren(to === undefined ? e : ({ ...e, name: to } as Expr), expression);
   };
   const statement = (s: Stmt): Stmt => {
@@ -22,7 +25,7 @@ export function giveWay(
   };
   return {
     ...f,
-    params: f.params.map((p) => ({ ...p, name: renames.get(p.name) ?? p.name })),
+    params: entry ? f.params : f.params.map((p) => ({ ...p, name: renames.get(p.name) ?? p.name })),
     body: f.body.map(statement),
   };
 }
