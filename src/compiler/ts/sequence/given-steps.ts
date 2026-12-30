@@ -19,13 +19,10 @@ export const pathText = (path: GivenPath): string => path.map(stepText).join('')
 export const partIn = (object: Expr, path: GivenPath): Expr =>
   path.reduce<Expr>((base, s) => ({ ...s, base }), object);
 
-const isFixed = (s: GivenStep): boolean => s.op === 'member' || s.idx.op === 'lit';
-
-export function stepOutOf(s: GivenStep, f: FuncDecl, changed: ReadonlySet<string>): GivenStep {
-  if (isFixed(s) || s.op === 'member') return s;
+export function stepOutOf(s: GivenStep, f: FuncDecl): GivenStep {
+  if (s.op === 'member' || s.idx.op === 'lit') return s;
   const { idx } = s;
-  const isGiven =
-    idx.op === 'param' && !changed.has(idx.name) && f.params.some((p) => p.name === idx.name);
+  const isGiven = idx.op === 'param' && f.params.some((p) => p.name === idx.name);
   return isGiven ? s : { ...s, idx: UNKNOWN };
 }
 
@@ -45,7 +42,7 @@ export const armsOf = (e: Extract<Expr, { op: 'select' | 'matchExpr' }>): readon
   e.op === 'select' ? [e.ifTrue, e.ifFalse] : [...e.cases.map(([, value]) => value), e.default];
 
 export function isSteadyStep(s: GivenStep, run: readonly Expr[], fn: Fn): boolean {
-  if (isFixed(s) || s.op === 'member') return true;
+  if (s.op === 'member' || s.idx.op === 'lit') return true;
   const { idx } = s;
   if (idx === UNKNOWN || (idx.op !== 'varref' && idx.op !== 'param')) return false;
   if (fn.pending.has(idx.name)) return false;

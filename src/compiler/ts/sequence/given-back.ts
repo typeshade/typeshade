@@ -66,13 +66,11 @@ interface Sources {
   readonly returned: readonly Expr[];
   readonly values: ReadonlyMap<string, readonly Expr[]>;
   readonly locals: ReadonlySet<string>;
-  readonly changed: ReadonlySet<string>;
 }
 
 function sourcesOf(callee: FuncDecl): Sources {
   const returned: Expr[] = [];
   const values = new Map<string, Expr[]>();
-  const changed = new Set<string>();
   const locals = new Set(callee.params.map((p) => p.name));
   const add = (name: string, value: Expr): void => {
     const known = values.get(name);
@@ -81,14 +79,13 @@ function sourcesOf(callee: FuncDecl): Sources {
   };
   eachStmt(callee.body, (s) => {
     if (s.s === 'var' || s.s === 'let') locals.add(s.name);
-    if ((s.s === 'assign' || s.s === 'assignOp') && 'name' in s.target) changed.add(s.target.name);
     if (s.s === 'return' && s.expr !== undefined) returned.push(s.expr);
     else if (s.s === 'var' && s.init !== undefined) add(s.name, s.init);
     else if (s.s === 'let') add(s.name, s.expr);
     else if (s.s === 'assign' && (s.target.op === 'varref' || s.target.op === 'param'))
       add(s.target.name, s.expr);
   });
-  return { returned, values, locals, changed };
+  return { returned, values, locals };
 }
 
 class GivenBackTable {
@@ -120,7 +117,7 @@ class GivenBackTable {
   }
 
   private partsOf(f: FuncDecl): GivenBack {
-    const { returned, values, locals, changed } = this.sources.get(f.name)!;
+    const { returned, values, locals } = this.sources.get(f.name)!;
     const out = new Map<string, PartGiven | undefined>();
     const seen = new Set<string>();
     const add = (g: PartGiven): void => void out.set(partKey(g), g);
@@ -128,7 +125,7 @@ class GivenBackTable {
       if (isCopy(e)) out.set(OTHER, undefined);
       else if (path.length > LONGEST_PATH) follow(e, path.slice(0, LONGEST_PATH), true);
       else if (e.op === 'member') follow(e.base, [e, ...path], isBuiltInto);
-      else if (e.op === 'index') follow(e.base, [stepOutOf(e, f, changed), ...path], isBuiltInto);
+      else if (e.op === 'index') follow(e.base, [stepOutOf(e, f), ...path], isBuiltInto);
       else if (e.op === 'select' || e.op === 'matchExpr')
         for (const arm of armsOf(e)) follow(arm, path, isBuiltInto);
       else if (isBuiltAround(e)) {
@@ -152,9 +149,7 @@ class GivenBackTable {
         for (const g of (this.known.get(e.fn) ?? new Map()).values()) {
           if (g === undefined) out.set(OTHER, undefined);
           else {
-            const inside = pathThrough(g, path, e, this.byName).map((s) =>
-              stepOutOf(s, f, changed),
-            );
+            const inside = pathThrough(g, path, e, this.byName).map((s) => stepOutOf(s, f));
             follow(argumentOf(e, g), inside, isBuiltInto || g.isBuiltInto);
           }
         }

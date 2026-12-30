@@ -7,6 +7,18 @@ class Box { q: array<A, 2> = [new A(), new A()]; }
 let n = 0.;
 let seen = 0.;
 let ix = 0;
+class Two { x: A = new A(); y: A = new A(); }
+function field(b: Two): A { if (n > 1.) { return b.y; } return b.x; }
+function element(q: array<A, 2>): A { if (n > 1.) { return q[1]; } return q[0]; }
+function either(q: array<A, 2>, i: i32, j: i32): A { if (n > 1.) { return q[j]; } return q[i]; }
+function firstOf(q: array<A, 2>): A { return same(q)[0]; }
+function zero(q: array<A, 2>): A { return q[0]; }
+function nought(q: array<A, 2>): A { return q[0]; }
+function byHeld(q: array<A, 2>): A { let g: (q: array<A, 2>) => A = zero; if (n > 3.) { g = nought; } return g(q); }
+function left(a: A, b: A): A { return a; }
+function right(a: A, b: A): A { return b; }
+function side(a: A, b: A): A { let g: (a: A, b: A) => A = right; if (n > 3.) { g = left; } return g(a, b); }
+function lifted(q: array<A, 2>, i: i32): A { const g = (k: i32): A => { i += k; return q[i]; }; return g(1); }
 class Inner { z: array<Box, 2> = [new Box(), new Box()]; }
 class Outer { d: Inner = new Inner(); }
 class Pair { t: array<Outer, 2> = [new Outer(), new Outer()]; }
@@ -78,6 +90,9 @@ const ELEMENTS: readonly (readonly [string, string])[] = [
     'an element beside one that an inner argument replaces',
     'return read(through(q[1], put(q)), write(q[1]));',
   ],
+  ['one of two indices that the caller gives alike', 'return read(either(q, 1, 1), write(q[0]));'],
+  ['an element through two functions', 'return read(firstOf(q), write(q[0]));'],
+  ['an element that a held choice in the function gives', 'return read(byHeld(q), write(q[0]));'],
 ];
 
 const OBJECTS: readonly (readonly [string, string])[] = [
@@ -149,6 +164,20 @@ const UNSURE: readonly (readonly [string, string, string])[] = [
     'const b = new Box();',
   ],
   ['nine steps away', 'read(nine(x), write(x.u[1].t[1].d.z[1].q[0]))', 'const x = new Far();'],
+  ['that is one of two fields', 'read(field(b), write(b.x))', 'const b = new Two();'],
+  ['that is one of two elements', 'read(element(q), write(q[0]))', TWO],
+  ['at one of two indices', 'read(either(q, 0, 1), write(q[0]))', TWO],
+  [
+    'that the first held function gives',
+    'read(side(a, b), write(b))',
+    'const a = new A(); const b = new A();',
+  ],
+  [
+    'that the last held function gives',
+    'read(side(a, b), write(a))',
+    'const a = new A(); const b = new A();',
+  ],
+  ['at an index that a closure of the function changes', 'read(lifted(q, 0), write(q[1]))', TWO],
 ];
 
 const unsure = (call: string): string =>
