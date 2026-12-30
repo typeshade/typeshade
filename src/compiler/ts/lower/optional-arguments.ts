@@ -16,6 +16,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { afterTheArguments, forNoArgument } from '../sequence/moved.js';
 import { peek } from './peek.js';
+import { readonlyClassUpcast } from '../class-upcasts.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -28,9 +29,11 @@ import {
   optionalInner,
   optionalT,
   presentFlagOf,
+  presentOf,
   valueOf,
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
+import { refuseOptionalUse } from './optional-values.js';
 import { readsOnce } from './optional-values/operands.js';
 import { absentTagOf, unionAbsence, unionMembers, unionT, isUnion } from '../union/registry.js';
 import { tagsLeft } from '../union/read.js';
@@ -40,7 +43,12 @@ import { definedPart } from '../union/widen.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
 import { holdsOp, refuseEarlyRead } from './early-default.js';
-import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
+import {
+  absentRefusalOf,
+  declaresParamDefault,
+  noteFilledCall,
+  paramDefault,
+} from './param-defaults.js';
 
 function takesDefault(decl: FuncDecl, index: number): boolean {
   const want = decl.params[index]?.type;
@@ -78,7 +86,11 @@ function peekedType(
   return scope.withHoisting(true, () => peek(arg, sourceFile, scope))?.type;
 }
 
-function mayBeUndefined(arg: Expression, sourceFile: SourceFile, scope: LoweringScope): boolean {
+export function mayBeUndefined(
+  arg: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
   const written = underAssertions(arg);
   const literal = absentLiteral(written);
   if (literal !== undefined) return literal === 1;
@@ -200,4 +212,37 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
     );
   }
   return afterTheArguments(optionalHelper('or', [value, read], ([v, d]) => picked(v!, d!)));
+}
+
+export function upcastArgument(
+  value: Expr,
+  want: ShaderType,
+  arg: Node,
+  scope: LoweringScope,
+  sourceFile: SourceFile,
+): Expr {
+  const inner = optionalInner(want);
+  if (inner === undefined || isOptional(value.type))
+    return readonlyClassUpcast(value, want, arg, scope, sourceFile);
+  const base = readonlyClassUpcast(value, inner, arg, scope, sourceFile);
+  return typeKey(base.type) === typeKey(inner) ? presentOf(want, base) : value;
+}
+
+const isPresent = (e: Expr): boolean =>
+  e.op === 'select' ? isPresent(e.ifTrue) && isPresent(e.ifFalse) : knownPresence(e) === true;
+
+export function refusesAbsent(
+  decl: FuncDecl,
+  index: number,
+  value: Expr,
+  arg: Expression,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (!isOptional(decl.params[index]!.type))
+    return refuseOptionalUse(value, arg, sourceFile, diagnostics);
+  const sentence = absentRefusalOf(decl, index);
+  if (sentence === undefined || !isOptional(value.type) || isPresent(value)) return false;
+  pushDiag(diagnostics, sourceFile, arg, sentence, TS_CODES.UNSUPPORTED);
+  return true;
 }

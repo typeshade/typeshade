@@ -12,7 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCli, USAGE, type CliHost } from './run.js';
+import { runCli, type CliHost } from './run.js';
+import { USAGE } from './usage.js';
 import { agentSection } from './agent-instructions.js';
 import { hostViewPath } from '../compiler/ts/host-face.js';
 import { SHADE_DTS } from '../language-service/ambient.js';

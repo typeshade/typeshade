@@ -443,3 +443,40 @@ export function f(x: f32): f32 { cnt = 0.; const e = new E(); ${body} }
     for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(taken, 'f', [x]) as number);
   });
 });
+
+describe('a union that may be undefined, for a method whose override has another default', () => {
+  const source = (
+    declared: string,
+    call: string,
+    given = 'f32 | bool | undefined',
+  ): string => `"use typeshade";
+type N = f32 | bool;
+function num(n: N): f32 { return typeof n === 'number' ? 10. + n : n ? 3. : 6.; }
+class B { b: f32 = 1.; m(n: N = 2.): f32 { return this.b + num(n); } }
+class D extends B { m(n: N = ${declared}): f32 { return 100. + num(n); } }
+function call(o: B, n: ${given}): f32 { ${call} }
+export function f(x: f32): f32 {
+  let u: ${given} = undefined;
+  if (x > 1.) { u = x; }
+  return call(new D(), u) + call(new B(), u);
+}
+`;
+
+  it('is refused, and does not take the default of the base', () => {
+    const said = '"B.m" takes f32 | bool | undefined. A struct is its own type whatever its fields';
+    const halves = bothHalves(source('true', 'return o.m(n);'));
+    expect(halves.compiler).toEqual([expect.stringContaining(said)]);
+    expect(halves.editor).toEqual([expect.stringContaining(said)]);
+  });
+
+  it.each([
+    ['a test', 'true', 'if (n !== undefined) { return o.m(n); } return 0.;'],
+    ['one default for both', '2.', 'return o.m(n);'],
+    ['an optional of a named union', 'true', 'return o.m(n);', 'N | undefined'],
+  ])('is taken with %s', (_, declared, call, given?: string) => {
+    const taken = source(declared, call, given);
+    bothTake(taken);
+    const f = compileModule(compile(taken).module!).fns['f']!;
+    for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(taken, 'f', [x]) as number);
+  });
+});

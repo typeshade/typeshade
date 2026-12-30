@@ -66,12 +66,12 @@ const OF_ELEMENTS = new Map([...CALLBACK_METHODS.keys()].map((m) => [m, m === 'r
 const FIELDS = fileRunTable<ReadonlyMap<string, readonly Expression[]>>();
 const CALLS = fileRunTable<readonly Call[]>();
 
-export function calleesOf(call: Call): readonly Callee[] {
+export const calleesOf = HELD.once((call: Call): readonly Callee[] => {
   const callee = bare(call.expression);
   if (isNewExpression(call) || callee.kind === SyntaxKind.SuperKeyword)
     return constructorsOf(callee);
   return functionsRunBy(callee);
-}
+});
 
 function membersCalled(callee: PropertyAccessExpression): readonly Callee[] {
   const file = fileFunctionNamed(callee);
