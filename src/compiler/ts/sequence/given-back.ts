@@ -9,7 +9,7 @@ import {
   objectSlotsOf,
   valuesOfTemp,
 } from './union-slots.js';
-import { isPlace, type Call, type Fn } from './writes.js';
+import { hasWrite, isPlace, type Call, type Fn } from './writes.js';
 
 type Member = Extract<Expr, { op: 'member' }>;
 type Functions = ReadonlyMap<string, FuncDecl>;
@@ -237,8 +237,15 @@ export const objectsGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, 
 
 export const hiddenPlacesGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, fn, true);
 
+interface Step {
+  readonly object: Expr;
+  readonly call: Call;
+}
+
 export interface OnePlace {
   readonly place: Expr;
+  readonly given: Expr;
+  readonly steps: readonly Step[];
   readonly runOn: (object: Expr, run: (call: Expr) => void) => Expr;
 }
 
@@ -249,7 +256,7 @@ function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): One
   const inner = onePlaceGivenBy(slot, fn);
   return (
     inner && {
-      place: inner.place,
+      ...inner,
       runOn: (object, run) => {
         const held = inner.runOn(object, run);
         return { ...union, args: union.args.map((arg) => (arg === slot ? held : arg)) };
@@ -258,14 +265,37 @@ function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): One
   );
 }
 
+function stepAfterReading(
+  call: Call,
+  root: PartGiven['root'],
+  object: Expr,
+  fn: Fn,
+): readonly Step[] {
+  if (typeof root !== 'number') return [];
+  const args = call.args.map((arg, i) => {
+    if (i === root) return object;
+    if (i > root || !hasWrite(arg, fn)) return arg;
+    return onePlaceGivenBy(arg, fn)?.given ?? { op: 'lit' as const, type: arg.type, value: 0 };
+  });
+  return [{ object, call: { ...call, args } }];
+}
+
 export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   if (isCopy(e)) return undefined;
   if (isPlace(e))
-    return valuesOfTemp(e, fn) === undefined ? { place: e, runOn: (object) => object } : undefined;
+    return valuesOfTemp(e, fn) === undefined
+      ? { place: e, given: e, steps: [], runOn: (object) => object }
+      : undefined;
   if (isBuiltUnion(e)) return onePlaceInSlots(e, fn);
   if (e.op === 'member') {
     const base = onePlaceGivenBy(e.base, fn);
-    return base && { ...base, runOn: (object, run) => ({ ...e, base: base.runOn(object, run) }) };
+    return (
+      base && {
+        ...base,
+        given: { ...e, base: base.given },
+        runOn: (object, run) => ({ ...e, base: base.runOn(object, run) }),
+      }
+    );
   }
   if (e.op !== 'call') return undefined;
   const given = [...givenBy(e, fn).values()];
@@ -275,6 +305,8 @@ export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   return (
     inner && {
       place: inner.place,
+      given: partIn(inner.given, only.path),
+      steps: [...inner.steps, ...stepAfterReading(e, only.root, inner.given, fn)],
       runOn: (object, run) => {
         const at = inner.runOn(object, run);
         run({ ...e, args: e.args.map((a, i) => (i === only.root ? at : a)) });

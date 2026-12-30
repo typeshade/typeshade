@@ -19,6 +19,9 @@ function maybe(x: f32): f32 { if (x > 0.) { g = new Q(); } return 5.; }
 function renewOther(): f32 { other = new Q(); other.k = 70.; return 8.; }
 function renewSecond(): f32 { gs[1] = new Q(); gs[1].k = 50.; return 5.; }
 function id(q: Q, v: f32): Q { return q; }
+function di(v: f32, q: Q): Q { return q; }
+function mid(v: f32, q: Q, w: f32): Q { return q; }
+function renewed(v: f32): Q { g = new Q(); return g; }
 export function f(x: f32): f32 {
   g = new Q();
   other = new Q();
@@ -49,7 +52,9 @@ it.each(['g.me(1.).set(2.); return g.k;', 'const s = g; g.me(1.); return s.k;'])
   'takes %s beside a function in a field that is not called and replaces the object',
   (body) => {
     const swap = 'swap = (v: f32): Q => { g = new Q(); return this; };';
-    takes(program(`${KINDS['functions in fields']} ${swap}`, body));
+    const other = 'class Other { n: f32 = 0.; me = (v: f32): Q => { g = new Q(); return g; }; }';
+    const source = program(`${KINDS['functions in fields']} ${swap}`, body);
+    takes(source.replace('let g: Q;', `${other}\nlet g: Q;`));
   },
 );
 
@@ -68,6 +73,13 @@ describe.each(Object.entries(KINDS))(
       'const s = g.me(renew()).me(poke()); return s.k;',
       'const s = g.me(1.).me(renew()).me(poke()); return s.k * 100. + g.k;',
       'return id(id(g, renew()), poke()).k;',
+      'return id(di(renew(), g), poke()).k * 100. + g.k;',
+      'return id(di(maybe(x), g), poke()).k;',
+      'return id(id(di(renew(), g), 1.), poke()).k;',
+      'return id(mid(renew(), g, renew()), poke()).k;',
+      'return id(renewed(1.), poke()).k;',
+      'return renewed(1.).me(poke()).k * 100. + g.k;',
+      'return g.set(4.).me(renew()).me(poke()).k;',
       'return h.q.me(h.renew()).k;',
       'return gs[1].me(renewSecond()).k;',
       'let i = 1; return gs[i].me(renewSecond()).k;',
