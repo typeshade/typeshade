@@ -14,6 +14,7 @@ export interface SystemHost {
   readonly platform: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   newTemporaryFolder(): string;
+  makeFolder(path: string): void;
   removeFolder(path: string): void;
   fileUrl(path: string): string;
   run(request: RunRequest): RunResult;
