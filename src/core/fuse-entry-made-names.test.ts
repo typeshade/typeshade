@@ -56,9 +56,59 @@ describe('a fused group with a name of one file that a made name of another has 
     expect(() => emitModule(module)).not.toThrow();
   });
 
-  it('refuses the group when a module value has that name', () => {
+  it('keeps a module constant of that name beside the partials', () => {
     const fused = group('const total_loop0_t: f32 = 2.;', 'x[i] * total_loop0_t');
-    expect(fused).toEqual({ none: 'two calls of the group declare "total_loop0_t"' });
+    if ('none' in fused) throw new Error(fused.none);
+    const text = emitModule(fused.module);
+    expect(text).toContain('const total_loop0_t: f32 = 2.0;');
+    expect(text).toContain('var<storage, read_write> total_loop0_t_: array<f32>;');
+  });
+});
+
+describe('a fused group whose files declare one name in two ways (#3538)', () => {
+  const scaled = (declaration: string, use: string) =>
+    kernel(
+      `${declaration}
+export function scaled(out: array<f32>, x: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = x[i] * ${use}; }
+}`,
+      '/app/scaled.shade.ts',
+      'scaled',
+    );
+  const offset = (declaration: string, use: string) =>
+    kernel(
+      `${declaration}
+export function offset(out: array<f32>, x: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = x[i] - ${use}; }
+}`,
+      '/app/offset.shade.ts',
+      'offset',
+    );
+  const gain = scaled('const Gain: f32 = 1.5;', 'Gain');
+
+  it('fuses a constant and a class of one name', () => {
+    const fused = fusedFor([
+      { k: gain, slots: [0, 1] },
+      {
+        k: offset('class Gain { w: f32; constructor() { this.w = 3.; } }', 'new Gain().w'),
+        slots: [2, 0],
+      },
+    ]);
+    if ('none' in fused) throw new Error(fused.none);
+    const text = emitModule(fused.module);
+    expect(text).toContain('const Gain: f32 = 1.5;');
+    expect(text).not.toContain('struct Gain {');
+  });
+
+  it.each([
+    ['a module variable', 'let Gain: f32 = 2.;', '3.'],
+    ['an override', 'declare const Gain: override<f32>;', 'Gain'],
+  ])('does not fuse a constant and %s of one name', (_what, declaration, use) => {
+    const fused = fusedFor([
+      { k: gain, slots: [0, 1] },
+      { k: offset(declaration, use), slots: [2, 0] },
+    ]);
+    expect(fused).toEqual({ none: 'two calls of the group declare "Gain"' });
   });
 });
 

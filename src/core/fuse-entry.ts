@@ -487,13 +487,13 @@ function assemble(
   // The names the fused module declares at its top level. A name is one declaration there,
   // whatever it declares.
   const folds = reducing?.k.gpu!.loops[0]!.reduce!.vars ?? [];
-  const shared = [...structs, ...consts, ...vars, ...overrides, ...folds.map((v) => v.binding)];
-  const twice = shared.find((d, i) => shared.findIndex((o) => o.name === d.name) !== i);
+  const values = [...consts, ...vars, ...overrides];
+  const twice = values.find((d, i) => values.findIndex((o) => o.name === d.name) !== i);
   if (twice !== undefined) throw new Error(`two calls of the group declare "${twice.name}"`);
   const used = new Set<string>([
     entryName,
     ...(reducing !== undefined ? [foldName, iterationName] : []),
-    ...shared.map((d) => d.name),
+    ...[...values, ...structs, ...folds.map((v) => v.binding)].map((d) => d.name),
   ]);
 
   // A helper is one function for each (origin, name). Another origin's of the same name is
