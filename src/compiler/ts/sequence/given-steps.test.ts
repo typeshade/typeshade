@@ -6,6 +6,17 @@ const DECLARED = `class A { v: f32 = 1.; }
 class Box { q: array<A, 2> = [new A(), new A()]; }
 let n = 0.;
 let seen = 0.;
+let ix = 0;
+class Inner { z: array<Box, 2> = [new Box(), new Box()]; }
+class Outer { d: Inner = new Inner(); }
+class Pair { t: array<Outer, 2> = [new Outer(), new Outer()]; }
+class Far { u: array<Pair, 2> = [new Pair(), new Pair()]; }
+function five(t: Outer, i: i32): A { return t.d.z[1].q[i]; }
+function nine(x: Far): A { return x.u[1].t[1].d.z[1].q[0]; }
+function through(a: A, k: f32): A { return a; }
+function kept(q: array<A, 2>, k: f32): array<A, 2> { return q; }
+function renew(b: Box): f32 { b.q = [new A(), new A()]; return 1.; }
+function next(): i32 { ix += 1; return ix - 1; }
 function read(a: A, i: f32): f32 { return a.v; }
 function readMaybe(a: A | undefined, i: f32): f32 { return a === undefined ? 0. : a.v; }
 function write(a: A): f32 { a.v = 8.; return 1.; }
@@ -51,6 +62,22 @@ const ELEMENTS: readonly (readonly [string, string])[] = [
     'the test of a loop',
     'let c = 0.; while (read(at(q, 0), up(q[0], 1.)) < 4. && c < 9.) { c += 1.; } return c * 10. + q[0].v;',
   ],
+  [
+    'an index that the caller holds in a variable',
+    'let i = 0; if (n > 1.) { i = 1; } return read(same(q)[i], write(q[0]));',
+  ],
+  [
+    'each element of a loop',
+    'let s = 0.; for (let i = 0; i < 2; i++) { s += read(at(q, i), write(q[i])); } return s;',
+  ],
+  [
+    'one element of a loop',
+    'let s = 0.; for (let i = 0; i < 2; i++) { s += read(at(q, i), write(q[0])); } return s;',
+  ],
+  [
+    'an element beside one that an inner argument replaces',
+    'return read(through(q[1], put(q)), write(q[1]));',
+  ],
 ];
 
 const OBJECTS: readonly (readonly [string, string])[] = [
@@ -63,14 +90,17 @@ const OBJECTS: readonly (readonly [string, string])[] = [
     'a held choice that gives back another object',
     'const a = new A(); const b = new A(); let g: (a: A) => A = one; if (n > 3.) { g = also; } return read(g(b), write(a));',
   ],
+  [
+    'an element five steps away',
+    'const t = new Outer(); return read(five(t, 0), write(t.d.z[1].q[0]));',
+  ],
+  [
+    'an element nine steps away that no argument writes',
+    'const x = new Far(); return read(nine(x), write(x.u[0].t[1].d.z[1].q[0]));',
+  ],
 ];
 
 const UNSURE: readonly (readonly [string, string, string])[] = [
-  [
-    'at an index of the caller that changes',
-    'read(same(q)[i], write(q[0]))',
-    'const q: array<A, 2> = [new A(), new A()]; q[1].v = 2.; let i = 0; if (n > 1.) { i = 1; }',
-  ],
   [
     'at an index that the function computes',
     'read(atNext(q, 0), write(q[1]))',
@@ -106,6 +136,19 @@ const UNSURE: readonly (readonly [string, string, string])[] = [
     'read(g(a), write(a))',
     'const a = new A(); let g: (a: A) => A = one; if (n > 3.) { g = also; }',
   ],
+  ['at an index that a later argument changes', 'read(at(q, ix), write(q[next()]))', TWO],
+  ['that an inner argument replaces', 'read(through(q[0], put(q)), write(q[0]))', TWO],
+  [
+    'of a call that an inner argument replaces',
+    'read(through(same(q)[0], put(q)), write(q[0]))',
+    TWO,
+  ],
+  [
+    'of an array that an inner argument replaces',
+    'read(kept(b.q, renew(b))[0], write(b.q[0]))',
+    'const b = new Box();',
+  ],
+  ['nine steps away', 'read(nine(x), write(x.u[1].t[1].d.z[1].q[0]))', 'const x = new Far();'],
 ];
 
 const unsure = (call: string): string =>

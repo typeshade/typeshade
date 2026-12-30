@@ -3,12 +3,12 @@ import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { isCopy } from '../copied-value.js';
 import {
   armsOf,
-  isFixed,
   partIn,
   pathAtCall,
   pathText,
   stepOutOf,
   type GivenPath,
+  type GivenStep,
 } from './given-steps.js';
 import {
   isBuiltAround,
@@ -32,7 +32,7 @@ interface PartGiven {
 
 type GivenBack = ReadonlyMap<string, PartGiven | undefined>;
 
-const LONGEST_PATH = 4;
+const LONGEST_PATH = 8;
 const OTHER = 'other';
 const NOTHING_KNOWN: GivenBack = new Map([[OTHER, undefined]]);
 
@@ -125,7 +125,8 @@ class GivenBackTable {
     const seen = new Set<string>();
     const add = (g: PartGiven): void => void out.set(partKey(g), g);
     const follow = (e: Expr, path: GivenPath, isBuiltInto: boolean): void => {
-      if (isCopy(e) || path.length > LONGEST_PATH) out.set(OTHER, undefined);
+      if (isCopy(e)) out.set(OTHER, undefined);
+      else if (path.length > LONGEST_PATH) follow(e, path.slice(0, LONGEST_PATH), true);
       else if (e.op === 'member') follow(e.base, [e, ...path], isBuiltInto);
       else if (e.op === 'index') follow(e.base, [stepOutOf(e, f, changed), ...path], isBuiltInto);
       else if (e.op === 'select' || e.op === 'matchExpr')
@@ -255,11 +256,17 @@ export interface OnePlace {
   readonly runOn: (object: Expr, run: (call: Expr) => void) => Expr;
 }
 
-function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): OnePlace | undefined {
+type IsKnown = (step: GivenStep) => boolean;
+
+function onePlaceInSlots(
+  union: Extract<Expr, { op: 'construct' }>,
+  fn: Fn,
+  isKnown: IsKnown,
+): OnePlace | undefined {
   const [slot, ...others] = objectSlotsOf(union).filter((s) => !isConstant(s));
   if (slot === undefined || others.length > 0) return undefined;
   if (!union.args.every((arg) => arg === slot || isConstant(arg))) return undefined;
-  const inner = onePlaceGivenBy(slot, fn);
+  const inner = onePlaceGivenBy(slot, fn, isKnown);
   return (
     inner && {
       place: inner.place,
@@ -271,13 +278,13 @@ function onePlaceInSlots(union: Extract<Expr, { op: 'construct' }>, fn: Fn): One
   );
 }
 
-export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
+export function onePlaceGivenBy(e: Expr, fn: Fn, isKnown: IsKnown): OnePlace | undefined {
   if (isCopy(e)) return undefined;
   if (isPlace(e))
     return valuesOfTemp(e, fn) === undefined ? { place: e, runOn: (object) => object } : undefined;
-  if (isBuiltUnion(e)) return onePlaceInSlots(e, fn);
-  if (e.op === 'member' || (e.op === 'index' && isFixed(e))) {
-    const base = onePlaceGivenBy(e.base, fn);
+  if (isBuiltUnion(e)) return onePlaceInSlots(e, fn, isKnown);
+  if (e.op === 'member' || (e.op === 'index' && isKnown(e))) {
+    const base = onePlaceGivenBy(e.base, fn, isKnown);
     return base && { ...base, runOn: (object, run) => ({ ...e, base: base.runOn(object, run) }) };
   }
   if (e.op !== 'call') return undefined;
@@ -285,8 +292,8 @@ export function onePlaceGivenBy(e: Expr, fn: Fn): OnePlace | undefined {
   const [only] = given;
   if (only === undefined || only.isBuiltInto || given.length > 1) return undefined;
   const path = pathThrough(only, [], e, fn.byName);
-  if (!path.every(isFixed)) return undefined;
-  const inner = onePlaceGivenBy(argumentOf(e, only), fn);
+  if (!path.every(isKnown)) return undefined;
+  const inner = onePlaceGivenBy(argumentOf(e, only), fn, isKnown);
   return (
     inner && {
       place: inner.place,
