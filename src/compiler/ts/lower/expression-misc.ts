@@ -8,7 +8,6 @@ import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
-import { readonlyClassUpcast } from '../class-upcasts.js';
 import {
   functionContextOf,
   isCallOrNew,
@@ -39,7 +38,7 @@ import {
   optionalInner,
 } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
-import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
+import { lowerOptionalInitializer } from './optional-values.js';
 import { handedShapeOf } from './expression-misc/handed-shape.js';
 import { takingAll, takesAnObject } from './expression-misc/taking-all.js';
 import {
@@ -55,6 +54,8 @@ import {
   optionalForDefault,
   reachesDefault,
   type Filling,
+  refusesAbsent,
+  upcastArgument,
   valueOrDefault,
   writtenDefault,
 } from './optional-arguments.js';
@@ -263,10 +264,9 @@ export function lowerUserCall(
     const argNode = written[i - leading.length]!;
     const want = decl.params[i]!.type;
     args[i] = retargetIntLitCtx(args[i]!, argNode, want);
-    args[i] = readonlyClassUpcast(args[i]!, want, argNode, scope, sourceFile);
+    args[i] = upcastArgument(args[i]!, want, argNode, scope, sourceFile);
     args[i] = reportIntLitRange(args[i]!, argNode, want, sourceFile, diagnostics) ?? args[i]!;
-    if (!isOptional(want) && refuseOptionalUse(args[i], argNode, sourceFile, diagnostics))
-      return undefined;
+    if (refusesAbsent(decl, i, args[i]!, argNode, sourceFile, diagnostics)) return undefined;
     if (typeKey(args[i]!.type) !== typeKey(decl.params[i]!.type)) {
       const got = args[i]!.type;
       const note = scope.inheritanceNote(want, got);

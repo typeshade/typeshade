@@ -12,7 +12,7 @@ import {
   type NamedTable,
 } from './text-cells.js';
 
-const NO_SOURCE_LINE = 'no source line known';
+export const NO_SOURCE_LINE = 'no source line known';
 const MOST_SHOWN = 8;
 
 function shareOf(characters: number, all: number): string {

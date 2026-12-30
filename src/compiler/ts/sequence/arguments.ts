@@ -3,6 +3,7 @@ import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
+import { unionMembers } from '../union/registry.js';
 import { optionalInner } from '../optional.js';
 import {
   hiddenPlacesGivenBy,
@@ -20,6 +21,7 @@ import {
 } from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
+import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
 import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
@@ -30,9 +32,6 @@ export interface Child {
   readonly givenBack?: OnePlace;
 }
 
-const isConstant = (e: Expr): boolean =>
-  e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
-
 export const isTheSameLater = (e: Expr): boolean =>
   e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
 
@@ -42,12 +41,31 @@ interface Objects {
   readonly fromCall?: boolean;
 }
 
+const isSlotOfUnion = (e: Expr): boolean =>
+  e.op === 'member' && unionMembers(e.base.type) !== undefined && isPlace(e);
+
+const objectInSlot = (slot: Expr, fn: Fn, asksCalls: boolean): Objects =>
+  isReference(slot.type)
+    ? objectsIn(slot, fn, asksCalls)
+    : { places: [], settled: isConstant(slot) || isSlotOfUnion(slot) };
+
 function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
-  if (isPlace(e)) return { places: [e], settled: true };
+  if (isPlace(e)) {
+    if (valuesOfTemp(e, fn) === undefined) return { places: [e], settled: true };
+    return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
+  }
   if (isConstant(e)) return { places: [], settled: true };
   if (e.op === 'construct' && optionalInner(e.type) !== undefined)
     return objectsIn(e.args[0]!, fn, asksCalls);
+  if (isBuiltUnion(e)) {
+    const slots = slotsOf(e).map((slot) => objectInSlot(slot, fn, asksCalls));
+    return {
+      places: slots.flatMap((o) => o.places),
+      fromCall: slots.some((o) => o.fromCall === true),
+      settled: slots.some((o) => o.places.length > 0) && slots.every((o) => o.settled),
+    };
+  }
   if (e.op !== 'select')
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   const arms = [e.ifTrue, e.ifFalse];

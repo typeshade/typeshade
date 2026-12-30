@@ -22,6 +22,7 @@ export interface HeldValues<T> {
 
 export function heldValues<T>(): HeldValues<T> {
   const files = fileRunTable<Holders<T>>();
+  let holdersAsked = 0;
   const holdersOf = (sourceFile: SourceFile): Holders<T> => {
     let holders = files.get(sourceFile);
     if (holders === undefined)
@@ -34,6 +35,7 @@ export function heldValues<T>(): HeldValues<T> {
   return {
     of(sourceFile, key, read) {
       const holders = holdersOf(sourceFile);
+      holdersAsked++;
       let holder = holders.byKey.get(key);
       if (holder === undefined) {
         holders.byKey.set(
@@ -51,8 +53,11 @@ export function heldValues<T>(): HeldValues<T> {
       return (key) => {
         const answer = known.get(key);
         if (answer !== undefined) return answer;
+        const askedBefore = holdersAsked;
         const now = read(key);
-        if (holdersOf(key.getSourceFile()).reading === undefined) known.set(key, now);
+        const readsNoHolder = holdersAsked === askedBefore;
+        if (readsNoHolder || holdersOf(key.getSourceFile()).reading === undefined)
+          known.set(key, now);
         return now;
       };
     },

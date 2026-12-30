@@ -6,6 +6,7 @@ import type {
   ModuleCost,
   TargetReport,
 } from '../../core/explain/explain.js';
+import { ownerFor } from '../../core/explain/explain.js';
 import type { OperationCount, Operations } from '../../core/explain/operations.js';
 import type { LoopForm } from '../../core/explain/loop-forms.js';
 import { placeOf } from '../../core/explain/origins.js';
@@ -13,6 +14,8 @@ import type { FuncDecl } from '../../core/ir/index.js';
 import type { NameOf } from './names.js';
 
 export interface LoopRow extends Place {
+  readonly inFunction: number | null;
+  readonly depth: number;
   readonly alsoAt: readonly Place[];
   readonly byCompiler: boolean;
   readonly turns: number | null;
@@ -141,6 +144,8 @@ export function fileRecord(
   });
   const loopRow = (l: LoopCost): LoopRow => ({
     ...at(l.at[0]!),
+    inFunction: l.inFunction === undefined ? null : idOf(ownerFor(l.inFunction)),
+    depth: l.depth,
     alsoAt: l.at.slice(1).map(at),
     byCompiler: l.byCompiler,
     turns: l.turns.value,
@@ -163,23 +168,24 @@ export function fileRecord(
     callSitesInlined: f.callSitesInlined,
     operations: operations(f.operations),
   });
-  const target = (t: TargetReport): TargetRecord =>
-    'loops' in t
-      ? {
-          characters: t.characters,
-          noSourceLine: t.noSourceLine,
-          textureReads: {
-            atLeast: t.textureReads.atLeast,
-            atMost: t.textureReads.atMost.value,
-            unknown: t.textureReads.atMost.unknown.map(at),
-            includes: t.textureReads.includes,
-          },
-          loops: t.loops.map(loopRow),
-          functions: t.functions.map(functionRow),
-          operations: operations(t.operations),
-          noSourceLineOperations: operations(t.noSourceLineOperations),
-        }
-      : t;
+  const target = (t: TargetReport): TargetRecord => {
+    if (!('loops' in t)) return t;
+    const functions = t.functions.map(functionRow);
+    return {
+      characters: t.characters,
+      noSourceLine: t.noSourceLine,
+      textureReads: {
+        atLeast: t.textureReads.atLeast,
+        atMost: t.textureReads.atMost.value,
+        unknown: t.textureReads.atMost.unknown.map(at),
+        includes: t.textureReads.includes,
+      },
+      loops: t.loops.map(loopRow),
+      functions,
+      operations: operations(t.operations),
+      noSourceLineOperations: operations(t.noSourceLineOperations),
+    };
+  };
   const notYet: NotReported[] = [];
   const entries = cost.entries.map((e): EntryRecord => {
     const id = idOf(e.owner);

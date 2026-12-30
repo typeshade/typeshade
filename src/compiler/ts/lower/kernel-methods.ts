@@ -17,6 +17,7 @@ import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { untilItDecides } from './array-methods/first-decision.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
+import { readsHiddenName } from './kernel-hidden-names.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
@@ -77,7 +78,7 @@ export function inlineKernelMethods(
     taken.add(name);
     return name;
   };
-  return block(body, new Set(), { fresh, gaps, names, inlining });
+  return block(body, new Set(), { fresh, gaps, names, inlining, params: new Set(params) });
 }
 
 interface Ctx {
@@ -85,6 +86,7 @@ interface Ctx {
   readonly gaps: KernelInlineGap[];
   readonly names: Map<string, string>;
   readonly inlining: Inlining;
+  readonly params: ReadonlySet<string>;
   readonly scope?: InlinedScope | undefined;
   readonly site?: SourceSpan | undefined;
 }
@@ -304,9 +306,10 @@ function written(
   const body = lead.map(stmt);
   const handed = new Set(callbacks);
   if (KERNEL_LOOPS.has(fn))
-    for (const c of calledIn(fn.body)) {
-      handed.add(c);
-      WRITTEN_IN.add(c);
+    for (const callback of calledIn(fn.body)) {
+      if (readsHiddenName(callback, c.params)) continue;
+      handed.add(callback);
+      WRITTEN_IN.add(callback);
     }
   before.push(...block(body, handed, within));
   const tailWaits = last !== undefined && clash(unitOfLast(fn.body));
