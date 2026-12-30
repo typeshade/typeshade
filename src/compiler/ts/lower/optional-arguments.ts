@@ -140,7 +140,6 @@ export interface Filling {
   readonly index: number;
   readonly arg: Expression;
   readonly value?: Expr | undefined;
-  readonly later: readonly Expression[];
   readonly shown: string;
   readonly scope: LoweringScope;
   readonly sourceFile: SourceFile;

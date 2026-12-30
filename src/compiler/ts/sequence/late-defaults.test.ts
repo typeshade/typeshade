@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { bothHalves } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
@@ -159,8 +160,7 @@ describe('an object beside the defaults of a call', () => {
   });
 });
 
-describe('the defaults of a call that passes an object', () => {
-  const MODEL = `"use typeshade";
+const MODEL = `"use typeshade";
 interface N { x: f32; y: f32; }
 let gn: N = { x: 1., y: 2. };
 let g: f32 = 0.;
@@ -173,8 +173,16 @@ function pick(k: f32, a: N, b: N): N { return k > 0. ? a : b; }
 function rw(o: N, a: f32 = g, b: f32 = 1.): f32 { return o.x + a * 10. + b * 100.; }
 function wr(a: f32 = wn(3.), o: N, b: f32 = rp(7.)): f32 { return o.x + a * 10. + b * 100.; }
 function rn(a: f32 = rp(7.), b: f32 = wn(3.), o: N): f32 { return o.x + a * 10. + b * 100.; }
+function rr(v: f32): N { gn = { x: v, y: v }; return gn; }
+function last(k: f32, o: N): N { return o; }
+function nd(a: f32 = wn(3.), o: N): f32 { return o.x + a; }
+function plain(a: f32 = rp(2.), z: f32 = 1.): f32 { return a * 10. + z * 100.; }
+function ro(o: N, v: f32): f32 { return o.x + v * 10.; }
+function od(o: N = same(gn), a: f32 = wn(3.), z: f32 = 1.): f32 { return o.x + a * 10. + z * 100.; }
 class M { k: f32 = 2.; m(a: f32 = g, b: f32 = 1.): f32 { return this.k + a * 10. + b * 100.; } }
 `;
+
+describe('the defaults of a call that passes an object', () => {
   it.each([
     ['are read after a later argument', 'return rw(gn, o, sg(2.));', 221, 211],
     ['are read after it beside undefined', 'return rw(gn, undefined, sg(2.));', 221, 221],
@@ -196,5 +204,29 @@ class M { k: f32 = 2.; m(a: f32 = g, b: f32 = 1.): f32 { return this.k + a * 10.
       expect(typescriptValue(source, 't', [x])).toBe(want);
       takesAsTypeScript(source, 't', [x], want);
     }
+  });
+});
+
+describe('a write that reaches the object of an argument', () => {
+  const at = (body: string): string =>
+    `${MODEL}export function t(x: f32): f32 { gn = { x: 1., y: 2. }; const none: N | undefined = x > 9. ? gn : undefined; ${body} }\n`;
+  it.each([
+    ['comes after the call that replaced it and gives back the new one', 'ro(rr(5.), wn(1.))'],
+    ['does so through a second function', 'ro(last(rp(5.), gn), wn(1.))'],
+    ['is a default that runs after it', 'nd(undefined, rr(8.))'],
+    ['comes before a default of a nested call replaces it', 'ro(gn, plain(undefined, wn(1.)))'],
+    ['is a default after the default that a call gives', 'od(none, undefined, 1.)'],
+  ])('is not lost with no word: it %s', (_, call) => {
+    const source = at(`return ${call};`);
+    const { result, editor } = bothHalves(source);
+    const said = result.diagnostics.map((d) => [d.code, d.message.split(' passes ')[0]]);
+    expect(said).toEqual([['TS8099', `"${call}"`]]);
+    expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
+  });
+
+  it('is seen where the nested call writes first and the write is over at the replacement', () => {
+    const source = at('return ro(gn, plain(undefined, 4.));');
+    expect(typescriptValue(source, 't', [3])).toBe(4201);
+    takesAsTypeScript(source, 't', [3], 4201);
   });
 });

@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { i32T } from '../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -188,6 +189,20 @@ export function settledForm(expr: Expr, run: readonly Expr[], fn: Fn): Child | u
   return givenBack && { expr, givenBack };
 }
 
+const NO_OBJECT: Expr = { op: 'lit', type: i32T, value: 0 };
+
+function isTakenFirst(e: Expr, object: Expr, fn: Fn): boolean {
+  if (isPlace(e)) return true;
+  if (e.op !== 'call') return false;
+  if (objectsGivenBy({ ...e, args: e.args.map(() => NO_OBJECT) }, fn).length > 0) return false;
+  return e.args.every((arg, i) => {
+    if (objectsGivenBy(arg, fn).length === 0) return true;
+    const run = e.args.slice(0, i + 1);
+    const fate = fn.objects.fateOf(object, run, fn.self, waitingStatements(fn));
+    return !fate.endsWith('replaced') && isTakenFirst(arg, object, fn);
+  });
+}
+
 export function objectBefore(
   expr: Expr,
   later: readonly Expr[],
@@ -207,7 +222,9 @@ export function objectBefore(
   const ownFates = settled ? [] : places.map((o) => fn.objects.fateOf(o, [expr], fn.self, waiting));
   const fates = runs
     ? places.map((o, i) =>
-        ownFates[i] === 'surely replaced' ? 'kept' : fn.objects.fateOf(o, later, fn.self, waiting),
+        ownFates[i] === 'surely replaced' && isTakenFirst(expr, o, fn)
+          ? 'kept'
+          : fn.objects.fateOf(o, later, fn.self, waiting),
       )
     : [];
   const written = fates.some((fate) => fate.startsWith('changed'));
@@ -235,3 +252,5 @@ export function argumentAt(call: Call, i: number, later: readonly Expr[], fn: Fn
 
 export const partBefore = (call: Call, part: Expr, later: readonly Expr[], fn: Fn): Child =>
   objectBefore(part, later, fn, (reason) => refuseLostObject(call, fn, reason));
+
+export const refuseUnsure = (call: Call, fn: Fn): void => refuseLostObject(call, fn, readsUnsure);

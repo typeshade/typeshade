@@ -5,6 +5,7 @@ import {
   argumentAt,
   isOfTheCaller,
   mayGiveBack,
+  refuseUnsure,
   partBefore,
   settledForm,
   type Child,
@@ -103,6 +104,7 @@ export function argumentsOf(call: Call, fn: Fn): Child[] {
         partBefore(call, part, [...given, ...others.map(mayRun)], fn),
         partBefore(call, own, lastDefaults.map(mayRun), fn),
       ];
+      if (parts.some((p) => p.givenBack !== undefined)) refuseUnsure(call, fn);
       return { expr, place: parts.every((p) => p.place === true) };
     }
     const held = heldArgument(call, i, { given, defaults }, fn);

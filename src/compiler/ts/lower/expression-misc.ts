@@ -150,7 +150,6 @@ export function lowerUserCall(
     decl,
     index: at,
     arg,
-    later: written.slice(at - leading.length + 1),
     shown,
     scope,
     sourceFile,
