@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { i32T } from '../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -11,6 +12,7 @@ import {
   onePlaceGivenBy,
   type OnePlace,
 } from './given-back.js';
+import { hasLateDefault } from './late-defaults.js';
 import { isSteadyStep } from './given-steps.js';
 import { isReadAtCall } from './moved.js';
 import {
@@ -21,9 +23,9 @@ import {
   writtenAfterIt,
 } from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
-import { pendingIn, waitingStatements } from './pending.js';
+import { waitingStatements } from './pending.js';
 import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
-import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -31,6 +33,8 @@ export interface Child {
   readonly live?: boolean;
   readonly keptObject?: boolean;
   readonly givenBack?: OnePlace;
+  readonly heldUntil?: Expr | 'the call';
+  readonly isLiveUnless?: Expr;
 }
 
 export const isTheSameLater = (e: Expr): boolean =>
@@ -53,7 +57,8 @@ const objectInSlot = (slot: Expr, fn: Fn, asksCalls: boolean): Objects =>
 function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) {
-    if (valuesOfTemp(e, fn) === undefined) return { places: [e], settled: true };
+    if (valuesOfTemp(e, fn) === undefined)
+      return { places: [e], settled: !readsAnOldObject(e, fn) };
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   }
   if (isConstant(e)) return { places: [], settled: true };
@@ -71,11 +76,10 @@ function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   const arms = [e.ifTrue, e.ifFalse];
   const inside = arms.map((arm) => objectsIn(arm, fn, asksCalls));
-  const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
   return {
     places: inside.flatMap((o) => o.places),
     fromCall: inside.some((o) => o.fromCall === true),
-    settled: !runs && !isOrderedSelect(e) && inside.every((o) => o.settled),
+    settled: !isOrderedSelect(e) && inside.every((o) => o.settled),
   };
 }
 
@@ -84,6 +88,8 @@ const readsBefore =
   `from before, with what was written into it, which is not supported yet. To read the new ` +
   `object, take the later argument in a const on a line of its own first. To read the object ` +
   `as it was, pass a copy of it.`;
+
+const defaultIsLater = ` A default that the call takes counts as a later argument: write its value in a const, and pass that.`;
 
 const readsLeft =
   `an index that finds it may put another one in its place, and a later argument may write into ` +
@@ -109,7 +115,10 @@ const writesUnsure =
 function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
-  const message = `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` + reason;
+  const message =
+    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` +
+    reason +
+    (hasLateDefault(call.args) ? defaultIsLater : '');
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(
@@ -124,7 +133,7 @@ const rootOf = (e: Expr): string | undefined =>
       ? e.name
       : undefined;
 
-function isOfTheCaller(object: Expr, fn: Fn): boolean {
+export function isOfTheCaller(object: Expr, fn: Fn): boolean {
   const root = rootOf(object);
   const params = new Set(fn.self.params.map((p) => p.name));
   return fn.self.body.some(
@@ -137,7 +146,7 @@ function isOfTheCaller(object: Expr, fn: Fn): boolean {
   );
 }
 
-function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
+export function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
   const callee = fn.byName.get(call.fn);
   if (callee?.ret === undefined || !isReference(callee.ret)) return false;
   const { name } = callee.params[i]!;
@@ -180,6 +189,26 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
 const heldIn = (e: Expr): Expr =>
   e.op === 'construct' && optionalInner(e.type) !== undefined ? heldIn(e.args[0]!) : e;
 
+export function settledForm(expr: Expr, run: readonly Expr[], fn: Fn): Child | undefined {
+  if (objectsIn(expr, fn, true).settled) return { expr, place: true };
+  const givenBack = onePlaceGivenBy(expr, fn, (step) => isSteadyStep(step, [expr, ...run], fn));
+  return givenBack && { expr, givenBack };
+}
+
+const NO_OBJECT: Expr = { op: 'lit', type: i32T, value: 0 };
+
+function isTakenFirst(e: Expr, object: Expr, fn: Fn): boolean {
+  if (isPlace(e)) return true;
+  if (e.op !== 'call') return false;
+  if (objectsGivenBy({ ...e, args: e.args.map(() => NO_OBJECT) }, fn).length > 0) return false;
+  return e.args.every((arg, i) => {
+    if (objectsGivenBy(arg, fn).length === 0) return true;
+    const run = e.args.slice(0, i + 1);
+    const fate = fn.objects.fateOf(object, run, fn.self, waitingStatements(fn));
+    return !fate.endsWith('replaced') && isTakenFirst(arg, object, fn);
+  });
+}
+
 export function objectBefore(
   expr: Expr,
   later: readonly Expr[],
@@ -196,12 +225,17 @@ export function objectBefore(
   }
   const { places, settled, fromCall } = objectsIn(expr, fn, runs);
   const waiting = runs ? waitingStatements(fn) : new Map();
-  const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
+  const ownFates = settled ? [] : places.map((o) => fn.objects.fateOf(o, [expr], fn.self, waiting));
+  const fates = runs
+    ? places.map((o, i) =>
+        ownFates[i] === 'surely replaced' && isTakenFirst(expr, o, fn)
+          ? 'kept'
+          : fn.objects.fateOf(o, later, fn.self, waiting),
+      )
+    : [];
   const written = fates.some((fate) => fate.startsWith('changed'));
   const replaced = fates.some((fate) => fate.endsWith('replaced'));
-  const isLeft =
-    !settled &&
-    places.some((o) => fn.objects.fateOf(o, [expr], fn.self, waiting).endsWith('replaced'));
+  const isLeft = ownFates.some((fate) => fate.endsWith('replaced'));
   const run = [expr, ...later];
   const givenBack =
     written && !replaced && !settled && !isLeft
@@ -214,12 +248,15 @@ export function objectBefore(
   return { expr, place: settled && !replaced };
 }
 
-export function argumentsOf(call: Call, fn: Fn): Child[] {
-  return call.args.map((expr, i) => {
-    const later = call.args.slice(i + 1);
-    if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
-    if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
-    if (!fn.byName.has(call.fn)) return { expr };
-    return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
-  });
+export function argumentAt(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
+  const expr = call.args[i]!;
+  if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
+  if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
+  if (!fn.byName.has(call.fn)) return { expr };
+  return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
 }
+
+export const partBefore = (call: Call, part: Expr, later: readonly Expr[], fn: Fn): Child =>
+  objectBefore(part, later, fn, (reason) => refuseLostObject(call, fn, reason));
+
+export const refuseUnsure = (call: Call, fn: Fn): void => refuseLostObject(call, fn, readsUnsure);

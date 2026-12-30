@@ -15,6 +15,7 @@ import { keepsAbsent } from '../../binding-model.js';
 import { absentLiteral, isOptional, optionalAbsence, type Absence } from '../../optional.js';
 import { peeking } from '../peek.js';
 import { mayTakeAbsent } from './asks.js';
+import { functionStateOf } from './function-state.js';
 import { lowerOptionalOperand, staleField } from './operands.js';
 
 const ANY_ABSENCE = 3;
@@ -40,7 +41,7 @@ function maskOf(node: Expression, sourceFile: SourceFile, scope: LoweringScope):
   const isCleared = mayTakeAbsent(e, sourceFile);
   if (read === undefined) return isCleared ? ANY_ABSENCE : 0;
   const own = optionalAbsence(read.type) ?? 0;
-  if (!isCleared) return own;
+  if (!isCleared) return own || functionStateOf(read);
   if (hasOptionalLink(e)) return own | 1;
   const isPlace = isIdentifier(e) || isPropertyAccessExpression(e);
   const holder = isPlace ? staleField(read, e, sourceFile) : undefined;

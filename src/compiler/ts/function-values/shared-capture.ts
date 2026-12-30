@@ -30,7 +30,8 @@ import {
   type Holder,
   type SharedCapture,
 } from './cells/requests.js';
-import { cellableKinds, isValueType, holdsItself } from './captured.js';
+import { cellableKinds, holdsItself } from './captured.js';
+import { isValueType } from '../object-type.js';
 import type { CaptureSlot } from './state.js';
 
 export function counterLoopOf(key: Node): ForStatement | undefined {

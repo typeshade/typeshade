@@ -21,7 +21,7 @@ import { refuseWithoutInstance } from './generic-without-instance.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { refuseCopiedPlaces } from '../function-values/copied-places.js';
-import { isObjectType } from '../new-object.js';
+import { isObjectType } from '../object-type.js';
 import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
 import { pushDiag } from './push-diag.js';
@@ -150,7 +150,6 @@ export function lowerUserCall(
     decl,
     index: at,
     arg,
-    later: written.slice(at - leading.length + 1),
     shown,
     scope,
     sourceFile,

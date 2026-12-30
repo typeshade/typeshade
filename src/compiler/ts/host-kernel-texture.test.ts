@@ -216,3 +216,49 @@ export function seed(dst: texture_storage_2d<"rgba8unorm", "write">, w: u32, h: 
     }
   });
 });
+
+describe('the row width that a loop stores a texture at', () => {
+  const RW = 'texture_storage_2d<"r32float", "read_write">';
+  const source = (body: string): string => `"use typeshade";
+function put(t: ${RW}, i: u32, w: u32): f32 { textureStore(t, vec2u(i % w, i / w), vec4(5.)); return 1.; }
+function deep(t: ${RW}, i: u32, w: u32): f32 { const half = w / 2; const all = half * 2; return put(t, i, all); }
+export function k(out: array<f32>, t: ${RW}, n: i32): void {
+  for (let i: u32 = 0; i < 4; i++) { ${body} }
+}
+`;
+  const stores = async (text: string): Promise<{ out: number[]; texels: number[] }> => {
+    const { createDevice } = await import('../../runtime/device.js');
+    const device = await createDevice({ prefer: ['cpu'] });
+    const t = device.texture({ size: [2, 2], format: 'r32float', storage: true });
+    const out = new Float32Array([2, 2, 2, 2]);
+    const module = await load(text);
+    await (module['k'] as (...args: unknown[]) => Promise<void>)(out, t, 4);
+    const bytes = (await t.read()) as Uint8Array;
+    await device.dispose();
+    const texels = new Float32Array(bytes.slice().buffer);
+    return { out: [...out], texels: [...texels] };
+  };
+
+  it.each([
+    [
+      'a const of the body',
+      'const w = u32(n) / 2; textureStore(t, vec2u(i % w, i / w), vec4(5.)); out[i] = 1.;',
+    ],
+    [
+      'a const that a function takes',
+      'const all = u32(n); const w = all / 2; out[i] = put(t, i, w);',
+    ],
+    ['a const of a function', 'const w = u32(n) / 2; out[i] = deep(t, i, w);'],
+  ])('is worked out before the loop from %s', async (_, body) => {
+    expect(kernelOf(face(source(body)), 'k').noGpu).toBeUndefined();
+    expect(await stores(source(body))).toEqual({ out: [1, 1, 1, 1], texels: [5, 5, 5, 5] });
+  });
+
+  it('keeps the function on the CPU where an element gives it', async () => {
+    const text = source('put(t, i, u32(out[0]));');
+    expect(kernelOf(face(text), 'k').noGpu).toBe(
+      'the row width loop 1 stores "t" at reads an element of "out"',
+    );
+    expect(await stores(text)).toEqual({ out: [2, 2, 2, 2], texels: [5, 5, 5, 5] });
+  });
+});

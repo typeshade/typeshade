@@ -11188,7 +11188,9 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R4: an array it writes is read only at an index it writes, a texture it stores into is loaded
   only at a coordinate it stores at, a combined variable is not read, an array it pushes onto
   is not read at all, its `.length` and the value `push` returns included, and a `Map` or a `Set`
-  it adds to is not read (`has`, `get`, `size`);
+  it adds to is not read (`has`, `get`, `size`). A function that the body calls reads no module
+  variable that the loop writes, and a texel that it loads or stores is held to the rule of a texel in
+  the body, with the arguments of the call in the place of its parameters (issue #2752);
 - R5: a function it calls writes no module variable and no binding;
 - R6: it has no barrier, no workgroup memory and no `console` call.
 
@@ -11210,7 +11212,9 @@ correct either way. The first sentence names the line and your names, and the se
 | R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
+| R4   | `This loop runs on the CPU because line 5 calls "seen", which reads "count", and the other iterations write it. Read it after the loop, or read one the loop does not write.` |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
+| R5   | `This loop runs on the CPU because line 5 calls "put", which may store into "t" at a texel the call does not tell. In "put", name the texture and the texel with const, or store in the loop.` |
 | R6   | `This loop runs on the CPU because line 5 calls console.log, whose lines would print in another order on the GPU. Log after the loop.`                                      |
 
 The editor shows the same warning. Only a kernel function's loops are candidates: a loop in an
@@ -13727,8 +13731,10 @@ The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the c
 
 An object has the identity a JavaScript object has (Rule 8.8, change 0142). An object is a
 struct, an instance of a class or an array, with a size or with none. A number, a `bool`, a
-vector and a matrix are values, as a JavaScript primitive is. The author writes no qualifier:
-`@inout` and `@out` are removed. Rule 7.2 records the other differences from JavaScript, and
+vector and a matrix are values, as a JavaScript primitive is. So are a union and an optional whose
+members are all values (`boolean | f32`, `vec2 | undefined`, Rule 7.10) and a function value: each
+name of one holds a value of its own. A union with an object as a member, `f32 | P`, follows the
+rules of an object. The author writes no qualifier: `@inout` and `@out` are removed. Rule 7.2 records the other differences from JavaScript, and
 they stay.
 
 **A function that writes its object parameter changes the caller's object.** A function of the
@@ -14841,7 +14847,8 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
 by a narrowing test. A union named in a union gives its members, so with `type A = K | f32` the type
-`A | C` is `K | f32 | C`. A value of a union goes into a union that holds each of its members, and
+`A | C` is `K | f32 | C`. `const q = h.r` of a union of values keeps its value when `h.r` is written
+later, as a number does (§70). A value of a union goes into a union that holds each of its members, and
 one that a test left with some members goes into the union of those. Key types follow §75 there: the
 literals need the same ids in both. `A | undefined` goes into `K | f32 | undefined`, and the other
 direction needs a test for the absent state first. `typeof` gives the word that JavaScript gives:
@@ -14892,8 +14899,8 @@ discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
 in its member alone: where the member may hold the key, `u.kind === 'a'` is refused, and `u
-instanceof C` comes first. So is any test of a discriminant whose getter writes a value or logs one,
-because the test does not run the getter.
+instanceof C` comes first. So is any test of a discriminant whose getter writes a value, logs one or
+calls a host function with no `@pure` mark (§79), because the test does not run the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

@@ -40,7 +40,7 @@ import { functionHeldBy, returnsThis as givesBackThis } from './class-names/meth
 import { fileFunctionNamed } from './file-function.js';
 import { functionsOfHeldCall } from './function-values/held-call-members.js';
 import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
-import { optionalInner } from './optional.js';
+import { isObjectType } from './object-type.js';
 import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
@@ -54,7 +54,7 @@ import {
   writeTargets,
   writesAnObject,
 } from './object-reference/places.js';
-import { hasEffect } from './lower/hoist-order.js';
+import { hasEffect, isLiteralNode } from './lower/hoist-order.js';
 import { readRunsAWrite } from './object-reference.js';
 import { mayReach } from './object-reference/members.js';
 import { nodeRunTable } from './source-file/run-state.js';
@@ -112,12 +112,6 @@ function isFieldOfHeldCall(x: PropertyAccessExpression, sourceFile: SourceFile):
 
 export const isAbsent = (e: Expression): boolean =>
   e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
-
-export function isObjectType(t: ShaderType): boolean {
-  const inner = optionalInner(t);
-  if (inner !== undefined) return isObjectType(inner);
-  return t.kind === 'struct' || (t.kind === 'array' && t.size !== undefined);
-}
 
 export function newObject(e: Expression, reader: Reader): boolean {
   const x = bare(e);
@@ -343,6 +337,12 @@ function onlyGivesBack(call: CallExpression): Expression | undefined {
   const callee = fileFunction(call);
   const at = callee === undefined ? undefined : returnsItsParameter(callee);
   if (at === undefined || mayHaveEffect(callee!.body!)) return undefined;
+  const mayRunItsDefault = (fallback: Expression | undefined, i: number): boolean => {
+    const given = call.arguments[i];
+    const isGiven = given !== undefined && isLiteralNode(bare(given));
+    return fallback !== undefined && !isGiven && mayHaveEffect(fallback);
+  };
+  if (callee!.parameters.some((p, i) => mayRunItsDefault(p.initializer, i))) return undefined;
   return call.arguments.some((a, i) => i !== at && mayHaveEffect(a))
     ? undefined
     : call.arguments[at];

@@ -5,6 +5,8 @@ import {
   edgeVersion,
   findEdge,
   isDirect3D11,
+  LOCAL_STATE,
+  NO_SIGN_IN_PROBE,
   powershell,
   profileOf,
   type EdgeVersion,
@@ -12,7 +14,7 @@ import {
 import { linkPage, readLink, type LinkResult } from './page.js';
 import { asAngleCompiles, readSlots, SLOTS_SCRIPT } from './slots.js';
 import type { RunResult, SystemHost } from './system.js';
-import type { DriverRecord } from '../../compiler/explain/report.js';
+import type { DriverRecord, HostRecord } from '../../compiler/explain/report.js';
 
 export const LIMIT_MS = 5 * 60_000;
 
@@ -22,6 +24,7 @@ export interface LinkedPair {
   readonly fragment: string;
   readonly linkedWith: string;
   readonly fullScreenReads: readonly string[];
+  readonly host?: HostRecord;
 }
 
 export interface Driver {
@@ -133,6 +136,8 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
     const { running, folder } = found;
     const profile = `${work}/profile`;
     const page = `${work}/link.html`;
+    system.makeFolder(profile);
+    host.writeFile(`${profile}/${LOCAL_STATE}`, NO_SIGN_IN_PROBE);
     host.writeFile(page, linkPage(pair.vertex, pair.fragment));
     host.stderr(asking(pair.entry, at, of));
     const ran = system.run({
@@ -141,8 +146,7 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
       limitMs: LIMIT_MS,
     });
     const unused =
-      ran.outcome !== 'not-started' &&
-      (host.kind(profile) !== 'directory' || host.list(profile).length === 0);
+      ran.outcome !== 'not-started' && host.list(profile).every((name) => name === LOCAL_STATE);
     if (unused && !noted) host.stderr(POLICY_NOTE);
     noted ||= unused;
     const link = ran.outcome === 'limit' ? undefined : readLink(ran.stdout);
@@ -155,6 +159,7 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
       browser: running === undefined ? null : `Edge ${running}`,
       renderer: link.renderer,
       linkedWith: pair.linkedWith,
+      ...(pair.host && { host: pair.host }),
       linkMilliseconds: Math.round(link.milliseconds),
       instructionSlots: count.instructionSlots,
       ...(count.notReported === undefined ? {} : { notReported: count.notReported }),

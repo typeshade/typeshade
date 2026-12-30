@@ -4,11 +4,13 @@ import {
   type FileResults,
 } from '../../compiler/results/record.js';
 import type { CheckDiagnostic } from '../../language-service/check.js';
+import type { HostText } from '../host/read-host.js';
 import { RESULTS_KIND } from './saved-results.js';
 
 export interface ResultsReport {
   readonly typeshade: string;
   readonly inputs: AuthorInputs;
+  readonly host?: HostText | undefined;
   readonly files: readonly FileResults[];
   readonly diagnostics: readonly CheckDiagnostic[];
 }

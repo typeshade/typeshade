@@ -4,6 +4,7 @@ import { isF64, isMat, isScalar } from '../../ir/types.js';
 import { eachExpr } from '../../ir/visit.js';
 import { callArgAccess, eachOperand, writesPlace } from '../access.js';
 import { isName, reads, sameExpr } from './expression-equality.js';
+import { texelsOf } from './callee-texels.js';
 import type { LoopReduction, Ctx, Write } from './types.js';
 import { rootName, walk, exprsOf } from './statement-walk.js';
 import { indicesOf } from './index-forms.js';
@@ -45,6 +46,11 @@ export function writesIn(body: readonly Stmt[], c: Ctx): Write[] {
           const root = rootName(a);
           if (root !== undefined) out.push({ target: a, root, at });
         });
+        for (const { place, isStore, coordinate } of texelsOf(x, c.byName)) {
+          const root = rootName(place);
+          if (isStore && root !== undefined)
+            out.push({ target: place, root, texel: coordinate, at });
+        }
       }),
     );
   });

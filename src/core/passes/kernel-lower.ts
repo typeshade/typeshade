@@ -20,6 +20,7 @@ import {
   notStorage,
 } from './kernel-lower/reductions.js';
 export { TRIP_WORDS } from './kernel-lower/reductions.js';
+import { readByWidth } from './kernel-lower/loop-eligibility.js';
 // Implements: Rule 8.22, a kernel function's accepted loops lowered to compute entries (docs/language-design.md; traced in reqs/).
 
 import type {
@@ -290,11 +291,9 @@ export function lowerKernel(
     if (v.ok)
       for (const w of v.writes) {
         if (w.kind !== 'texel' || !textureNames.has(w.name)) continue;
-        const reads = firstName([...prelude, { s: 'call', expr: w.width } as Stmt], textureNames);
-        if (reads !== undefined)
-          return {
-            noGpu: `the row width loop ${j + 1} stores "${w.name}" at reads the texture "${reads}"`,
-          };
+        const unknown = readByWidth(w.width, prelude, textureNames, arrays);
+        if (unknown !== undefined)
+          return { noGpu: `the row width loop ${j + 1} stores "${w.name}" at reads ${unknown}` };
         const width: FuncDecl = {
           name: made(`${f.name}__texel${j}_${texels.length}`),
           params: f.params,

@@ -2,7 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { targetRoot } from '../../../core/passes/effects.js';
 import { holdsUnit, movedTempOf, runsFirst, unitOf } from './moved.js';
-import { stmtWriteNames, stmtWrites, writesIn, type Fn } from './writes.js';
+import { effectsIn, runsOutOfOrder, stmtWriteNames, type Fn } from './writes.js';
 import { holdsLateStep } from './late-step.js';
 
 export interface Moved {
@@ -106,7 +106,7 @@ export const pendingInAll = (body: readonly Stmt[], fn: Fn): string[] =>
   body.flatMap((s) => pendingInStmt(s, fn));
 
 export const acts = (s: Stmt, fn: Fn): boolean =>
-  stmtWrites(s, fn) ||
+  runsOutOfOrder(s, fn) ||
   holdsUnit(s) ||
   pendingInStmt(s, fn).length > 0 ||
   holdsLateStep(s, fn.writes);
@@ -134,7 +134,7 @@ export function writesAfterEach(
 ): ReadonlySet<string>[] {
   const seen = new Set<string>();
   const own = inOrder.map((e) => {
-    const writes = new Set(writesIn(e, fn));
+    const writes = new Set(effectsIn(e, fn));
     runBy(pendingIn(e, fn), fn, seen, writes);
     return writes;
   });

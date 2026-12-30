@@ -4,6 +4,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { asCopy } from '../../copied-value.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { isObjectOrList } from '../../object-type.js';
 import { pushDiag } from '../push-diag.js';
 
 type Sized = Expr & { readonly type: ShaderType & { kind: 'array' } };
@@ -19,7 +20,7 @@ export function lowerSlice(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const elem = recv.type.elem;
-  if (elem.kind !== 'struct' && elem.kind !== 'array') return asCopy(recv);
+  if (!isObjectOrList(elem)) return asCopy(recv);
   const list = callee.expression.getText(sourceFile);
   pushDiag(
     diagnostics,

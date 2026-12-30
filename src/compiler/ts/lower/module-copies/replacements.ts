@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../../core/ir/visit.js';
-import { addPlaces, chainOf, isObject, type Place } from './place.js';
+import { isObjectOrList } from '../../object-type.js';
+import { addPlaces, chainOf, type Place } from './place.js';
 
 function mayLeave(s: Stmt): boolean {
   if (s.s === 'return' || s.s === 'discard') return true;
@@ -53,7 +54,7 @@ export class Replacements {
 
   private placeOf(target: Expr): Place[] {
     const { root, steps } = chainOf(target);
-    return root.op === 'varref' && isObject(target.type) && this.variables.has(root.name)
+    return root.op === 'varref' && isObjectOrList(target.type) && this.variables.has(root.name)
       ? [{ root: root.name, steps }]
       : [];
   }

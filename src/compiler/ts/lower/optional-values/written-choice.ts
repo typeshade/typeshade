@@ -18,7 +18,7 @@ import {
   isSatisfiesExpression,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { isObjectType } from '../../new-object.js';
+import { isObjectOrList, isObjectType } from '../../object-type.js';
 import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -92,7 +92,7 @@ const holdsAnObject = (up: Node): boolean =>
 type Reading = ShaderType | 'an object' | undefined;
 
 const isObject = (type: Reading): boolean =>
-  type === 'an object' || type?.kind === 'struct' || type?.kind === 'array';
+  type === 'an object' || (type !== undefined && isObjectOrList(type));
 
 function memberOf(type: Reading, name: string, scope: LoweringScope): Reading {
   if (type === 'an object') return type;

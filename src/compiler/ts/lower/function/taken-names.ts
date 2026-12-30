@@ -1,6 +1,7 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import { markRefused } from '../../semantic/refused-nodes.js';
 import { fileRunTable } from '../../source-file/run-state.js';
+import { isMadeFunction, type FunctionArgument } from '../../function-values/made-function.js';
 
 interface Names {
   has(name: string): boolean;
@@ -28,10 +29,10 @@ export function copyName(
   template: string,
   parts: readonly string[],
   copies: readonly Names[],
-  isTaken: (name: string) => boolean,
+  another: () => string,
 ): string {
   const base = parts.join('_');
-  return base === template && !copies.some((t) => t.has(base)) ? base : freeName(base, isTaken);
+  return base === template && !copies.some((t) => t.has(base)) ? base : another();
 }
 
 export const sharedNameSentence = (emitted: string, local: string): string =>
@@ -50,23 +51,41 @@ export function markDeclared(
 
 const keysOfNames = fileRunTable<Map<string, string>>();
 
+type IsTaken = (name: string) => boolean;
+
 interface FreeNames {
-  readonly freshName: (base: string) => string;
-  readonly builtName: (key: string, base: string) => string;
+  readonly builtName: (key: string, base: string, isBarred?: IsTaken) => string;
+  readonly copiedName: (key: string, parts: readonly string[]) => string;
+  readonly liftedName: (owner: Named, node: FunctionArgument, hint: string) => string;
+  readonly localName: (owner: string, decl: Node, base: string) => string;
 }
 
 export function freeNames(sourceFile: SourceFile, isTaken: (name: string) => boolean): FreeNames {
   const keyOf = keysOfNames.get(sourceFile) ?? new Map<string, string>();
   keysOfNames.set(sourceFile, keyOf);
   const isFree = (key: string, name: string): boolean =>
-    !isTaken(name) && (keyOf.get(name) ?? key) === key;
+    (keyOf.get(name) ?? key) === key && !isTaken(name);
+  const builtName = (key: string, base: string, isBarred: IsTaken = () => false): string => {
+    const isOpen = (name: string): boolean => isFree(key, name) && !isBarred(name);
+    const earlier = [...keyOf.keys()].find(isOpen);
+    const name = earlier ?? freeName(base, (n) => !isOpen(n));
+    keyOf.set(name, key);
+    return name;
+  };
   return {
-    freshName: (base) => freeName(base, isTaken),
-    builtName: (key, base) => {
-      const earlier = [...keyOf.keys()].find((name) => isFree(key, name));
-      const name = earlier ?? freeName(base, (n) => !isFree(key, n));
-      keyOf.set(name, key);
-      return name;
+    builtName,
+    copiedName: (key, parts) => {
+      const base = parts.filter((part) => part !== '').join('_');
+      return builtName(JSON.stringify(['copy', base, key]), base);
     },
+    liftedName: (owner, node, hint) => {
+      const [site, form] = isMadeFunction(node)
+        ? [node.site, node.parameters.length]
+        : [node, 'written'];
+      const key = ['lift', owner.name, site.pos, site.end, form, hint];
+      return builtName(JSON.stringify(key), `${owner.name}_${hint}`);
+    },
+    localName: (owner, decl, base) =>
+      builtName(JSON.stringify(['local', owner, decl.pos, decl.end]), base),
   };
 }

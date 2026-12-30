@@ -1,14 +1,14 @@
 // Verifies: Rule 7.5
 import { describe, expect, it } from 'bun:test';
-import { stageOf } from '../../../core/ir/index.js';
-import type { ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr } from '../../../core/ir/visit.js';
-import { bothTake } from '../../../testing/both-halves.js';
+import { stageOf } from '../ir/index.js';
+import type { ModuleDecl, Stmt } from '../ir/nodes.js';
+import { eachStmtExpr } from '../ir/visit.js';
+import { bothTake } from '../../testing/both-halves.js';
 import {
   agreesWithJavaScript,
   textureEntry,
   textureKernel,
-} from '../../../testing/texture-programs.js';
+} from '../../testing/texture-programs.js';
 
 function countedLoops(m: ModuleDecl): boolean[] {
   const found: boolean[] = [];
@@ -29,7 +29,7 @@ function wider(t: ${type}): u32 { return wide(t) + 1; }
 function use(t: ${type}, i: u32): f32 { ${
   type === SAMPLED
     ? 'return textureLoad(t, vec2u(i, 0), 0).x;'
-    : 'textureStore(t, vec2u(i, 0), vec4(1.)); return 1.;'
+    : 'textureStore(t, vec2u(i % 4, i / 4), vec4(1.)); return 1.;'
 } }
 export function f(out: array<f32>, t: ${type}): void {
   for (let i: u32 = 0; i < ${bound}; i++) { out[i] = ${value}; }

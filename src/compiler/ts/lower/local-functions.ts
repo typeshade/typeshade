@@ -87,7 +87,7 @@ export function declaredInFunction(decl: Node): boolean {
 
 export interface LocalNames {
   readonly refused: Set<string>;
-  readonly isTaken: (name: string) => boolean;
+  readonly localName: (owner: string, decl: Node, base: string) => string;
 }
 
 export function collectLocalFunctions(
@@ -106,11 +106,10 @@ export function collectLocalFunctions(
     if (decl.name === undefined || !isIdentifier(decl.name)) continue;
     const local = decl.name.text;
     const shown = ownerName === '' ? local : `${local}" in "${ownerName}`;
-    const name = unusedName(
-      localFnName(ownerName, local),
-      taken,
-      declaredInFunction(decl) ? names.isTaken : () => false,
-    );
+    const base = localFnName(ownerName, local);
+    const name = declaredInFunction(decl)
+      ? names.localName(ownerName, decl, base)
+      : unusedName(base, taken);
     const refuse = (): void => {
       names.refused.add(name);
     };
@@ -226,9 +225,9 @@ export function declarationsIn(body: Node): LocalFunctionDecl[] {
   return out;
 }
 
-function unusedName(base: string, taken: Set<string>, isTaken: (name: string) => boolean): string {
+function unusedName(base: string, taken: Set<string>): string {
   let name = base;
-  for (let n = 1; taken.has(name) || isTaken(name); n++) name = `${base}_${String(n)}`;
+  for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
   taken.add(name);
   return name;
 }

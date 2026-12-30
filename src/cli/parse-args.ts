@@ -12,6 +12,7 @@ interface ParsedArgs {
   readonly driver?: DriverName | undefined;
   readonly against?: string | undefined;
   readonly inputs?: string | undefined;
+  readonly host?: string | undefined;
   readonly agents?: boolean | undefined;
   readonly help: boolean;
   readonly version: boolean;
@@ -30,6 +31,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let driver: DriverName | undefined;
   let against: string | undefined;
   let inputs: string | undefined;
+  let hostFile: string | undefined;
   let help = false;
   let version = false;
   for (let i = 0; i < argv.length; i++) {
@@ -111,6 +113,20 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
           version,
           error: '--inputs needs the path of a JSON file of inputs.',
         };
+    } else if (arg === '--host' || arg.startsWith('--host=')) {
+      hostFile = arg === '--host' ? argv[++i] : arg.slice('--host='.length);
+      if (!hostFile)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: '--host needs the path of a "use typeshade" file of host functions.',
+        };
     } else if (arg === '--driver' || arg.startsWith('--driver=')) {
       const value = arg === '--driver' ? argv[++i] : arg.slice('--driver='.length);
       driver = DRIVERS.find((name) => name === value);
@@ -153,6 +169,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     driver,
     against,
     inputs,
+    host: hostFile,
     help,
     version,
   };
