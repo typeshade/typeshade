@@ -99,11 +99,14 @@ export function heldCallee(
   const said: TsCompilerDiagnostic[] = [];
   const read = (): Expr | undefined =>
     isPropertyAccessExpression(callee)
-      ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
+      ? lowerPropertyAccess(callee, sourceFile, scope, said, receiver)
       : scope.lower.expression(callee, sourceFile, scope, said);
   const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
   const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
-  if (isHeld(value)) return value;
+  if (isHeld(value)) {
+    diagnostics.push(...said);
+    return value;
+  }
   if (optionalFunction(value?.type)) {
     pushDiag(
       diagnostics,

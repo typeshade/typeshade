@@ -687,10 +687,8 @@ export function lowerSourceFunctions(
       ),
     );
     const made = instanceUsesOf(sourceFile, cf.struct.decl.name);
-    if (made.length > 0) {
-      for (const d of said.slice(saidBefore))
-        for (const use of [...made].reverse()) noteUse(d, use, sourceFile);
-    }
+    for (const d of said.slice(saidBefore))
+      for (const use of [...made].reverse()) noteUse(d, use, sourceFile);
     nodeByName.set(cf.stub.name, node);
     funcs.push(cf.stub);
     fillLifted(mine, sourceFile, said);
@@ -1309,6 +1307,7 @@ export function lowerSourceFunctions(
         ? cf.receiver
         : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
     const said = declared.running ?? saidFor(cf);
+    const saidBefore = said.length;
     handedIn.set(stub, new Map(handedTargets(targets)));
     copies.enter(copy);
     try {
@@ -1379,6 +1378,7 @@ export function lowerSourceFunctions(
       fillLifted(mine, sf, said);
     } finally {
       copies.leave();
+      instanceSaid.keep(stub, said.slice(saidBefore));
     }
     return made;
   };

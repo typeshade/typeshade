@@ -3592,8 +3592,9 @@ emits the first loop over `i` and the second over `i_1`. A local that shadows a 
 binding or a module value is renamed the same way (`dst_1`), at the top of a function body
 or in a nested block. The module declaration's own name stays its own, so a write through
 it is still a binding write to every pass. Function parameters may shadow module values
-too; the signature retains the authored parameter name, and closures read the nearest
-declaration, as they do in TypeScript (Rule 3.2).
+too; the host's signature retains the authored parameter name, and closures read the nearest
+declaration, as they do in TypeScript (Rule 3.2). The emitted parameter keeps the name too, unless
+its function holds code that reads the module value: then it takes a fresh one (§62).
 
 **The clauses of a `switch` are one block.** A name that a clause declares without braces is in
 scope in the whole `switch` and ends with it, as in TypeScript. In
@@ -5972,11 +5973,48 @@ calling a generic passes its own type arguments through, so `id<T>(a)` inside `r
 to whatever `relay` was instantiated at. There is no type checker here, so a parameter neither
 form reaches is refused, naming the type argument as the fix.
 
-**Arithmetic on a type parameter is TypeScript's limit, not this one.** `a + a` on an
-unconstrained `T` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor, before
-this compiler sees it. A generic here composes calls, indexes and field reads;
-`<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
-already generic over `Numeric`.
+**Arithmetic needs a numeric constraint.** A value of a type parameter takes arithmetic when
+each member of its constraint is a number, a vector or a matrix, as in
+`function eased<T extends f32 | vec2 | vec3>(f: T): T { return f * f * (3. - 2. * f); }`. The
+constraint may be written through a non-generic alias, as another such type parameter, or as
+`number`. The editor takes what `compile()` takes (Rule 12.7), in a generic function, class or
+method:
+
+- `compile()` lowers a generic that the program calls, once for each instance, and it reports a
+  mistake there. An instance that nothing calls is not checked. `(f: T): f32 { return f * 2.; }`
+  is taken when each call passes an `f32`, and refused with `TS8003` when one passes a `vec2`.
+- `compile()` lowers nothing for a generic that nothing calls, and it reports nothing there. The
+  editor has the compiler lower that body once for each combination of members of the constraints.
+  When each one is taken, the editor reports nothing. When one is refused, it shows TypeScript's
+  errors. A generic that passes its value to a helper which does not take each member is refused
+  in this way too.
+  A library file is read alone, so a call in a file that imports it does not count.
+
+A wrong generic that nothing calls and whose constraint has vectors or matrices only can show
+nothing, because the editor drops TypeScript's errors on vector arithmetic. `compile()` reports
+the mistake once a call makes the wrong instance.
+
+Some generics that nothing calls keep TypeScript's errors although `compile()` would take a call
+of them, because the editor writes no call of them. Call the generic to have it judged. The kinds
+are:
+
+- a generic that a new function beside it cannot name or build: a `private` or `protected` method,
+  a method of an object literal or of a class with no name, and an abstract class;
+- a generic with a type that the editor cannot choose: a second type parameter, of the generic or
+  of its class, that is not numeric, a constraint that is the type parameter of the generic around
+  it, or a parameter that writes no type;
+- a generic with a function parameter whose type is an alias or whose result is a function;
+- a generic past the bound of the work: 64 combinations of members for one generic, and 256 for
+  the file, where the generics with the fewest go first.
+
+When the added calls give an error that belongs to none of the generics, each of them keeps its
+errors.
+
+Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool` or a generic alias, is
+TypeScript's limit, also when the program calls the generic: `a + a` is
+`Operator '+' cannot be applied to types 'T' and 'T'` in the editor. A generic keeps TypeScript's errors
+too when it holds a claim of another type, as in `(f * 2.) as string` or `<string>f`. So does
+arithmetic in the default of a parameter of a local function inside a generic.
 
 **A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
 members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
@@ -6179,9 +6217,10 @@ inherits `Slot_f32`'s fields and its methods, and the inherited bodies are read 
 binding they were written for. Before this item that was refused, with "one declaration per
 argument set" as the reason — which is what a generic class now is.
 
-**Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
-a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
+**Arithmetic on a type parameter follows §30 here too**: with a numeric constraint,
+`class B<T extends f32 | vec2>` computes `this.v * 2.`, and with no constraint the editor refuses
+it. A member read of a value of a type parameter, and a type parameter that extends itself, are
+refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type
@@ -9041,9 +9080,9 @@ for those valid helper conditions too; it does not change the inline analysis.
 
 So the call-graph fixpoint computes a **summary** per function — the parameter positions its
 return value depends on — and a call site joins the arguments at those positions and no others.
-Data *and* control dependence count: `function pick(x: f32, y: f32) { if (x > 0.5) { return 1. }
-return y }` returns a value that differs by `x` though no `return` mentions it, so a `return`
-carries the parameters of every condition it sits under. The summary is transitive, so
+Data *and* control dependence count:
+`function pick(x: f32, y: f32) { if (x > 0.5) { return 1. } return y }` returns a value that
+differs by `x` though no `return` mentions it, so a `return` carries the parameters of every condition it sits under. The summary is transitive, so
 `outer(p, q) { return inner(q, p) }` depends on `q` alone when `inner`'s result depends on its
 first parameter alone. A callee with no summary — an extern, a name the walk cannot resolve —
 contributes every argument, which is the conservative floor.
@@ -13903,8 +13942,8 @@ export function f(): f32 {
    holds, or a method of an object literal. The program compiles where a copy
    at the declaration cannot be told apart from the object, as in `const q = m; f(); return q.a;`
    with an `f` that does `m = { … }`: `q` keeps the first object. The compiler does so
-   only where four things hold. Only calls put another object there. No call swaps the object into another place. The object is in a
-   module variable outside storage and workgroup memory. And nothing may write into the
+   only where four things hold. Only calls, `new` or getters put another object there. None of them swaps the object into another place. The object is in a
+   module variable outside storage and workgroup memory or in a static field. And nothing may write into the
    object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
 
 ```ts

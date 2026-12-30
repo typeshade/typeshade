@@ -11,7 +11,6 @@ class K { v: f32 = f(); }
 export function a(x: f32): f32 { m = { a: 1., b: 2. }; const q = m; const k = new K(); return q.a; }`,
       call: { fn: 'a', args: [0] },
       want: 1,
-      now: { value: [80] },
     },
     destructuredGetter: {
       source: `"use typeshade";
@@ -22,7 +21,6 @@ class G { get z(): f32 { return f(); } }
 export function b(x: f32): f32 { m = { a: 1., b: 2. }; const g = new G(); const q = m; const { z } = g; return q.a; }`,
       call: { fn: 'b', args: [0] },
       want: 1,
-      now: { value: [80] },
     },
     staticThis: {
       source: `"use typeshade";
@@ -35,7 +33,6 @@ class T {
 export function c(x: f32): f32 { return T.go(); }`,
       call: { fn: 'c', args: [0] },
       want: 1,
-      now: { value: [5] },
     },
   },
 } satisfies IssueCase;

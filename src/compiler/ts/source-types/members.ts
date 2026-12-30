@@ -69,6 +69,7 @@ export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
   let at = bare(e);
   for (;;) {
     if (isIdentifier(at) || at.kind === SyntaxKind.ThisKeyword) return true;
+    if (at.kind === SyntaxKind.SuperKeyword) return true;
     if (isPropertyAccessExpression(at)) {
       if (!isField(at.name.text, sourceFile)) return false;
       at = bare(at.expression);

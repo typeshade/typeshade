@@ -1,11 +1,10 @@
 import { namesFrom } from '../../compiler/explain/names.js';
 import { fileRecord, NOT_LISTED, type FileRecord } from '../../compiler/explain/report.js';
 import { explainText } from '../../compiler/explain/text.js';
-import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
 import {
-  checkDocumentsIn,
+  checkAndCompile,
   type CheckDiagnostic,
   type CheckReport,
 } from '../../language-service/check.js';
@@ -56,14 +55,16 @@ export function explain(
       host.stderr(`typeshade: cannot read ${shown(path)}.\n`);
       return 2;
     }
-    const checked = checkDocumentsIn(service, [{ path: shown(path), uri: path, text }], {
-      readDocument,
-    });
+    const { report: checked, compiled } = checkAndCompile(
+      service,
+      { path: shown(path), uri: path, text },
+      { readDocument },
+    );
     for (const file of checked.files) read.add(file);
     for (const d of checked.diagnostics)
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (checked.errors > 0) continue;
-    const { module } = compile(text, { fileName: path, readDocument });
+    const { module } = compiled;
     const cost = explainModule(module, renderPart);
     const plan = driver && driverPlan(module, cost.entries, nameOf);
     costs.push({ file: shown(path), cost, plan });

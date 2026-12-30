@@ -108,32 +108,36 @@ describe('a dropped argument with an effect in a loop test (0162, D2a)', () => {
       overtaken('swap()', 'h(0., swap())', 'h'),
     );
   });
-  it('passes a const object by reference and refuses another one', () => {
+  it.each([
+    ['a const object that the function writes', 'const', 'p.x += 1.; return p.x;', [2, 4, 3, 1]],
+    ['an object of a let that the function reads', 'let', 'return p.x;', [3, 1, 4, 1]],
+  ])('passes %s by reference', (_form, keyword, body, expected) => {
     const { result } = bothTake(`${head}class P { x: f32 = 1.; }
-function bump(p: P): f32 { p.x += 1.; return p.x; }
+function member(p: P): f32 { ${body} }
 type OpP = (p: P, b?: f32) => f32;
 @fragment export function fs(): vec4 {
-  const g: OpP = bump;
-  const p = new P();
-  let k = 0.;
-  while (g(p, f()) < 4. && k < 10.) { k += 1.; }
-  return vec4(k, p.x, n, 1.);
-}`);
-    for (const run of [compileModule, compileModuleJs])
-      expect(run(result.module).fns.fs!(), run.name).toEqual([2, 4, 3, 1]);
-    bothRefuse(
-      `${head}class P { x: f32 = 1.; }
-function read(p: P): f32 { return p.x; }
-type OpP = (p: P, b?: f32) => f32;
-@fragment export function fs(): vec4 {
-  const g: OpP = read;
-  let p = new P();
+  const g: OpP = member;
+  ${keyword} p = new P();
   let k = 0.;
   while (g(p, f()) < 4. && k < 3.) { k += 1.; }
   return vec4(k, p.x, n, 1.);
+}`);
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module).fns.fs!(), run.name).toEqual(expected);
+  });
+  it('refuses a vector that is not a const', () => {
+    bothRefuse(
+      `${head}function read(v: vec2): f32 { return v.x; }
+type OpV = (v: vec2, b?: f32) => f32;
+@fragment export function fs(): vec4 {
+  const g: OpV = read;
+  let v = vec2(1., 2.);
+  let k = 0.;
+  while (g(v, f()) < 4. && k < 3.) { k += 1.; }
+  return vec4(k, v.x, n, 1.);
 }`,
       'TS8099',
-      '"p" passes an object to "g(p, f())", whose dropped argument runs first: in a loop\'s test that is supported only for a const so far (change 0162). Take the call out of the test.',
+      '"v" passes an object to "g(v, f())", whose dropped argument runs first: in a loop\'s test that is supported only for a const so far (change 0162). Take the call out of the test.',
     );
   });
 });
