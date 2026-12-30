@@ -2,7 +2,9 @@
 
 import { SyntaxKind } from 'typescript/ast';
 import type {
+  ArrowFunction,
   Expression,
+  FunctionExpression,
   Identifier,
   Node,
   PropertyAccessExpression,
@@ -21,11 +23,12 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
+import { functionHeldBy } from './class-names/method-shape.js';
 import { aliasedCall } from './new-object.js';
 import { isPropertyName, Reader } from './source-types.js';
 import { originsOf } from './object-reference/origins.js';
 import { bare, writeTargets } from './object-reference/places.js';
-import { mayRun, type Running } from './object-reference/members.js';
+import { mayReach, mayRun, type Running } from './object-reference/members.js';
 import { objectsWrittenBy } from './object-reference/written.js';
 import { nodeRunTable } from './source-file/run-state.js';
 import { isCodeSignature } from './syntax/code-signature.js';
@@ -84,7 +87,9 @@ export function methodWritesThis(
   sourceFile: SourceFile,
   receiver: Expression,
 ): boolean {
-  return mayRun(receiver, name, 'method', new Reader(sourceFile)).some(writesThis);
+  const { running, fields } = mayReach(receiver, name, 'method', new Reader(sourceFile));
+  const held = fields.map(functionHeldBy).filter((fn) => fn !== undefined);
+  return [...running, ...held].some(writesThis);
 }
 
 export function readRunsAWrite(n: PropertyAccessExpression, sourceFile: SourceFile): boolean {
@@ -117,9 +122,11 @@ export function runsItsGetter(n: Expression): boolean {
   return !(isSet && runsItsSetter(n));
 }
 
-const WRITES = nodeRunTable<Running, boolean>();
+type RunsOnThis = Running | ArrowFunction | FunctionExpression;
 
-function writesThis(m: Running): boolean {
+const WRITES = nodeRunTable<RunsOnThis, boolean>();
+
+function writesThis(m: RunsOnThis): boolean {
   const known = WRITES.get(m);
   if (known !== undefined || m.body === undefined) return known === true;
   WRITES.set(m, false);
