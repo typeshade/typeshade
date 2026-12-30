@@ -20,7 +20,7 @@ import { recordParamDefaults } from '../param-defaults.js';
 import type { BaseConstructors } from './base-constructors.js';
 import { callsSuper, ctorSuperMethods, superCtorOf } from './constructor-analysis.js';
 import { effectiveCtor } from './constructor-owner.js';
-import { registry, type ClassFunction } from './model.js';
+import { registry, type ClassFunction, type ParamProp } from './model.js';
 import { baseCtorFnName, ctorFnName } from '../../joined-names.js';
 import { ancestorsOf } from './super-refs.js';
 
@@ -83,13 +83,19 @@ export function constructorFunction(
       .filter((p) => isParameterPropertyDeclaration(p, ctor!) && isIdentifier(p.name))
       .map((p) => (p.name as Identifier).text),
   );
-  const paramProps = params
+  const handedProps = (ctor?.parameters ?? []).flatMap((p, i): ParamProp[] => {
+    if (!ctorFnAt.has(i) || !isIdentifier(p.name) || !propNames.has(p.name.text)) return [];
+    const field = struct.decl.fields.find((f) => f.name === (p.name as Identifier).text);
+    return field === undefined ? [] : [{ name: field.name, type: field.type, handed: p.name }];
+  });
+  const passedProps: ParamProp[] = params
     .filter(
       (p) =>
         propNames.has(p.name) &&
         struct.decl.fields.some((f) => f.name === p.name && typeKey(f.type) === typeKey(p.type)),
     )
     .map((p) => ({ name: p.name, type: p.type }));
+  const paramProps = [...passedProps, ...handedProps];
   const at = ctor ?? struct.members?.node;
   if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
   const superCtor = found

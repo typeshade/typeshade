@@ -10,7 +10,6 @@ import { settledFunction } from '../../function-values/widen.js';
 import { literalCapturePrologue } from '../../object-classes/prologue.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
-import { ctorParts } from '../class-methods/construct.js';
 import { readsUse } from '../closures.js';
 import { declaresFunction } from '../local-functions/declares-function.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
@@ -18,7 +17,7 @@ import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
 import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
-import { defineParamReceiver } from './param-receiver.js';
+import { enterReceiver } from './enter-receiver.js';
 import { writtenFnName } from '../../joined-names/written-fn-name.js';
 
 function voidStatements(value: Expr): Stmt[] {
@@ -77,16 +76,12 @@ export function fillMadeBody(
   scope.setSuperMethods(receiver?.superMethods ?? outer.superMethods());
   scope.setLocalFunctions(outer.localFunctions());
   scope.setStaticClass(outer.staticClass());
-  const prologue: Stmt[] = [];
-  if (receiver?.mode === 'param') {
-    defineParamReceiver(scope, receiver.type);
-  } else if (receiver !== undefined) {
-    prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
-  }
+  const { prologue, storeHanded } = enterReceiver(receiver, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');
   if (self !== undefined) scope.bindDeclaration(THIS_CAPTURE, self);
   const use = () => readsUse(made.site, made.reads, declaresFunction);
   enterLocalFunctionScope(held.captures, scope, stub, use, sourceFile, diagnostics);
+  storeHanded();
   const locals = literalCapturePrologue(stub, scope, sourceFile);
   const typeOf = (name: string): ShaderType =>
     stub.params.find((p) => p.name === name)?.type ?? u32T;

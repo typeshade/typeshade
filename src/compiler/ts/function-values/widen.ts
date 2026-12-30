@@ -106,7 +106,7 @@ function wrapperDecl(
   if (to.ret.kind === 'void') {
     const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, args);
     if (calls === undefined || calls.some(({ call }) => call.op !== 'call')) return undefined;
-    body = [heldSwitch(held, calls)];
+    body = [...heldSwitch(held, calls)];
   } else {
     const result = lowerHeldCall(node, held, sourceFile, scope, diagnostics, args);
     const expr = result && asType(result, to.ret, site);
