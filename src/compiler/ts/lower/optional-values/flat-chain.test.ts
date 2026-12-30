@@ -445,6 +445,7 @@ export function f(x: f32): f32 { cnt = 0.; const e = new E(); ${body} }
 });
 
 describe('a union that may be undefined, for a method whose override has another default', () => {
+  const FLAT = 'f32 | bool | undefined';
   const source = (
     declared: string,
     call: string,
@@ -470,10 +471,10 @@ export function f(x: f32): f32 {
   });
 
   it.each([
-    ['a test', 'true', 'if (n !== undefined) { return o.m(n); } return 0.;'],
-    ['one default for both', '2.', 'return o.m(n);'],
+    ['a test', 'true', 'if (n !== undefined) { return o.m(n); } return 0.;', FLAT],
+    ['one default for both', '2.', 'return o.m(n);', FLAT],
     ['an optional of a named union', 'true', 'return o.m(n);', 'N | undefined'],
-  ])('is taken with %s', (_, declared, call, given?: string) => {
+  ])('is taken with %s', (_, declared, call, given) => {
     const taken = source(declared, call, given);
     bothTake(taken);
     const f = compileModule(compile(taken).module!).fns['f']!;
