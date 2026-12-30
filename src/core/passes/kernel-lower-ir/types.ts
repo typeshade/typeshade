@@ -84,6 +84,7 @@ export interface LowerOptions {
   readonly held?: boolean | undefined;
   readonly exactTotal?: boolean | undefined;
   readonly reservedNames?: ReadonlySet<string> | undefined;
+  readonly hostNames?: ReadonlySet<string> | undefined;
 }
 
 export type KernelLowering = (

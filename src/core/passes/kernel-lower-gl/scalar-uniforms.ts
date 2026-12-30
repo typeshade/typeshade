@@ -7,8 +7,8 @@ import {
   glslCannotSpell,
 } from '../../reserved-words.js';
 import { declaredNames, KERNEL_WRITER_NAMES, moduleScopeNames } from '../kernel-lower-ir.js';
+import { emulationNamesOf } from '../kernel-lower-ir/names.js';
 import { freshSpelling } from '../variable-names.js';
-import { moduleUsesF64 } from '../fp64-lower/usage.js';
 
 type Param = FuncDecl['params'][number];
 
@@ -49,13 +49,14 @@ export function scalarUniforms(
     };
   const moduleScope = moduleScopeNames(m);
   const taken = new Set([...declaredNames(m), ...arrayNames]);
+  const emulation = emulationNamesOf(m);
   const unfit = (name: string): boolean =>
     glslCannotSpell(name) ||
     KERNEL_WRITER_NAMES.has(name) ||
     GLSL_ES300_BUILTIN_FUNCTIONS.has(name) ||
     GLSL_WRITER_GLOBALS.has(name) ||
     moduleScope.has(name) ||
-    (moduleUsesF64(m) && (name === '_fp64' || name === '_fp64_g'));
+    emulation(name);
   const fresh = (name: string): string => {
     const spelled = freshSpelling(name, (c) => taken.has(c), unfit);
     taken.add(spelled);

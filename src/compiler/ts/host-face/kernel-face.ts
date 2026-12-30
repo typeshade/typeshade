@@ -34,7 +34,7 @@ export function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   const plan =
     proof === undefined
       ? { noGpu: 'it was not proved' }
-      : lowerKernelFor(f, m, proof, { reservedNames: c.hostNames });
+      : lowerKernelFor(f, m, proof, { hostNames: c.hostNames });
   if ('noGpu' in plan)
     return { kind: 'kernel', name, face: { ...face, noGpu: plan.noGpu }, ranges: [] };
   let wgsl: string;

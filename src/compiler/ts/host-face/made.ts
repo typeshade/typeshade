@@ -21,7 +21,7 @@ import {
 } from '../../../core/kernel-made-face.js';
 import type { HostExport } from '../host-face-contracts.js';
 import type { FaceCtx } from './context.js';
-import { kernelNames } from '../../../core/passes/kernel-lower-ir/kernel-names.js';
+import { hostFunctionNames } from '../../../core/passes/kernel-lower-ir/kernel-names.js';
 import { hostTypeOf } from '../host-types.js';
 import { madeArrayOf, type GrownLoop } from '../lower/made-array/registry.js';
 import { grownChecks, type GrownSite } from '../lower/made-array/bounds.js';
@@ -131,7 +131,7 @@ export function planFlags(plan: CheckedKernelPlan): {
 export function madeFace(e: HostExport, f: FuncDecl, c: FaceCtx): HostExport {
   const made = madeArrayOf(f);
   if (made === undefined || e.kind !== 'kernel') return e;
-  const names = kernelNames(c.entry.module, 'wgsl', c.hostNames);
+  const names = hostFunctionNames(c.entry.module, c.hostNames);
   const cpuFn = (suffix: string, expr: NonNullable<typeof made.fill>): FuncDecl => ({
     name: names(`${f.name}__${suffix}`),
     params: f.params,

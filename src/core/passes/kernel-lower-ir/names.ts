@@ -57,6 +57,11 @@ export function declaredNames(m: ModuleDecl): Set<string> {
   return names;
 }
 
+export const emulationNamesOf = (m: ModuleDecl): ((name: string) => boolean) => {
+  const emulated = moduleUsesF64(m);
+  return (name) => emulated && (name === '_fp64' || name === '_fp64_g');
+};
+
 export const kernelReservedIn = (m: ModuleDecl): ((name: string) => boolean) => {
   const guarded = moduleUsesF64(m);
   return (name) => kernelReservedWgsl(name) || (guarded && name === '_fp64');

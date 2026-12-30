@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 import { lowered } from '../../../testing/kernel-lower-refusal-helpers.js';
+import { emitGlslModule } from '../../backends/glsl.js';
 import { emitModule } from '../../backends/wgsl.js';
 import { lowerKernel, lowerKernelGl, type KernelPlan } from '../kernel-lower.js';
 import { proveKernels } from '../parallel-loop.js';
@@ -268,6 +269,20 @@ export function k(xs: array<f32>, out: array<f32>, s: f32) {
 }`);
       expect(gl.loops[0]!.uniforms.find((u) => u.name === name)?.glsl).not.toBeUndefined();
       expect(gl.loops[0]!.uniforms.map((u) => u.glsl)).not.toContain(name);
+    },
+  );
+
+  it.each(['_fp64', '_fp64_g'])(
+    'gives the sampler of an array %s another name than the guard in the WebGL2 program',
+    (name) => {
+      const gl = glOf(`export function k(${name}: array<f32>, out: array<f32>, s: f64) {
+  for (let i: u32 = 0; i < ${name}.length; i++) { out[i] = f32(f64(${name}[i]) * s); }
+}`);
+      expect(gl.loops[0]!.reads.map((r) => r.param)).toEqual([name]);
+      expect(gl.loops[0]!.reads.map((r) => r.name)).not.toContain(name);
+      expect(emitGlslModule(gl.loops[0]!.module, 'fragment')).toMatch(
+        /uniform [a-z ]*sampler2D _fp64;/,
+      );
     },
   );
 

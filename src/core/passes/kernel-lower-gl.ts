@@ -24,6 +24,7 @@ import {
 } from './kernel-lower-ir.js';
 import { deviceRangeLoops, storeAfterLoops } from './kernel-stores.js';
 import { kernelNames } from './kernel-lower-ir/kernel-names.js';
+import { emulationNamesOf } from './kernel-lower-ir/names.js';
 import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
 import { scalarUniforms, type KernelGlUniform } from './kernel-lower-gl/scalar-uniforms.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -82,11 +83,15 @@ export function lowerKernelGl(
   const arrays = f.params.filter((p) => isRuntimeArray(p.type));
   // Rule 3.4: the WebGL2 program names each array's sampler, so a GLSL reserved word gets a
   // fresh spelling here, and the host keeps the authored name.
+  const emulation = emulationNamesOf(m);
   const glNames = spellArrayBindings(
     arrays.map((p) => p.name),
     declaredNames(m),
     (name) =>
-      isGlslReserved(name) || KERNEL_WRITER_NAMES.has(name) || GLSL_WRITER_GLOBALS.has(name),
+      isGlslReserved(name) ||
+      KERNEL_WRITER_NAMES.has(name) ||
+      GLSL_WRITER_GLOBALS.has(name) ||
+      emulation(name),
   );
   const made = kernelNames(m, 'glsl');
   const argsStruct = made(`${f.name}_GlArgs`);
