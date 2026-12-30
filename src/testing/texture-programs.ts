@@ -111,12 +111,16 @@ const HANDLE_VALUE =
 
 export function agreesWithJavaScript(
   source: string,
-  { isSame = false, count = 3 } = {},
+  {
+    isSame = false,
+    count = 3,
+    hosts = [],
+  }: { isSame?: boolean; count?: number; hosts?: readonly string[] } = {},
 ): ModuleDecl {
   const given = { isSame, count };
   const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
   const entries = module.funcs.filter((f) => stageOf(f) !== undefined).map((f) => f.name);
-  const names = entries.length === 0 ? ['main'] : entries;
+  const names = [...(entries.length === 0 ? ['main'] : entries), ...hosts];
   const want = names.map((name) => inJavaScript(source, name, given));
   for (const level of LEVELS) {
     const m = optimizeAt(module, level);

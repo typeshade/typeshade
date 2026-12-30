@@ -30,7 +30,8 @@ import {
   type Holder,
   type SharedCapture,
 } from './cells/requests.js';
-import { cellableKinds, holdsItself } from './captured.js';
+import { cellableKinds } from './captured.js';
+import { holdsItself } from './held-types.js';
 import { isValueType } from '../object-type.js';
 import type { CaptureSlot } from './state.js';
 
