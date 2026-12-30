@@ -29,6 +29,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { withoutMadeNames } from './made-name-errors.js';
 import { remapSpans } from './remap-spans.js';
+import { placesOfBranches } from '../sequence/written-branch.js';
 import { allInlinedScopes, allScopedNames } from '../../../core/ir/scoped-names.js';
 import { insertedBy } from '../type-map/library-scope.js';
 import { linkedProjectionOf } from './linked-projections.js';
@@ -221,6 +222,7 @@ function compileLinkedText(
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
+    ...placesOfBranches(inner.funcs),
     ...cycleMembers(inner.funcs),
     ...allScopedNames(inner.funcs),
     ...allInlinedScopes(inner.funcs),

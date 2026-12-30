@@ -4,25 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
+import { writtenForms } from '../../compiler/explain/written-forms.js';
 import { emitGlslEntries } from '../../core/backends/glsl.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { explainModule } from '../../core/explain/explain.js';
-import { operationOf, type OperationKind } from '../../core/explain/operations.js';
-import { wgslPrograms } from '../../core/explain/targets.js';
-import { turnsOf } from '../../core/explain/turns.js';
-import { isBuiltinCall } from '../../core/builtin-ids.js';
-import type { Expr, FuncDecl, Stmt } from '../../core/ir/index.js';
-import { eachStmtExpr, mapChildren } from '../../core/ir/visit.js';
-import { fnWrites } from '../../core/passes/effects.js';
-import { intConsts } from '../../core/passes/opt/unroll.js';
 import { recordingInlinedCalls } from '../../core/explain/inlined.js';
 import { markOrigins } from '../../core/explain/origins.js';
 import { ownersIn } from '../../core/explain/owners.js';
-import { stageOf, type ModuleDecl } from '../../core/ir/index.js';
+import type { ModuleDecl } from '../../core/ir/index.js';
 import { functionsOf, wgslFunctionsOf } from '../../testing/emitted-functions.js';
 import { readsObserved } from '../../testing/observed-reads.js';
+import { mostOfRunsIn } from '../../testing/most-of-runs.js';
+import { branchesWrittenIn } from '../../testing/written-branches.js';
 import { emittedLoops, type EmittedLoop } from '../../testing/emitted-loops.js';
-import { namesFrom } from '../../compiler/explain/names.js';
+import { factsFrom } from '../../compiler/explain/names.js';
 import {
   fileRecord,
   type LoopRow,
@@ -61,52 +56,7 @@ const readSource = (path: string): string | undefined => {
   return text;
 };
 
-const nameOf = namesFrom(read);
-
-type Totals = Record<OperationKind, number>;
-
-function turnByTurn(
-  module: ModuleDecl,
-  entry: FuncDecl,
-  turnsInSource: (s: Stmt) => number,
-): Totals {
-  const writes = fnWrites(module);
-  const consts = intConsts(module);
-  const functions = new Map(module.funcs.map((f) => [f.name, f]));
-  const totals: Totals = { mathCalls: 0, arithmetic: 0 };
-  const node = (n: Expr | Stmt): void => {
-    const kind = operationOf(n);
-    if (kind !== undefined) totals[kind]++;
-  };
-  const expr = (e: Expr): void => {
-    if (e.op === 'call' && e.fn.startsWith('console.')) return;
-    node(e);
-    mapChildren(e, (c) => {
-      expr(c);
-      return c;
-    });
-    if (e.op !== 'call' || isBuiltinCall(e) || e.host === true) return;
-    functions.get(e.fn)?.body.forEach(stmt);
-  };
-  const stmt = (s: Stmt): void => {
-    node(s);
-    if (s.s !== 'for') {
-      eachStmtExpr(s, expr, stmt);
-      return;
-    }
-    const counted = turnsOf(s, writes, consts);
-    const turns = typeof counted === 'number' ? counted : turnsInSource(s);
-    stmt(s.init);
-    for (let turn = 0; turn < Math.max(turns, 0) || (turns < 0 && turn === 0); turn++) {
-      expr(s.cond);
-      s.body.forEach(stmt);
-      stmt(s.update);
-    }
-    if (turns >= 0) expr(s.cond);
-  };
-  entry.body.forEach(stmt);
-  return totals;
-}
+const facts = factsFrom(read);
 
 const explainedFiles = shaderFiles(EXAMPLES).map((path) => {
   const file = relative(EXAMPLES, path);
@@ -114,9 +64,9 @@ const explainedFiles = shaderFiles(EXAMPLES).map((path) => {
     fileName: path,
     readDocument: readSource,
   });
-  const cost = explainModule(module, renderPart);
+  const cost = explainModule(module, renderPart, writtenForms);
   const names = cost.entries.map((e) => ({ stage: e.stage, name: e.decl.name }));
-  const program = markOrigins(module);
+  const program = markOrigins(module, writtenForms);
   const { lowered: recorded } = recordingInlinedCalls(program, ownersIn(program), () => ({
     wgsl: emitModule(program.module),
     glsl: glslTexts(program.module, names),
@@ -126,7 +76,7 @@ const explainedFiles = shaderFiles(EXAMPLES).map((path) => {
     module,
     names,
     cost,
-    record: fileRecord(file, cost, nameOf, (p) => relative(EXAMPLES, p)),
+    record: fileRecord(file, cost, facts, (p) => relative(EXAMPLES, p)),
     wgsl: wgsl!,
     glsl: glslTexts(module, names),
     recorded,
@@ -177,45 +127,41 @@ function without(all: readonly number[], taken: readonly number[]): number[] {
 }
 
 describe('the report of each example', () => {
-  it('gives rows that add up to the operations of each target', () => {
+  it('gives rows that are together never below the operations of each target', () => {
     for (const { where, table } of checked)
       for (const kind of ['mathCalls', 'arithmetic'] as const) {
         const inRows = table.functions.reduce(
           (n, f) => n + f.operations[kind].value!,
           table.noSourceLineOperations[kind].value!,
         );
-        expect({ where, kind, inRows }).toEqual({
-          where,
-          kind,
-          inRows: table.operations[kind].value!,
-        });
+        expect(inRows, `${where} ${kind}`).toBeGreaterThanOrEqual(table.operations[kind].value!);
       }
   });
 
-  it('counts the operations of each WGSL entry as a walk that runs each turn counts them', () => {
-    let counted = 0;
-    for (const { file, module, record } of explainedFiles) {
-      const program = markOrigins(module);
-      const programs = wgslPrograms(program, ownersIn(program));
-      const entries = program.module.funcs.filter((f) => stageOf(f) !== undefined);
-      for (const [i, entry] of entries.entries()) {
-        const target = programs(entry);
-        const table = record.entries[i]!.wgsl;
-        if (!('module' in target) || !('loops' in table)) continue;
-        const inSource = (s: Stmt): number => {
-          const turns = program.loopOf(s)?.turns;
-          return typeof turns === 'number' ? turns : -1;
-        };
-        const { mathCalls, arithmetic } = table.operations;
-        expect({ file, ...turnByTurn(target.module, target.entry, inSource) }).toEqual({
-          file,
-          mathCalls: mathCalls.value!,
-          arithmetic: arithmetic.value!,
-        });
-        counted++;
+  it('gives no number of operations, runs or turns that a run with random arms goes above', () => {
+    const all = explainedFiles.flatMap(({ file, module, cost }) =>
+      mostOfRunsIn(module, 2, 1, cost).map((c) => ({ file, ...c })),
+    );
+    expect(all.filter((c) => c.mostSeen > c.reported)).toEqual([]);
+    expect(all.filter((c) => c.mostSeen === c.reported).length).toBeGreaterThan(1500);
+  });
+
+  it('gives a row to each branch in the source of the functions that an entry reaches', () => {
+    let branches = 0;
+    for (const { file, cost } of explainedFiles)
+      for (const { decl, reached, writtenBranches } of cost.entries) {
+        if (writtenBranches === null) continue;
+        for (const path of new Set(reached.flatMap((f) => f.span?.file ?? []))) {
+          const spans = reached.flatMap(({ span }) => (span?.file === path ? [span] : []));
+          const written = branchesWrittenIn(read(path)!, spans);
+          const rows = writtenBranches
+            .filter(({ span }) => span.file === path && facts.branchAt(span) !== undefined)
+            .map(({ span }) => `${String(span.start)}+${String(span.length)}`);
+          expect(rows.sort(), `${file} ${decl.name}`).toEqual(written.sort());
+          branches += written.length;
+        }
       }
-    }
-    expect(counted).toBeGreaterThan(130);
+    expect(branches).toBeGreaterThan(200);
   });
 
   it('reads each example, and its marks and its record of inlined calls change no emitted byte', () => {
@@ -224,6 +170,24 @@ describe('the report of each example', () => {
       expect(recorded.wgsl === wgsl, `WGSL of ${file}`).toBe(true);
       expect([...recorded.glsl].map(String), file).toEqual([...glsl].map(String));
     }
+  });
+
+  it('leaves no mark of the front end in the module of an example', () => {
+    const marked = new Set<string>();
+    const seen = new Set<object>();
+    const waiting: object[] = explainedFiles.map(({ module }) => module);
+    for (let at = waiting.pop(); at !== undefined; at = waiting.pop()) {
+      if (seen.has(at)) continue;
+      seen.add(at);
+      for (const key of Reflect.ownKeys(at)) {
+        if (String(key).startsWith('__')) marked.add(String(key));
+        const value: unknown = Reflect.get(at, key);
+        if (typeof value === 'object' && value !== null) waiting.push(value);
+      }
+      if (at instanceof Map) for (const pair of at) waiting.push(pair);
+    }
+    expect(seen.size).toBeGreaterThan(40_000);
+    expect([...marked]).toEqual([]);
   });
 
   it('gives rows that add up to the length of the emitted text of the functions', () => {

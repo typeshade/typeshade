@@ -20,11 +20,25 @@ export interface SourceLoop {
   readonly turns: Turns;
 }
 
+export interface WrittenForms {
+  readonly isWrittenSelect: (e: Expr) => boolean;
+  readonly writtenBranchOf: (node: Stmt | Expr) => SourceSpan | undefined;
+  readonly continuesItsIf: (s: Stmt) => boolean;
+}
+
+export interface Form {
+  readonly from?: 'choice' | 'statement';
+  readonly branch?: SourceSpan | undefined;
+  readonly takesBothValues?: boolean;
+  readonly continuesItsIf?: boolean;
+}
+
 export interface Origin {
   readonly fn: FuncDecl;
   readonly loops: readonly SourceLoop[];
   readonly site: Site | undefined;
   readonly writtenIn: SourceSpan | undefined;
+  readonly form: Form;
 }
 
 export type Marked = Stmt | Expr | FuncDecl;
@@ -63,6 +77,8 @@ const spanIn = (node: Marked): SourceSpan | undefined =>
 
 export const keyOf = (span: SourceSpan): string => `${span.file}:${String(span.start)}`;
 
+export const branchKeyOf = (span: SourceSpan): string => `${keyOf(span)}+${String(span.length)}`;
+
 export const placeOf = (span: SourceSpan): Place => ({ file: span.file, line: span.line + 1 });
 
 const bodiesOf = (s: Stmt): readonly (readonly Stmt[])[] => {
@@ -86,6 +102,8 @@ function spansOfTheNextStatement(
   return out;
 }
 
+const NOT_A_BRANCH: Form = {};
+
 function numbered(): (key: string) => string {
   const seen = new Map<string, number>();
   return (key) => {
@@ -101,11 +119,31 @@ class Marker {
   private readonly written = new Map<ForStmt, SourceLoop>();
   private readonly loopsWrittenIn = new Map<FuncDecl, SourceLoop[]>();
   private readonly kept = new Set<string>();
+  private readonly headOfChain = new Map<Stmt, SourceSpan>();
 
   constructor(
     private readonly turns: (loop: ForStmt) => Turns,
     private readonly cycles: ReadonlyMap<FuncDecl, Cycle>,
+    private readonly forms: WrittenForms,
   ) {}
+
+  private formOf(node: Stmt | Expr): Form {
+    const { writtenBranchOf, isWrittenSelect, continuesItsIf } = this.forms;
+    if ('op' in node)
+      return node.op === 'select'
+        ? {
+            from: 'choice',
+            branch: writtenBranchOf(node),
+            takesBothValues: isWrittenSelect(node),
+          }
+        : NOT_A_BRANCH;
+    if (node.s !== 'if' && node.s !== 'switch') return NOT_A_BRANCH;
+    const branch = this.headOfChain.get(node) ?? writtenBranchOf(node) ?? spanIn(node);
+    const last = node.s === 'if' ? node.elseBody?.at(-1) : undefined;
+    if (branch !== undefined && last !== undefined && continuesItsIf(last))
+      this.headOfChain.set(last, branch);
+    return { from: 'statement', branch, continuesItsIf: continuesItsIf(node) };
+  }
 
   readonly originOf = (node: Marked): Origin | undefined => this.at(this.origins, node);
   readonly loopOf = (node: Stmt): SourceLoop | undefined => this.at(this.loops, node);
@@ -139,6 +177,7 @@ class Marker {
       around: SourceSpan | undefined,
       loops: readonly SourceLoop[],
       writtenIn: SourceSpan | undefined,
+      form: Form,
     ): SourceSpan => {
       const from = own ?? around;
       const fresh = { ...(from ?? NO_PLACE) };
@@ -146,7 +185,7 @@ class Marker {
         from === undefined
           ? undefined
           : { ...placeOf(from), key: own === undefined ? siteKey(keyOf(from)) : keyOf(own) };
-      this.origins.set(fresh, { fn, loops, site, writtenIn });
+      this.origins.set(fresh, { fn, loops, site, writtenIn, form });
       return fresh;
     };
     const expr = (
@@ -158,14 +197,14 @@ class Marker {
       const own = spanIn(e);
       const written = own ?? writtenIn;
       const inside = mapChildren(e, (c) => expr(c, own ?? around, loops, written));
-      return { ...inside, span: mark(own, around, loops, written) } as Expr;
+      return { ...inside, span: mark(own, around, loops, written, this.formOf(e)) } as Expr;
     };
     const stmt = (s: Stmt, around: SourceSpan | undefined, loops: readonly SourceLoop[]): Stmt => {
       const written = spanIn(s);
       const here = written ?? next.get(s) ?? around;
       const e = (x: Expr): Expr => expr(x, here, loops, written);
       const inner = (b: Stmt): Stmt => stmt(b, here, loops);
-      const span = mark(undefined, here, loops, written);
+      const span = mark(undefined, here, loops, written, this.formOf(s));
       if (s.s !== 'for') return { ...mapStmtExpr(s, e, inner), span };
       const kept = this.keptFrom(s);
       const cycle = this.cycles.get(fn)?.loop;
@@ -191,7 +230,7 @@ class Marker {
         body: s.body.map((b) => stmt(b, here, [...loops, loop])),
       };
     };
-    const span = mark(fn.span, undefined, [], fn.span);
+    const span = mark(fn.span, undefined, [], fn.span, NOT_A_BRANCH);
     return { ...fn, span, body: fn.body.map((s) => stmt(s, fn.span, [])) };
   }
 }
@@ -222,7 +261,7 @@ function cyclesIn(funcs: readonly FuncDecl[]): ReadonlyMap<FuncDecl, Cycle> {
   );
 }
 
-export function markOrigins(authored: ModuleDecl): MarkedProgram {
+export function markOrigins(authored: ModuleDecl, forms: WrittenForms): MarkedProgram {
   const cycles = cyclesIn(authored.funcs);
   const members = new Map([...cycles.values()].flatMap((c) => c.members.map((f) => [f.name, f])));
   const asWritten = authored.funcs
@@ -230,7 +269,7 @@ export function markOrigins(authored: ModuleDecl): MarkedProgram {
     .map((f) => members.get(f.name) ?? f);
   const writes = fnWrites({ ...authored, funcs: asWritten });
   const consts = intConsts(authored);
-  const marker = new Marker((loop) => turnsOf(loop, writes, consts), cycles);
+  const marker = new Marker((loop) => turnsOf(loop, writes, consts), cycles, forms);
   const written = asWritten.map((f) => marker.func(f));
   const funcs = authored.funcs.map((f) => marker.func(f));
   const all = [...cycles.values()];

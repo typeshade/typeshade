@@ -1,4 +1,5 @@
 import { asOneUnit } from '../../sequence/moved.js';
+import { branchWrittenAs } from '../../sequence/written-branch.js';
 import {
   skipParens,
   optionalBindingOf,
@@ -261,6 +262,25 @@ export function lowerNullish(
   return undefined;
 }
 
+const absentBranch = (
+  node: BinaryExpression,
+  target: Expr,
+  setup: readonly Stmt[],
+  expr: Expr,
+): Stmt =>
+  branchWrittenAs<Stmt>(
+    {
+      s: 'if',
+      arms: [
+        {
+          cond: notOf(presentFlagOf(target)),
+          body: asOneUnit(setup, [{ s: 'assign', target, expr }]),
+        },
+      ],
+    },
+    node,
+  );
+
 export function lowerNullishAssign(
   node: BinaryExpression,
   sourceFile: SourceFile,
@@ -308,15 +328,7 @@ export function lowerNullishAssign(
       );
       return undefined;
     }
-    const store: Stmt = {
-      s: 'if',
-      arms: [
-        {
-          cond: notOf(presentFlagOf(place)),
-          body: asOneUnit(setup, [{ s: 'assign', target: place, expr: value }]),
-        },
-      ],
-    };
+    const store = absentBranch(node, place, setup, value);
     return indexes.length === 0 ? store : [...indexes, store];
   }
   if (refusesWrite(writeRules(b), false)) {
@@ -344,13 +356,5 @@ export function lowerNullishAssign(
     return undefined;
   }
   const target = rawRead(b);
-  return {
-    s: 'if',
-    arms: [
-      {
-        cond: notOf(presentFlagOf(target)),
-        body: asOneUnit(setup, [{ s: 'assign', target, expr: right }]),
-      },
-    ],
-  };
+  return absentBranch(node, target, setup, right);
 }

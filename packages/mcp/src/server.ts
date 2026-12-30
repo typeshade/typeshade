@@ -88,7 +88,8 @@ export function createServer(options: ServerOptions): McpServer {
         'often each loop and function runs at most in one run (one pixel, vertex or ' +
         'invocation), who calls it, its math calls and arithmetic as emitted, the characters it ' +
         'adds to the emitted text, and the texture reads. The math calls and arithmetic of each ' +
-        'entry are also given as written. Call it before and after an edit to compare the counts. The counts are not a time: they do not say what one ' +
+        'entry are also given as written, with the cost of one run for each arm of the largest ' +
+        'branches. Of the arms of a branch only the largest counts. Call it before and after an edit to compare the counts. The counts are not a time: they do not say what one ' +
         'operation costs, and not whether the result of the shader stayed the same. A shader ' +
         'with errors gets its errors and no report.',
       inputSchema: z.object(source),

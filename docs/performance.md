@@ -787,16 +787,18 @@ outlined and cached output. Existing oracle, editor and control-flow checks rema
 
 ## The FXC cost of one shader
 
-`typeshade explain --driver fxc <file>` (change 0224) gives, on Windows with Microsoft Edge, the
-link time of each fragment entry through Direct3D 11 and FXC's instruction slots. Use it to compare
-two forms of one shader on one machine:
+`typeshade explain --driver fxc <file>` (changes 0224 and 0232) gives, on Windows with Microsoft Edge
+or the Chromium of `--browser`, the link time of each pair of a vertex and a fragment entry through
+Direct3D 11 and FXC's instruction slots of each entry. Use it to compare two forms of one shader on
+one machine:
 
 1. Run the command on the first form.
 2. Run the command on the second form.
 3. Compare the instruction slots.
 
 The count does not depend on the load of the machine, so two runs compare. The link time does, and
-it is a time of that machine only. An instruction slot is not a time on a GPU. The repository's own
+it is a time of that machine only. An instruction slot is not a time on a GPU. The count of a vertex
+entry belongs to the fragment entry that the report names beside it. The repository's own
 corpus is measured by `bun scripts/driver-cost.ts`, which is not this command.
 
 ## What the numbers do not say

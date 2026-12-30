@@ -100,7 +100,7 @@ compiler ships. `typeshade` gains no `exports` subpath for it.
 | ------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `check`      | Diagnostics for a file, several, every shader under a directory, or source text                             | `getDiagnostics`, then `compile()`'s `BACKEND` diagnostics (§3.1)   |
 | `compile`    | WGSL, GLSL ES 3.00 (both stages), reflection, determinism report, of a shader and what it imports           | `compile()` with a `readDocument`, `reflect()`                      |
-| `explain`    | Per entry and target: loop and function runs, math calls and arithmetic, emitted characters, texture reads  | `explainModule`, with the text of `typeshade explain` (change 0225) |
+| `explain`    | Per entry and target: loop and function runs, operations, cost by branch, emitted characters, texture reads | `explainModule`, with the text of `typeshade explain` (change 0225) |
 | `hover`      | The compiler's type and the documentation                                                                   | `getHover`                                                          |
 | `definition` | Where a name is declared, or that it is part of the language                                                | `getDefinition`, then the vocabulary                                |
 | `references` | Every use across the workspace's shaders                                                                    | `getReferences`, over every shader under the roots                  |

@@ -1,6 +1,15 @@
 // Host-independent paths shared by the explicit CLI commands.
 /** A path's Windows drive, `D:`, when the path is written on one (`D:/work`, `D:\\work`). */
 const DRIVE = /^[A-Za-z]:(?=[\\/]|$)/;
+const SHARE = /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/;
+
+const rootIn = (path: string, windows: boolean): string =>
+  (DRIVE.exec(path) ?? (windows ? SHARE.exec(path) : null))?.[0] ?? '';
+
+const written = (root: string): string =>
+  DRIVE.test(root)
+    ? root.toUpperCase()
+    : root.replace(/^[\\/]+/, '//').replace(/(?<!^)[\\/]+/g, '/');
 
 /**
  * `path` joined onto `base`, with `.` and `..` segments resolved and `/` between segments. A path
@@ -11,17 +20,19 @@ const DRIVE = /^[A-Za-z]:(?=[\\/]|$)/;
  * of a name, as POSIX has it.
  */
 export function resolvePath(base: string, path: string): string {
-  const baseDrive = DRIVE.exec(base)?.[0];
-  const rooted = path.startsWith('/') || (baseDrive !== undefined && path.startsWith('\\'));
-  const joined = DRIVE.test(path) ? path : rooted ? `${baseDrive ?? ''}${path}` : `${base}/${path}`;
-  const drive = DRIVE.exec(joined)?.[0] ?? '';
+  const baseRoot = rootIn(base, base.startsWith('//'));
+  const windows = baseRoot !== '';
+  const rooted = path.startsWith('/') || (windows && path.startsWith('\\'));
+  const joined =
+    rootIn(path, windows) !== '' ? path : rooted ? `${baseRoot}${path}` : `${base}/${path}`;
+  const root = rootIn(joined, windows);
   const parts: string[] = [];
-  for (const part of joined.slice(drive.length).split(drive === '' ? '/' : /[\\/]/)) {
+  for (const part of joined.slice(root.length).split(root === '' ? '/' : /[\\/]/)) {
     if (part === '' || part === '.') continue;
     if (part === '..') parts.pop();
     else parts.push(part);
   }
-  return `${drive.toUpperCase()}/${parts.join('/')}`;
+  return `${written(root)}/${parts.join('/')}`;
 }
 
 /** `path` relative to `from`, for display; `path` itself when it is not under `from`. */

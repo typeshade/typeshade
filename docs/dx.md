@@ -197,7 +197,8 @@ proven parallel kernel loops (0013), and explicit WebGPU/WebGL2 programs
 The command `typeshade explain <file>` gives the first part of the `explain` report: the
 loops of each entry, how often its functions run and how much text each one adds, by their lines
 in the source, and the texture reads of one run (change 0211). It also counts math calls and
-arithmetic, of the source and of the compiled program (change 0227). With `--against`, it prints
+arithmetic, of the source and of the compiled program (change 0227). Of the arms of a branch it
+counts the largest one, and it gives the cost of one run for each arm (change 0230). With `--against`, it prints
 only the numbers that an edit changed since a saved report (change 0228). The command
 `typeshade results` runs each function on the CPU with trial inputs and, with `--against`, names
 the functions whose result an edit changed (change 0229). With `--host`, one `"use typeshade"`
@@ -205,9 +206,11 @@ file gives the bodies of the host's functions for these runs and for the link of
 (change 0231). It does not count
 conversions, constructors, reads, choices between two values, atomic and subgroup operations,
 barriers or the arguments of `console.*` calls that have no effect, and the count is no time. On Windows, `--driver fxc` adds what
-FXC makes of each fragment entry: the link time on that machine and an instruction count (change
-0224). The count measures generated code, and the report uses it as a measure only: it shows no
-generated text or name (principle 2). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
+FXC makes of each vertex and fragment entry: the link time on that machine and an instruction count
+(changes 0224 and 0232). The count measures generated code, and the report uses it as a measure
+only: it shows no generated text or name (principle 2). The one exception is a shader that the
+driver refuses. Its log is then the only explanation, so the report prints it and says whose names
+and lines it holds. The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
 runs and what crosses to the GPU, remain goals;
 the lower-level `grad(module, 'f', 'k')` already exists, including a scoped
 function-level reverse mode and `gradCheck`. This is not evidence of automatic

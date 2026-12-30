@@ -43,8 +43,12 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    each loop and function runs at most in one run, the math calls and arithmetic, the emitted
    characters and the texture reads. It counts and does not time: a call of `sin` and a call of `abs`
    count the same, and an operation on a vector counts as one. The order of the operations is not the
-   order of the time on a GPU: a driver compiles the text again, and a branch that a uniform turns
-   off counts too. A `+` marks a number that counts a loop with unknown turns, or a recursion, once.
+   order of the time on a GPU: a driver compiles the text again and can write a branch as a choice of
+   two values, and a GPU can run both arms for neighbouring pixels. Of the arms of a branch only the
+   largest counts. Two separate branches both count, also when their conditions exclude each other.
+   `one run, by branch` gives what one whole run costs when it takes one arm each time, for the 8
+   branches that hold the most, so it shows which mode of a shader is large. A line says where a target
+   computes both arms. A `+` marks a number that counts a loop with unknown turns, or a recursion, once.
    Not counted: conversions, constructors, reads, choices between two values, atomic and subgroup
    operations, barriers, texture reads (their own rows), the minus of a literal, the comparisons of a
    `switch`, module constants and the arguments of a `console.*` call, unless they have an effect.
@@ -54,7 +58,10 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    change it. With a shell, `npx typeshade explain <paths>` (package `@typeshade/cli`) prints the
    same report, with at most 17 functions for each entry. Save `npx typeshade explain --format json
 <paths> > before.json` before an edit, and `npx typeshade explain --against before.json <paths>`
-   prints only the numbers that the edit changed.
+   prints only the numbers that the edit changed. On Windows, `--driver fxc` adds the instruction
+   slots of FXC for each `@vertex` and `@fragment` entry, the link time, and the log of the driver
+   when it refuses a shader. It starts Microsoft Edge, or the Chromium of `--browser <path>`, with no
+   window. A function of the host gets a stand-in there, and its own code is not in the slots.
 6. **Before an optimisation**, save the results with
    `npx typeshade results --format json <paths> > before-results.json`. After it, run `npx typeshade results --against before-results.json <paths>`
    and tell the author each function that differs, each one that was not checked or not compared and

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { standIn } from '../explain/driver-fixtures.js';
+import { programsIn, standIn } from '../explain/driver-fixtures.js';
 import { shader } from '../../testing/results-cli.js';
 
 const linked = (host: string, source: string): string => {
@@ -9,8 +9,7 @@ const linked = (host: string, source: string): string => {
   });
   const page = run.pages[0];
   if (page === undefined) throw new Error(run.out + run.err);
-  const [, fragment] = JSON.parse(/const SOURCES = (\[.*?\]);/.exec(page)![1]!) as string[];
-  return Buffer.from(fragment!, 'base64').toString();
+  return programsIn(page)[0]!.fragment;
 };
 
 const FRAGMENT = (declared: string, result: string) =>

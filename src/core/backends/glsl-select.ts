@@ -1,4 +1,5 @@
 import { LANE_LETTERS } from '../ir/lanes.js';
+import { sourceSpanOf } from '../ir/span.js';
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { mapModuleExprs } from '../passes/opt/ir-transform.js';
 
@@ -21,7 +22,9 @@ function mixOf(e: Extract<Expr, { op: 'select' }>): Expr {
     e.type.kind === 'vec'
       ? { op: 'construct', type: { kind: 'vec', n: e.type.n, elem: 'bool' }, args: [e.cond] }
       : e.cond;
-  return { op: 'call', type: e.type, fn: 'mix', args: [e.ifFalse, e.ifTrue, cond] };
+  const span = sourceSpanOf(e);
+  const mix: Expr = { op: 'call', type: e.type, fn: 'mix', args: [e.ifFalse, e.ifTrue, cond] };
+  return span === undefined ? mix : { ...mix, span };
 }
 
 export function selectAsMix(m: ModuleDecl): ModuleDecl {

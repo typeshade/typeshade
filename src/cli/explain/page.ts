@@ -1,12 +1,21 @@
+export interface Shaders {
+  readonly vertex: string;
+  readonly fragment: string;
+}
+
 export interface LinkResult {
   readonly renderer: string;
+  readonly compiled: Readonly<Record<keyof Shaders, boolean>>;
   readonly linked: boolean;
-  readonly emptyLog: boolean;
+  readonly lost: boolean;
   readonly milliseconds: number;
-  readonly hlsl: string | null;
+  readonly logs: Readonly<Record<keyof Shaders | 'program', string>>;
+  readonly hlsl: Readonly<Record<keyof Shaders, string | null>>;
 }
 
 const MARK = 'TYPESHADE-RESULT:';
+
+export const LAST_START_MS = 60_000;
 
 const base64Of = (text: string): string => {
   let binary = '';
@@ -26,17 +35,17 @@ const encode = (text) => {
     binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return btoa(binary);
 };
-const link = () => {
+const link = (sources) => {
   const gl = document.createElement('canvas').getContext('webgl2');
   if (gl === null)
-    return { renderer: '', linked: false, emptyLog: true, milliseconds: 0, translated: '' };
+    return { renderer: '', compiled: [false, false], linked: false, lost: true, milliseconds: 0, logs: ['', '', ''], translated: ['', ''] };
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const debug = gl.getExtension('WEBGL_debug_shaders');
   const program = gl.createProgram();
   const shaders = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type, i) => {
     const shader = gl.createShader(type);
-    gl.shaderSource(shader, decode(SOURCES[i]));
+    gl.shaderSource(shader, decode(sources[i]));
     gl.compileShader(shader);
     gl.attachShader(program, shader);
     return shader;
@@ -45,34 +54,49 @@ const link = () => {
   gl.linkProgram(program);
   const linked = Boolean(gl.getProgramParameter(program, gl.LINK_STATUS));
   const milliseconds = performance.now() - start;
-  const emptyLog = !gl.getProgramInfoLog(program);
-  const translated = linked && debug ? debug.getTranslatedShaderSource(shaders[1]) : '';
-  return { renderer, linked, emptyLog, milliseconds, translated };
+  const compiled = shaders.map((shader) => Boolean(gl.getShaderParameter(shader, gl.COMPILE_STATUS)));
+  const logs = [...shaders.map((shader) => gl.getShaderInfoLog(shader)), gl.getProgramInfoLog(program)].map((log) => log ?? '');
+  const translated = shaders.map((shader) => (linked && debug ? debug.getTranslatedShaderSource(shader) ?? '' : ''));
+  const lost = gl.isContextLost() || (!linked && logs.every((log) => log === ''));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return { renderer, compiled, linked, lost, milliseconds, logs, translated };
 };
-document.body.textContent = 'TYPESHADE' + '-RESULT:' + encode(JSON.stringify(link())) + ':END';
+const results = [];
+const opened = performance.now();
+for (const sources of PROGRAMS) {
+  if (results.length > 0 && performance.now() - opened > ${String(LAST_START_MS)}) break;
+  results.push(link(sources));
+  if (results.at(-1).lost) break;
+}
+document.body.textContent = 'TYPESHADE' + '-RESULT:' + encode(JSON.stringify(results)) + ':END';
 `;
 
-export function linkPage(vertex: string, fragment: string): string {
-  const sources = JSON.stringify([base64Of(vertex), base64Of(fragment)]);
+export function linkPage(programs: readonly Shaders[]): string {
+  const sources = JSON.stringify(programs.map((p) => [base64Of(p.vertex), base64Of(p.fragment)]));
   return `<!doctype html><meta charset="utf-8"><title>typeshade</title><body><script>
-const SOURCES = ${sources};
+const PROGRAMS = ${sources};
 ${SCRIPT}</script></body>
 `;
 }
 
+interface PageResult extends Pick<LinkResult, 'renderer' | 'linked' | 'lost' | 'milliseconds'> {
+  readonly compiled: readonly [boolean, boolean];
+  readonly logs: readonly [string, string, string];
+  readonly translated: readonly [string, string];
+}
+
 const HLSL = /\/\/ COMPILER INPUT HLSL BEGIN\r?\n([\s\S]*?)\/\/ COMPILER INPUT HLSL END/;
 
-export function readLink(dom: string): LinkResult | undefined {
+const hlslIn = (translated: string): string | null => HLSL.exec(translated)?.[1] ?? null;
+
+export function readLinks(dom: string): readonly LinkResult[] | undefined {
   const found = new RegExp(`${MARK}([A-Za-z0-9+/=]+):END`).exec(dom);
   if (found === null) return undefined;
-  const { renderer, linked, emptyLog, milliseconds, translated } = JSON.parse(
-    textOf(found[1]!),
-  ) as {
-    readonly renderer: string;
-    readonly linked: boolean;
-    readonly emptyLog: boolean;
-    readonly milliseconds: number;
-    readonly translated: string;
-  };
-  return { renderer, linked, emptyLog, milliseconds, hlsl: HLSL.exec(translated)?.[1] ?? null };
+  const results = JSON.parse(textOf(found[1]!)) as readonly PageResult[];
+  return results.map(({ compiled, logs, translated, ...rest }) => ({
+    ...rest,
+    compiled: { vertex: compiled[0], fragment: compiled[1] },
+    logs: { vertex: logs[0], fragment: logs[1], program: logs[2] },
+    hlsl: { vertex: hlslIn(translated[0]), fragment: hlslIn(translated[1]) },
+  }));
 }

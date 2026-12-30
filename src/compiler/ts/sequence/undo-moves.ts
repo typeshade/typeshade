@@ -19,6 +19,7 @@ import { fresh } from './names.js';
 import { putBack, valuesOf, type MoveFacts } from './put-back.js';
 import type { Holds } from './reached.js';
 import { SeenOrder } from './seen-order.js';
+import { sameBranchAs } from './written-branch.js';
 import { hasWrite } from './writes.js';
 
 type If = Extract<Stmt, { s: 'if' }>;
@@ -60,7 +61,13 @@ function asOperator({ branch, yes, no }: Choice, cond: Expr): Expr {
     return { op: 'logical', type: boolT, lop, a: cond, b: lop === '&&' ? yes.value : no.value };
   }
   const { type } = yes.value;
-  return { op: 'select', type, cond, ifTrue: yes.value, ifFalse: no.value };
+  return sameBranchAs(branch, {
+    op: 'select',
+    type,
+    cond,
+    ifTrue: yes.value,
+    ifFalse: no.value,
+  });
 }
 
 const allValues = (s: Stmt): Expr[] =>
@@ -85,26 +92,36 @@ function withoutSpan(s: Stmt): Stmt {
   return rest as Stmt;
 }
 
-function guarded(s: Stmt, cond: Expr, isYes: boolean, { structs }: MoveFacts): Stmt {
+function guarded(
+  s: Stmt,
+  { branch }: Choice,
+  cond: Expr,
+  isYes: boolean,
+  { structs }: MoveFacts,
+): Stmt {
   if (s.s === 'var' && s.init === undefined) return s;
   if (s.s !== 'let')
-    return inTheUnitOf(s, {
-      s: 'if',
-      arms: [{ cond, body: isYes ? [s] : [] }],
-      ...(isYes ? {} : { elseBody: [s] }),
-    });
+    return inTheUnitOf(
+      s,
+      sameBranchAs<Stmt>(branch, {
+        s: 'if',
+        arms: [{ cond, body: isYes ? [s] : [] }],
+        ...(isYes ? {} : { elseBody: [s] }),
+      }),
+    );
   const { type } = s.expr;
   const zero = zeroOfInner(type, structs);
   const [ifTrue, ifFalse] = isYes ? [s.expr, zero] : [zero, s.expr];
-  return { ...s, expr: { op: 'select', type, cond, ifTrue, ifFalse } };
+  return { ...s, expr: sameBranchAs(branch, { op: 'select', type, cond, ifTrue, ifFalse }) };
 }
 
-function aheadOf(arm: Arm, cond: Expr, isYes: boolean, facts: MoveFacts): Stmt[] {
+function aheadOf(choice: Choice, cond: Expr, isYes: boolean, facts: MoveFacts): Stmt[] {
+  const arm = isYes ? choice.yes : choice.no;
   return arm.ahead.map((s, i) => {
     const after = [...arm.ahead.slice(i + 1).flatMap(allValues), arm.value];
     const moved = withoutSpan(s);
     const runsForAll = after.some(facts.isCollective) || allValues(s).some(facts.meetsWorkgroup);
-    return runsForAll ? moved : guarded(moved, cond, isYes, facts);
+    return runsForAll ? moved : guarded(moved, choice, cond, isYes, facts);
   });
 }
 
@@ -129,7 +146,7 @@ function movedAhead(
     bound.push(beforeItsChoice(movedInto(name, { s: 'let', name, expr: cond })));
     cond = { op: 'varref', type: cond.type, name };
   }
-  const moved = [...aheadOf(yes, cond, true, facts), ...aheadOf(no, cond, false, facts)];
+  const moved = [...aheadOf(choice, cond, true, facts), ...aheadOf(choice, cond, false, facts)];
   return {
     ahead: [...bound, ...moved].map((s) => besideInUnit(branch, s)),
     value: asOperator(choice, cond),
