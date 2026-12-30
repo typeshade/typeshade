@@ -295,3 +295,28 @@ describe('a function that returns a module variable gives an object that has a n
     );
   });
 });
+
+describe('a call that gives an argument back and takes a default (Rule 8.8)', () => {
+  const HELD = 'interface N { x: f32; }\nlet g: N = { x: 1. };\n';
+  const WRITES = 'function wr(o: N): f32 { o.x = o.x + 50.; return o.x; }';
+  const gives = (fallback: string): string =>
+    `${HELD}function add(v: f32): f32 { g.x += v; return v; }\n` +
+    `function same(o: N, v: f32 = ${fallback}): N { return o; }\n${WRITES}`;
+
+  it.each([
+    ['a default with no effect', gives('2.'), 'wr(same(g))', 51],
+    ['a default that writes, with its argument given', gives('add(5.)'), 'wr(same(g, 1.))', 51],
+  ])('passes on the object for %s', (_name, top, call, want) => {
+    sameValue(`${top}\nexport function f(): f32 { g.x = 1.; return ${call}; }`, want);
+  });
+
+  it.each(['same(g)', 'same(g, undefined)'])('does not drop the default of %s', (call) => {
+    bothRefuse(
+      program(gives('add(5.)'), `return wr(${call});`),
+      'TS8073',
+      `"wr" writes its parameter "o", and "${call}" may be an object that already has a name. ` +
+        'Passing it on from an expression is not supported yet (change 0142, stage 2). ' +
+        'Write an if that calls "wr" with each object by its name.',
+    );
+  });
+});

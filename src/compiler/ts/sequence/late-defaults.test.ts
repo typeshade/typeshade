@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { bothHalves } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
@@ -156,5 +157,124 @@ describe('an object beside the defaults of a call', () => {
     const source = onObjects(body);
     expect(typescriptValue(source, 't', [3])).toBe(want);
     takesAsTypeScript(source, 't', [3], want);
+  });
+});
+
+const MODEL = `"use typeshade";
+interface N { x: f32; y: f32; }
+let gn: N = { x: 1., y: 2. };
+let g: f32 = 0.;
+function mm(k: f32): f32 | undefined { return k > 0. ? k : undefined; }
+function sg(v: f32): f32 { g = g * 10. + v; return g; }
+function wn(v: f32): f32 { gn.x = gn.x + v; return v; }
+function rp(v: f32): f32 { gn = { x: v, y: v }; return v; }
+function same(o: N): N { return o; }
+function pick(k: f32, a: N, b: N): N { return k > 0. ? a : b; }
+function rw(o: N, a: f32 = g, b: f32 = 1.): f32 { return o.x + a * 10. + b * 100.; }
+function wr(a: f32 = wn(3.), o: N, b: f32 = rp(7.)): f32 { return o.x + a * 10. + b * 100.; }
+function rn(a: f32 = rp(7.), b: f32 = wn(3.), o: N): f32 { return o.x + a * 10. + b * 100.; }
+function rr(v: f32): N { gn = { x: v, y: v }; return gn; }
+function last(k: f32, o: N): N { return o; }
+function nd(a: f32 = wn(3.), o: N): f32 { return o.x + a; }
+function plain(a: f32 = rp(2.), z: f32 = 1.): f32 { return a * 10. + z * 100.; }
+function ro(o: N, v: f32): f32 { return o.x + v * 10.; }
+function od(o: N = same(gn), a: f32 = wn(3.), z: f32 = 1.): f32 { return o.x + a * 10. + z * 100.; }
+class M { k: f32 = 2.; m(a: f32 = g, b: f32 = 1.): f32 { return this.k + a * 10. + b * 100.; } }
+`;
+
+describe('the defaults of a call that passes an object', () => {
+  it.each([
+    ['are read after a later argument', 'return rw(gn, o, sg(2.));', 221, 211],
+    ['are read after it beside undefined', 'return rw(gn, undefined, sg(2.));', 221, 221],
+    ['are read after it in a method', 'return new M().m(o, sg(2.));', 222, 212],
+    ['write the object, then replace it', 'return wr(o, gn, o);', 734, 111],
+    ['do so for an object that a call gives back', 'return wr(o, same(gn), o);', 734, 111],
+    ['do so for a chosen object', 'return wr(o, x > 0. ? gn : t, o);', 734, 111],
+    ['do so where a function chooses it', 'return wr(o, pick(1., gn, t), o);', 734, 111],
+    ['do so beside undefined', 'return wr(undefined, gn, undefined);', 734, 734],
+    ['replace the object, then write the new one', 'return rn(o, u, gn);', 371, 314],
+    ['do so where a function chooses it', 'return rn(o, u, pick(1., gn, t));', 371, 314],
+    ['do so for an object that a call gives back', 'return rn(o, u, same(gn));', 371, 314],
+  ] as const)('%s', (_, body, absent, present) => {
+    const source = `${MODEL}export function t(x: f32): f32 { gn = { x: 1., y: 2. }; g = 0.; const t: N = { x: 50., y: 60. }; const o = mm(x - 5.); const u = mm(-1.); ${body} }\n`;
+    for (const [x, want] of [
+      [3, absent],
+      [6, present],
+    ] as const) {
+      expect(typescriptValue(source, 't', [x])).toBe(want);
+      takesAsTypeScript(source, 't', [x], want);
+    }
+  });
+});
+
+describe('a write that reaches the object of an argument', () => {
+  const at = (body: string): string =>
+    `${MODEL}export function t(x: f32): f32 { gn = { x: 1., y: 2. }; const none: N | undefined = x > 9. ? gn : undefined; ${body} }\n`;
+  it.each([
+    ['comes after the call that replaced it and gives back the new one', 'ro(rr(5.), wn(1.))'],
+    ['does so through a second function', 'ro(last(rp(5.), gn), wn(1.))'],
+    ['is a default that runs after it', 'nd(undefined, rr(8.))'],
+    ['comes before a default of a nested call replaces it', 'ro(gn, plain(undefined, wn(1.)))'],
+    ['is a default after the default that a call gives', 'od(none, undefined, 1.)'],
+  ])('is not lost with no word: it %s', (_, call) => {
+    const source = at(`return ${call};`);
+    const { result, editor } = bothHalves(source);
+    const said = result.diagnostics.map((d) => [d.code, d.message.split(' passes ')[0]]);
+    expect(said).toEqual([['TS8099', `"${call}"`]]);
+    expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
+  });
+
+  it('reads the object from before where the default of a nested call only replaces it', () => {
+    const source = at('return ro(gn, plain(undefined, 4.));');
+    expect(typescriptValue(source, 't', [3])).toBe(4201);
+    takesAsTypeScript(source, 't', [3], 4201);
+  });
+});
+
+describe('a copy that a call passes beside a default that writes its source', () => {
+  const at = (body: string): string => `"use typeshade";
+type L = array<f32, 2>;
+interface N { x: f32; l: L; }
+let list: L = [0., 0.];
+let gn: N = { x: 0., l: [0., 0.] };
+let ns: array<N, 2> = [{ x: 0., l: [0., 0.] }, { x: 0., l: [0., 0.] }];
+function up(): f32 { list[0] += 1.; gn.x += 1.; gn.l[0] += 1.; ns[0].x += 1.; return list[0]; }
+function set(v: f32): f32 { list[0] = v; return 1.; }
+function may(l: L, k: f32): L { return k > 0. ? structuredClone(l) : l; }
+function first(l: L, a: f32 = up(), k: f32 = 1.): f32 { return l[0] + a * 10. + k * 1000.; }
+function last(a: f32 = up(), l: L): f32 { return l[0] + a * 10.; }
+function held(l: L | undefined, a: f32 = up(), k: f32 = 1.): f32 { return (l === undefined ? 0. : l[0]) + a * 10. + k * 1000.; }
+function of(n: N, a: f32 = up(), k: f32 = 1.): f32 { return n.x + a * 10. + k * 1000.; }
+export function t(x: f32): f32 { list = [x, 2.]; gn = { x: x, l: [x, 2.] }; ns[0].x = x; return ${body}; }
+`;
+  it.each([
+    ['a clone', 'first(structuredClone(list), undefined, 3.)', 3043],
+    ['a slice', 'first(list.slice(), undefined, 3.)', 3043],
+    ['a slice, and a later argument that writes', 'first(list.slice(), undefined, set(8.))', 1093],
+    ['a clone after the default', 'last(undefined, structuredClone(list))', 43],
+    ['a clone for a type with undefined', 'held(structuredClone(list), undefined, 3.)', 3043],
+    ['a clone of an object', 'of(structuredClone(gn), undefined, 3.)', 3043],
+    ['a clone of a field', 'first(structuredClone(gn.l), undefined, 3.)', 3043],
+    ['a field of a clone', 'first(structuredClone(gn).l, undefined, 3.)', 3043],
+    ['a field of a clone after the default', 'last(undefined, structuredClone(gn).l)', 43],
+    ['an element of a clone', 'of(structuredClone(ns)[0], undefined, 3.)', 3043],
+    [
+      'a field of a clone, with each argument given',
+      'first(structuredClone(gn).l, up(), 1.)',
+      1043,
+    ],
+  ] as const)('is taken with the arguments: %s', (_, body, want) => {
+    expect(typescriptValue(at(body), 't', [3])).toBe(want);
+    takesAsTypeScript(at(body), 't', [3], want);
+  });
+
+  it.each([
+    ['a choice', 'first(x > 0. ? list.slice() : list, undefined, 3.)'],
+    ['a function', 'first(may(list, x), undefined, 3.)'],
+  ])('is refused where %s gives the copy or the object', (_, call) => {
+    const { result, editor } = bothHalves(at(call));
+    const said = result.diagnostics.map((d) => [d.code, d.message.split(' passes ')[0]]);
+    expect(said).toEqual([['TS8099', `"${call}"`]]);
+    expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
   });
 });
