@@ -3,6 +3,9 @@ import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../../testing/bo
 import { agreesWithTypeScript, takesAsTypeScript } from '../../../../testing/typescript-value.js';
 import { parseSourceFile } from '../../program/source-file.js';
 import { freeNames } from './taken-names.js';
+import type { ArrowFunction, Node } from 'typescript/ast';
+import { isArrowFunction } from 'typescript/ast/is';
+import type { FunctionArgument } from '../../function-values/made-function.js';
 
 const program = (body: string, top = ''): string =>
   `"use typeshade";\n${top}\nexport function h(x: f32): f32 {\n${body}\n}\n`;
@@ -244,7 +247,7 @@ describe('the name of a copy that has no part of its own', () => {
   });
 });
 
-describe('the name of a built function over the passes of one compile (#3485)', () => {
+describe('the name of a made function over the passes of one compile (#3485, #3535)', () => {
   const passes = (): ((...taken: string[]) => (key: string) => string) => {
     const file = parseSourceFile('a.ts', '"use typeshade";');
     return (...taken) => {
@@ -271,6 +274,41 @@ describe('the name of a built function over the passes of one compile (#3485)', 
     expect(pass()('one')).toBe('a');
     expect(pass('a')('one')).toBe('a_1');
     expect(pass()('two')).toBe('a_2');
+  });
+
+  it('stays with a lifted function when another one is lifted first', () => {
+    const file = parseSourceFile('a.ts', '"use typeshade"; const g = [() => 1., () => 2.];');
+    const arrows: ArrowFunction[] = [];
+    const find = (n: Node): void => {
+      if (isArrowFunction(n)) arrows.push(n);
+      n.forEachChild(find);
+    };
+    find(file);
+    const [one, two] = [arrows[0]!, arrows[1]!];
+    const wrapper = (parameters: readonly string[]): FunctionArgument => ({
+      kind: 'made-function',
+      site: one,
+      parameters,
+      reads: [],
+      value: () => undefined,
+    });
+    const lift = (...nodes: readonly FunctionArgument[]): string[] => {
+      const { liftedName } = freeNames(file, () => false);
+      return nodes.map((node) => liftedName({ name: 'f' }, node, 'g'));
+    };
+    const all = [one, two, wrapper(['a']), wrapper(['a', 'b'])];
+    expect(lift(...all)).toEqual(['f_g', 'f_g_1', 'f_g_2', 'f_g_3']);
+    expect(lift(...[...all].reverse())).toEqual(['f_g_3', 'f_g_2', 'f_g_1', 'f_g']);
+  });
+
+  it('stays with a copy when another copy of the same parts is made first', () => {
+    const file = parseSourceFile('a.ts', '"use typeshade";');
+    const copy = (...keys: readonly string[]): string[] => {
+      const { copiedName } = freeNames(file, () => false);
+      return keys.map((key) => copiedName(key, ['f', '', 'g']));
+    };
+    expect(copy('one', 'two')).toEqual(['f_g', 'f_g_1']);
+    expect(copy('two', 'one')).toEqual(['f_g_1', 'f_g']);
   });
 
   it('is not the name of a function that the author wrote', () => {
