@@ -1,6 +1,5 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
 import type {
-  BinaryExpression,
   CallExpression,
   Expression,
   Node,
@@ -13,16 +12,16 @@ import {
   isCallExpression,
   isForStatement,
   isIdentifier,
-  isOmittedExpression,
   isPropertyAccessExpression,
   isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { aliasedCall } from '../new-object.js';
-import { bare } from '../object-reference/places.js';
+import { bare, writeTargets } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { placesThroughChain } from './chain-names.js';
+import { mayHoldAUnion } from './holds-a-union.js';
 import { losesItsObject, mayBeInside, namedPlaces, THIS, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
@@ -73,11 +72,12 @@ export function replacedWhileNamed(
     return isIdentifier(id) && uses.includes(id);
   };
   const assigns = (t: Node): boolean => {
-    if (!isBinaryExpression(t) || !ASSIGNS.has(t.operatorToken.kind)) return false;
-    const left = bare(t.left);
-    const targets = isArrayLiteralExpression(left) ? left.elements : [left];
-    return targets.some(
-      (x) => !isOmittedExpression(x) && !isItself(x) && losing(placesOf(x)).length > 0,
+    const isPlain = isBinaryExpression(t) && ASSIGNS.has(t.operatorToken.kind);
+    const replaced = (x: Expression): readonly NamedPlace[] =>
+      isPlain ? placesOf(x) : placesOf(x).map((p) => ({ ...p, inPlace: true }));
+    return writeTargets(t).some(
+      (x) =>
+        !isItself(x) && losing(replaced(x)).length > 0 && (isPlain || mayHoldAUnion(x, reader)),
     );
   };
   const isBefore = (at: Node): boolean =>
@@ -92,7 +92,7 @@ export function replacedWhileNamed(
     const isAssigned = assigns(t);
     const called = losing(placesReplacedBy(t, placesOf, reader));
     if ((!isAssigned && called.length === 0) || !(isInItsChain || isUsedAfter(at))) return;
-    const isSwapped = isAssigned && isArrayLiteralExpression(bare((t as BinaryExpression).left));
+    const isSwapped = isAssigned && isBinaryExpression(t) && isArrayLiteralExpression(bare(t.left));
     const isKeptElsewhere = isSwapped || called.some((p) => p.movesElsewhere === true);
     out.set(at, {
       node: at,

@@ -299,6 +299,35 @@ A smaller number is not a shorter time on a GPU: measure both versions there. Th
 
 A file goes with the record of its name, or with the only record when the report and the command each have one file. In Windows PowerShell 5.1, `>` writes UTF-16, which the command refuses: use cmd, PowerShell 7 or `| Out-File -Encoding utf8 before.json`. `--against` prints text only, so it takes no `--format json` and no `--driver`. The exit status is that of `explain`: a number that rose does not change it.
 
+### Did the result stay the same
+
+`typeshade results` runs each function of a file on the CPU with trial inputs, and `--against` names what an edit changed (change 0229):
+
+```sh
+npx typeshade results --format json src/post.shade.ts > before.json
+# edit the shader
+npx typeshade results --against before.json src/post.shade.ts
+```
+
+Here an edit changed one formula of `toYCoCg`:
+
+```text
+src/post.shade.ts, against before.json
+
+39 functions, 64 runs each
+  21  the same
+  17  the same, with stand-ins for textures or derivatives:
+      historyAt, leftBy, blend, gather, copy, meter, ...
+   1  differs
+
+  function  where                 runs that differ  largest difference
+  toYCoCg   src/post.shade.ts:85          62 of 64                 68%
+```
+
+A result is the return value, a `discard`, each stored texel, and what each written object, array, buffer and module variable holds; a module variable that a function only reads is no result. A struct is compared field by field, by name. A vector's component is compared with the largest component of the same vector before. A texture read and a derivative give a stand-in, and a function that used one is counted apart. The report names the lines of the branches that no run reached, and each function that it did not check, with the reason: a barrier, a function of the host, runs that all failed or gave NaN, nothing calls it, as with a generic function that has no types, or a parameter default changed, which no run uses because a run gives every argument. It gives the number of runs compared when that is fewer than 64. **Equal results are no proof that every result is equal**, and no GPU runs.
+
+`--inputs inputs.json` gives your own values: `{"bindings": {...}, "invocations": {...}, "args": {...}}`, by the name of a binding, an entry and a helper function. What is left out keeps its trial value. The saved file holds them, so `--against` takes no `--inputs`. A function whose saved inputs no longer fit after the edit is not compared. The exit status is 0 when the comparison ran, also when results differ, 1 when a file has an error and 2 for a call that the command does not take.
+
 ### What FXC makes of a shader
 
 WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and one program can take most of a minute to link. `--driver fxc` asks FXC about each `@fragment` entry (change 0224):

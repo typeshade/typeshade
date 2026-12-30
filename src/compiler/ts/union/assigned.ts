@@ -13,20 +13,17 @@ import {
   isBlock,
   isCaseClause,
   isDefaultClause,
-  isDoStatement,
   isExpressionStatement,
-  isForOfStatement,
-  isForStatement,
   isFunctionLike,
   isIdentifier,
   isSourceFile,
   isVariableStatement,
-  isWhileStatement,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
 import type { Changes } from './changes.js';
 import { pathKey, skip } from './condition.js';
+import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 
@@ -37,9 +34,6 @@ export function noteAssignedTag(site: Node, init: Expr): void {
   const tag = init.args[0];
   if (tag?.op === 'lit' && typeof tag.value === 'number') ASSIGNED_TAGS.set(site, tag.value);
 }
-
-const isLoop = (n: Node): boolean =>
-  isForStatement(n) || isWhileStatement(n) || isDoStatement(n) || isForOfStatement(n);
 
 function declaredIn(list: readonly Statement[], name: string): VariableDeclaration | undefined {
   for (const s of list) {
@@ -54,8 +48,10 @@ export function assignedMaskAt(
   node: Expression,
   name: string,
   changes: Changes,
+  read?: ReadAt,
 ): number | undefined {
-  const writes = (nodes: readonly Node[]): boolean => writesKey(nodes, name) || changes(nodes);
+  const writes = (nodes: readonly Node[]): boolean =>
+    writesKey(nodes, name, undefined, read) || changes(nodes);
   const regions: Node[] = [];
   let child: Node = node;
   let up: Node | undefined = node.parent;
