@@ -6,7 +6,15 @@ import { boolT, f32T, u32T, vec3uT, type ShaderType } from '../ir/types.js';
 import type { SourceSpan } from '../ir/span.js';
 import { stageOf } from '../ir/index.js';
 import { reachFrom } from './stage-bindings.js';
-import { familyIndices, namesInModule, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
+import {
+  familyIndices,
+  namesInModule,
+  nextFamilyIndex,
+  ownNames,
+  type IndexCounter,
+} from './fresh-names.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
+import { giveWay } from './console-buffer/own-names.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
 import { lit, call, member, index, wordsOfValue, structTable } from './console-buffer/words.js';
@@ -115,13 +123,12 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
   const reachedBy = (fn: string): FuncDecl[] =>
     entries.filter((e) => reach.get(e.name)!.fns.has(fn));
 
-  const taken = [
-    ...m.bindings.map((b) => b.name),
-    ...m.structs.map((s) => s.name),
-    ...m.funcs.map((f) => f.name),
-    ...(m.vars ?? []).map((v) => v.name),
-    ...m.consts.map((c) => c.name),
-  ].find((n) => (Object.values(CONSOLE_NAMES) as string[]).includes(n));
+  const wanted: ReadonlySet<string> = new Set(Object.values(CONSOLE_NAMES));
+  const declared = moduleDeclaredNames(m);
+  const taken = [...wanted].find((n) => declared.has(n));
+  const freeName = ownNames(namesInModule(m));
+  const local = m.funcs.map((f) => giveWay(f, wanted, freeName));
+  let invocationParam: string | undefined;
 
   const storageCount = (e: FuncDecl): number =>
     m.bindings.filter((b) => b.space === 'storage' && reach.get(e.name)!.bindings.has(b.name))
@@ -145,7 +152,10 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
   const recordedIn = new Set<string>();
   const temps: IndexCounter = {
     n: 0,
-    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, namesInModule(m)),
+    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, [
+      ...namesInModule(m),
+      ...namesInModule({ ...m, funcs: local }),
+    ]),
   };
 
   const lowerCall = (
@@ -241,7 +251,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
       }
     });
 
-  let funcs = m.funcs.map((f) => {
+  let funcs = local.map((f) => {
     const hasConsole = JSON.stringify(f.body, (k, v) => (k === 'declRef' ? undefined : v)).includes(
       '"fn":"console.',
     );
@@ -272,8 +282,9 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     }
     if (!source) {
       const type: ShaderType = stage === 'compute' ? vec3uT : { kind: 'vec', n: 4, elem: 'f32' };
-      params = [...f.params, { name: '_console_id', type, builtin }];
-      source = { op: 'param', type, name: '_console_id' } as Expr;
+      const name = (invocationParam ??= freeName('_console_id'));
+      params = [...f.params, { name, type, builtin }];
+      source = { op: 'param', type, name } as Expr;
     }
     const inv: Expr =
       stage === 'compute'

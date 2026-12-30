@@ -155,6 +155,54 @@ function h(_console_0: f32, _console_0_0: f32): f32 {
     expect(r.wgsl).toContain('let _console_3 = _console_reserve(');
   });
 
+  const both = (src: string) => {
+    const editor = createTypeshadeLanguageService();
+    editor.openDocument('a.shade.ts', src);
+    expect(editor.getDiagnostics('a.shade.ts')).toEqual([]);
+    return compile(src, { console: 'gpu' });
+  };
+
+  it.each([
+    ['a constant', 'const _console_id: f32 = 2.;'],
+    ['a module variable', 'let _console_id: f32 = 2.;'],
+    ['a uniform', 'declare const _console_id: uniform<f32>;'],
+    ['an override', 'declare const _console_id: override<f32>;'],
+  ])('gives the parameter of the invocation a free name past %s (#3377)', (_what, decl) => {
+    const r = both(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+${decl}
+@compute([4]) export function main(lid: builtin<"local_invocation_index">) {
+  console.log(lid);
+  out[lid] = _console_id;
+}`);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).toContain('@builtin(global_invocation_id) _console_id_: vec3<u32>');
+    expect(r.wgsl).toContain('_console_inv = _console_id_;');
+    expect(r.wgsl).toMatch(/out\[lid\] = _console_id;/);
+  });
+
+  it.each(['_console', '_Console', '_console_inv', '_console_reserve', '_console_id'])(
+    'records where a local or a parameter is named %s (#3377)',
+    (name) => {
+      const r = both(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+function h(${name}: f32): f32 {
+  console.log(${name});
+  return ${name};
+}
+@compute([4]) export function main(${name}: builtin<"global_invocation_id">) {
+  console.log(${name}.x);
+  out[${name}.x] = h(1.);
+}`);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.console?.sites).toHaveLength(2);
+      const taken = name === '_console_id' ? [] : [name];
+      for (const n of taken) expect(r.wgsl).toMatch(new RegExp(`fn h\\(${n}_: f32\\)`));
+      for (const n of taken)
+        expect(r.wgsl).toContain(`@builtin(global_invocation_id) ${n}_1: vec3<u32>`);
+    },
+  );
+
   it('adds nothing and moves no byte under the default option', () => {
     const plainWgsl = compile(KERNEL).wgsl!;
     expect(compile(KERNEL, { console: 'cpu' }).wgsl).toBe(plainWgsl);
@@ -237,6 +285,25 @@ declare const xs: storage<array<f32>>;
     ]);
     expect(editor(src)).toEqual([]);
   });
+
+  it.each(['_console', '_Console', '_console_inv', '_console_reserve'])(
+    'when an override takes the name %s (#3377)',
+    (name) => {
+      const src = `"use typeshade";
+declare const ${name}: override<f32>;
+declare const out: storage<array<f32>, "read_write">;
+@compute([1]) export function k(gid: builtin<"global_invocation_id">): void {
+  console.log(gid.x);
+  out[0] = ${name};
+}`;
+      expect(warn(src)).toEqual([
+        `warning TS8071 This console.log() is not recorded on the GPU, because the module ` +
+          `declares "${name}", the name the console buffer takes. It still reaches the sink ` +
+          'when the function runs on the CPU.',
+      ]);
+      expect(editor(src)).toEqual([]);
+    },
+  );
 
   it('when a stage already binds eight storage buffers', () => {
     const decls = Array.from(

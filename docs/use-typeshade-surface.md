@@ -7070,9 +7070,10 @@ as without it; admitting the flat case is an open item.)
 
 **The names of the emulation.** The lowering adds structs such as `DF64Vec2` and `DF64Mat2`. Your
 declaration, parameter, local or entry field of such a name keeps it, and the struct of the
-compiler takes a fresh one, `DF64Mat2_` (Rule 3.2). A struct, an interface or a class that you
-declare under a name that begins `DF64Vec` or `DF64Mat`, or a function that begins `df64_`, is
-refused (`SD0043`).
+compiler takes a fresh one, `DF64Mat2_` (Rule 3.2). In a module that uses `f64`, a struct, an
+interface or a class that you declare under a name that begins `DF64Vec` or `DF64Mat` is refused
+(`SD0043`). So is a function that begins `df64_`, where the shader keeps the function: one that
+the compiler inlines compiles. A module without `f64` takes each of these names.
 
 **The guard.** A module that uses the emulation gets a `_fp64` binding injected at lowering: a
 1×1 `texture_2d<f32>` the host must fill with `1.0`. It is what stops a driver's fast-math from
@@ -9839,7 +9840,12 @@ WGSL cannot record, and the call still reaches the sink on the CPU:
   module, so a function a vertex entry reaches records nothing on any stage. Log on the fragment
   side;
 - an argument has no fixed size or is not a value: a runtime-sized array, a texture, a sampler;
-- the stage already binds eight storage buffers, WebGPU's default limit.
+- the stage already binds eight storage buffers, WebGPU's default limit;
+- the module declares `_console`, `_Console`, `_console_inv` or `_console_reserve`, the names of
+  the buffer and of what writes it.
+
+A local or a parameter of one of these four names does not stop the recording: the compiled
+shader spells it anew (Rule 3.2).
 
 A GLSL ES 3.00 program that `compile()` emits records nothing, with no diagnostic. Recording a
 console on the WebGL2 tier is not supported yet (§69, Rule 11.11). A discarded fragment

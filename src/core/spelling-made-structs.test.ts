@@ -2,9 +2,12 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { emitGlslStages } from './backends/glsl.js';
+import type { ModuleDecl } from './ir/index.js';
+import { f32T, structT } from './ir/types.js';
 import { glslSourcesOf } from './manifest/glsl-entries.js';
 import { buildGlCompute } from './passes/gl-compute.js';
 import { reflect } from './reflect.js';
+import { takenMadeStructs } from './spelling-made-structs.js';
 
 const WORK = `function work(s: f32): f32 {
   const v = vec2f64(f64(s), f64(2.));
@@ -90,6 +93,60 @@ interface Out { position: builtin<"position">; x: location<0, f32> }
       expect(structsOf(text)).toContain('DF64Mat2_');
       expect(structsOf(text)).not.toContain('DF64Mat2');
     }
+  });
+});
+
+describe('each place that can hold a name of the author (#3377)', () => {
+  it.each([3, 4])('gives way for the vector and the matrix of size %i', (n) => {
+    const { result } = bothTake(`"use typeshade";
+const DF64Vec${n}: f32 = 2.;
+const DF64Mat${n}: f32 = 3.;
+declare const k: uniform<mat${n}x${n}<f64>>;
+declare const dst: storage<array<f32>, "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  const p = k * k;
+  dst[gid.x] = f32(p[0].x) + DF64Vec${n} + DF64Mat${n};
+}
+`);
+    expect(structsOf(result.wgsl!)).toEqual(
+      expect.arrayContaining([`DF64Vec${n}_`, `DF64Mat${n}_`]),
+    );
+    declaredOnce(result.wgsl!);
+  });
+
+  it.each([
+    [
+      'a parameter of a helper',
+      kernel(
+        'function add(DF64Mat2: f32): f32 { let t = 0.; for (let i = 0.; i < DF64Mat2; i++) { t += work(i); } return t; }',
+        'add(2.)',
+      ),
+    ],
+    ['a parameter of an entry', kernel('', 'f32(DF64Mat2.x)').replaceAll('gid', 'DF64Mat2')],
+    [
+      'a field of the interface of an entry',
+      `"use typeshade";
+declare const k: uniform<mat2x2<f64>>;
+interface In { DF64Mat2: location<0, f32> }
+@fragment export function fs(v: In): vec4 { return vec4(f32(k[0].x) + v.DF64Mat2); }
+`,
+    ],
+  ])('gives way to %s', (_place, source) => {
+    const { result } = bothTake(source);
+    expect(structsOf(result.wgsl!)).toContain('DF64Mat2_');
+    expect(structsOf(result.wgsl!)).not.toContain('DF64Mat2');
+  });
+
+  it('reads the fields of a struct that a binding spreads into loose uniforms', () => {
+    const loose: ModuleDecl = {
+      structs: [{ name: 'U', fields: [{ name: 'DF64Mat2', type: f32T }] }],
+      bindings: [
+        { group: 0, binding: 0, name: 'u', space: 'uniform', type: structT('U'), glsl: 'loose' },
+      ],
+      consts: [],
+      funcs: [],
+    };
+    expect(takenMadeStructs(loose)).toEqual(['DF64Mat2']);
   });
 });
 
