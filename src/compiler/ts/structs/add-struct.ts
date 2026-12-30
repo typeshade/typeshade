@@ -105,7 +105,7 @@ export function addStruct(state: CollectionState, spec: StructToAdd): void {
     contract === undefined &&
     (spelling !== 'class' || withheld.size > 0)
   ) {
-    if (withheld.size > 0 && diagnostics.length === before) refuseTypeName(sourceFile, name);
+    if (withheld.size > 0) refuseTypeName(sourceFile, name);
     if (diagnostics.length === before && withheld.size === 0) {
       diagnostics.push(
         diag(

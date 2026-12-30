@@ -1,4 +1,4 @@
-import type { ConstructorDeclaration } from 'typescript/ast';
+import type { ConstructorDeclaration, Identifier } from 'typescript/ast';
 import {
   isClassLikeDeclaration,
   isIdentifier,
@@ -26,7 +26,7 @@ export function collectConstructor(build: ClassBuild, member: ConstructorDeclara
     if (!build.claimField(field.name, p.name)) continue;
     if (!build.claimKind(field.name, 'field', p.name, field.name)) continue;
     build.fields.push(field);
-    build.paramProps.push(field.name);
+    build.paramProps.push({ ...field, init: p.name as Identifier });
     if (isReadonlyMember(p)) build.readonlyFields.set(field.name, owner);
     const access = keywordAccessOf(p);
     if (access !== undefined) {

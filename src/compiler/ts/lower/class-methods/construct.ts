@@ -29,7 +29,6 @@ import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { classFunctionOf, unparen } from './model.js';
 import { ctorFnName } from '../../joined-names.js';
-import { paramIrName } from '../held-parameters.js';
 import { pushDiag } from './push-diag.js';
 import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
@@ -88,8 +87,13 @@ export function ctorPrologue(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
-  return [...parts.prologue, ...parts.afterSuper, ...parts.afterBody];
+  const { start, afterBody } = ctorParts(receiver, scope, sourceFile, diagnostics);
+  return [...start(), ...scope.takeAfterSuper(), ...afterBody];
+}
+
+export interface ConstructorParts {
+  readonly start: () => Stmt[];
+  readonly afterBody: readonly Stmt[];
 }
 
 export function ctorParts(
@@ -97,40 +101,25 @@ export function ctorParts(
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): { prologue: Stmt[]; afterSuper: Stmt[]; afterBody: Stmt[] } {
-  const prologue = ctorStart(receiver, scope, sourceFile, diagnostics);
-  if (receiver.mode === 'inout') return { prologue, afterSuper: [], afterBody: [] };
-  const after = receiver.afterSuper;
+): ConstructorParts {
+  const inits = (fields: readonly FieldInit[] = []): Stmt[] =>
+    initAssigns(fields, receiver.type, scope, sourceFile, diagnostics);
+  const declared = selfDeclaration(receiver, scope);
+  if (receiver.mode === 'inout') return { start: () => declared, afterBody: [] };
+  const first = [...declared, ...inits(receiver.fieldInits)];
+  const own = inits(receiver.ownInits);
+  const { afterSuper } = receiver;
+  const mixed = inits(afterSuper?.mixed);
+  const late = inits(afterSuper?.fieldInits);
   return {
-    prologue,
-    afterSuper:
-      after === undefined
-        ? []
-        : [
-            ...initAssigns(after.mixed, receiver.type, scope, sourceFile, diagnostics),
-            ...paramPropAssigns(after.paramProps, receiver.type, scope),
-            ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-          ],
-    afterBody: initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
+    start: () => {
+      const prologue = [...first, ...inits(receiver.paramProps), ...own];
+      if (afterSuper !== undefined)
+        scope.setAfterSuper([...mixed, ...inits(afterSuper.paramProps), ...late]);
+      return prologue;
+    },
+    afterBody: inits(receiver.afterBody),
   };
-}
-
-function paramPropAssigns(
-  props: readonly { readonly name: string; readonly type: ShaderType }[],
-  type: ShaderType,
-  scope: LoweringScope,
-): Stmt[] {
-  return props.flatMap((p) => {
-    const stored = storedTypeOf(type, p, scope);
-    const name = paramIrName(p.name, scope, scope.owner());
-    const place = (): Expr => ({
-      op: 'member',
-      type: stored,
-      base: selfRef(type, scope),
-      field: p.name,
-    });
-    return storeKeys(place, { op: 'param', type: p.type, name }, p.type, stored);
-  });
 }
 
 function initAssigns(
@@ -187,12 +176,7 @@ function initAssigns(
   return out;
 }
 
-function ctorStart(
-  receiver: Receiver,
-  scope: LoweringScope,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
+function selfDeclaration(receiver: Receiver, scope: LoweringScope): Stmt[] {
   const self = scope.define(
     { kind: 'local', name: 'this', type: receiver.type, mutable: true, irName: SELF },
     false,
@@ -204,17 +188,11 @@ function ctorStart(
     (startsUndefined(receiver.type, scope)
       ? zeroOfInner(receiver.type, (n) => scope.structByName(n))
       : undefined);
-  const out: Stmt[] = [
+  return [
     zero
       ? { s: 'var', name: irNameOf(self), type: receiver.type, init: zero }
       : { s: 'var', name: irNameOf(self), type: receiver.type },
   ];
-  out.push(
-    ...initAssigns(receiver.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-    ...paramPropAssigns(receiver.paramProps ?? [], receiver.type, scope),
-    ...initAssigns(receiver.ownInits ?? [], receiver.type, scope, sourceFile, diagnostics),
-  );
-  return out;
 }
 
 export function lowerThis(
