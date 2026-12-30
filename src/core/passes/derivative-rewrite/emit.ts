@@ -1,3 +1,5 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
+
 import type { BuiltIf } from '../uniformity/types.js';
 import {
   factsOf,
@@ -224,7 +226,7 @@ export function applyRewrite(
     return { ...m, funcs };
   }
   const extras = targets.flatMap((t) => handleTypes(t.call, t.plan).map((h) => ({ ...h, t })));
-  let nextCall: { name: string; extraNames: string[] } | undefined;
+  let nextCall: { copy: FuncDecl; extraNames: string[] } | undefined;
   const copies: { of: FuncDecl; copy: FuncDecl }[] = [];
   for (let i = k; i >= 1; i--) {
     const fi = chain[i]!.fn;
@@ -242,7 +244,7 @@ export function applyRewrite(
       }
     } else {
       const c = chain[i]!.call;
-      replace.set(c, { ...withoutDecl(c), fn: nextCall!.name, args: [...c.args, ...paramRefs] });
+      replace.set(c, callOfCopy(c, nextCall!.copy, paramRefs));
     }
     const name = freshFunctionName(m, funcs, fi.name);
     clones.add(name);
@@ -253,13 +255,11 @@ export function applyRewrite(
       body: deepCopy(fi.body, replace, builtIfs),
     };
     copies.push({ of: fi, copy });
-    nextCall = { name, extraNames };
+    nextCall = { copy, extraNames };
   }
   const c1 = chain[0]!.call;
   const handleRefs = targets.flatMap((t) => handles.get(t.call)!);
-  const replace = new Map<Expr, Expr>([
-    [c1, { ...withoutDecl(c1), fn: nextCall!.name, args: [...c1.args, ...handleRefs] }],
-  ]);
+  const replace = new Map<Expr, Expr>([[c1, callOfCopy(c1, nextCall!.copy, handleRefs)]]);
   funcs[funcs.indexOf(f0)] = {
     ...f0,
     body: rebuild(
@@ -277,10 +277,12 @@ export function applyRewrite(
   return { ...m, funcs };
 }
 
-const withoutDecl = (c: Call): Call => {
-  const { declRef: _declRef, ...rest } = c;
-  return rest;
-};
+const callOfCopy = (c: Call, copy: FuncDecl, extra: readonly Expr[]): Call => ({
+  ...c,
+  fn: copy.name,
+  declRef: copy,
+  args: [...c.args, ...extra],
+});
 
 function freshFunctionName(m: ModuleDecl, funcs: readonly FuncDecl[], base: string): string {
   const used = new Set([...funcs.map((f) => f.name), ...namesOf(m, { ...funcs[0]!, body: [] })]);
