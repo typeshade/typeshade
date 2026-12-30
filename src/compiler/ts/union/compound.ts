@@ -75,14 +75,17 @@ export function lowerUnionCompound(
       ? { op: 'lit' as const, type: i32T, value: 1 }
       : scope.lower.expression(right, sourceFile, scope, diagnostics);
   if (leftValue === undefined || rightValue === undefined) return undefined;
-  const value = lowerUnionBinaryOf(
-    { ...parts, lowerCase: (out) => caseArithmetic(parts, bop, sourceFile, scope, out) },
-    leftValue,
-    rightValue,
-    sourceFile,
-    scope,
-    diagnostics,
-  );
+  const value =
+    isUnion(leftValue.type) || isUnion(rightValue.type)
+      ? lowerUnionBinaryOf(
+          { ...parts, lowerCase: (out) => caseArithmetic(parts, bop, sourceFile, scope, out) },
+          leftValue,
+          rightValue,
+          sourceFile,
+          scope,
+          diagnostics,
+        )
+      : caseArithmetic(parts, bop, sourceFile, scope, diagnostics);
   if (value === 'not-a-union-op') {
     throw new Error(`a union compound "${parts.operatorText}" reached no union operator`);
   }

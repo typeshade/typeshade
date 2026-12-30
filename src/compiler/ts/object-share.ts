@@ -35,6 +35,7 @@ import { isHeldApart } from './object-share/held-apart.js';
 import { replacedWhileNamed } from './object-share/replaced-while-named.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
+import { isUnion } from './union/registry.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { namesFieldThroughChain } from './object-share/chain-names.js';
 import { isPlainPlace } from './source-types/members.js';
@@ -227,6 +228,7 @@ export function sharedObjects(
     if (isCallExpression(from) || !objectLike(from)) return;
     if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const name = n.name.getText(sourceFile);
+    const held = isUnion(typeOf(from)) ? 'value' : 'object';
     for (const r of replacedWhileNamed(n, from, body, reader, objectLike)) {
       const { node } = r;
       if (isHeldApart(n) && !r.isInItsChain) continue;
@@ -234,10 +236,10 @@ export function sharedObjects(
       out.push({
         node,
         text: within(node, n)
-          ? `"${name}" names "${text(from)}", and its own declaration puts another object there. ` +
-            `That is not supported yet (change 0142, stage 2). Put the other object there in a ` +
+          ? `"${name}" names "${text(from)}", and its own declaration puts another ${held} there. ` +
+            `That is not supported yet (change 0142, stage 2). Put the other ${held} there in a ` +
             `statement of its own, before or after this one.`
-          : `"${name}" names "${text(from)}", and this statement puts another object there while ` +
+          : `"${name}" names "${text(from)}", and this statement puts another ${held} there while ` +
             `"${name}" is still used. That is not supported yet (change 0142, stage 2). Read ` +
             `what you need from "${name}" before this statement.`,
       });

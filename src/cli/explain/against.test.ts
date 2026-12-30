@@ -565,7 +565,7 @@ export function a(): vec4 { return scale[0][0]; }
     expect(run(['check', '--against', 'b.json', 'a.shade.ts'], files)).toEqual({
       status: 2,
       stdout: '',
-      stderr: 'typeshade: --against belongs to typeshade explain.\n',
+      stderr: 'typeshade: --against belongs to typeshade explain and typeshade results.\n',
     });
     expect(run(['explain', 'a.shade.ts', '--against'], files)).toMatchObject({ status: 2 });
   });

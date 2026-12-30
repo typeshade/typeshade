@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
-import { takesAsTypeScript } from '../../../../testing/typescript-value.js';
+import { agreesWithTypeScript, takesAsTypeScript } from '../../../../testing/typescript-value.js';
+import { parseSourceFile } from '../../program/source-file.js';
+import { freeNames } from './taken-names.js';
 
 const program = (body: string, top = ''): string =>
   `"use typeshade";\n${top}\nexport function h(x: f32): f32 {\n${body}\n}\n`;
@@ -239,5 +241,50 @@ describe('the name of a copy that has no part of its own', () => {
       { allowedWarnings: [NO_LIBRARY_WARNING] },
     );
     expect(result.module!.funcs.map((f) => f.name)).toContain('w');
+  });
+});
+
+describe('the name of a built function over the passes of one compile (#3485)', () => {
+  const passes = (): ((...taken: string[]) => (key: string) => string) => {
+    const file = parseSourceFile('a.ts', '"use typeshade";');
+    return (...taken) => {
+      const { builtName } = freeNames(file, (name) => taken.includes(name));
+      return (key) => builtName(key, 'a');
+    };
+  };
+
+  it('stays with its key when another key is built first', () => {
+    const pass = passes();
+    expect(pass()('one')).toBe('a');
+    const second = pass();
+    expect([second('two'), second('one')]).toEqual(['a_1', 'a']);
+  });
+
+  it('stays with its key when a shorter name becomes free', () => {
+    const pass = passes();
+    expect(pass('a')('one')).toBe('a_1');
+    expect(pass()('one')).toBe('a_1');
+  });
+
+  it('changes when something else has it now, and no other key gets the old one', () => {
+    const pass = passes();
+    expect(pass()('one')).toBe('a');
+    expect(pass('a')('one')).toBe('a_1');
+    expect(pass()('two')).toBe('a_2');
+  });
+
+  it('is not the name of a function that the author wrote', () => {
+    agreesWithTypeScript(
+      'const p: P = { k: 1. }; const b = nine; const a = two; const c: T3 = m > 1. ? a : b; ' +
+        'const e: T4 = c; return e(p, 1., 1., 1.) + same_value(m) + fewer_value(m);',
+      `interface P { k: f32 }
+type T3 = (p: P, i: f32, j: f32) => f32;
+type T4 = (p: P, i: f32, j: f32, l: f32) => f32;
+let m = 0.;
+function nine(p: P): f32 { p.k = 9.; return p.k; }
+function two(p: P): f32 { p.k = 2.; return p.k; }
+function same_value(x: f32): f32 { let s = x; for (let i = 0; i < 3; i++) { s += 100.; } return s; }
+function fewer_value(x: f32): f32 { return x + 1000.; }`,
+    );
   });
 });

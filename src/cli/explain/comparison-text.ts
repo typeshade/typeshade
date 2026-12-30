@@ -1,4 +1,4 @@
-import { earlierRecord } from '../../compiler/explain/compare.js';
+import { earlierRecord } from '../../compiler/pairing.js';
 import type { FileRecord } from '../../compiler/explain/report.js';
 import { compareText, NOT_THE_TIME } from '../../compiler/explain/text-compare.js';
 import type { EarlierReport } from './earlier-report.js';

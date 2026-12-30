@@ -1,6 +1,6 @@
 import type { FileRecord } from '../../compiler/explain/report.js';
-import { resolvePath } from '../paths.js';
 import type { CliHost } from '../run.js';
+import { list, number, orNull, readSavedJson, record, text, type Is } from '../saved-file.js';
 import { EXPLAIN_JSON_VERSION, type ExplainReport } from './json.js';
 
 export interface EarlierReport {
@@ -9,25 +9,6 @@ export interface EarlierReport {
   readonly files: readonly FileRecord[];
   readonly withErrors: ReadonlySet<string>;
 }
-
-type Is = (value: unknown) => boolean;
-
-const text: Is = (v) => typeof v === 'string';
-const number: Is = (v) => typeof v === 'number';
-const orNull =
-  (is: Is): Is =>
-  (v) =>
-    v === null || is(v);
-const list =
-  (is: Is): Is =>
-  (v) =>
-    Array.isArray(v) && v.every(is);
-const record =
-  (fields: Readonly<Record<string, Is>>): Is =>
-  (v) =>
-    typeof v === 'object' &&
-    v !== null &&
-    Object.entries(fields).every(([name, is]) => is((v as Record<string, unknown>)[name]));
 
 const place = { file: text, line: number };
 const operationCount = record({
@@ -76,22 +57,10 @@ const anyReport = record({ version: () => true, notListed: text });
 const isAnyReport = (v: unknown): v is { readonly version: unknown } => anyReport(v);
 const isReport = (v: unknown): v is ExplainReport => report(v);
 
-const BYTE_ORDER_MARK = 0xfeff;
-
-function parsed(json: string): unknown {
-  try {
-    return JSON.parse(json.charCodeAt(0) === BYTE_ORDER_MARK ? json.slice(1) : json);
-  } catch {
-    return undefined;
-  }
-}
-
 export function readEarlierReport(host: CliHost, name: string): EarlierReport | string {
-  const json = host.readFile(resolvePath(host.cwd, name));
-  if (json === undefined) return `cannot read ${name}.`;
-  if (json.includes('\0'))
-    return `${name} is not UTF-8. The ">" of Windows PowerShell 5.1 writes UTF-16: write the report in cmd or PowerShell 7, or with | Out-File -Encoding utf8 ${name}.`;
-  const earlier = parsed(json);
+  const saved = readSavedJson(host, name, 'report');
+  if (typeof saved === 'string') return saved;
+  const earlier = saved.value;
   if (!isAnyReport(earlier))
     return `${name} is no report. Write one with typeshade explain --format json.`;
   if (earlier.version !== EXPLAIN_JSON_VERSION)
