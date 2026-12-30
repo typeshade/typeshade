@@ -1,7 +1,7 @@
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-import { eachOperand } from '../../../core/passes/access.js';
+import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import {
   callWrites,
   fnReads,
@@ -10,34 +10,35 @@ import {
   type FnReads,
   type FnWrites,
 } from '../../../core/passes/effects.js';
+import { eachBoundRead, isReadThrough } from './bound-reads.js';
 import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
 
 type ForStmt = Stmt & { s: 'for' };
 
-export function eachBoundRead(e: Expr, visit: (e: Expr) => void): void {
-  visit(e);
-  eachOperand(e, (c, access) => {
-    if (access !== 'length') eachBoundRead(c, visit);
-  });
-}
-
 interface BoundNames {
   readonly spelled: ReadonlySet<string>;
+  readonly memory: ReadonlySet<string>;
   readonly readByFunctions: ReadonlySet<string>;
 }
 
 function boundNames(loop: ForStmt, counter: string, reads: FnReads): BoundNames {
   const spelled = new Set<string>();
+  const memory = new Set<string>();
   const readByFunctions = new Set<string>();
-  eachBoundRead(loop.cond, (x) => {
-    if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter)
-      spelled.add(x.name);
-    if (x.op === 'call') for (const name of reads.get(x.fn) ?? []) readByFunctions.add(name);
-  });
-  return { spelled, readByFunctions };
+  eachBoundRead(
+    loop.cond,
+    (x) => {
+      if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter)
+        (isMemoryName(x.type) ? memory : spelled).add(x.name);
+      if (x.op === 'call') for (const name of reads.get(x.fn) ?? []) readByFunctions.add(name);
+    },
+    isReadThrough,
+  );
+  return { spelled, memory, readByFunctions };
 }
 
 interface WrittenNames {
+  readonly byAnything: ReadonlySet<string>;
   readonly byFunctions: ReadonlySet<string>;
   readonly ofTheModule: ReadonlySet<string>;
 }
@@ -58,7 +59,7 @@ function namesWrittenIn(
       for (const name of fnEffectsOf(x.fn, writes).outside) ofTheModule.add(name);
     });
   for (const st of body) eachStmtExpr(st, visit);
-  return { byFunctions, ofTheModule };
+  return { byAnything, byFunctions, ofTheModule };
 }
 
 export function openLoopsWhoseBoundACallWrites(
@@ -73,10 +74,11 @@ export function openLoopsWhoseBoundACallWrites(
     const settle = (st: Stmt): void => {
       if (st.s === 'for' && st.counted !== undefined) {
         const everyTrip: Stmt[] = [{ s: 'call', expr: st.cond }, ...st.body];
-        const { spelled, readByFunctions } = boundNames(st, st.counted.name, reads);
-        const { byFunctions, ofTheModule } = namesWrittenIn(everyTrip, writes, params);
+        const { spelled, memory, readByFunctions } = boundNames(st, st.counted.name, reads);
+        const { byAnything, byFunctions, ofTheModule } = namesWrittenIn(everyTrip, writes, params);
         const written =
           [...spelled].some((name) => byFunctions.has(name)) ||
+          [...memory].some((name) => byAnything.has(name)) ||
           [...readByFunctions].some((name) => ofTheModule.has(name));
         if (written) delete (st as { counted?: ForStmt['counted'] }).counted;
       }
