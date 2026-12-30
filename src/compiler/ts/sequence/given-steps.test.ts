@@ -18,6 +18,7 @@ function byHeld(q: array<A, 2>): A { let g: (q: array<A, 2>) => A = zero; if (n 
 function left(a: A, b: A): A { return a; }
 function right(a: A, b: A): A { return b; }
 function side(a: A, b: A): A { let g: (a: A, b: A) => A = right; if (n > 3.) { g = left; } return g(a, b); }
+function writeAt(q: array<A, 2>, i: i32): f32 { q[i].v = 8.; return 1.; }
 function lifted(q: array<A, 2>, i: i32): A { const g = (k: i32): A => { i += k; return q[i]; }; return g(1); }
 class Inner { z: array<Box, 2> = [new Box(), new Box()]; }
 class Outer { d: Inner = new Inner(); }
@@ -178,6 +179,11 @@ const UNSURE: readonly (readonly [string, string, string])[] = [
     'const a = new A(); const b = new A();',
   ],
   ['at an index that a closure of the function changes', 'read(lifted(q, 0), write(q[1]))', TWO],
+  [
+    'at an index that one arm of a later argument changes',
+    'read(at(q, ix), writeAt(q, n < 1. ? next() : 0))',
+    TWO,
+  ],
 ];
 
 const unsure = (call: string): string =>

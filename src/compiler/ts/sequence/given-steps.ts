@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { i32T } from '../../../core/ir/types.js';
-import { readsAny, stmtWriteNames, writesIn, type Fn } from './writes.js';
+import { writesOfPending } from './pending.js';
+import { readsAny, writesIn, type Fn } from './writes.js';
 
 type Index = Extract<Expr, { op: 'index' }>;
 export type GivenStep = Extract<Expr, { op: 'member' }> | Index;
@@ -45,11 +46,7 @@ export function isSteadyStep(s: GivenStep, run: readonly Expr[], fn: Fn): boolea
   if (s.op === 'member' || s.idx.op === 'lit') return true;
   const { idx } = s;
   if (idx === UNKNOWN || (idx.op !== 'varref' && idx.op !== 'param')) return false;
-  if (fn.pending.has(idx.name)) return false;
-  return (
-    !run.some((e) => readsAny(idx, writesIn(e, fn), fn)) &&
-    ![...fn.pending.values()].some(({ statements }) =>
-      statements.some((s) => readsAny(idx, stmtWriteNames(s, fn), fn)),
-    )
+  return ![...run.map((e) => writesIn(e, fn)), writesOfPending([...fn.pending.keys()], fn)].some(
+    (written) => readsAny(idx, written, fn),
   );
 }
