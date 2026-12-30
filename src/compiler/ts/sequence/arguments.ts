@@ -199,7 +199,11 @@ export function objectBefore(
   const written = fates.some((fate) => fate.startsWith('changed'));
   const replaced = fates.some((fate) => fate.endsWith('replaced'));
   const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
-  if (givenBack !== undefined) return { expr, givenBack };
+  if (givenBack !== undefined) {
+    const within = fn.objects.fateOf(givenBack.place, [expr], fn.self, waiting);
+    if (within === 'surely replaced') return { expr };
+    if (!within.endsWith('replaced')) return { expr, givenBack };
+  }
   if (!written && runs && writesHidden(expr, later, fn)) refuse(readsUnsure);
   if (written && (replaced || !settled))
     refuse(fromCall === true && !replaced ? readsUnsure : readsBefore);

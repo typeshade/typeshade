@@ -79,7 +79,7 @@ function membersCalled(callee: PropertyAccessExpression): readonly Callee[] {
   const reader = new Reader(callee.getSourceFile());
   const reached = mayReach(callee.expression, callee.name.text, 'method', reader);
   const methods = reached.running.filter(isMethodDeclaration);
-  return methods.length > 0 && reached.isCertain
+  return methods.length > 0 && reached.isCertain && reached.fields.length === 0
     ? methods
     : [...methods, ...heldInField(callee.name.text, callee.getSourceFile())];
 }

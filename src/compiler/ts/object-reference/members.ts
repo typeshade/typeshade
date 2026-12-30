@@ -14,11 +14,13 @@ import type {
 } from 'typescript/ast';
 import {
   findAncestor,
+  isArrowFunction,
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
   isClassLikeDeclaration,
   isConstructorDeclaration,
+  isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
   isLiteralTypeNode,
@@ -47,6 +49,7 @@ import {
   type Owner,
 } from './class-lines.js';
 import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
+import { bare } from './places.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
@@ -179,7 +182,7 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
       ];
   const running = [...new Set(found.filter(isRunning))];
   const isOfMixin = running.some((m) => isClassExpression(m.parent));
-  const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m));
+  const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m) && !isMadeAMethod(m));
   return {
     running,
     fields: [...new Set(found.filter(isPropertyDeclaration))],
@@ -196,6 +199,12 @@ export const mayRun = (
   kind: Kind,
   reader: Reader,
 ): readonly Running[] => mayReach(receiver, name, kind, reader).running;
+
+const isMadeAMethod = (m: Node): boolean => {
+  if (!isPropertyDeclaration(m) || m.initializer === undefined || isStatic(m)) return false;
+  const held = bare(m.initializer);
+  return isArrowFunction(held) || isFunctionExpression(held);
+};
 
 const isBodyless = (m: Node): boolean =>
   (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
