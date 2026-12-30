@@ -128,17 +128,27 @@ const distinct = (places: readonly NamedPlace[]): readonly NamedPlace[] => [
   ...limited(places.filter((p) => p.numberAt !== undefined)),
 ];
 
+const withoutRepeats = (places: readonly NamedPlace[]): readonly NamedPlace[] => [
+  ...new Map(places.map((p) => [keyOfPlace(p), p])).values(),
+];
+
 function limited(places: readonly NamedPlace[]): readonly NamedPlace[] {
-  const byKey = new Map(places.map((p) => [keyOfPlace(p), p]));
-  if (byKey.size <= MAX_PLACES) return [...byKey.values()];
-  return distinctRoots([...byKey.values()]);
+  const all = withoutRepeats(places);
+  if (all.length <= MAX_PLACES) return all;
+  const lists = withoutRepeats(all.map(atAnyIndex));
+  return lists.length <= MAX_PLACES ? lists : distinctRoots(lists);
 }
+
+const atAnyIndex = (p: NamedPlace): NamedPlace =>
+  p.numberAt !== undefined && typeof p.steps.at(-1) === 'number'
+    ? { ...p, steps: [...p.steps.slice(0, -1), undefined], numberAt: [undefined] }
+    : p;
 
 function distinctRoots(places: readonly NamedPlace[]): readonly NamedPlace[] {
   const whole = places.map((p): NamedPlace =>
     p.steps.length === 0 ? p : { ...p, steps: [], orDeeper: true },
   );
-  return [...new Map(whole.map((p) => [keyOfPlace(p), p])).values()];
+  return withoutRepeats(whole);
 }
 
 function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {

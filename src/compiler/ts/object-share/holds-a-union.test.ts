@@ -212,6 +212,33 @@ class M { c: C = new C(); z: Speed = 1.; ${fields(34, ': f32 = 0.')} ${step(34, 
   });
 });
 
+describe('a union of an object that structuredClone makes', () => {
+  const CLONE = `interface P { r: BF; }
+interface Q { i: P; }
+`;
+  const made = 'const g: P = { r: x };';
+  const nested = `${made} const o: Q = { i: g };`;
+  const sum = (place: string, write: string): string =>
+    `if (typeof ${place} === 'number') { ${place}${write}; }`;
+
+  it.each([
+    ['a sum', `${made} const h = structuredClone(g);`, 'h.r', ' += 1.'],
+    ['an increment', `${made} const h = structuredClone(g);`, 'h.r', '++'],
+    ['a nested field', `${nested} const h = structuredClone(o);`, 'h.i.r', ' += 1.'],
+    ['a field of the call', `${nested} const h = structuredClone(o).i;`, 'h.r', '++'],
+  ])('is refused while a name reads it: %s', (_, before, place, write) => {
+    const body = `${before} const q = ${place}; ${sum(place, write)} return rd(q);`;
+    refusesTheName(program(body, CLONE), place);
+    runsAsTypeScript(program(`${before} ${sum(place, write)} return rd(${place});`, CLONE));
+  });
+
+  it('is refused where a closure writes it', () => {
+    const go = `const go = (): f32 => { ${sum('h.r', ' += 1.')} return 1.; };`;
+    const body = `${made} const h = structuredClone(g); ${go} const q = h.r; go(); return rd(q);`;
+    refusesTheName(program(body, CLONE), 'h.r');
+  });
+});
+
 const each = (count: number, write: (i: number) => string): string =>
   Array.from({ length: count }, (_, i) => write(i)).join(' ');
 const fields = (count: number, type: string): string => each(count, (i) => `n${i}${type};`);
@@ -247,6 +274,26 @@ class M { c: C = new C(); ${fields(count, type)} ${step(count, write)} }\n`;
     const before = `class M { c: C = new C(); n: array<f32, 34> = [${list}];
   step(d: f32): void { ${each(34, (i) => `this.n[${i}] += d;`)} } }\n`;
     runsAsTypeScript(program(`${BODY} + h.n[3];`, before));
+  });
+
+  it.each([
+    ['of unions in one function', 'BF', (i: number) => `t.l[${i}] = 1.;`, 34, 0],
+    ['of unions in two functions', 'BF', (i: number) => `t.l[${i}] = x;`, 17, 17],
+    ['of a type parameter', 'S', (i: number) => `t.l[${i}] += 1.;`, 34, 0],
+  ])('keeps a name in another list: 34 elements %s', (_, element, write, first, rest) => {
+    const isGeneric = element === 'S';
+    const list = Array.from({ length: 40 }, () => '0.').join(', ');
+    const type = isGeneric ? 'L<f32>' : 'L';
+    const before = `class L${isGeneric ? '<S>' : ''} { l: array<${element}, 40>;
+  cs: array<C, 2> = [new C(), new C()]; constructor(l: array<${element}, 40>) { this.l = l; } }
+function a(t: ${type}, x: f32): void { ${each(first, write)} }
+function b(t: ${type}, x: f32): void { a(t, x); ${each(rest, (i) => write(i + first))} }\n`;
+    const start = `const t = new ${type}([${list}]);`;
+    runsAsTypeScript(
+      program(`${start} const q = t.cs[0]; b(t, x); q.v += x; return t.cs[0].v;`, before),
+    );
+    if (isGeneric) return;
+    refusesTheName(program(`${start} const q = t.l[3]; b(t, x); return rd(q);`, before), 't.l[3]');
   });
 
   const NAMES = (write: string): string =>

@@ -29,6 +29,7 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { SyntaxKind } from 'typescript/ast';
+import { builtinCalleeNames } from '../builtin-names.js';
 import { functionsGivenBy } from '../object-reference/callees.js';
 import { memberOf, ownerNamed } from '../object-reference/class-lines.js';
 import { literalFieldsNamed } from '../object-reference/literal-members.js';
@@ -180,6 +181,8 @@ export function typeSources(place: Expression, reader: Reader): Sources {
       functionsGivenBy(callee).length > 0 ||
       importsAName(callee.text, reader.sourceFile);
     if (isDeclared) return UNKNOWN;
-    return LISTS.has(callee.text) ? [{ made: e }] : ['numbers'];
+    if (callee.text === 'structuredClone') return e.arguments.flatMap(of);
+    if (LISTS.has(callee.text)) return [{ made: e }];
+    return builtinCalleeNames().includes(callee.text) ? ['numbers'] : UNKNOWN;
   }
 }
