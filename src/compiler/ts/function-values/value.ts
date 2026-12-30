@@ -18,6 +18,7 @@ import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
+import { resultOfNoMember } from './no-member.js';
 import { refusesChoice } from './common-type.js';
 import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -266,7 +267,7 @@ function heldCall(
   if (arms === undefined) return undefined;
   const calls = withOneResult(arms, signature.ret, node, sourceFile, scope, diagnostics);
   if (calls === undefined) return undefined;
-  if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
+  if (calls.length === 0) return resultOfNoMember(signature.ret, scope);
   if (calls.length === 1) return afterCallee(calls[0]!.call, held, scope);
   const type = calls.every((c) => typeKey(c.call.type) === typeKey(calls[0]!.call.type))
     ? calls[0]!.call.type
@@ -318,7 +319,8 @@ export function lowerHeldCallStatement(
     given && node.arguments,
   );
   if (calls === undefined) return { stmt: undefined };
-  if (calls.length === 0 || calls.some(({ call }) => call.op !== 'call')) {
+  if (calls.length === 0) return { stmt: undefined };
+  if (calls.some(({ call }) => call.op !== 'call')) {
     found.drop();
     return undefined;
   }

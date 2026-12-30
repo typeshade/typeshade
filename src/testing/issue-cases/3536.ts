@@ -15,7 +15,6 @@ export function f(): f32 { return 1.; }
 `,
       call: { fn: 'f', args: [] },
       want: 1,
-      now: { compiler: ['typeshade TS8015'], editor: [] },
     },
   },
 } satisfies IssueCase;
