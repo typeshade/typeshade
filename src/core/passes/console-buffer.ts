@@ -1,4 +1,4 @@
-// Implements: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 3.2, Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
 import { LANE_LETTERS } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
@@ -6,6 +6,16 @@ import { boolT, f32T, u32T, vec3uT, type ShaderType } from '../ir/types.js';
 import type { SourceSpan } from '../ir/span.js';
 import { stageOf } from '../ir/index.js';
 import { reachFrom } from './stage-bindings.js';
+import {
+  familyIndices,
+  namesInModule,
+  nextFamilyIndex,
+  ownNames,
+  type IndexCounter,
+} from './fresh-names.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
+import { giveWay } from './console-buffer/own-names.js';
+import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
 import { isConsoleCall } from '../ir/console-calls.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
@@ -112,13 +122,14 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
   const reachedBy = (fn: string): FuncDecl[] =>
     entries.filter((e) => reach.get(e.name)!.fns.has(fn));
 
-  const taken = [
-    ...m.bindings.map((b) => b.name),
-    ...m.structs.map((s) => s.name),
-    ...m.funcs.map((f) => f.name),
-    ...(m.vars ?? []).map((v) => v.name),
-    ...m.consts.map((c) => c.name),
-  ].find((n) => (Object.values(CONSOLE_NAMES) as string[]).includes(n));
+  const wanted: ReadonlySet<string> = new Set(Object.values(CONSOLE_NAMES));
+  const declared = moduleDeclaredNames(m);
+  const taken = [...wanted].find((n) => declared.has(n));
+  const used = new Set([...namesInModule(m), ...plannedNames(spellingsOf(m).wgsl)]);
+  const freeName = ownNames(used);
+  const renames = new Map([...wanted].map((n) => [n, freeName(n)]));
+  const local = m.funcs.map((f) => giveWay(f, wanted, (n) => renames.get(n)!));
+  let invocationParam: string | undefined;
 
   const storageCount = (e: FuncDecl): number =>
     m.bindings.filter((b) => b.space === 'storage' && reach.get(e.name)!.bindings.has(b.name))
@@ -134,13 +145,21 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     const full = by.find((e) => storageCount(e) >= DEFAULT_STORAGE_BUFFERS_PER_STAGE);
     if (full)
       return `"${full.name}" already binds ${storageCount(full)} storage buffers, WebGPU's default limit for a stage`;
+    for (const e of by) {
+      const p = e.params.find((p) => wanted.has(p.name));
+      if (p)
+        return `the entry "${e.name}" takes a parameter "${p.name}", a name the console buffer takes`;
+    }
     if (by.length === 0) return 'no entry reaches it';
     return undefined;
   };
 
   const sites: ConsoleSite[] = [];
   const recordedIn = new Set<string>();
-  let temp = 0;
+  const temps: IndexCounter = {
+    n: 0,
+    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, [...used, ...renames.values()]),
+  };
 
   const lowerCall = (
     c: Extract<Expr, { op: 'call' }>,
@@ -172,7 +191,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
       ),
       words: CONSOLE_ENTRY_HEADER + valueWords,
     });
-    const k = temp++;
+    const k = nextFamilyIndex(temps);
     const out: Stmt[] = [];
     const values = c.args.map((a, i): Expr => {
       const name = `_console_${k}_${i}`;
@@ -235,7 +254,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
       }
     });
 
-  let funcs = m.funcs.map((f) => {
+  let funcs = local.map((f) => {
     const hasConsole = JSON.stringify(f.body, (k, v) => (k === 'declRef' ? undefined : v)).includes(
       '"fn":"console.',
     );
@@ -266,8 +285,9 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     }
     if (!source) {
       const type: ShaderType = stage === 'compute' ? vec3uT : { kind: 'vec', n: 4, elem: 'f32' };
-      params = [...f.params, { name: '_console_id', type, builtin }];
-      source = { op: 'param', type, name: '_console_id' } as Expr;
+      const name = (invocationParam ??= freeName('_console_id'));
+      params = [...f.params, { name, type, builtin }];
+      source = { op: 'param', type, name } as Expr;
     }
     const inv: Expr =
       stage === 'compute'

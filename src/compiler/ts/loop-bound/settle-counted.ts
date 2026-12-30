@@ -11,7 +11,7 @@ import {
   type FnReads,
   type FnWrites,
 } from '../../../core/passes/effects.js';
-import { eachBoundRead, isReadThrough } from './bound-reads.js';
+import { eachMemoryRead, isReadThrough } from '../../../core/passes/memory-reads.js';
 import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -28,7 +28,7 @@ function boundNames(loop: ForStmt, counter: string, reads: FnReads): BoundNames 
   const memory = new Set<string>();
   const handles = new Set<string>();
   const readByFunctions = new Set<string>();
-  eachBoundRead(
+  eachMemoryRead(
     loop.cond,
     (x, readsOf) => {
       if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter) {

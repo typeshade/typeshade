@@ -8,4 +8,6 @@ export function asCopy(e: Expr): Expr {
   return copy;
 }
 
-export const isCopy = (e: Expr): boolean => (e as { [COPIED]?: true })[COPIED] === true;
+export const isCopy = (e: Expr): boolean =>
+  (e as { [COPIED]?: true })[COPIED] === true ||
+  ((e.op === 'member' || e.op === 'index') && isCopy(e.base));

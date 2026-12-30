@@ -6,13 +6,15 @@
 // what the sink received from the unlowered module, event for event, invocation included. The
 // same comparison on WebGPU (Tint and SwiftShader) is the `gpu-console` journey.
 //
-// Verifies: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.2, Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { decodeConsole, type ConsoleEvent } from '../console.js';
 import { reflect } from '../reflect.js';
+import { buildManifest } from '../manifest.js';
+import { hostFace } from '../../compiler/ts/host-face.js';
 import { consoleBuffer, CONSOLE_NAMES } from './console-buffer.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
@@ -134,6 +136,210 @@ class P {
     for (const e of got.events) expect(want).toContain(JSON.stringify(e));
   });
 
+  it('numbers its temporaries past the names of the author (Rule 3.2, #3377)', () => {
+    const src = `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+function h(_console_0: f32, _console_0_0: f32): f32 {
+  console.log(_console_0);
+  return _console_0 + _console_0_0;
+}
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  let _console_1: f32 = f32(gid.x);
+  console.log(_console_1);
+  out[gid.x] = h(1., _console_1);
+}`;
+    const editor = createTypeshadeLanguageService();
+    editor.openDocument('a.shade.ts', src);
+    expect(editor.getDiagnostics('a.shade.ts')).toEqual([]);
+    const r = compile(src, { console: 'gpu' });
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).toContain('let _console_2 = _console_reserve(');
+    expect(r.wgsl).toContain('let _console_3 = _console_reserve(');
+  });
+
+  const both = (src: string) => {
+    const editor = createTypeshadeLanguageService();
+    editor.openDocument('a.shade.ts', src);
+    expect(editor.getDiagnostics('a.shade.ts')).toEqual([]);
+    return compile(src, { console: 'gpu' });
+  };
+
+  it.each([
+    ['a constant', 'const _console_id: f32 = 2.;'],
+    ['a module variable', 'let _console_id: f32 = 2.;'],
+    ['a uniform', 'declare const _console_id: uniform<f32>;'],
+    ['an override', 'declare const _console_id: override<f32>;'],
+  ])('gives the parameter of the invocation a free name past %s (#3377)', (_what, decl) => {
+    const r = both(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+${decl}
+@compute([4]) export function main(lid: builtin<"local_invocation_index">) {
+  console.log(lid);
+  out[lid] = _console_id;
+}`);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).toContain('@builtin(global_invocation_id) _console_id_: vec3<u32>');
+    expect(r.wgsl).toContain('_console_inv = _console_id_;');
+    expect(r.wgsl).toMatch(/out\[lid\] = _console_id;/);
+  });
+
+  const NAMES = ['_console', '_Console', '_console_inv', '_console_reserve'];
+
+  it.each([...NAMES, '_console_id'])(
+    'records where a local or a parameter of a helper is named %s (#3377)',
+    (name) => {
+      const r = both(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+function h(${name}: f32): f32 {
+  console.log(${name});
+  return ${name};
+}
+function k(x: f32): f32 {
+  const ${name}: f32 = x + 1.;
+  console.log(${name});
+  return ${name};
+}
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  const ${name}: f32 = f32(gid.x);
+  out[gid.x] = h(1.) + k(2.) + ${name};
+}`);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.console?.sites).toHaveLength(2);
+      if (name !== '_console_id') expect(r.wgsl).toMatch(new RegExp(`fn h\\(${name}_: f32\\)`));
+    },
+  );
+
+  it.each(['_console', '_console_inv'])(
+    'renames a local %s of an entry that records through a lambda (#3377)',
+    (name) => {
+      const r = both(`"use typeshade";
+declare const dst: storage<array<f32>, "read_write">;
+@compute([4]) export function main(li: builtin<"local_invocation_index">) {
+  let ${name} = f32(li);
+  const g = (q: f32): f32 => {
+    ${name} += q;
+    console.log(${name});
+    return ${name};
+  };
+  dst[li] = g(2.) + ${name};
+}`);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.wgsl).toContain(`var ${name}_: f32`);
+      expect(r.wgsl).not.toContain(`&${name})`);
+    },
+  );
+
+  const lambda = (name: string): string => `let ${name} = k;
+  const g = (q: f32): f32 => {
+    ${name} += q;
+    return ${name};
+  };`;
+
+  it.each(['_console', '_console_inv'])(
+    'renames a local %s that a lambda writes, in a helper and in an entry that record nothing (#3377)',
+    (name) => {
+      const r = both(`"use typeshade";
+declare const dst: storage<array<f32>, "read_write">;
+function u(k: f32): f32 {
+  ${lambda(name)}
+  return g(2.) + ${name};
+}
+@compute([4]) export function main(li: builtin<"local_invocation_index">) {
+  console.log(li);
+  dst[li] = u(2.);
+}
+@compute([1]) export function quiet(li: builtin<"local_invocation_index">) {
+  const k = f32(li);
+  ${lambda(name)}
+  dst[li] = g(2.) + ${name};
+}`);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.wgsl!.match(new RegExp(`var ${name}_: f32`, 'g'))).toHaveLength(2);
+      expect(r.wgsl).not.toContain(`&${name})`);
+      expect(r.wgsl).not.toContain(`&${name},`);
+    },
+  );
+
+  const VARYING = (name: string): string => `"use typeshade";
+interface Vo { position: builtin<"position">; ${name}: location<0, f32> }
+declare const dst: storage<array<f32>, "read_write">;
+@vertex export function vs(${name}: location<0, f32>): Vo {
+  return { position: vec4(0., 0., 0., 1.), ${name}: ${name} };
+}
+@fragment export function fs(${name}: location<0, f32>): vec4 { return vec4(${name}); }
+@compute([1]) export function cs(g: builtin<"global_invocation_id">) { console.log(g.x); dst[0] = 1.; }
+`;
+
+  it.each(NAMES)('keeps the name %s of a parameter of an entry (#3377)', (name) => {
+    const r = both(VARYING(name));
+    expect(r.diagnostics).toEqual([]);
+    expect(r.console?.sites).toHaveLength(1);
+    const inputs = (opts?: { console: 'gpu' }): unknown =>
+      reflect(r.module, opts).entries.map((e) => [e.name, e.inputs]);
+    expect(inputs({ console: 'gpu' })).toEqual(
+      expect.arrayContaining((inputs() as unknown[]).slice(0, 2)),
+    );
+    expect(r.wgsl).toContain(`@location(0) ${name}: f32`);
+    expect(r.wgsl).not.toContain(`${name}_:`);
+    expect(buildManifest(r.module, {}).variants?.console).toBeDefined();
+    const face = hostFace(VARYING(name), {
+      fileName: '/app/m.shade.ts',
+      runtime: '/r.ts',
+      console: 'gpu',
+    });
+    expect(face.diagnostics).toEqual([]);
+  });
+
+  it.each(NAMES)('gives up the recording of an entry that takes a parameter %s (#3377)', (name) => {
+    const src = `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+function h(x: f32): f32 {
+  console.log(x);
+  return x;
+}
+@compute([4]) export function main(${name}: builtin<"global_invocation_id">) {
+  out[${name}.x] = h(1.);
+}
+@compute([4]) export function other(gid: builtin<"global_invocation_id">) {
+  console.log(gid.x);
+  out[0] = 2.;
+}`;
+    const r = both(src);
+    expect(r.diagnostics.map((d) => d.message)).toEqual([
+      `This console.log() is not recorded on the GPU, because the entry "main" takes a ` +
+        `parameter "${name}", a name the console buffer takes. It still reaches the sink when ` +
+        'the function runs on the CPU.',
+    ]);
+    expect(r.console?.sites).toHaveLength(1);
+    expect(r.wgsl).toContain(`@builtin(global_invocation_id) ${name}: vec3<u32>`);
+  });
+
+  it.each([
+    [
+      'two constants that the plan spells alike',
+      'const _console_id: f32 = 2.;\nconst _console_id$: f32 = 3.;',
+      '_console_id + _console_id$',
+    ],
+    ['a constant _console$', 'const _console$: f32 = 3.;', 'h(1.) + _console$'],
+  ])('takes a name that no spelling of the module has, past %s (#3377)', (_what, decls, read) => {
+    const r = both(`"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+${decls}
+function h(_console: f32): f32 {
+  console.log(_console);
+  return _console;
+}
+@compute([4]) export function main(lid: builtin<"local_invocation_index">) {
+  console.log(lid);
+  out[lid] = ${read};
+}`);
+    const wgsl = r.wgsl!;
+    const declared = [...wgsl.matchAll(/^(?:const|fn|struct) (\w+)/gm)].map((m) => m[1]!);
+    const params = [...wgsl.matchAll(/(?:\(|\) )(_console\w*): /g)].map((m) => m[1]!);
+    expect(params.length).toBeGreaterThan(0);
+    for (const p of params) expect(declared).not.toContain(p);
+  });
+
   it('adds nothing and moves no byte under the default option', () => {
     const plainWgsl = compile(KERNEL).wgsl!;
     expect(compile(KERNEL, { console: 'cpu' }).wgsl).toBe(plainWgsl);
@@ -216,6 +422,25 @@ declare const xs: storage<array<f32>>;
     ]);
     expect(editor(src)).toEqual([]);
   });
+
+  it.each(['_console', '_Console', '_console_inv', '_console_reserve'])(
+    'when an override takes the name %s (#3377)',
+    (name) => {
+      const src = `"use typeshade";
+declare const ${name}: override<f32>;
+declare const out: storage<array<f32>, "read_write">;
+@compute([1]) export function k(gid: builtin<"global_invocation_id">): void {
+  console.log(gid.x);
+  out[0] = ${name};
+}`;
+      expect(warn(src)).toEqual([
+        `warning TS8071 This console.log() is not recorded on the GPU, because the module ` +
+          `declares "${name}", the name the console buffer takes. It still reaches the sink ` +
+          'when the function runs on the CPU.',
+      ]);
+      expect(editor(src)).toEqual([]);
+    },
+  );
 
   it('when a stage already binds eight storage buffers', () => {
     const decls = Array.from(

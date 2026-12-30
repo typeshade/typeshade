@@ -113,6 +113,7 @@ declare const U_: uniform<U>
 function uniformModule(extra: ModuleDecl['structs']): ModuleDecl {
   const xs = arrayT(f32T, 3);
   return {
+    consts: [],
     structs: [{ name: 'U', fields: [{ name: 'xs', type: xs }] }, ...extra],
     bindings: [
       {

@@ -72,6 +72,13 @@ export type LoopRefusal =
       readonly read: Expr;
       readonly at?: SourceSpan | undefined;
     }
+  | {
+      readonly rule: 'R4';
+      readonly why: 'callee-reads';
+      readonly callee: string;
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** The value `fn` returns is read, and depends on the order of the iterations. */
   | {
       readonly rule: 'R4';
@@ -83,6 +90,7 @@ export type LoopRefusal =
       readonly rule: 'R5';
       readonly callee: string;
       readonly writes: string;
+      readonly isTexel?: true;
       readonly at?: SourceSpan | undefined;
     }
   | {

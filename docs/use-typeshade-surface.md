@@ -7098,6 +7098,13 @@ made flat would change what the program draws with nothing in the source to poin
 `interpolate: "flat"` is an author option now (§53), but an `f64` varying is refused with it
 as without it; admitting the flat case is an open item.)
 
+**The names of the emulation.** The lowering adds structs such as `DF64Vec2` and `DF64Mat2`. Your
+declaration, parameter, local or entry field of such a name keeps it, and the struct of the
+compiler takes a fresh one, `DF64Mat2_` (Rule 3.2). In a module that uses `f64`, a struct, an
+interface or a class that you declare under a name that begins `DF64Vec` or `DF64Mat` is refused
+(`SD0043`). So is a function that begins `df64_`, where the shader keeps the function: one that
+the compiler inlines compiles. A module without `f64` takes each of these names.
+
 **The guard.** A module that uses the emulation gets a `_fp64` binding injected at lowering: a
 1×1 `texture_2d<f32>` the host must fill with `1.0`. It is what stops a driver's fast-math from
 algebraically cancelling the error-free transforms — the pair only works because the compiler is
@@ -8484,6 +8491,10 @@ allocates `size` bytes is always correct — it over-allocates at worst — and 
 is what a packer actually writes against, agrees exactly. `examples/emit-reflection-conformance.test.ts`
 sweeps both corpora for a uniform-reachable array that reaches WGSL with a stride under 16.
 
+**The name of the wrapper.** Your constant, function or binding named `_Pad16_f32` keeps its
+name, and the wrapper takes a fresh one, `_Pad16_f32_` (Rule 3.2). A struct of yours under the
+wrapper's name is refused.
+
 **GLSL ES 3.00 needs none of it.** A std140 block gives `float[4]` a 16-byte stride natively,
 which is precisely why the unpadded program links on WebGL2 and dies on WebGPU. The padding is
 a WGSL-only lowering; the GLSL text is unchanged, and one host packing feeds both.
@@ -9862,7 +9873,14 @@ WGSL cannot record, and the call still reaches the sink on the CPU:
   module, so a function a vertex entry reaches records nothing on any stage. Log on the fragment
   side;
 - an argument has no fixed size or is not a value: a runtime-sized array, a texture, a sampler;
-- the stage already binds eight storage buffers, WebGPU's default limit.
+- the stage already binds eight storage buffers, WebGPU's default limit;
+- the module declares `_console`, `_Console`, `_console_inv` or `_console_reserve`, the names of
+  the buffer and of what writes it.
+
+A local, or a parameter of a helper, of one of these four names does not stop the recording: the
+compiled shader spells it anew in every function (Rule 3.2). A parameter of an entry keeps its
+name, since the host and the other stage read it. So an entry that takes a parameter of one of the
+four names records nothing, and each call that it reaches is `TS8071`.
 
 A GLSL ES 3.00 program that `compile()` emits records nothing, with no diagnostic. Recording a
 console on the WebGL2 tier is not supported yet (§69, Rule 11.11). A discarded fragment
@@ -11170,7 +11188,9 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R4: an array it writes is read only at an index it writes, a texture it stores into is loaded
   only at a coordinate it stores at, a combined variable is not read, an array it pushes onto
   is not read at all, its `.length` and the value `push` returns included, and a `Map` or a `Set`
-  it adds to is not read (`has`, `get`, `size`);
+  it adds to is not read (`has`, `get`, `size`). A function that the body calls reads no module
+  variable that the loop writes, and a texel that it loads or stores is held to the rule of a texel in
+  the body, with the arguments of the call in the place of its parameters (issue #2752);
 - R5: a function it calls writes no module variable and no binding;
 - R6: it has no barrier, no workgroup memory and no `console` call.
 
@@ -11192,7 +11212,9 @@ correct either way. The first sentence names the line and your names, and the se
 | R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
+| R4   | `This loop runs on the CPU because line 5 calls "seen", which reads "count", and the other iterations write it. Read it after the loop, or read one the loop does not write.` |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
+| R5   | `This loop runs on the CPU because line 5 calls "put", which may store into "t" at a texel the call does not tell. In "put", name the texture and the texel with const, or store in the loop.` |
 | R6   | `This loop runs on the CPU because line 5 calls console.log, whose lines would print in another order on the GPU. Log after the loop.`                                      |
 
 The editor shows the same warning. Only a kernel function's loops are candidates: a loop in an
@@ -14877,8 +14899,8 @@ discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
 in its member alone: where the member may hold the key, `u.kind === 'a'` is refused, and `u
-instanceof C` comes first. So is any test of a discriminant whose getter writes a value or logs one,
-because the test does not run the getter.
+instanceof C` comes first. So is any test of a discriminant whose getter writes a value, logs one or
+calls a host function with no `@pure` mark (§79), because the test does not run the getter.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

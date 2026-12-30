@@ -20,6 +20,7 @@ import { collectLocals } from './passes/opt/expr-utils.js';
 import { namesReadBy } from './spelling-const-reads.js';
 import { sharedNames } from './spelling-shared-names.js';
 import { moduleUsesF64 } from './passes/fp64-lower/usage.js';
+import { takenMadeStructs } from './spelling-made-structs.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { cannotDefine, definable } from './glsl-macro-names.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
@@ -241,6 +242,9 @@ function planTarget(m: ModuleDecl, t: SpellTarget, added: ReadonlySet<string>): 
     (name) => givesWay(name) || besideStruct.has(name),
     unspell,
   );
+  if (added.has('_fp64'))
+    for (const [name, fresh] of allocate(takenMadeStructs(m), () => true, unspell))
+      structs.set(name, fresh);
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry
   // parameter that WGSL predeclares hides the name in its entry, so it takes a fresh spelling. A
   // field that shares its name with such a parameter is spelled the same (one table, Q3).
