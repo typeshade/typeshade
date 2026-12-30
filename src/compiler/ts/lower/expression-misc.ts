@@ -53,6 +53,7 @@ import {
   noteFilled,
   optionalForDefault,
   reachesDefault,
+  refusesDefaultedPlace,
   type Filling,
   refusesAbsent,
   upcastArgument,
@@ -145,7 +146,9 @@ export function lowerUserCall(
   const args: Expr[] = [...leading];
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
-    handed === undefined || handed.omittable?.[at - leading.length] === true;
+    isOptional(decl.params[at]?.type) ||
+    handed === undefined ||
+    handed.omittable?.[at - leading.length] === true;
   const filling = (arg: Expression, at: number): Filling => ({
     decl,
     index: at,
@@ -181,12 +184,9 @@ export function lowerUserCall(
       const want = decl.params[at]?.type;
       if (refuseOtherKeys(value, written[i]!, want, sourceFile, diagnostics)) return undefined;
       const filled = filledAt(written[i]!, at, value);
-      const fitted =
-        filled !== undefined
-          ? filled
-          : isOptional(want)
-            ? asType(value, want!, { node: written[i]!, sourceFile, scope, diagnostics })
-            : orDefault(value, written[i]!, at);
+      const given = { node: written[i]!, sourceFile, scope, diagnostics };
+      const typed = filled === undefined && isOptional(want) ? asType(value, want!, given) : value;
+      const fitted = filled !== undefined ? filled : typed && orDefault(typed, written[i]!, at);
       if (!fitted) return undefined;
       args.push(fitted);
     }
@@ -196,7 +196,7 @@ export function lowerUserCall(
       const param = decl.params[at];
       if (param?.mode === 'inout') {
         const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
-        if (!place) return undefined;
+        if (!place || refusesDefaultedPlace(filling(arg, at))) return undefined;
         args.push(place);
         continue;
       }

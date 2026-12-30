@@ -14,16 +14,11 @@ interface Late {
   readonly on: (given: Expr) => Expr;
 }
 
-type Select = Extract<Expr, { op: 'select' }>;
-
-function lateOfUnion(e: Select, cond: Extract<Expr, { op: 'compare' }>): Late | undefined {
-  if (cond.a.op !== 'member' || cond.a.field !== 'tag') return undefined;
-  const given = cond.a.base;
-  const on = (v: Expr): Expr => {
-    const swap = (x: Expr): Expr => (x === given ? v : mapChildren(x, swap));
-    return { ...e, cond: swap(cond), ifTrue: swap(e.ifTrue) };
-  };
-  return { given, fallback: e.ifFalse, on };
+function givenTestedBy(cond: Expr): Expr | undefined {
+  const test = cond.op === 'logical' ? cond.a : cond;
+  if (test.op === 'member') return test.base;
+  if (test.op !== 'compare' || test.a.op !== 'member' || test.a.field !== 'tag') return undefined;
+  return test.a.base;
 }
 
 function lateOf(e: Expr): Late | undefined {
@@ -33,15 +28,13 @@ function lateOf(e: Expr): Late | undefined {
     return { given: given!, fallback: fallback!, on: (v) => ({ ...e, args: [v, fallback!] }) };
   }
   if (e.op !== 'select') return undefined;
-  if (e.cond.op === 'compare') return lateOfUnion(e, e.cond);
-  if (e.cond.op !== 'member') return undefined;
-  const { cond, ifTrue, ifFalse } = e;
-  const read = (base: Expr): Expr => (ifTrue.op === 'member' ? { ...ifTrue, base } : ifTrue);
-  return {
-    given: cond.base,
-    fallback: ifFalse,
-    on: (base) => ({ ...e, cond: { ...cond, base }, ifTrue: read(base) }),
+  const given = givenTestedBy(e.cond);
+  if (given === undefined) return undefined;
+  const on = (v: Expr): Expr => {
+    const swap = (x: Expr): Expr => (x === given ? v : mapChildren(x, swap));
+    return { ...e, cond: swap(e.cond), ifTrue: swap(e.ifTrue) };
   };
+  return { given, fallback: e.ifFalse, on };
 }
 
 const PLAIN: ReadonlySet<ShaderType['kind']> = new Set(['scalar', 'f64', 'vec', 'vec64']);
