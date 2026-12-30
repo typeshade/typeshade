@@ -12,7 +12,7 @@ import {
   readOnReceiver,
 } from './moved.js';
 import { withBodies } from '../../../core/passes/hoist-in-place/step-in-body.js';
-import { hasWrite, stmtWrites, type Fn } from './writes.js';
+import { hasEffect, stmtHasEffect, type Fn } from './writes.js';
 
 type Construct = Extract<Expr, { op: 'construct' }>;
 
@@ -21,7 +21,7 @@ const PRESENT: Expr = { op: 'lit', type: boolT, value: true };
 export function choiceFor(e: Construct, fn: Fn): Expr | undefined {
   const absent = absentOfReceiver(e);
   const [member, flag] = e.args;
-  if (absent === undefined || !hasWrite(member!, fn)) return undefined;
+  if (absent === undefined || !hasEffect(member!, fn)) return undefined;
   const { type } = e;
   const there: Expr = { op: 'construct', type, args: [member!, PRESENT] };
   const choice: Expr = { op: 'select', type, cond: flag!, ifTrue: there, ifFalse: absent };
@@ -48,7 +48,7 @@ const isPresent = (e: Expr): e is Construct =>
   e.args[1].value === true;
 
 function readWithNoChoice(s: Stmt, fn: Fn): Stmt[] | undefined {
-  if (s.s !== 'if' || !choosesOnReceiver(s) || stmtWrites(s, fn)) return undefined;
+  if (s.s !== 'if' || !choosesOnReceiver(s) || stmtHasEffect(s, fn)) return undefined;
   const { cond, body } = s.arms[0]!;
   const [there, absent] = [body.at(-1), s.elseBody?.at(-1)];
   if (there?.s !== 'assign' || absent?.s !== 'assign') return undefined;

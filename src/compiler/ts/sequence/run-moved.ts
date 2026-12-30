@@ -3,7 +3,7 @@ import { eachExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isHeld, runsFirst } from './moved.js';
 import { bind } from './names.js';
 import { groupMoved, writesOfPending } from './pending.js';
-import { hasWrite, readsAny, stmtWriteNames, type Fn } from './writes.js';
+import { hasEffect, readsAny, stmtWriteNames, type Fn } from './writes.js';
 
 export function runMoved(names: readonly (string | undefined)[], out: Stmt[], fn: Fn): void {
   for (const name of names) {
@@ -45,7 +45,7 @@ export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
     fn.runStatement(only, out);
     const last = out.at(-1);
     if (last?.s !== 'let' || last.name !== name) continue;
-    if (!read.has(name) || operand!.shared || hasWrite(last.expr, fn)) continue;
+    if (!read.has(name) || operand!.shared || hasEffect(last.expr, fn)) continue;
     if (readsAny(last.expr, writesOfPending(names.slice(i + 1), fn), fn)) continue;
     out.pop();
     inline.set(name, last.expr);
@@ -55,7 +55,7 @@ export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
 
 export function heldAcross(a: Expr, conditional: readonly string[], out: Stmt[], fn: Fn): Expr {
   if (conditional.length === 0) return a;
-  const held = hasWrite(a, fn) || readsAny(a, writesOfPending(conditional, fn), fn);
+  const held = hasEffect(a, fn) || readsAny(a, writesOfPending(conditional, fn), fn);
   const r = held ? bind(a, out, fn) : a;
   runMoved(conditional, out, fn);
   return r;

@@ -21,9 +21,9 @@ import {
   writtenAfterIt,
 } from './old-reads.js';
 import { isOrderedSelect } from './ordered-select.js';
-import { pendingIn, waitingStatements } from './pending.js';
+import { waitingStatements } from './pending.js';
 import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
-import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -53,7 +53,8 @@ const objectInSlot = (slot: Expr, fn: Fn, asksCalls: boolean): Objects =>
 function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) {
-    if (valuesOfTemp(e, fn) === undefined) return { places: [e], settled: true };
+    if (valuesOfTemp(e, fn) === undefined)
+      return { places: [e], settled: !readsAnOldObject(e, fn) };
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   }
   if (isConstant(e)) return { places: [], settled: true };
@@ -71,11 +72,10 @@ function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   const arms = [e.ifTrue, e.ifFalse];
   const inside = arms.map((arm) => objectsIn(arm, fn, asksCalls));
-  const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
   return {
     places: inside.flatMap((o) => o.places),
     fromCall: inside.some((o) => o.fromCall === true),
-    settled: !runs && !isOrderedSelect(e) && inside.every((o) => o.settled),
+    settled: !isOrderedSelect(e) && inside.every((o) => o.settled),
   };
 }
 
