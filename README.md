@@ -268,7 +268,36 @@ The characters are the text of the functions that the entry reaches, before any 
 
 `texture reads in one run` gives two bounds. No run makes fewer reads than `at least` or more than `at most`, and it is possible that no run makes exactly that number. They count the emitted code of each target: one arm of an `if`, a `switch` or a `?:`, no read of the right side of `&&` or `||` at least, and an early `return`, `discard`, `break` or `continue`. A `?:` with `textureSample` in an arm runs both arms, because the sample takes its level from the neighbouring pixels. A loop with `unknown` turns that reads a texture makes `at most` unknown. The bounds can be wider in GLSL than in WGSL for a `continue` inside a `switch` of a loop, because GLSL carries that `continue` in a variable that the report does not follow. Each call of `textureSample*`, `textureLoad` or `textureGather*` is one read, however many texels the filter uses, and a size query is none. In GLSL a read of a storage buffer is a texture read, because WebGL2 holds the buffer in a texture. With `f64` numbers the compiler adds a read of a texture of one texel. The report says when it counts one of these two.
 
-`--format json` prints the whole report as data with a `version`, and `null` for an unknown number. Each entry has `writtenOperations`, each target `operations` and `noSourceLineOperations`, each function `operations` and each loop `operationsInOneTurn`. Each of these has `mathCalls` and `arithmetic`, with a `value`, the loops that counted it once (`countedOnce`) and the reasons of an unknown value (`unknown`). The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
+`--format json` prints the whole report as data with a `version` and the version of `typeshade`, and `null` for an unknown number. Each entry has `writtenOperations`, each target `operations` and `noSourceLineOperations`, each function `operations` and each loop `operationsInOneTurn`. Each of these has `mathCalls` and `arithmetic`, with a `value`, the loops that counted it once (`countedOnce`) and the reasons of an unknown value (`unknown`). A loop also has `inFunction`, the `id` of the function that holds it or `null` when no function of the source does, and `depth`, 1 for an outermost loop. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
+
+### What an edit changed
+
+`--against` compares each file with a report that `--format json` wrote before an edit, and prints only the numbers that changed (change 0228):
+
+```sh
+npx typeshade explain --format json src/fbm.shade.ts > before.json
+# edit the shader
+npx typeshade explain --against before.json src/fbm.shade.ts
+```
+
+Here a loop of `fbm` went from 6 turns to 4:
+
+```text
+fs, @fragment, line 14
+
+                                  WGSL before  after  change  GLSL before  after  change
+  math calls in one run, at most          307    205    -33%          307    205    -33%
+  arithmetic in one run, at most          314    212    -32%          314    212    -32%
+
+  loops, WGSL, line  in    turns  at most in one run  math calls in one turn  arithmetic in one turn  in the text
+  10                 fbm  6 -> 4            18 -> 12                      17                      17       1 loop
+```
+
+The changed functions follow in a table of their own. Entries and functions are paired by their names, so a renamed function is one that is gone and one that is new. Loops of one function are paired by their depth, turns, operations and form, and a loop that the command cannot pair stands there as `before` or `after`. The tables of the loops and the functions are those of WGSL, and a line says when GLSL changed in another way or not at all. A number with `+` gets no percentage. Entries with no difference stand on one line, `no number of WGSL or GLSL changed`, which does not say that the picture is the same.
+
+A smaller number is not a shorter time on a GPU: measure both versions there. The compiler can share or merge code, so the numbers of a function can move with no edit to it. Not compared: the numbers as written, why a loop stays a loop, the reason of an unknown number, the lines that call a function, the number of its copies, what the texture reads include, the functions that no entry reaches, the kernels that a host calls and the numbers of FXC. The JSON holds the version of `typeshade`, and a line says when another version wrote the earlier report.
+
+A file goes with the record of its name, or with the only record when the report and the command each have one file. In Windows PowerShell 5.1, `>` writes UTF-16, which the command refuses: use cmd, PowerShell 7 or `| Out-File -Encoding utf8 before.json`. `--against` prints text only, so it takes no `--format json` and no `--driver`. The exit status is that of `explain`: a number that rose does not change it.
 
 ### What FXC makes of a shader
 

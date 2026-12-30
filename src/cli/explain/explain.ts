@@ -15,6 +15,8 @@ import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
 import { driverPlan, type PlannedRow } from './driver-rows.js';
 import type { Driver } from './driver.js';
+import { comparisonText } from './comparison-text.js';
+import type { EarlierReport } from './earlier-report.js';
 import { explainJson } from './json.js';
 
 const FUNCTIONS_SHOWN = 12;
@@ -31,11 +33,17 @@ function printDiagnostics(host: CliHost, report: CheckReport): void {
   host.stdout(formatCheckReport(report, 'text', texts));
 }
 
+export interface ExplainRequest {
+  readonly format: ExplainFormat;
+  readonly typeshade: string;
+  readonly driver?: Driver | undefined;
+  readonly earlier?: EarlierReport | undefined;
+}
+
 export function explain(
   files: readonly string[],
   host: CliHost,
-  format: ExplainFormat,
-  driver?: Driver,
+  { format, typeshade, driver, earlier }: ExplainRequest,
 ): number {
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
@@ -79,10 +87,12 @@ export function explain(
     }),
   );
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
-  if (format === 'json') host.stdout(explainJson({ files: records, diagnostics }));
+  if (format === 'json') host.stdout(explainJson({ typeshade, files: records, diagnostics }));
   else {
-    for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
-    if (records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
+    if (earlier !== undefined)
+      host.stdout(comparisonText(earlier, records, files.map(shown), typeshade));
+    else for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
+    if (earlier === undefined && records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
     if (diagnostics.length > 0)
       printDiagnostics(host, {
         files: [...read],
