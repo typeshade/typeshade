@@ -1904,6 +1904,33 @@ also permits writes to the local's components, fields or elements. A parameter w
 whole write keeps its existing read-only place restriction; resource handles and a kernel
 function's reference-backed arrays do not become local copies.
 
+A local that holds a texture or a sampler is a second name of it, as in JavaScript. With
+`const t = tex;` or `let t = tex;`, each use of `t` is a use of `tex`, so a `textureStore` through
+`t` stores into `tex`, and no target gets a variable. A local that names one texture and then
+another has no such reading. In code that an entry runs it is `TS8099`:
+`"t" names one texture and then another: a texture is a resource handle, which is not a value, and no variable can hold one. Read each texture where it is used, and select between the results.`
+A function that returns one texture or another gets the same text, which begins with
+`"either" returns one texture or another`. Three more forms are `TS8099` in code that an entry
+runs:
+
+- A function that has an effect and returns a texture:
+  `"pk" returns a texture: a texture is a resource handle, which is not a value, and only a function that does nothing else can return one. Return nothing, and name the texture where it is used.`
+- An input of a stage with the name of the module texture that a function returns:
+  `"tex" is an input of "fs", and it hides the texture "tex" that "pk" returns. Give the input another name.`
+- An object or a list that holds a texture while the entry runs, where the compiler cannot find the
+  one texture of each use, as with an index that only the run knows:
+  `"s" holds a texture: a texture is a resource handle, which is not a value, and no object or list can hold one. Pass each texture as a parameter of its own.`
+
+`const l = [tex, tex2];` with `l[0]` is accepted. With `interface S { t: texture_2d<f32>; k: f32; }`,
+so is `const s: S = { t: tex, k: 1. };` with `s.t`. So is such an object given to a function,
+`ld({ t: tex, k: 6. }) + ld({ t: tex2, k: 1. })`, and an instance of a class that holds a texture.
+The emitted function takes each texture as a parameter of its own. A function that has an effect may
+return such an object or list, `load(mk(2.).t)`: it runs once and in its place. A kernel function on
+the CPU tier may do all of this.
+
+Two parameters may be one texture, as in `g(tex, tex)`. A read through one and a store through the
+other keep the order of TypeScript.
+
 An object parameter that a function of the file or of a namespace writes takes no copy: it is
 the caller's object, and the call passes the object itself (§70, change 0142). The author
 writes no mark. A method, a constructor, an accessor, an entry, a local function and a generic
@@ -8966,6 +8993,7 @@ The reasons:
 | reads `read_write` storage, a `read_write` storage texture, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
 | depends on an atomic operation | its operand depends on an atomic operation |
 | depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
+| logs, itself or in a function that it calls | its operand logs, and a log stays where the program runs it. Write the log as a statement of its own |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
 | reads a value that the function chosen by a held call captured, where the choice is not uniform (below) | its operand reads a value that the chosen function captured, and a neighbouring invocation that chose another function can hold another value in its place |
@@ -9010,7 +9038,9 @@ nothing reads is a `switch` statement, and its sentence is the one of an `if` or
   an argument stands before one that runs, or runs itself, the compiler writes the choice into a
   function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes
   `a`, reads the `a` that `w` left, as TypeScript does.
-- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) stays in the cases.
+- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) runs once too, before the
+  choice. It keeps its place in the order, also where its function writes what an argument before
+  it reads.
 - The compiler computes a derivative, or the gradients of a sample, of each case ahead of the
   `switch`, as it does for an `if` (change 0132), and the tag selects the result. An invocation of
   the quad that has another tag supplies the value of that member or argument as it holds it: zero
@@ -9409,9 +9439,9 @@ refused the shader. A helper whose name is fixed keeps it: an author module cons
 function, non-host struct, local or parameter of that spelling takes a fresh GLSL spelling (`_idiv_`; Rule
 3.2). The WebGL2 compute emulation declares `_phLoad`, `_phStore` and the names that begin `_phx_` (`_phx_pc`,
 `_phx_run`, `_phx_wg`, `_phx_ln`, `_phx_t0`). A module constant, module variable, helper function, non-host
-struct, non-host uniform binding, or texture, sampler or storage-texture binding with a name that begins `_ph` or `_Ph` is spelled `ts_phx_wg_` on GLSL. WGSL,
-the CPU oracle and the diagnostics keep the authored name, and the record of the pass program names a uniform or a texture binding
-as written. An override of such a name (`_phx_pc`) is spelled `ts_phx_pc_` in every GLSL program. The host sets it by
+struct, non-host binding (uniform, storage, texture, sampler or storage texture), parameter or local with a
+name that begins `_ph` or `_Ph` is spelled `ts_phx_wg_` on GLSL. WGSL, the CPU oracle and the diagnostics keep
+the authored name, and the record of the pass program names each binding as written. An override of such a name (`_phx_pc`) is spelled `ts_phx_pc_` in every GLSL program. The host sets it by
 the authored name, and the program's record gives the spelling (`emittedGlsl` of the manifest's `overrides`).
 
 **A target the module never reaches is not asked.** A compute entry has no GLSL vertex or
@@ -9445,8 +9475,8 @@ an entry or a kernel function keeps its name.
 So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`, `_idiv`).
 A kernel local of such a name, `typeshade_frag_pos` too, keeps the WebGL2 tier.
 A kernel scalar parameter named like
-a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
-The other tiers run it. A module-scope name or kernel parameter named `_dispatch` takes a fresh GLSL spelling.
+a field that the call's WGSL args struct holds (`_start`, `_n`) keeps every tier: the field takes a
+fresh name, and the host fills it. A module-scope name or kernel parameter named `_dispatch` takes a fresh GLSL spelling.
 The WebGL2 host sets that uniform by name. A local, a helper parameter, an entry parameter or an entry struct field of that name keeps it. GLSL ES 3.00 spells every entry
 `main`.
 
@@ -11163,6 +11193,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.` |
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
+| R2   | `This loop runs on the CPU because line 5 calls "some" with a function that has an effect: it writes outside itself, logs, calls the host or has a cast that can fail. So whether an element is read depends on the ones before it. Put the effect in a forEach or a loop of its own.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
 | R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
@@ -11346,12 +11377,22 @@ Both loops run on the GPU: the first writes `out` at `i`, and the second reduces
 tree order of a reduction (Rule 7.2). `some`, `every` and `includes` are an `|` and an `&` over
 every element, and `findIndex`, `indexOf` and their `Last` forms a `min` or a `max` of the index,
 which give the answer of the first element that decides. `fill(v)` writes each element at its
-own index. A predicate that writes a variable, itself or through a function that it calls, runs
-in order and only up to the element that decides, as in ECMAScript: with `xs = [4, 2, 3, 1]` and
-`let c = 1.;`, `xs.some((x) => { c += x; return c > 4.; })` leaves `c` at 5. A `reduce` whose function is
-no reduction, `(a, x) => x - a`, runs on the CPU with `TS8070`. A function handed over ends in
-its one `return`: one that returns from inside its body is refused, since it is written into
-the loop.
+own index. A `reduce` whose function is no reduction, `(a, x) => x - a`, runs on the CPU with
+`TS8070`. A function handed over ends in its one `return`: one that returns from inside its body is
+refused, since it is written into the loop.
+
+A predicate that has an effect runs in order and only up to the element that decides, as in
+ECMAScript: with `xs = [4, 2, 3, 1]` and `let c = 1.;`, `xs.some((x) => { c += x; return c > 4.; })`
+leaves `c` at 5, and `findLastIndex` reads from the end. An effect is a write outside the function (a
+variable, a field, an element, a texel or an atomic), a call of `console`, a call of a host
+function, or a checked `as` cast that can fail, in the function itself or in a function it calls.
+Such a loop runs on the CPU with `TS8070`. Inside a loop that runs on the GPU, it runs whole in each
+invocation. A method whose function has an effect is refused with `TS8099` where the expression may
+not run it, `c ? xs.reduce(…) : 0.`. The text names the effect and a form that is accepted and gives
+the value of TypeScript:
+`A method on an array of "f" is in a part of an expression that may not run, which is not supported yet where its function has an effect: it writes "n". Write the expression as statements in the order in which it runs: each part before the method in a const, each choice around a part as an "if", and the method inside its "if", as in "const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".`
+A part before the method, as `next()` in `next() + (c ? xs.reduce(…) : 0.)`, goes into its `const` where
+it runs: in `c ? next() + (d ? xs.reduce(…) : 2.) : 0.` that is inside the `if` of `c`.
 
 **A push.** A loop appends to an array parameter with `out.push(v)` (change 0078), as a
 statement, any number of times in an iteration and in any branch, with `v` of the array's
@@ -14820,18 +14861,22 @@ return x; }` needs no `return` after it. The lowering ends such a function with 
 zero value of the result, because Tint reads `for (…; true; …)` at the end of a function as a loop
 that can fall through. A loop that a constant leaves with no exit (`while (true) { if (false) {
 return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected",
-as it did before for such a loop with a `return` after it. A discriminant that holds one of several
-keys, `kind: 'a' | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so
-after that test fails `u` may still be either member, as in TypeScript. A test and a `switch` take
-each operand, `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that
-makes the object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may
-give `undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a
-name and a path of fields from it are narrowed. A subclass or an interface may declare a key field
-with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read
-the same key from it, and a test of the field tells such members apart where the object cannot hold
-another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file
-that may give a field of that name a value other than one of the fewer keys, the test reads the
-base's keys. A
+as it did before for such a loop with a `return` after it. A write drops what a test says only for
+the reads that may run after it, so `if (typeof r === 'number') { r = r + 1.; }` is taken. `r += 1.`
+and `r++` keep `r` a number where the union has one number member and no vector or matrix. Every
+read is dropped, as before, by a write in a function inside this one, by each write of a union with
+two number members (`i32 | f32`), and by a write that divides where the union has an integer member.
+A discriminant that holds one of several keys, `kind: 'a' | 'b'`, is tested by its key: `u.kind ===
+'a'` is false for a value with `'b'`, so after that test fails `u` may still be either member, as in
+TypeScript. A test and a `switch` take each operand, `mk(x).kind`, `us[i].kind` and `this.u.kind`,
+and run it once. A loop condition that makes the object, `while (mk(x).kind !== 'c')`, is refused,
+and so is `mk(x).kind` where `mk` may give `undefined` or `null`: write `mk(x)?.kind`, or take the
+object in a const and test it. Only a name and a path of fields from it are narrowed. A subclass or
+an interface may declare a key field with fewer keys than its base, `kind: 'b'` over `kind: 'a' |
+'b'`: the base and the subclass read the same key from it, and a test of the field tells such
+members apart where the object cannot hold another key. With a `declare` field, a mixin, or a write,
+a spread or an object literal in the file that may give a field of that name a value other than one
+of the fewer keys, the test reads the base's keys. A
 discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read

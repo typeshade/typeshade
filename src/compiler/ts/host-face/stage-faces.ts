@@ -1,3 +1,4 @@
+import { fnEffectsOf } from '../../../core/passes/effects.js';
 import type { ComputeEntry, DrawBinding, FragmentBinding } from '../../../core/host-entry.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { workgroupShapeOf } from '../../../core/ir/nodes.js';
@@ -28,7 +29,10 @@ export function computeFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   const barrier = barrierIn(closure, c.byName, x.declared);
   const noCpu = noCpuTier(closure, bindings, c);
   const gl = glTier(f, c);
-  const touched = new Set([...(x.reads.get(f.name) ?? []), ...(x.writes.get(f.name) ?? [])]);
+  const touched = new Set([
+    ...(x.reads.get(f.name) ?? []),
+    ...fnEffectsOf(f.name, x.writes).outside,
+  ]);
   const workgroupVars = workgroupVarsOf(x.module, touched, c.structs);
   return {
     kind: 'compute',

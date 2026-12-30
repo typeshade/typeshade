@@ -248,17 +248,17 @@ ${HEAVY}
   const pair: array<texture_2d<f32>, 2> = ts
   for (const t of pair) { s += textureSampleLevel(t, sm, uv, 0.0).x + heavy(s + uv.x) + heavy(s - uv.x) }`,
     'samples one out of an instance': records('textureSampleLevel(ms[i].t, sm, uv, 0.0).x'),
-    'reads only the number beside one': records('ms[i].k'),
     'calls a method of its instance': records('ms[i].get(uv)'),
     'passes its instance to a helper': records('weigh(ms[i])'),
-    'walks a list of instances': `  const ms = [new M(a, 1), new M(b, 2)]
+  };
+  const numbers: Readonly<Record<string, string>> = {
+    'reads only the number beside one': records('ms[i].k'),
+    'walks a list of instances for the number': `  const ms = [new M(a, 1), new M(b, 2)]
   for (const m of ms) { s += m.k + heavy(s + uv.x) + heavy(s - uv.x) }`,
-    'reads one two structs deep': `  const ds: array<D, 2> = [{ m: { t: a }, k: 1 }, { m: { t: b }, k: 2 }]
+    'reads the number beside one two structs deep': `  const ds: array<D, 2> = [{ m: { t: a }, k: 1 }, { m: { t: b }, k: 2 }]
   for (let i = 0; i < 2; i++) { s += ds[i].k + heavy(s + uv.x) + heavy(s - uv.x) }`,
   };
-  for (const [name, loop] of Object.entries(lists)) {
-    it(`copies a loop over a list that holds textures and ${name}, as GLSL ES 3.00 needs`, () => {
-      const { result } = bothTake(`"use typeshade";
+  const overTextures = (loop: string): string => `"use typeshade";
 ${HEAVY}
 declare const a: texture_2d<f32>
 declare const b: texture_2d<f32>
@@ -280,10 +280,23 @@ function weigh(m: M): f32 { return textureSampleLevel(m.t, sm, vec2f(0.5), 0.0).
 ${loop}
   return vec4(s)
 }
-`);
+`;
+
+  for (const [name, loop] of Object.entries(lists)) {
+    it(`copies a loop over a list that holds textures and ${name}, as GLSL ES 3.00 needs`, () => {
+      const { result } = bothTake(overTextures(loop));
       const glsl = result.glsl!.fragment;
       copied(glsl);
       expect(glsl).not.toContain('sampler2D[');
+      expect(glsl).not.toMatch(/\bM\[2\]|\bD\[2\]/);
+    });
+  }
+  for (const [name, loop] of Object.entries(numbers)) {
+    it(`counts a loop down that ${name}, because its list holds no texture in the shader`, () => {
+      const { result } = bothTake(overTextures(loop));
+      const glsl = result.glsl!.fragment;
+      expect(header(glsl)).toEqual([expect.stringMatching(/^\(u?int _left0 = 2u?;/)]);
+      expect(glsl).not.toMatch(/sampler2D\[|struct \w+ \{[^}]*sampler2D/);
       expect(glsl).not.toMatch(/\bM\[2\]|\bD\[2\]/);
     });
   }

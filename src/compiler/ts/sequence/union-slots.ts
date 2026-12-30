@@ -2,11 +2,11 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { unionMembers, unionSlotName } from '../union/registry.js';
 import { optionalInner } from '../optional.js';
+import type { GivenPath } from './given-steps.js';
 import { isReference } from './old-reads.js';
 import type { Fn } from './writes.js';
 
 type Construct = Extract<Expr, { op: 'construct' }>;
-type Member = Extract<Expr, { op: 'member' }>;
 
 export const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
@@ -24,16 +24,17 @@ export const isBuiltAround = (e: Expr): e is Construct =>
   (unionMembers(e.type) !== undefined || optionalInner(e.type) !== undefined);
 
 interface ObjectsBuiltIn {
-  readonly objects: readonly { readonly object: Expr; readonly path: readonly Member[] }[];
+  readonly objects: readonly { readonly object: Expr; readonly path: GivenPath }[];
   readonly isWhole: boolean;
 }
 
-export function objectsBuiltIn(holder: Construct, path: readonly Member[]): ObjectsBuiltIn {
+export function objectsBuiltIn(holder: Construct, path: GivenPath): ObjectsBuiltIn {
   const isUnion: boolean = isBuiltUnion(holder);
   const slots = isUnion ? slotsOf(holder) : holder.args.slice(0, 1);
   const [read, ...rest] = path;
   const isRead = (i: number): boolean =>
-    read === undefined || read.field === (isUnion ? unionSlotName(i) : 'value');
+    read === undefined ||
+    (read.op === 'member' && read.field === (isUnion ? unionSlotName(i) : 'value'));
   return {
     objects: slots
       .filter((slot, i) => isRead(i) && isReference(slot.type) && !isConstant(slot))
@@ -68,7 +69,8 @@ function valuesGivenTo(name: string, statements: readonly Stmt[]): readonly Expr
 }
 
 export function valuesOfTemp(e: Expr, fn: Fn): readonly Expr[] | undefined {
-  if (e.op === 'member') return valuesOfTemp(e.base, fn)?.map((base) => ({ ...e, base }));
+  if (e.op === 'member' || e.op === 'index')
+    return valuesOfTemp(e.base, fn)?.map((base) => ({ ...e, base }));
   if (e.op !== 'varref') return undefined;
   const waiting = fn.pending.get(e.name);
   return waiting && valuesGivenTo(e.name, waiting.statements);

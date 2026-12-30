@@ -1,3 +1,4 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 // ═══ Shader DSL — GLSL ES 3.00: a call reads a module-scope place by its name ═══
 //
 // GLSL ES 3.00 has no pointer. A parameter is `in`, `out` or `inout`, and each of the three is a
@@ -33,8 +34,9 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { fnWrites } from '../passes/effects.js';
+import { fnEffectsOf, fnWrites } from '../passes/effects.js';
 import { markMade } from '../ir/made.js';
+import { namesVisibleIn } from '../passes/fresh-names.js';
 
 type Param = FuncDecl['params'][number];
 
@@ -174,7 +176,7 @@ export function lowerGlobalPlaceArguments(
     if (p.mode === 'inout' || (p.type.kind === 'array' && p.type.size === undefined)) return place;
     // A read-only argument whose place may change while the callee runs stays a copy.
     const origin = originOf.get(callee.name) ?? callee.name;
-    if ((writes.get(origin) ?? new Set()).has(place.root)) return undefined;
+    if (fnEffectsOf(origin, writes).outside.has(place.root)) return undefined;
     for (const [j, q] of callee.params.entries()) {
       if (j === at || q.mode !== 'inout') continue;
       const other = call.args[j];
@@ -190,10 +192,12 @@ export function lowerGlobalPlaceArguments(
     if (hit !== undefined) return hit;
     const p = callee.params[at]!;
     const owned = new Set(callee.params.map((q) => q.name));
+    const visible = namesVisibleIn(m, callee);
     const prefix = (() => {
       for (let n = 0; ; n++) {
         const candidate = n === 0 ? 'at' : `at${n}_`;
-        if (![...owned].some((o) => o.startsWith(candidate))) return candidate;
+        if ([...owned].some((o) => o.startsWith(candidate))) continue;
+        if (!place.indices.some((_, i) => visible.has(`${candidate}${i}`))) return candidate;
       }
     })();
     const renamed =

@@ -1,5 +1,6 @@
 import { isVectorType, laneIndex } from '../ir/lanes.js';
 import type { ShaderType, StructDecl } from '../ir/index.js';
+import { isCpuTexture } from '../cpu-texture-brand.js';
 import { setOwnField } from '../own-field.js';
 import type { NumKind } from '../scalar-arith.js';
 
@@ -47,7 +48,10 @@ export function isAggregateType(t: ShaderType): boolean {
   return isVectorType(t) || t.kind === 'mat' || t.kind === 'array' || t.kind === 'struct';
 }
 
+const isHandle = (v: unknown): boolean => v instanceof Set || v instanceof Map || isCpuTexture(v);
+
 export function cloneValue(v: CpuValue): CpuValue {
+  if (isHandle(v)) return v;
   if (Array.isArray(v)) return v.map(cloneValue) as CpuValue;
   if (typeof v === 'object' && v !== null) {
     const out: Record<string, CpuValue> = {};

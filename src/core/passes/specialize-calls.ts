@@ -90,7 +90,7 @@ function cost(f: FuncDecl): number {
 }
 
 /** Internal O2 emit stage. No entry signature or externally bound layout changes. */
-export function specializeCalls(input: ModuleDecl): ModuleDecl {
+export function specializeCalls(input: ModuleDecl, reserved: Iterable<string> = []): ModuleDecl {
   // Helpers alone may be externally called by name. Raw code hides call edges.
   if (
     !input.funcs.some((f) => stageOf(f) !== undefined) ||
@@ -99,6 +99,7 @@ export function specializeCalls(input: ModuleDecl): ModuleDecl {
     return input;
   let m = input;
   const names = new Set([
+    ...reserved,
     ...m.funcs.map((f) => f.name),
     ...m.structs.map((s) => s.name),
     ...m.bindings.map((b) => b.name),

@@ -1,4 +1,5 @@
 import type { Place } from '../../core/explain/count.js';
+import { fromHome, nameWithoutLine } from '../pairing.js';
 import { operationCells } from './text-cells.js';
 import type {
   EntryRecord,
@@ -84,16 +85,6 @@ const everyKey = <T>(b: ReadonlyMap<string, T>, a: ReadonlyMap<string, T>): read
   ...new Set([...a.keys(), ...b.keys()]),
 ];
 
-function fromHome(home: string, { file }: Place): string {
-  const [from, to] = [home.split('/').slice(0, -1), file.split('/')];
-  let same = 0;
-  while (same < from.length && same < to.length - 1 && from[same] === to[same]) same++;
-  return file === home ? '' : [...from.slice(same).map(() => '..'), ...to.slice(same)].join('/');
-}
-
-export const nameWithoutLine = (name: string): string =>
-  name.replace(/\((arrow function|function|class), line \d+\)/g, '($1)');
-
 const operationsKey = (f: FunctionRow): string =>
   JSON.stringify([operationCells(f.operations), f.characters]);
 const FUNCTION_STEPS: PairingSteps<FunctionRow> = {
@@ -159,13 +150,4 @@ export function entryPairs(before: FileRecord, after: FileRecord): readonly Chan
   return everyKey(b, a).flatMap((key) =>
     pairsOf(b.get(key) ?? [], a.get(key) ?? [], { equalWhen: [() => key], onlyOneWith: [] }),
   );
-}
-
-export function earlierRecord(
-  earlier: readonly FileRecord[],
-  file: string,
-  oneFileOnEachSide: boolean,
-): FileRecord | undefined {
-  const alone = oneFileOnEachSide ? earlier[0] : undefined;
-  return earlier.find((f) => f.file === file) ?? alone;
 }

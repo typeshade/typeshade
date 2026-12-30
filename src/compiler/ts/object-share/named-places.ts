@@ -36,6 +36,8 @@ export interface NamedPlace {
   readonly steps: readonly Step[];
   readonly orDeeper?: true;
   readonly movesElsewhere?: true;
+  readonly inPlace?: true;
+  readonly numberAt?: readonly Step[];
 }
 
 export interface KnownName {
@@ -51,7 +53,7 @@ export const THIS = 'this';
 export const SOME_OBJECT = 'an object that a held function names';
 const ANY_ROOT = '*';
 const MAX_NAMES = 8;
-export const MAX_STEPS = 8;
+export const MAX_STEPS = 16;
 
 export function namedPlaces(
   e: Expression,
@@ -93,9 +95,13 @@ export const deeper = (places: readonly NamedPlace[], step: Step): readonly Name
 
 export function underneath(
   outer: NamedPlace,
-  inner: Pick<NamedPlace, 'steps' | 'orDeeper' | 'movesElsewhere'>,
+  inner: Omit<NamedPlace, 'root' | 'declared'>,
 ): NamedPlace {
-  const moves = inner.movesElsewhere === true ? { movesElsewhere: true as const } : {};
+  const moves = {
+    ...(inner.movesElsewhere === true ? { movesElsewhere: true as const } : {}),
+    ...(inner.inPlace === true ? { inPlace: true as const } : {}),
+    ...(inner.numberAt === undefined ? {} : { numberAt: inner.numberAt }),
+  };
   if (outer.orDeeper === true) return { ...outer, ...moves };
   const steps = [...outer.steps, ...inner.steps];
   const cut = steps.length > MAX_STEPS || inner.orDeeper === true;
@@ -208,6 +214,9 @@ function losesBelow(named: NamedPlace, replaced: NamedPlace): boolean {
   const [reach, below] = [replaced.steps.length, named.steps.length];
   if (!replaced.steps.every((step, i) => i >= below || sameStep(step, named.steps[i])))
     return false;
+  if (replaced.inPlace === true && reach > below) return false;
   if (named.orDeeper === true) return true;
+  if (replaced.numberAt?.every((at) => named.steps.some((s) => sameStep(s, at))) === false)
+    return false;
   return replaced.orDeeper === true ? reach < below : reach <= below;
 }

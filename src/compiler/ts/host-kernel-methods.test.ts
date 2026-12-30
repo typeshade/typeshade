@@ -216,8 +216,9 @@ export function has(xs: array<f32>, v: f32): bool {
   return at * 10 + seen;
 }`;
     const said =
-      'breaks out of it, so whether an iteration runs depends on the ones before it. Record the ' +
-      'result in an array and read it after the loop.';
+      'calls "findIndex" with a function that has an effect: it writes outside itself, logs, ' +
+      'calls the host or has a cast that can fail. So whether an element is read depends on the ' +
+      'ones before it. Put the effect in a forEach or a loop of its own.';
     for (const all of [compiled(body), edited(body)])
       expect(all.map((d) => d.includes(said))).toEqual([true]);
     const { f } = await load(body);

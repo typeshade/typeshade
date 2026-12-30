@@ -6,6 +6,7 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js
 import { typeKey } from '../ir/types.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
 import {
+  changesSomething,
   bodyHasEffectfulCall,
   exprHasEffect,
   fnReads,
@@ -69,7 +70,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
         !f.params.some((p) => p.mode === 'inout') &&
         nodeCount(f) <= 800 &&
         !bodyHasEffectfulCall(f.body, writes) &&
-        (writes.get(f.name)?.size ?? 0) === 0,
+        !changesSomething(f.name, writes),
     );
   const singleExit = (f: FuncDecl): boolean => {
     if (f.body.at(-1)?.s !== 'return') return false;

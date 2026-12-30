@@ -47,7 +47,7 @@ import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { presenceOf } from './absent.js';
 
-const VALUE_TYPE =
+export const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
 function startsAtANamespace(name: QualifiedName): boolean {

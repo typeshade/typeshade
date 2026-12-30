@@ -194,8 +194,8 @@ describe('module variables: the effect table and reflection', () => {
   it('a write to a module variable is a write, through a helper too', () => {
     const r = compile(KERNEL);
     const w = fnWrites(r.module);
-    expect([...w.get('bump')!]).toEqual(['seed']);
-    expect([...w.get('k')!].sort()).toEqual(['acc', 'counters', 'out', 'seed', 'tile']);
+    expect([...w.get('bump')!.outside]).toEqual(['seed']);
+    expect([...w.get('k')!.outside].sort()).toEqual(['acc', 'counters', 'out', 'seed', 'tile']);
   });
 
   it('reflection reports nothing for a module variable: no group, no binding, no layout', () => {

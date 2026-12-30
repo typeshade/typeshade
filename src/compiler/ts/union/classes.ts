@@ -40,3 +40,10 @@ export function maskWhere(
 
 export const typeofMask = (members: readonly ShaderType[], word: string): number =>
   maskWhere(members, (m) => typeofClassOf(m) === word);
+
+export function hasOneNumber(members: readonly ShaderType[]): boolean {
+  const classes = members.map((m) =>
+    m.kind === 'struct' || typeofClassOf(m) !== 'object' ? typeofClassOf(m) : 'vector',
+  );
+  return classes.filter((c) => c === 'number').length === 1 && !classes.includes('vector');
+}

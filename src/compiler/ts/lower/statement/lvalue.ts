@@ -28,6 +28,7 @@ import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
 import { SyntaxKind } from 'typescript/ast';
 import { wantStoredField } from '../../structs/stored-fields.js';
+import { wholeUnion } from '../../union/read.js';
 import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
   isElementAccessExpression,
@@ -57,7 +58,7 @@ export function lowerLValue(
     const statik = lowerStaticFieldTarget(node, sourceFile, scope, diagnostics, into);
     if (statik === 'refused') return undefined;
     if (statik !== undefined) return statik;
-    return lowerMemberLValue(node, sourceFile, scope, diagnostics, multiSwizzle);
+    return lowerMemberLValue(node, sourceFile, scope, diagnostics, into, multiSwizzle);
   }
   if (node.kind === SyntaxKind.ThisKeyword) {
     if (!checkRootWritable(node, sourceFile, scope, diagnostics)) return undefined;
@@ -158,12 +159,14 @@ function lowerMemberLValue(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  multiSwizzle = false,
+  into: boolean,
+  multiSwizzle: boolean,
 ): Expr | undefined {
   if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
   if (wantStoredField(node, sourceFile, scope)) return undefined;
-  const target = scope.lower.expression(node, sourceFile, scope, diagnostics);
-  if (!target) return undefined;
+  const read = scope.lower.expression(node, sourceFile, scope, diagnostics);
+  if (!read) return undefined;
+  const target = into ? read : wholeUnion(read);
   const getter = getterInChain(target);
   if (getter !== undefined) {
     refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);

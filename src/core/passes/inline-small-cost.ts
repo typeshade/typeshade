@@ -1,13 +1,9 @@
 import type { FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachBlockStmt as eachBodyStmt, eachBodyExpr } from './opt/sroa/blocks.js';
-import {
-  fnWrites,
-  inheritEffects,
-  knownReads,
-  writesOutside,
-  writesThroughParams,
-} from './effects.js';
+import { fnEffectsOf, fnWrites, inheritEffects } from './effects.js';
+import { functionLogs } from './effects/logs.js';
 import { readsAnew } from './effects/read-anew.js';
+import { knownReads } from './effects/reads.js';
 import { fixpoint } from './opt/optimize.js';
 import { varToLet } from './opt/var-to-let.js';
 import { constProp } from './opt/const-prop.js';
@@ -49,9 +45,10 @@ export function whatSettlingSees(
     [...called].map((name) => [
       name,
       writes.has(name),
-      [...writesOutside(name, writes)],
-      [...writesThroughParams(name, writes)],
+      [...fnEffectsOf(name, writes).outside],
+      [...fnEffectsOf(name, writes).params],
       readsAnew(name, writes),
+      functionLogs(name, writes),
       writes.hostCallers.marked.has(name),
       discardable.has(name),
       [...(reads?.get(name) ?? [])],

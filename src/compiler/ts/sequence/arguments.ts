@@ -12,6 +12,7 @@ import {
   onePlaceGivenBy,
   type OnePlace,
 } from './given-back.js';
+import { isSteadyStep } from './given-steps.js';
 import { isReadAtCall } from './moved.js';
 import {
   isOfAReplacedObject,
@@ -23,7 +24,7 @@ import {
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
-import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -34,7 +35,7 @@ export interface Child {
 }
 
 export const isTheSameLater = (e: Expr): boolean =>
-  e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
+  e.op === 'constref' || e.op === 'overrideref' || isConstant(e);
 
 interface Objects {
   readonly places: readonly Expr[];
@@ -124,15 +125,28 @@ function refuseAtCall(call: Call, fn: Fn, message: string): void {
 const refuseLostObject = (call: Call, fn: Fn, reason: string): void =>
   refuseAtCall(call, fn, `${written(call, fn)} passes an object, and ` + reason);
 
-export const refuseOvertakenDefault = (call: Call, fn: Fn): void =>
+function isSaidEarly(call: Call, fn: Fn): boolean {
+  const { start, length } = call.span ?? { start: 0, length: 0 };
+  return fn.diagnostics.some(
+    (d) =>
+      d.start !== undefined &&
+      d.start >= start &&
+      d.start < start + length &&
+      d.message.includes('would be read before that argument runs'),
+  );
+}
+
+export function refuseOvertakenDefault(call: Call, fn: Fn): void {
+  if (isSaidEarly(call, fn)) return;
   refuseAtCall(
     call,
     fn,
     `${written(call, fn)} passes an object that a default writes, and a later argument shares ` +
       'what a default reads or writes. The default would run before that argument: that is not ' +
-      'supported yet (change 0162). Take the later argument, or a copy of it, in a const on a line of ' +
-      'its own first.',
+      'supported yet (change 0162). Take the later argument, or a copy of it, in a const on a line ' +
+      'of its own first.',
   );
+}
 
 const rootOf = (e: Expr): string | undefined =>
   e.op === 'member' || e.op === 'index'
@@ -216,7 +230,14 @@ export function objectBefore(
   const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
   const written = fates.some((fate) => fate.startsWith('changed'));
   const replaced = fates.some((fate) => fate.endsWith('replaced'));
-  const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
+  const isLeft =
+    !settled &&
+    places.some((o) => fn.objects.fateOf(o, [expr], fn.self, waiting).endsWith('replaced'));
+  const run = [expr, ...later];
+  const givenBack =
+    written && !replaced && !settled && !isLeft
+      ? onePlaceGivenBy(expr, fn, (step) => isSteadyStep(step, run, fn))
+      : undefined;
   if (givenBack !== undefined) return { expr, givenBack };
   if (!written && runs && writesHidden(expr, later, fn)) refuse(readsUnsure);
   if (written && (replaced || !settled))

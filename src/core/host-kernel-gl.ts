@@ -190,7 +190,7 @@ export function onWebgl2(
   for (const u of loop.uniforms) {
     const at = gl.getUniformLocation(program, u.glsl);
     if (at === null) continue;
-    const v = u.name === GL_START ? start : uniforms.get(u.lengthOf ?? u.name);
+    const v = u.glsl === GL_START ? start : uniforms.get(u.lengthOf ?? u.name);
     const xs = wordsOf((u.n === 1 ? [v] : v) as number[], u.word);
     if (u.scalar === 'f32') gl[`uniform${u.n}fv` as 'uniform1fv'](at, xs);
     else if (u.scalar === 'i32') gl[`uniform${u.n}iv` as 'uniform1iv'](at, xs);

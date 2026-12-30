@@ -7,11 +7,11 @@ import { listed } from '../core/host-refusal.js';
 import { authoredOf } from '../core/host-spelling.js';
 import { resolveBindings } from '../debug/config/bindings.js';
 import { ToolError } from './errors.js';
-import { checkArguments } from './run/arguments.js';
+import { checkArguments } from '../core/debug/arguments.js';
 import { notStarted } from './run/not-started.js';
 import { describeStop, describeTrace } from './run/report.js';
 import { STOP_LIMIT, type RunRequest, type RunSource } from './run/request.js';
-import { signatureOf } from './run/type-names.js';
+import { signatureOf } from '../core/debug/type-names.js';
 import { startSession } from './run/start.js';
 
 export function runOnCpu(

@@ -320,7 +320,7 @@ export function lowerValueMethod(
     },
   );
   if (built === undefined) return undefined;
-  if (kernelArray) KERNEL_LOOPS.add(built);
+  if (kernelArray) KERNEL_LOOPS.set(built, method);
   return {
     op: 'call',
     type: built.ret,

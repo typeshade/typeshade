@@ -31,17 +31,19 @@ import type {
   Stmt,
   StructDecl,
 } from '../ir/nodes.js';
-import { shownNameOf } from '../ir/shown-name.js';
 import { u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { kernelWorkgroups, u } from '../kernel-workgroup.js';
-import { fnReads, fnWrites } from './effects.js';
+import { fnEffectsOf, fnWrites } from './effects.js';
 import {
+  argsFieldNames,
+  argsOf,
   argsRefusal,
   atomicArray,
   boolT,
   declaredNames,
+  entryRewrite,
   isRuntimeArray,
   kernelReservedWgsl,
   mapStmt,
@@ -83,6 +85,7 @@ import { lowerCollections } from './kernel-lower/collections.js';
 import { scatterTargets } from './kernel-lower/scatter-targets.js';
 import { authoredIn } from './kernel-lower-ir/respell-locals.js';
 import { preparedKernel } from './kernel-lower-ir/prepared-kernel.js';
+import { notBound } from './kernel-lower-ir/unpassed.js';
 
 export { KERNEL_WORKGROUP };
 
@@ -159,10 +162,8 @@ export function lowerKernel(
     if (why !== undefined) return { noGpu: `parameter "${p.name}" holds ${why}` };
   }
   const writes = fnWrites(m);
-  const reachable = [...m.bindings, ...(m.vars ?? []), ...(m.externs ?? [])];
-  for (const n of [...(fnReads(m).get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
-    for (const d of reachable.filter((x) => x.name === n))
-      return { noGpu: `it reaches "${shownNameOf(d)}", which the call does not pass` };
+  const unbound = notBound(f, m);
+  if (unbound !== undefined) return { noGpu: unbound };
 
   const argsStruct = `${f.name}_Args`;
   const argsBinding = `${f.name}_args`;
@@ -218,6 +219,8 @@ export function lowerKernel(
     ]),
     kernelReservedWgsl,
   );
+  const scalarNames = scalars.map((p) => p.name);
+  const scalarFields = argsFieldNames(scalarNames, proof, stores.length > 0, pushers.size);
   const plans: KernelLoopPlan[] = [];
   const entries: FuncDecl[] = [];
   const variantOf = new Map<FuncDecl, FuncDecl>();
@@ -387,7 +390,8 @@ export function lowerKernel(
       counterType: header.type,
       step: counted.step,
       prelude,
-      scalars: scalars.map((p) => p.name),
+      scalars: scalarNames,
+      scalarFields,
       arrays: [...arrays, ...textures].map((p) => p.name),
       argsBinding,
       argsStruct,
@@ -544,35 +548,13 @@ export function lowerKernel(
     const texture = firstName(replayed, textureNames);
     if (texture !== undefined)
       return { noGpu: `a statement after its loops reads the texture "${texture}"` };
-    const args: Expr = {
-      op: 'varref',
-      type: { kind: 'struct', name: argsStruct },
-      name: argsBinding,
-    };
-    const field = (name: string, type: ShaderType): Expr => ({
-      op: 'member',
-      type,
-      base: args,
-      field: name,
+    const read = { argsStruct, argsBinding, bindingNames, scalarFields, words: wordOf };
+    const rewrite = entryRewrite({
+      ...read,
+      scalars: scalarNames,
+      arrays: arrays.map((p) => p.name),
     });
-    const scalarSet = new Set(scalars.map((p) => p.name));
-    const arraySet = new Set(arrays.map((p) => p.name));
-    const rewrite = (e: Expr): Expr => {
-      if (e.op === 'param' && scalarSet.has(e.name)) return field(e.name, e.type);
-      if (e.op === 'param' && arraySet.has(e.name))
-        return { op: 'varref', type: e.type, name: bindingNames.get(e.name) ?? e.name };
-      const pushed = e.op === 'call' && e.fn === 'pushCount' ? e.args[0] : undefined;
-      if (pushed?.op === 'param') {
-        const word = wordOf.get(pushed.name)!;
-        return {
-          op: 'index',
-          type: u32T,
-          base: { op: 'varref', type: { kind: 'array', elem: u32T }, name: word.binding },
-          idx: field(word.field, u32T),
-        };
-      }
-      return mapChildren(e, rewrite);
-    };
+    const field = argsOf({ argsStruct, argsBinding });
     const gpuBody: Stmt[] = [];
     const cpuBody: Stmt[] = [];
     const folded: { name: string; type: ShaderType }[] = [];
@@ -637,7 +619,7 @@ export function lowerKernel(
   const argsDecl: StructDecl = {
     name: argsStruct,
     fields: [
-      ...scalars.map((p) => ({ name: p.name, type: p.type })),
+      ...scalars.map((p) => ({ name: scalarFields.get(p.name) ?? p.name, type: p.type })),
       { name: '_start', type: counterType ?? u32T },
       { name: '_n', type: u32T },
       ...(partBindings.length > 0
@@ -650,7 +632,7 @@ export function lowerKernel(
       ...words.map((w) => ({ name: w.field, type: u32T })),
     ],
   };
-  const writtenArrays = writes.get(f.name) ?? new Set<string>();
+  const writtenParams = fnEffectsOf(f.name, writes).params;
   const bindings: BindingDecl[] = [
     {
       group: 0,
@@ -664,7 +646,7 @@ export function lowerKernel(
       binding: k + 1,
       name: bindingNames.get(p.name) ?? p.name,
       space: 'storage',
-      access: writtenArrays.has(p.name) ? 'read_write' : 'read',
+      access: writtenParams.has(f.params.indexOf(p)) ? 'read_write' : 'read',
       type: scatter.has(p.name) ? atomicArray(p.type) : p.type,
     })),
     ...partBindings.map((p, k): BindingDecl => ({
@@ -747,6 +729,7 @@ export function lowerKernel(
     loops: plans,
     ranges,
     bindingNames,
+    scalarFields,
     ...(tail !== undefined ? { tail: tail.name } : {}),
     ...(finish !== undefined ? { finish } : {}),
     ...(words.length > 0 ? { words } : {}),

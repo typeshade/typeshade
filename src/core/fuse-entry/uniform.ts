@@ -16,7 +16,7 @@ export function uniformFor(
       u[`c${j}__out`] = 0;
     }
     m.k.params.forEach((p, i) => {
-      if (p.k === 'value') u[`c${j}_${p.name}`] = m.hosts[i];
+      if (p.k === 'value') u[`c${j}_${p.field ?? p.name}`] = m.hosts[i];
     });
   });
   return u;
