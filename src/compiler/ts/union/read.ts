@@ -85,6 +85,9 @@ export function tagsLeft(
   return tagMaskAt(x, key, readingOf(union, scope), changesBefore(x, x.getSourceFile()));
 }
 
+export const wholeUnion = (target: Expr): Expr =>
+  target.op === 'member' && unionMembers(target.base.type) !== undefined ? target.base : target;
+
 export function narrowedMember(
   value: Expr,
   node: Expression,

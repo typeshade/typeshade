@@ -9,6 +9,10 @@ export function markOrderedSelect(node: Expr): Expr {
   return node;
 }
 
+const writtenAsSelect = new WeakSet<Expr>();
+
+export const isWrittenSelect = (e: Expr): boolean => writtenAsSelect.has(e);
+
 export function isOrderedSelect(e: Expr): boolean {
   return (e as Marked)[ORDERED] === true;
 }
@@ -29,7 +33,9 @@ export function stripOrdered(m: ModuleDecl): void {
   const strip = (root: Expr | undefined): void => {
     if (root === undefined) return;
     eachExpr(root, (e) => {
-      if (isOrderedSelect(e)) delete (e as Marked)[ORDERED];
+      if (!isOrderedSelect(e)) return;
+      delete (e as Marked)[ORDERED];
+      writtenAsSelect.add(e);
     });
   };
   for (const f of m.funcs) for (const s of f.body) eachStmtExpr(s, strip);

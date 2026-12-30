@@ -21,6 +21,8 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: one distinct 
 | `typeshade explain`               | `explain/explain.ts` (`explain`)            |
 | `typeshade explain --against`     | `explain/earlier-report.ts`                 |
 | `typeshade explain --driver`      | `explain/driver.ts` (`openDriver`)          |
+| `typeshade results`               | `results/results.ts` (`results`)            |
+| `typeshade results --against`     | `results/saved-results.ts`                  |
 | Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
 | `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
 
@@ -36,6 +38,7 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: one distinct 
 - `explain/` holds `typeshade explain`: `explain.ts` runs it and `json.ts` is the JSON record with its `version`. `src/compiler/explain/` holds what the MCP server uses too: `names.ts` finds the name in the source, `report.ts` builds the record, `text.ts` prints it. `src/core/explain/` computes the numbers, the characters of each function and the texture reads included. Who may import the two is held by `explain/boundary.test.ts`.
 - `explain --against <report>` reads the JSON record of an earlier run (`explain/earlier-report.ts`). `src/compiler/explain/compare.ts` pairs entries, functions and loops, and `text-compare.ts` prints the numbers that differ of one file. `explain/comparison-text.ts` joins the files and says why one is not compared.
 - `explain --driver fxc` reaches processes and temporary folders only through `CliHost.system` (`explain/system.ts`), which `command.ts` supplies. `run-limited.ts` starts each program in a small Node child, which ends the whole process tree by its id when the limit passes: `spawnSync` alone ends the parent first, and `taskkill /T` then finds no child. The same child removes the temporary folder, because `rmSync` of some Node versions fails in silence on a path that is not ASCII. `slots.ts` gives D3DCompile the macro and the flags of ANGLE, or the count is not ANGLE's. `page.ts`, `slots.ts` and `edge.ts` hold the page, the PowerShell text and what is read about Edge. `driver-fixtures.ts` is the stand-in host of the tests. `scripts/driver-smoke.mjs` is the only check on a real Windows.
+- `results/` holds `typeshade results` (change 0229): `call.ts` checks the call and reads the files of `--against` and `--inputs`, `results.ts` compiles and runs, `results-json.ts` writes the saved file and `results-comparison.ts` pairs the files. `saved-file.ts` reads a saved JSON file for `explain` and `results`. `src/compiler/results/` builds the record, compares and prints. `src/core/results/` makes the trial inputs and runs the CPU code. Who may import the two is held by `results/boundary.test.ts`.
 - A generated name never reaches the report. `explain/examples.test.ts` checks every example against the emitted text.
 - `format.ts` writes the reports of `typeshade check` (`--format`). `unwritten-view.ts` gives the text for a view that `typeshade sync` does not write.
 

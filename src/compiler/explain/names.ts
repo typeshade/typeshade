@@ -77,6 +77,8 @@ function describe(n: Node, sourceFile: SourceFile): string {
   return `(${isArrowFunction(n) ? 'arrow function' : 'function'}, line ${String(line)})`;
 }
 
+export const declarations = { at: declarationAt, describe };
+
 export function namesFrom(readFile: (path: string) => string | undefined): NameOf {
   const parsed = new Map<string, SourceFile | undefined>();
   const sourceOf = (file: string): SourceFile | undefined => {

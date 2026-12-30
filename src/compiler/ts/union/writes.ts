@@ -24,6 +24,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { skip } from './condition.js';
+import { dividesInteger, isArithmeticWrite, runsAfter, type ReadAt } from './read-order.js';
 
 interface Path {
   readonly segments: readonly string[];
@@ -121,29 +122,38 @@ export function writesKey(
   regions: readonly Node[],
   key: string,
   seen: Set<string> = new Set(),
+  read?: ReadAt,
 ): boolean {
   const path = key.split('.');
   let found = false;
-  const target = (e: Expression): void => {
+  const target = (e: Expression, write: Node): void => {
     const written = pathOf(e);
-    if (written !== undefined && startsWith(path, written.segments)) found = true;
+    if (written === undefined || !startsWith(path, written.segments)) return;
+    const isWhole = !written.cut && written.segments.length === path.length;
+    const keepsTag = read?.oneNumber === true && isWhole && isArithmeticWrite(write);
+    found ||= !keepsTag || dividesInteger(write, read);
   };
-  const visit = (n: Node): void => {
+  const visit = (n: Node, region: Node): void => {
     if (found) return;
+    const isLater =
+      read !== undefined && runsAfter(n, read.node, region) && !dividesInteger(n, read);
     if (
+      !isLater &&
       isBinaryExpression(n) &&
       n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
       n.operatorToken.kind <= SyntaxKind.LastAssignment
     )
-      target(n.left);
+      target(n.left, n);
     if (
+      !isLater &&
       (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
       (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
     )
-      target(n.operand);
-    if ((isCallExpression(n) || isNewExpression(n)) && callWrites(n, key, seen)) found = true;
-    n.forEachChild(visit);
+      target(n.operand, n);
+    if (!isLater && (isCallExpression(n) || isNewExpression(n)) && callWrites(n, key, seen))
+      found = true;
+    n.forEachChild((c) => visit(c, region));
   };
-  for (const r of regions) visit(r);
+  for (const r of regions) visit(r, r);
   return found;
 }

@@ -3,14 +3,10 @@ import { fileRecord, NOT_LISTED, type FileRecord } from '../../compiler/explain/
 import { explainText } from '../../compiler/explain/text.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
-import {
-  checkAndCompile,
-  type CheckDiagnostic,
-  type CheckReport,
-} from '../../language-service/check.js';
+import { checkAndCompile, type CheckDiagnostic } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { formatCheckReport } from '../format.js';
-import { relativeTo, resolvePath } from '../paths.js';
+import { printDiagnostics, sameDiagnostic } from '../diagnostics.js';
+import { relativeTo } from '../paths.js';
 import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
 import { driverPlan, type PlannedRow } from './driver-rows.js';
@@ -20,18 +16,6 @@ import type { EarlierReport } from './earlier-report.js';
 import { explainJson } from './json.js';
 
 const FUNCTIONS_SHOWN = 12;
-
-const sameDiagnostic = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
-  a.file === b.file && a.offset === b.offset && a.code === b.code && a.message === b.message;
-
-function printDiagnostics(host: CliHost, report: CheckReport): void {
-  const texts = new Map<string, string>();
-  for (const path of report.files) {
-    const text = host.readFile(resolvePath(host.cwd, path));
-    if (text !== undefined) texts.set(path, text);
-  }
-  host.stdout(formatCheckReport(report, 'text', texts));
-}
 
 export interface ExplainRequest {
   readonly format: ExplainFormat;
@@ -93,13 +77,7 @@ export function explain(
       host.stdout(comparisonText(earlier, records, files.map(shown), typeshade));
     else for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
     if (earlier === undefined && records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
-    if (diagnostics.length > 0)
-      printDiagnostics(host, {
-        files: [...read],
-        diagnostics,
-        errors,
-        warnings: diagnostics.filter((d) => d.severity === 'warning').length,
-      });
+    if (diagnostics.length > 0) printDiagnostics(host, [...read], diagnostics);
   }
   return errors > 0 ? 1 : 0;
 }
