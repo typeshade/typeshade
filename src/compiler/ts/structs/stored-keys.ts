@@ -112,15 +112,15 @@ function isOnAnObjectOfARootClass(n: Node, field: string): boolean {
 }
 
 function literalMayGive(node: Node, sought: Sought): boolean {
-  return (
-    isObjectLiteralExpression(node) &&
-    sought.required.every((n) => node.properties.some((p) => nameOf(p) === n)) &&
-    node.properties.some(
-      (p) =>
-        nameOf(p) === sought.field &&
-        !(isPropertyAssignment(p) && isOneOf(p.initializer, sought.keys)),
-    )
-  );
+  if (!isObjectLiteralExpression(node)) return false;
+  const names = node.properties.map(nameOf);
+  const spread = names.lastIndexOf(undefined);
+  if (spread < 0 && !sought.required.every((n) => names.includes(n))) return false;
+  const at = names.lastIndexOf(sought.field);
+  if (at < spread) return true;
+  const given = node.properties[at];
+  if (given === undefined) return false;
+  return !(isPropertyAssignment(given) && isOneOf(given.initializer, sought.keys));
 }
 
 const mayGiveOtherKey = (n: Node, sought: Sought): boolean =>
