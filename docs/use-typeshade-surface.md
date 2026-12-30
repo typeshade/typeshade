@@ -14787,28 +14787,30 @@ the condition or in the other arm of an early return, each member counts again. 
 a vector, and a union and an optional value of one type, are not compared yet. A key and a `u32` are
 no two arms of one `select` or of a `?:` without a declared type, no two elements of an `array(…)`
 without a written element type, and no two sides of `??` where the left is one of the two or an
-absent state. A union of an optional member takes one more tag value for the absent state. A union
-in a binding, a module variable, an override or an entry's or a kernel function's parameter or
-result is refused as not supported yet. A function whose result type does not include `undefined`
-and that has a path to the end of its body without a `return` is refused with `TS8021` in the
-compiler and in the editor. A statement after a statement that returns on every path is unreachable,
-so it does not make such a path. A body that holds a loop that never exits (`for (;;)` or `while
-(true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs no
-`return` after it. The lowering ends such a function with a `return` of the zero value of the
-result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
-through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
-taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it. A discriminant that holds one of several keys, `kind: 'a'
-| 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so after that test
-fails `u` may still be either member, as in TypeScript. A test and a `switch` take each operand,
-`mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that makes the
-object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may give
-`undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a name
-and a path of fields from it are narrowed. A subclass or an interface may declare a key field with
-fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the
-same key from it, and a test of the field tells such members apart where the object cannot hold
-another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file that
-may give a field of that name a value other than one of the fewer keys, the test reads the base's keys. A
+absent state. A union of an optional member takes one more tag value for the absent state. `a.e?.r`,
+where `r` is `i32 | f32 | undefined`, is `undefined` where `a.e` is absent and where `r` is
+`undefined`. A union in a binding, a module variable, an override or an entry's or a kernel
+function's parameter or result is refused as not supported yet. A function whose result type does
+not include `undefined` and that has a path to the end of its body without a `return` is refused
+with `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
+path is unreachable, so it does not make such a path. A body that holds a loop that never exits
+(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) {
+return x; }` needs no `return` after it. The lowering ends such a function with a `return` of the
+zero value of the result, because Tint reads `for (…; true; …)` at the end of a function as a loop
+that can fall through. A loop that a constant leaves with no exit (`while (true) { if (false) {
+return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected",
+as it did before for such a loop with a `return` after it. A discriminant that holds one of several
+keys, `kind: 'a' | 'b'`, is tested by its key: `u.kind === 'a'` is false for a value with `'b'`, so
+after that test fails `u` may still be either member, as in TypeScript. A test and a `switch` take
+each operand, `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that
+makes the object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may
+give `undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a
+name and a path of fields from it are narrowed. A subclass or an interface may declare a key field
+with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read
+the same key from it, and a test of the field tells such members apart where the object cannot hold
+another key. With a `declare` field, a mixin, or a write, a spread or an object literal in the file
+that may give a field of that name a value other than one of the fewer keys, the test reads the
+base's keys. A
 discriminant that may hold no key, `kind?: 'a' | 'b'` or `kind: 'a' | 'b' | null`, is tested in the
 same way, but only while `u` is not narrowed: after `u.kind === 'c'` fails and leaves one member,
 `u.kind === 'a'` on such a key is refused. One that a getter gives, or one of a union type, is read
@@ -15056,7 +15058,8 @@ where `e` may be absent, unless another `??` or `?.` asks about the result. A re
 reads the flag nowhere, and gives a value computed from the zero of the type (`TS8083`, below). An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
-also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state, and with
+the absent states that `d` has.
 
 A read that takes a value with no flag, where a call since its last test or assignment may have
 cleared it, is a `TS8083` warning on the read (change 0222, OD-13). The output does not change. After

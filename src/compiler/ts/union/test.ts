@@ -7,7 +7,8 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { once } from '../lower/optional-values/operands.js';
+import { once, readsOnce } from '../lower/optional-values/operands.js';
+import { optionalHelper } from '../optional/helpers.js';
 import { fullMask } from './classes.js';
 import { heldTest, tagIn } from './key-test.js';
 import { peek } from '../lower/peek.js';
@@ -64,10 +65,12 @@ export function unionAbsentTest(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const { held } = tagTest(node, storedReadingOf(value.type, scope))!;
-  const settled = once(value, operand, sourceFile, scope, diagnostics);
-  if (settled === undefined) return undefined;
   const count = unionTagCount(value.type);
-  return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held.may : held.may, count);
+  const chosen = isUnequal(node) ? fullMask(count) & ~held.may : held.may;
+  if (!readsOnce(value) && !scope.canHoist())
+    return optionalHelper(`test_${chosen}`, [value], ([v]) => tagIn(v!, chosen, count));
+  const settled = once(value, operand, sourceFile, scope, diagnostics);
+  return settled && tagIn(settled, chosen, count);
 }
 
 const isUnequal = (node: BinaryExpression): boolean =>
