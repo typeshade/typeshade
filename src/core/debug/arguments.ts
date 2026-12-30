@@ -1,6 +1,6 @@
-import type { CpuValue } from '../../core/cpu-runtime.js';
-import type { FuncDecl, ShaderType, StructDecl } from '../../core/ir/index.js';
-import { shownNameOf } from '../../core/ir/shown-name.js';
+import type { CpuValue } from '../cpu-runtime.js';
+import type { FuncDecl, ShaderType, StructDecl } from '../ir/index.js';
+import { shownNameOf } from '../ir/shown-name.js';
 import { signatureOf, typeName } from './type-names.js';
 
 export function checkArguments(
@@ -23,7 +23,7 @@ export function checkArguments(
   return given as CpuValue[];
 }
 
-function shapeProblem(
+export function shapeProblem(
   value: unknown,
   type: ShaderType,
   structs: ReadonlyMap<string, StructDecl>,
