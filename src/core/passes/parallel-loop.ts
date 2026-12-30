@@ -1,4 +1,4 @@
-import { calleeReading } from './parallel-loop/callee-accesses.js';
+import { calleeReading, namesDeclaredIn } from './parallel-loop/callee-accesses.js';
 import { proveLoop } from './parallel-loop/loop-proof.js';
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
@@ -101,6 +101,7 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
   );
   const bindings = new Set(m.bindings.map((b) => b.name));
   let shape: ShapeRefusal | undefined;
+  const ownNames = namesDeclaredIn(f);
   const reduced = new Map<string, SourceSpan | undefined>();
   const lastLoop = lastLoopOf(f.body);
   f.body.forEach((st, index) => {
@@ -108,7 +109,7 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
       if (shape === undefined && holdsHostCall({ ...st, body: [] }, c))
         shape = { why: 'host', at: sourceSpanOf(st) };
       if (shape === undefined) {
-        const late = firstRead(st, reduced, c);
+        const late = firstRead(st, reduced, ownNames, c);
         if (late !== undefined)
           shape = { why: 'split', name: late.name, reducedAt: reduced.get(late.name), at: late.at };
       }
@@ -140,6 +141,7 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
 function firstRead(
   loop: ForStmt,
   reduced: ReadonlyMap<string, SourceSpan | undefined>,
+  ownNames: ReadonlySet<string>,
   c: Ctx,
 ): { name: string; at?: SourceSpan | undefined } | undefined {
   if (reduced.size === 0) return undefined;
@@ -147,7 +149,7 @@ function firstRead(
   let found: { name: string; at?: SourceSpan | undefined } | undefined;
   const lookIn = (e: Expr, st: Stmt): void =>
     eachExpr(e, (x) => {
-      const inCallee = x.op === 'call' ? calleeReading(x, names, c.byName) : undefined;
+      const inCallee = x.op === 'call' ? calleeReading(x, names, ownNames, c.byName) : undefined;
       const name = isName(x) && names.has(x.name) ? x.name : inCallee;
       if (found === undefined && name !== undefined) found = { name, at: sourceSpanOf(st) };
     });

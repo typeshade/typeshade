@@ -19,7 +19,7 @@ import type {
 } from './types.js';
 import { rootName, mutableNames, boundOf, walk, exprsOf } from './statement-walk.js';
 import { elementIndex, affine, distinctForm, texelWidth } from './index-forms.js';
-import { calleeRefusal, calleeStoreRefusal } from './callee-accesses.js';
+import { calleeRefusal, calleeStoreRefusal, namesDeclaredIn } from './callee-accesses.js';
 import { earlyExit, callEffects } from './loop-exits.js';
 import {
   writesIn,
@@ -288,7 +288,7 @@ export function proveLoop(
     texelAt.get(texture)?.some((w) => sameExpr(w, coordinate, lets)) === true;
   const inCallee = calleeRefusal(
     loop.body,
-    { written: new Set(byRoot.keys()), local, isOwnTexel },
+    { written: new Set(byRoot.keys()), local, ownNames: namesDeclaredIn(f), isOwnTexel },
     c,
   );
   if (inCallee !== undefined) return refuse(inCallee);

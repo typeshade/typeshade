@@ -5,6 +5,7 @@ import { typescriptModule } from '../../../testing/typescript-value.js';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { CpuTexture } from '../../cpu-texture.js';
 import { compileModule } from '../../oracle.js';
+import { proveKernels } from '../parallel-loop.js';
 
 const TEXTURE = 'texture_storage_2d<"r32float", "read_write">';
 const HEAD = `"use typeshade";
@@ -83,7 +84,7 @@ describe('a kernel loop whose body calls a function', () => {
       'out[i] = moved(t, vec2u(u32(i) % 2, u32(i) / 2));',
       [
         runsOnTheCpu(
-          'calls "moved", which stores into "t" at a texel its arguments do not give. Give "moved" the texel, or store it in the loop.',
+          'calls "moved", which may store into "t" at a texel the call does not tell. In "moved", name the texture and the texel with const, or store in the loop.',
         ),
       ],
     ],
@@ -107,5 +108,32 @@ describe('a kernel loop whose body calls a function', () => {
     expect(warningsOf(source)).toEqual([
       'typeshade TS8070: This loop runs on the CPU because line 16 reads "m", which the loop on line 15 combines. Split the function: return "m" from one kernel function and pass it to the next.',
     ]);
+  });
+
+  it('tells an array of the kernel from a module variable of the same name', () => {
+    const source = `${HEAD}export function k(m: array<i32>, n: i32): void { for (let i: i32 = 0; i < n; i++) { m[i] = rd() + i; } }`;
+    expect(warningsOf(source)).toEqual([]);
+  });
+
+  it('says so where the function chooses the texture', () => {
+    const source = `${HEAD}function either(a: ${TEXTURE}, b: ${TEXTURE}, i: u32): f32 { let q = a; if (i > 2) { q = b; } textureStore(q, vec2u(i % 2, i / 2), vec4(1.)); return 1.; }
+export function k(out: array<f32>, t: ${TEXTURE}, u: ${TEXTURE}): void { for (let i: u32 = 0; i < 4; i++) { out[i] = either(t, u, i); } }`;
+    expect(warningsOf(source)).toEqual([
+      'typeshade TS8070: This loop runs on the CPU because line 15 calls "either", which may store into "t" at a texel the call does not tell. In "either", name the texture and the texel with const, or store in the loop.',
+    ]);
+  });
+
+  it('reads each function once, however many calls lead to it', () => {
+    const chain = Array.from(
+      { length: 40 },
+      (_, k) =>
+        `function f${k + 1}(t: ${TEXTURE}, x: f32): f32 { return f${k}(t, x) + f${k}(t, x); }\n`,
+    );
+    const source = `${HEAD}function f0(t: ${TEXTURE}, x: f32): f32 { return textureLoad(t, vec2u(0, 0)).x + x; }\n${chain.join('')}`;
+    const loop = `for (let i: i32 = 0; i < n; i++) { out[i] = f40(t, f32(i)); }`;
+    const { module } = bothHalves(
+      `${source}export function k(out: array<f32>, t: ${TEXTURE}, n: i32): void { ${loop} }`,
+    ).result;
+    expect(proveKernels(module!)[0]!.loops[0]!.ok).toBe(true);
   });
 });

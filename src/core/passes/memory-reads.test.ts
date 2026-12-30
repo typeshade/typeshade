@@ -1,14 +1,14 @@
 // Verifies: Rule 7.5
 import { describe, expect, it } from 'bun:test';
-import { stageOf } from '../../../core/ir/index.js';
-import type { ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr } from '../../../core/ir/visit.js';
-import { bothTake } from '../../../testing/both-halves.js';
+import { stageOf } from '../ir/index.js';
+import type { ModuleDecl, Stmt } from '../ir/nodes.js';
+import { eachStmtExpr } from '../ir/visit.js';
+import { bothTake } from '../../testing/both-halves.js';
 import {
   agreesWithJavaScript,
   textureEntry,
   textureKernel,
-} from '../../../testing/texture-programs.js';
+} from '../../testing/texture-programs.js';
 
 function countedLoops(m: ModuleDecl): boolean[] {
   const found: boolean[] = [];

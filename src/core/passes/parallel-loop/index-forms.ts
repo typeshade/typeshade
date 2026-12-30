@@ -1,5 +1,5 @@
 import type { Expr } from '../../ir/nodes.js';
-import { eachExpr } from '../../ir/visit.js';
+import { eachExpr, mapChildren } from '../../ir/visit.js';
 import { transparent, isName, reads, readsAny, sameExpr, allSame } from './expression-equality.js';
 import type { IndexForm } from './types.js';
 
@@ -184,5 +184,9 @@ export function texelWidth(
   };
   if (!isI(x.a) || !isI(y.a) || !sameExpr(x.b, y.b, lets)) return undefined;
   if (!loopInvariant(x.b, i, lets, local)) return undefined;
-  return x.b;
+  const beforeTheLoop = (e: Expr): Expr =>
+    isName(e) && local.has(e.name)
+      ? beforeTheLoop(lets.get(e.name)!)
+      : mapChildren(e, beforeTheLoop);
+  return beforeTheLoop(x.b);
 }

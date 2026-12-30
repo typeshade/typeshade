@@ -192,7 +192,7 @@ class Wording {
         return `${why} ${this.line(r.at)} uses the value ${r.fn} returns, which depends on the order the iterations run in. Call it as a statement of its own, and read the array after the loop.`;
       case 'R5':
         if (r.isTexel === true)
-          return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which stores into "${this.value(r.writes)}" at a texel its arguments do not give. Give "${this.fn(r.callee)}" the texel, or store it in the loop.`;
+          return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which may store into "${this.value(r.writes)}" at a texel the call does not tell. In "${this.fn(r.callee)}", name the texture and the texel with const, or store in the loop.`;
         return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which writes "${this.value(r.writes)}". Return the value from "${this.fn(r.callee)}" and combine it in the loop instead.`;
       case 'R6':
         if (r.why === 'console')
