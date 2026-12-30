@@ -329,6 +329,7 @@ export function lowerNullishAssign(
     );
     return undefined;
   }
+  b.capture?.byRef();
   const mark = scope.hoistMark();
   const right = scope.lower.expression(node.right, sourceFile, scope, diagnostics, b.type);
   const setup = scope.takeHoisted(mark);
