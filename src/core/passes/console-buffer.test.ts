@@ -6,7 +6,7 @@
 // what the sink received from the unlowered module, event for event, invocation included. The
 // same comparison on WebGPU (Tint and SwiftShader) is the `gpu-console` journey.
 //
-// Verifies: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.2, Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
@@ -132,6 +132,27 @@ class P {
     expect(got.events.length).toBeGreaterThan(0);
     expect(got.events.length + got.dropped).toBe(want.length);
     for (const e of got.events) expect(want).toContain(JSON.stringify(e));
+  });
+
+  it('numbers its temporaries past the names of the author (Rule 3.2, #3377)', () => {
+    const src = `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+function h(_console_0: f32, _console_0_0: f32): f32 {
+  console.log(_console_0);
+  return _console_0 + _console_0_0;
+}
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  let _console_1: f32 = f32(gid.x);
+  console.log(_console_1);
+  out[gid.x] = h(1., _console_1);
+}`;
+    const editor = createTypeshadeLanguageService();
+    editor.openDocument('a.shade.ts', src);
+    expect(editor.getDiagnostics('a.shade.ts')).toEqual([]);
+    const r = compile(src, { console: 'gpu' });
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).toContain('let _console_2 = _console_reserve(');
+    expect(r.wgsl).toContain('let _console_3 = _console_reserve(');
   });
 
   it('adds nothing and moves no byte under the default option', () => {

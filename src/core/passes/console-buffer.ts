@@ -1,4 +1,4 @@
-// Implements: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 3.2, Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
 import { LANE_LETTERS } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
@@ -6,6 +6,7 @@ import { boolT, f32T, u32T, vec3uT, type ShaderType } from '../ir/types.js';
 import type { SourceSpan } from '../ir/span.js';
 import { stageOf } from '../ir/index.js';
 import { reachFrom } from './stage-bindings.js';
+import { familyIndices, namesInModule, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
 import { lit, call, member, index, wordsOfValue, structTable } from './console-buffer/words.js';
@@ -142,7 +143,10 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
 
   const sites: ConsoleSite[] = [];
   const recordedIn = new Set<string>();
-  let temp = 0;
+  const temps: IndexCounter = {
+    n: 0,
+    used: familyIndices(/^_console_(\d+)(?:_\d+)?$/, namesInModule(m)),
+  };
 
   const lowerCall = (
     c: Extract<Expr, { op: 'call' }>,
@@ -174,7 +178,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
       ),
       words: CONSOLE_ENTRY_HEADER + valueWords,
     });
-    const k = temp++;
+    const k = nextFamilyIndex(temps);
     const out: Stmt[] = [];
     const values = c.args.map((a, i): Expr => {
       const name = `_console_${k}_${i}`;

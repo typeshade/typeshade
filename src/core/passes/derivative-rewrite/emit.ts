@@ -1,3 +1,5 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
+
 import type { BuiltIf } from '../uniformity/types.js';
 import {
   factsOf,
@@ -285,7 +287,7 @@ const withoutDecl = (c: Call): Call => {
 function freshFunctionName(m: ModuleDecl, funcs: readonly FuncDecl[], base: string): string {
   const used = new Set([...funcs.map((f) => f.name), ...namesOf(m, { ...funcs[0]!, body: [] })]);
   for (let n = 0; ; n++) {
-    const name = `${base}_grad${n === 0 ? '' : String(n)}`;
+    const name = `${base.replace(/_+$/, '')}_grad${n === 0 ? '' : String(n)}`;
     if (!used.has(name)) return name;
   }
 }

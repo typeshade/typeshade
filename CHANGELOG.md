@@ -739,6 +739,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A name of yours that equals a struct the compiler adds no longer gives a shader with two declarations** (issue #3377; `Change: none, Rule 3.2`; surface §39 and §51). Take `const DF64Mat2: f32 = 2.;` beside a `mat2x2<f64>`. `compile()` reported nothing, and Tint and ANGLE refused the shader. Now the struct of the compiler is `DF64Mat2_`, and your name stays. The same holds for `DF64Vec2` to `DF64Mat4` and for the `_Pad16_…` struct of a uniform array.
+- **A helper whose name ends `_` and samples in a branch links on WebGL2** (issue #3377; `Change: none, Rule 3.2`). The copy that takes the gradients was `name__grad`, and the GLSL called a function that it did not declare. The copy is now `name_grad`.
+- **With `console: 'gpu'`, a local named `_console_0` compiles** (issue #3377; `Change: none, Rule 3.2`). Before, it was `SD0112`.
 - **A name that the compiler makes gives way to a name that you wrote, in more places** (#3226, #3525, #2701, #3108; `Change: none, Rule 3.2`).
   - On WebGL2 compute, a uniform, module variable, constant, function or override named `o`, `idx`, `local`, `lidx`, `wl`, `wid`, `lid`, `vi`, `root`, `word`, `bits`, `p0`, `k0`, `i0` or like another local of the pass program now runs. Before, WebGL2 refused the shader, or the program gave wrong values.
   - On WebGL2 compute, a parameter or a local named like a bare uniform is no longer read as the uniform.

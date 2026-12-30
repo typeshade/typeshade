@@ -4,7 +4,7 @@
 // on the same source (Rule 12.7): `compile()`'s TS8052 and the language service's, and, where
 // the rewrite reaches the call, the WGSL and the GLSL ES 3.00 it emits.
 //
-// Verifies: Rule 8.5 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.2, Rule 8.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
@@ -76,6 +76,20 @@ describe('the shapes the rewrite reaches', () => {
     expect(glsl).toMatch(/textureGrad\(t, /);
     expect(glsl).toMatch(/= dFdx\(/);
     expect(glsl!.indexOf('dFdx(')).toBeLessThan(glsl!.indexOf('if ('));
+  });
+
+  it.each(['pick_', '_value_'])('names the copy of a helper %s with no "__" (#3377)', (name) => {
+    const { wgsl, glsl } = keepHelpers(reached)(
+      frag(
+        `  if (v.uv.x > 0.5) { return ${name}(v.uv); }
+  return vec4(0., 0., 0., 1.);`,
+        `function ${name}(uv: vec2): vec4 { return textureSample(t, s, uv); }\n`,
+      ),
+    );
+    const copy = `${name.slice(0, -1)}_grad`;
+    expect(wgsl).toContain(`fn ${copy}(`);
+    expect(glsl).toContain(`vec4 ${copy}(`);
+    expect(wgsl + glsl).not.toContain(`${name}_grad`);
   });
 
   it('a switch, a ?: picked by an if, and the right side of an &&', () => {
