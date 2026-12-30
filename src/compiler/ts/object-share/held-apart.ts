@@ -9,8 +9,7 @@ export const isHeldApart = (decl: VariableDeclaration): boolean => APART.get(dec
 
 const COPIED = nodeRunTable<VariableDeclaration, boolean>();
 
-export const noteCopied = (decl: VariableDeclaration, isCopied: boolean): void =>
-  void COPIED.set(decl, isCopied);
+export const noteCopied = (decl: VariableDeclaration, copied: boolean): void =>
+  void COPIED.set(decl, copied);
 
-export const holdsItsOwnCopy = (decl: VariableDeclaration): boolean =>
-  isHeldApart(decl) || COPIED.get(decl) === true;
+export const isCopied = (decl: VariableDeclaration): boolean => COPIED.get(decl) === true;

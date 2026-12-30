@@ -7,6 +7,7 @@ const HEAD = `"use typeshade";
 class C { v: f32; constructor(v: f32) { this.v = v; } }
 type FC = f32 | C;
 class H { r: FC = 2.; c: C = new C(1.); o: C | undefined = new C(4.);
+  set(x: f32): void { this.o = new C(9.); }
   gp(x: f32): FC { this.r = new C(9.); return this.r; }
   gc(x: f32): C { this.c = new C(9.); return this.c; }
   go(x: f32): C | undefined { this.o = new C(9.); return this.o; } }
@@ -49,6 +50,14 @@ describe('a call that puts another value at a named place and is stored where it
     );
   });
 
+  it('is refused for an optional, where the call stands alone', () => {
+    bothRefuse(
+      program('const q = h.o; h.set(x); return ro(q);'),
+      'TS8099',
+      putsAnother('object', 'h.o'),
+    );
+  });
+
   it.each([
     [
       'no name of the place is read after it',
@@ -72,7 +81,8 @@ describe('a call that puts another value at a named place and is stored where it
 
 describe('a name in a generic function that one call gives an object and another an optional', () => {
   const GENERIC = `function kept<T extends C | undefined>(m: T, n: T): f32 {
-    let a: T = m; const q: T = a; a = n; return ro(q); }\n`;
+    const a: array<T, 1> = [m]; const put = (): T => { a[0] = n; return a[0]; };
+    const q: T = a[0]; const p: array<T, 1> = [put()]; return ro(q) + 100. * ro(p[0]); }\n`;
   const optional =
     'const m: C | undefined = x > 0. ? new C(1.) : undefined; const y = kept<C | undefined>(m, new C(2.));';
   const object = 'const z = kept<C>(new C(3.), new C(4.));';
@@ -81,13 +91,13 @@ describe('a name in a generic function that one call gives an object and another
 
   it('holds a copy of the optional', () => {
     const { module } = bothTake(source(`${optional} return y;`)).result;
-    for (const { value } of engineRuns(module!, 'f', [0.5])) expect(value).toBe(1);
+    for (const { value } of engineRuns(module!, 'f', [0.5])) expect(value).toBe(201);
   });
 
   it.each([
     ['the optional first', `${optional} ${object}`],
     ['the object first', `${object} ${optional}`],
   ])('is refused for the object: %s', (_, calls) => {
-    bothRefuse(source(`${calls} return y + z;`), 'TS8099', putsAnother('object', 'a'));
+    bothRefuse(source(`${calls} return y + z;`), 'TS8099', putsAnother('object', 'a[0]'));
   });
 });
