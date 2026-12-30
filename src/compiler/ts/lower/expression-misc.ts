@@ -159,7 +159,7 @@ export function lowerUserCall(
   const filledAt = (arg: Expression, at: number, value?: Expr): Expr | null | undefined =>
     mayOmit(at) ? writtenDefault({ ...filling(arg, at), value }, owner, node) : undefined;
   const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
-    (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
+    (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, filling(arg, at))
       ? valueOrDefault(value, filling(arg, at))
       : value;
   if (preLowered !== undefined) {

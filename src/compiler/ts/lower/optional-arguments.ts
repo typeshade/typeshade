@@ -23,6 +23,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   absentLiteral,
   isOptional,
+  optionalAbsence,
   knownPresence,
   logicalTypeKey as typeKey,
   optionalInner,
@@ -34,9 +35,14 @@ import {
 import { optionalHelper } from '../optional/helpers.js';
 import { refuseOptionalUse } from './optional-values.js';
 import { readsOnce } from './optional-values/operands.js';
-import { hasEffect } from './hoist-order.js';
+import { absentTagOf, unionAbsence, unionMembers, unionT, isUnion } from '../union/registry.js';
+import { tagsLeft } from '../union/read.js';
+import { underAssertions } from '../narrowing/absent-sources.js';
+import { isPlainValue } from '../sequence/late-defaults.js';
+import { definedPart } from '../union/widen.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
+import { holdsOp, refuseEarlyRead } from './early-default.js';
 import {
   absentRefusalOf,
   declaresParamDefault,
@@ -80,6 +86,26 @@ function peekedType(
   return scope.withHoisting(true, () => peek(arg, sourceFile, scope))?.type;
 }
 
+export function mayBeUndefined(
+  arg: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const written = underAssertions(arg);
+  const literal = absentLiteral(written);
+  if (literal !== undefined) return literal === 1;
+  if (isConditionalExpression(written))
+    return (
+      mayBeUndefined(written.whenTrue, sourceFile, scope) ||
+      mayBeUndefined(written.whenFalse, sourceFile, scope)
+    );
+  const own = peekedType(written, sourceFile, scope);
+  if (own === undefined) return true;
+  if (!isUnion(own)) return ((optionalAbsence(own) ?? 0) & 1) !== 0;
+  const tag = absentTagOf(own, 'undefined');
+  return tag !== undefined && ((tagsLeft(own, written, scope) ?? ~0) & (1 << tag)) !== 0;
+}
+
 export function optionalForDefault(
   arg: Expression,
   decl: FuncDecl,
@@ -90,21 +116,25 @@ export function optionalForDefault(
   if (!takesDefault(decl, index)) return undefined;
   const want = decl.params[index]!.type;
   const written = skipParens(arg);
-  if (isConditionalExpression(written) && armIsAbsent(written)) return optionalT(want, 1);
+  if (isConditionalExpression(written) && armIsAbsent(written))
+    return isUnion(want) ? unionT(unionMembers(want)!, unionAbsence(want) | 1) : optionalT(want, 1);
   let held: ShaderType | undefined;
   if (isIdentifier(written)) held = scope.resolve(written.text)?.type;
   else if (mayHoldOptional(written)) held = peekedType(arg, sourceFile, scope);
+  if (held !== undefined && definedPart(held, want, arg, scope) !== undefined)
+    return mayBeUndefined(arg, sourceFile, scope) ? held : undefined;
   const inner = optionalInner(held);
   return inner !== undefined && typeKey(inner) === typeKey(want) ? held : undefined;
 }
 
-export const reachesDefault = (value: Expr, decl: FuncDecl, index: number): boolean => {
+export const reachesDefault = (value: Expr, at: Filling): boolean => {
+  if (!takesDefault(at.decl, at.index)) return false;
+  const want = at.decl.params[at.index]!.type;
   const inner = optionalInner(value.type);
-  return (
-    takesDefault(decl, index) &&
-    inner !== undefined &&
-    typeKey(inner) === typeKey(decl.params[index]!.type)
-  );
+  return inner === undefined
+    ? definedPart(value.type, want, at.arg, at.scope) !== undefined &&
+        mayBeUndefined(at.arg, at.sourceFile, at.scope)
+    : typeKey(inner) === typeKey(want);
 };
 
 export interface Filling {
@@ -119,15 +149,6 @@ export interface Filling {
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
-function holdsOp(x: Expr, ops: ReadonlySet<Expr['op']>): boolean {
-  let found = false;
-  eachExpr(x, (e) => {
-    if (ops.has(e.op)) found = true;
-  });
-  return found;
-}
-
-const STATE_OPS: ReadonlySet<Expr['op']> = new Set(['call', 'varref', 'member', 'index', 'param']);
 const CALL_OPS: ReadonlySet<Expr['op']> = new Set(['call']);
 
 function refuse(at: Filling, message: string): null {
@@ -135,18 +156,9 @@ function refuse(at: Filling, message: string): null {
   return null;
 }
 
-function refuseEarlyRead(at: Filling, fallback: Expr): boolean {
-  if (!holdsOp(fallback, STATE_OPS) || !at.later.some(hasEffect)) return false;
-  const text = (x: Expression): string => `"${x.getText(at.sourceFile)}"`;
-  const first = absentLiteral(at.arg) === undefined ? [at.arg] : [];
-  const moved = [...first, ...at.later.filter(hasEffect)].map(text).join(' and ');
-  refuse(
-    at,
-    `The default of "${at.decl.params[at.index]!.name}" of "${at.shown}" reads a value that a later ` +
-      `argument may change, and it would be read before that argument runs: that is not supported ` +
-      `yet (change 0162). Take ${moved} in a const first, in the written order.`,
-  );
-  return true;
+function staysInItsPlace(at: Filling): boolean {
+  const { params } = at.decl;
+  return isUnion(params[at.index]!.type) && !params.every((p) => isPlainValue(p.type));
 }
 
 export function writtenDefault(
@@ -158,7 +170,7 @@ export function writtenDefault(
   if (absentLiteral(at.arg) !== 1 || !takesDefault(at.decl, at.index)) return undefined;
   const filled = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (filled === undefined) return undefined;
-  if (refuseEarlyRead(at, filled)) return null;
+  refuseEarlyRead(at, filled);
   if (owner !== undefined) noteFilled(filled, owner, node);
   return forNoArgument(defaultInScope(at.decl, at.index, at.scope)!);
 }
@@ -173,17 +185,23 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
   const want = at.decl.params[at.index]!.type;
   const fallback = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (fallback === undefined) return undefined;
+  const union = definedPart(value.type, want, at.arg, at.scope);
   const picked = (v: Expr, d: Expr): Expr => ({
     op: 'select',
     type: want,
-    cond: presentFlagOf(v),
-    ifTrue: valueOf(v, want),
+    cond: union ? union.isDefined(v) : presentFlagOf(v),
+    ifTrue: union ? union.value(v) : valueOf(v, want),
     ifFalse: d,
   });
   const read = defaultInScope(at.decl, at.index, at.scope)!;
-  if (isIdentifier(at.arg) || value.op === 'param') return afterTheArguments(picked(value, read));
-  if (refuseEarlyRead(at, fallback)) return null;
-  if (readsOnce(value)) return afterTheArguments(picked(value, read));
+  const isName = isIdentifier(at.arg) || value.op === 'param';
+  const isOrderedLater = union === undefined ? isName : !staysInItsPlace(at);
+  if (!isOrderedLater) refuseEarlyRead(at, fallback);
+  if (isName || readsOnce(value)) return afterTheArguments(picked(value, read));
+  if (union !== undefined && at.scope.canHoist()) {
+    const held = at.scope.hoistTemp('_opt', value, at.arg);
+    return afterTheArguments(picked(held, read));
+  }
   if (holdsOp(fallback, CALL_OPS)) {
     const written = at.arg.getText(at.sourceFile);
     return refuse(

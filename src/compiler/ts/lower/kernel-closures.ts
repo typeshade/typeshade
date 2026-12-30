@@ -6,7 +6,7 @@ import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
-import { refuseGetterTestsThatSkipAnEffect } from '../union/getter-tests.js';
+import { refuseDeferred } from './deferred-refusals.js';
 import { lowerSourceFunctions } from './function.js';
 import { KernelAccess } from './kernel-access.js';
 import { guardUnitsLater } from './kernel-guarded.js';
@@ -84,6 +84,6 @@ export function lowerFunctionsWithKernelLoops(
         ),
       );
   kernels.forEach(settleKernelBody);
-  refuseGetterTestsThatSkipAnEffect(funcs, sourceFile, diagnostics);
+  refuseDeferred(funcs, sourceFile, diagnostics);
   return withoutKernelLoops(funcs);
 }

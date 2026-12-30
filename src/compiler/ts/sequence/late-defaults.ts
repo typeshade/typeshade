@@ -1,6 +1,8 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { mapChildren } from '../../../core/ir/visit.js';
 import { optionalInner } from '../optional.js';
+import { unionMembers } from '../union/registry.js';
 import type { Child } from './arguments.js';
 import { isLateDefault, standsForNoArgument } from './moved.js';
 import { pendingIn, writesOfPending } from './pending.js';
@@ -12,13 +14,27 @@ interface Late {
   readonly on: (given: Expr) => Expr;
 }
 
+type Select = Extract<Expr, { op: 'select' }>;
+
+function lateOfUnion(e: Select, cond: Extract<Expr, { op: 'compare' }>): Late | undefined {
+  if (cond.a.op !== 'member' || cond.a.field !== 'tag') return undefined;
+  const given = cond.a.base;
+  const on = (v: Expr): Expr => {
+    const swap = (x: Expr): Expr => (x === given ? v : mapChildren(x, swap));
+    return { ...e, cond: swap(cond), ifTrue: swap(e.ifTrue) };
+  };
+  return { given, fallback: e.ifFalse, on };
+}
+
 function lateOf(e: Expr): Late | undefined {
   if (!isLateDefault(e) || standsForNoArgument(e)) return undefined;
   if (e.op === 'call') {
     const [given, fallback] = e.args;
     return { given: given!, fallback: fallback!, on: (v) => ({ ...e, args: [v, fallback!] }) };
   }
-  if (e.op !== 'select' || e.cond.op !== 'member') return undefined;
+  if (e.op !== 'select') return undefined;
+  if (e.cond.op === 'compare') return lateOfUnion(e, e.cond);
+  if (e.cond.op !== 'member') return undefined;
   const { cond, ifTrue, ifFalse } = e;
   const read = (base: Expr): Expr => (ifTrue.op === 'member' ? { ...ifTrue, base } : ifTrue);
   return {
@@ -30,7 +46,10 @@ function lateOf(e: Expr): Late | undefined {
 
 const PLAIN: ReadonlySet<ShaderType['kind']> = new Set(['scalar', 'f64', 'vec', 'vec64']);
 
-const isPlainValue = (t: ShaderType): boolean => PLAIN.has((optionalInner(t) ?? t).kind);
+export function isPlainValue(t: ShaderType): boolean {
+  const held = optionalInner(t) ?? t;
+  return (unionMembers(held) ?? [held]).every((m) => PLAIN.has(m.kind));
+}
 
 export const hasLateDefault = (children: readonly Child[]): boolean =>
   children.every(({ expr }) => isPlainValue(expr.type)) &&

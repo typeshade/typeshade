@@ -1,6 +1,14 @@
-import { isMadeName, madeHint, madeKey, shownName } from '../../core/ir/marked-names.js';
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
+import {
+  isHeldName,
+  isMadeName,
+  madeHint,
+  madeKey,
+  shownName,
+} from '../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { inlinedScopesOf, scopedNamesOf, setScopedNames } from '../../core/ir/scoped-names.js';
+import { renamedDecl, shownNameOf } from '../../core/ir/shown-name.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { namesIn } from './function-values/cells/index-names.js';
@@ -24,8 +32,13 @@ export function settleMadeNames(module: ModuleDecl, reserved: Iterable<string>):
 function spellingsOf(module: ModuleDecl, f: FuncDecl, reserved: readonly string[]): Spelling {
   const visible = namesVisibleIn(module, f);
   for (const name of namesIn(f)) if (isMadeName(name)) visible.add(name);
-  const made = [...visible].filter(isMadeName).sort((a, b) => madeKey(a) - madeKey(b));
   const spelled = new Map<string, string>();
+  const held = [...visible].filter(isHeldName);
+  const used = held.length === 0 ? visible : namesIn(f);
+  for (const name of held) if (!used.has(madeHint(name))) spelled.set(name, madeHint(name));
+  const made = [...visible]
+    .filter((name) => isMadeName(name) && !spelled.has(name))
+    .sort((a, b) => madeKey(a) - madeKey(b));
   if (made.length === 0) return spelled;
   const taken = new Set([...visible, ...reserved]);
   for (const name of made) {
@@ -52,7 +65,9 @@ function rewrite(f: FuncDecl, spelled: Spelling): void {
     return { ...t, counted: { ...t.counted, name: named(t.counted.name) } };
   };
   Object.assign(f, {
-    params: f.params.map((p) => ({ ...p, name: named(p.name) })),
+    params: f.params.map((p) =>
+      shownNameOf(p) === p.name ? { ...p, name: named(p.name) } : renamedDecl(p, named(p.name)),
+    ),
     body: f.body.map(stmt),
   });
 }

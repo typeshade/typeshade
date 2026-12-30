@@ -13,9 +13,11 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
+import { authoredParamName } from '../lower/authored-param-name.js';
 import { declarationOf } from '../lower/closures.js';
 import { defaultInScope } from '../lower/default-readers.js';
 import { isLiteralNode } from '../lower/hoist-order.js';
+import { mayBeUndefined } from '../lower/optional-arguments.js';
 import { defaultNodeOf } from '../lower/param-defaults.js';
 import { skipParens } from '../narrowing/paths.js';
 import {
@@ -27,6 +29,7 @@ import {
   presentFlagOf,
   valueOf,
 } from '../optional.js';
+import { absentTagOf, isUnion } from '../union/registry.js';
 
 export const ANOTHER_DEFAULT = 'gives an argument another default';
 
@@ -68,7 +71,10 @@ const BUILT: ReadonlySet<SyntaxKind> = new Set([
 ]);
 
 const holdsAValue = (type: ShaderType | undefined): boolean =>
-  type !== undefined && type.kind !== 'void' && !isOptional(type);
+  type !== undefined &&
+  type.kind !== 'void' &&
+  !isOptional(type) &&
+  absentTagOf(type, 'undefined') === undefined;
 
 function isAlwaysThere(argument: Expression, scope: LoweringScope): boolean {
   const x = skipParens(argument);
@@ -82,7 +88,9 @@ function isAlwaysThere(argument: Expression, scope: LoweringScope): boolean {
   if (isCallExpression(x) && isIdentifier(x.expression))
     return holdsAValue(scope.resolveCallee(x.expression.text)?.ret);
   if (!isIdentifier(x)) return false;
-  return holdsAValue(scope.resolve(x.text)?.type);
+  const type = scope.resolve(x.text)?.type;
+  if (type !== undefined && isUnion(type)) return !mayBeUndefined(x, x.getSourceFile(), scope);
+  return holdsAValue(type);
 }
 
 const otherAbsence = (target: FuncDecl, decl: FuncDecl, i: number): boolean =>
@@ -138,7 +146,8 @@ export function givenOrDefault(
   needs: ((i: number) => void) | undefined,
 ): Expr | { readonly unlike: string } {
   const argument: Expr = { op: 'param', name: given.name, type: given.type };
-  const { name, type: want } = target.params[i]!;
+  const { type: want } = target.params[i]!;
+  const name = authoredParamName(target.params[i]!);
   if (typeKey(want) === typeKey(given.type)) return argument;
   const inner = optionalInner(given.type);
   const params = [{ name: 'given', type: given.type }];

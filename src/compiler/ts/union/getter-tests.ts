@@ -1,20 +1,13 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { mustRunOnce } from '../../../core/passes/runs-once.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
-import { fileRunTable } from '../source-file/run-state.js';
+import { deferRefusal } from '../lower/deferred-refusals.js';
 import { refuseUnionUse, tagsLeft } from './read.js';
 import { unionMembers } from './registry.js';
-
-interface GetterTest {
-  readonly getters: readonly string[];
-  readonly refusal: readonly TsCompilerDiagnostic[];
-}
-
-const TESTS = fileRunTable<Map<Node, GetterTest>>();
 
 function gettersOf(value: Expr, name: string, operand: Expression, scope: LoweringScope): string[] {
   const left = tagsLeft(value.type, operand, scope) ?? ~0;
@@ -25,6 +18,13 @@ function gettersOf(value: Expr, name: string, operand: Expression, scope: Loweri
     return getter === undefined ? [] : [getter.decl.name];
   });
 }
+
+const changesState = (name: string, funcs: readonly FuncDecl[]): boolean =>
+  funcs.some(
+    (f) =>
+      f.name === name &&
+      mustRunOnce({ op: 'call', type: f.ret, fn: name, args: [], declRef: f }, funcs),
+  );
 
 export function noteGetterTest(
   value: Expr,
@@ -37,22 +37,7 @@ export function noteGetterTest(
   if (getters.length === 0) return;
   const refusal: TsCompilerDiagnostic[] = [];
   refuseUnionUse(value, operand, sourceFile, scope, refusal);
-  const tests = TESTS.get(sourceFile) ?? new Map<Node, GetterTest>();
-  TESTS.set(sourceFile, tests.set(operand, { getters, refusal }));
-}
-
-const changesState = (name: string, funcs: readonly FuncDecl[]): boolean =>
-  funcs.some(
-    (f) =>
-      f.name === name &&
-      mustRunOnce({ op: 'call', type: f.ret, fn: name, args: [], declRef: f }, funcs),
+  deferRefusal(sourceFile, operand, (funcs) =>
+    getters.some((g) => changesState(g, funcs)) ? refusal : [],
   );
-
-export function refuseGetterTestsThatSkipAnEffect(
-  funcs: readonly FuncDecl[],
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  for (const { getters, refusal } of TESTS.get(sourceFile)?.values() ?? [])
-    if (getters.some((g) => changesState(g, funcs))) diagnostics.push(...refusal);
 }

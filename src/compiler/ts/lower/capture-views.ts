@@ -2,17 +2,23 @@ import type { Node } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { CaptureKey, FileFunctions } from '../file-functions.js';
-import { isThisOwner, thisOwnerOf, type ThisOwner } from './this-owner.js';
+import { CallersObject, isThisOwner, thisOwnerOf, type ThisOwner } from './this-owner.js';
 
-const thisOwners = new WeakMap<FileFunctions, Map<string, ThisOwner>>();
+const thisOwners = new WeakMap<FileFunctions, Map<string, ThisOwner | CallersObject>>();
 
-export const thisOwnerOfCaptures = (file: FileFunctions, fn: string): ThisOwner | undefined =>
-  thisOwners.get(file)?.get(fn);
+export const thisOwnerOfCaptures = (
+  file: FileFunctions,
+  fn: string,
+): ThisOwner | CallersObject | undefined => thisOwners.get(file)?.get(fn);
 
-export function noteThisOwner(file: FileFunctions, fn: string, at: Node | undefined): void {
-  const owner = thisOwnerOf(at);
+export function noteThisOwner(
+  file: FileFunctions,
+  fn: string,
+  at: Node | CallersObject | undefined,
+): void {
+  const owner = at instanceof CallersObject ? at : thisOwnerOf(at);
   if (owner === undefined) return;
-  const mine = thisOwners.get(file) ?? new Map<string, ThisOwner>();
+  const mine = thisOwners.get(file) ?? new Map<string, ThisOwner | CallersObject>();
   thisOwners.set(file, mine.set(fn, owner));
 }
 
@@ -91,7 +97,10 @@ export function builtFor(
 export const callersThis = (scope: LoweringScope): ThisOwner | undefined =>
   thisOwnerOf(scope.ownerNode());
 
-export function thisKey(scope: LoweringScope, owner: ThisOwner | undefined): CaptureKey {
+export function thisKey(
+  scope: LoweringScope,
+  owner: ThisOwner | CallersObject | undefined,
+): CaptureKey {
   if (owner === undefined) return 'this';
   if (scope.bindingOfDeclaration(owner) !== undefined) return owner;
   const caller = callersThis(scope);

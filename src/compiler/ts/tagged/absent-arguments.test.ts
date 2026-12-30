@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
@@ -133,5 +133,32 @@ function below(): R { return new R(3.); }`;
     );
     expect(result.wgsl).not.toContain('A_dispatch_method_m(self_: A, a: _opt_f32_');
     expect(result.wgsl).not.toContain('_given_');
+  });
+});
+
+describe('a parameter with the name of a module variable takes its own default (Rule 3.2, #3388)', () => {
+  const reads = 'function d(q: f32 = G): f32 { return q; }\n';
+  const body = (parameter: string, value: string): string =>
+    `m(${parameter}): f32 { return ${value}; }`;
+  it.each([
+    ['in the class below', body('a: f32 = 1.', 'a'), body('G: f32 = 5.', 'G'), 51],
+    [
+      'in the base, beside a default that reads it',
+      body('G: f32 = 1.', 'G'),
+      body('a: f32 = G', 'a'),
+      71,
+    ],
+    ['in both', body('G: f32 = 1.', 'G'), body('G: f32 = 5.', 'G'), 51],
+    [
+      'in both, beside moved code',
+      body('G: f32 = 1.', 'G + d()'),
+      body('G: f32 = 5.', 'G + d()'),
+      128,
+    ],
+  ])('%s', (_, inA, inB, want) => {
+    const source = program(inA, inB, 'return pick(x).m() * 10. + pick(1.).m();');
+    gives(source.replace('class A', `${reads}class A`), want);
+    const names = bothTake(source.replace('class A', `${reads}class A`)).result.module.funcs;
+    expect(names.map((f) => f.name).filter((n) => !/^\w+$/.test(n))).toEqual([]);
   });
 });

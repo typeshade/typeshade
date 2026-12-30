@@ -14,6 +14,7 @@ import {
   isElementAccessExpression,
   isFunctionLike,
   isBinaryExpression,
+  isCallExpression,
   isClassLikeDeclaration,
   isIdentifier,
   isParameterDeclaration,
@@ -36,7 +37,7 @@ import { rootThroughChain } from '../object-share/chain-names.js';
 import { holdApart } from '../object-share/held-apart.js';
 import { isReplacedByItsIndex } from '../object-share/replaced-by-index.js';
 import { canBeHeldApart } from '../object-share/replaced-while-named.js';
-import { bare } from '../object-reference/places.js';
+import { bare, fileFunction } from '../object-reference/places.js';
 import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
@@ -134,7 +135,17 @@ export function secondNameOf(
   const list = decl.parent as VariableDeclarationList;
   const isConst = (list.flags & NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
+  const given = aliasedCall(decl)?.argument;
+  const isReceiver = given !== undefined && isCallExpression(direct) && !fileFunction(direct);
+  if (isReceiver && isConst && !objectWrittenAround(decl, sourceFile)) {
+    holdApart(decl);
+    return 'none';
+  }
+  const named = given ?? direct;
+  const from = isIdentifier(named) ? named : undefined;
+  const place = !isReceiver
+    ? init
+    : (scope.lower.expression(given, sourceFile, scope, diagnostics) ?? init);
   const target = from === undefined ? undefined : scope.resolve(from.text);
   const refuse = (node: Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
@@ -149,9 +160,10 @@ export function secondNameOf(
     typeKey(target.type) === typeKey(type);
   const isNamedPlace =
     !isBinaryExpression(direct) &&
-    isPlace(init) &&
-    !isPlaceOfConstant(init) &&
-    !scope.isInOwnTemp(init);
+    isPlace(place) &&
+    !isPlaceOfConstant(place) &&
+    !scope.isInOwnTemp(place) &&
+    (place === init || typeKey(place.type) === typeKey(type));
   if (!sameType || !(plain || isNamedPlace)) {
     if (
       optionalInner(type) === undefined &&
@@ -161,7 +173,7 @@ export function secondNameOf(
       typeKey(type) !== typeKey(init.type)
     )
       return 'none';
-    if (aliasedCall(decl) !== undefined && canHoldACopy(decl, direct, type, sourceFile, scope)) {
+    if (given !== undefined && canHoldACopy(decl, direct, type, sourceFile, scope)) {
       holdApart(decl);
       return 'none';
     }
@@ -223,7 +235,7 @@ export function secondNameOf(
     mutable: plain ? target!.mutable : mutable,
   });
   if (plain) return 'bound';
-  const fixed = holdIndexesOnce(init, scope);
+  const fixed = holdIndexesOnce(place, scope);
   if (fixed === undefined) {
     return refuse(
       decl.name,

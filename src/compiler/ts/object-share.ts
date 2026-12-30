@@ -225,18 +225,23 @@ export function sharedObjects(
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (isCallExpression(from) || !objectLike(from) || isHeldApart(n)) return;
+    if (isCallExpression(from) || !objectLike(from)) return;
     if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const name = n.name.getText(sourceFile);
     const held = isUnion(typeOf(from)) ? 'value' : 'object';
-    for (const { node } of replacedWhileNamed(n, from, body, reader, objectLike)) {
+    for (const r of replacedWhileNamed(n, from, body, reader, objectLike)) {
+      const { node } = r;
+      if (isHeldApart(n) && !r.isInItsChain) continue;
       if (out.some((o) => o.node === node)) continue;
       out.push({
         node,
-        text:
-          `"${name}" names "${text(from)}", and this statement puts another ${held} there while ` +
-          `"${name}" is still used. That is not supported yet (change 0142, stage 2). Read what ` +
-          `you need from "${name}" before this statement.`,
+        text: within(node, n)
+          ? `"${name}" names "${text(from)}", and its own declaration puts another ${held} there. ` +
+            `That is not supported yet (change 0142, stage 2). Put the other ${held} there in a ` +
+            `statement of its own, before or after this one.`
+          : `"${name}" names "${text(from)}", and this statement puts another ${held} there while ` +
+            `"${name}" is still used. That is not supported yet (change 0142, stage 2). Read ` +
+            `what you need from "${name}" before this statement.`,
       });
     }
   });

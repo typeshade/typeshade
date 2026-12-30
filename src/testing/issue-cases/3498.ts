@@ -16,7 +16,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [1] },
       want: 9,
-      now: { value: [5] },
     },
     abstractMethod: {
       source: `"use typeshade";
@@ -32,7 +31,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [1] },
       want: 7,
-      now: { value: [1] },
     },
     abstractMethodAndAReplacedField: {
       source: `"use typeshade";
@@ -48,7 +46,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [1] },
       want: 8,
-      now: { value: [1] },
     },
   },
 } satisfies IssueCase;
