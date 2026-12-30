@@ -237,14 +237,15 @@ type L = array<f32, 2>;
 interface N { x: f32; l: L; }
 let list: L = [0., 0.];
 let gn: N = { x: 0., l: [0., 0.] };
-function up(): f32 { list[0] += 1.; gn.x += 1.; gn.l[0] += 1.; return list[0]; }
+let ns: array<N, 2> = [{ x: 0., l: [0., 0.] }, { x: 0., l: [0., 0.] }];
+function up(): f32 { list[0] += 1.; gn.x += 1.; gn.l[0] += 1.; ns[0].x += 1.; return list[0]; }
 function set(v: f32): f32 { list[0] = v; return 1.; }
 function may(l: L, k: f32): L { return k > 0. ? structuredClone(l) : l; }
 function first(l: L, a: f32 = up(), k: f32 = 1.): f32 { return l[0] + a * 10. + k * 1000.; }
 function last(a: f32 = up(), l: L): f32 { return l[0] + a * 10.; }
 function held(l: L | undefined, a: f32 = up(), k: f32 = 1.): f32 { return (l === undefined ? 0. : l[0]) + a * 10. + k * 1000.; }
 function of(n: N, a: f32 = up(), k: f32 = 1.): f32 { return n.x + a * 10. + k * 1000.; }
-export function t(x: f32): f32 { list = [x, 2.]; gn = { x: x, l: [x, 2.] }; return ${body}; }
+export function t(x: f32): f32 { list = [x, 2.]; gn = { x: x, l: [x, 2.] }; ns[0].x = x; return ${body}; }
 `;
   it.each([
     ['a clone', 'first(structuredClone(list), undefined, 3.)', 3043],
@@ -254,6 +255,14 @@ export function t(x: f32): f32 { list = [x, 2.]; gn = { x: x, l: [x, 2.] }; retu
     ['a clone for a type with undefined', 'held(structuredClone(list), undefined, 3.)', 3043],
     ['a clone of an object', 'of(structuredClone(gn), undefined, 3.)', 3043],
     ['a clone of a field', 'first(structuredClone(gn.l), undefined, 3.)', 3043],
+    ['a field of a clone', 'first(structuredClone(gn).l, undefined, 3.)', 3043],
+    ['a field of a clone after the default', 'last(undefined, structuredClone(gn).l)', 43],
+    ['an element of a clone', 'of(structuredClone(ns)[0], undefined, 3.)', 3043],
+    [
+      'a field of a clone, with each argument given',
+      'first(structuredClone(gn).l, up(), 1.)',
+      1043,
+    ],
   ] as const)('is taken with the arguments: %s', (_, body, want) => {
     expect(typescriptValue(at(body), 't', [3])).toBe(want);
     takesAsTypeScript(at(body), 't', [3], want);

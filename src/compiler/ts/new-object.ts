@@ -54,7 +54,7 @@ import {
   writeTargets,
   writesAnObject,
 } from './object-reference/places.js';
-import { hasEffect } from './lower/hoist-order.js';
+import { hasEffect, isLiteralNode } from './lower/hoist-order.js';
 import { readRunsAWrite } from './object-reference.js';
 import { mayReach } from './object-reference/members.js';
 import { nodeRunTable } from './source-file/run-state.js';
@@ -337,6 +337,12 @@ function onlyGivesBack(call: CallExpression): Expression | undefined {
   const callee = fileFunction(call);
   const at = callee === undefined ? undefined : returnsItsParameter(callee);
   if (at === undefined || mayHaveEffect(callee!.body!)) return undefined;
+  const mayRunItsDefault = (fallback: Expression | undefined, i: number): boolean => {
+    const given = call.arguments[i];
+    const isGiven = given !== undefined && isLiteralNode(bare(given));
+    return fallback !== undefined && !isGiven && mayHaveEffect(fallback);
+  };
+  if (callee!.parameters.some((p, i) => mayRunItsDefault(p.initializer, i))) return undefined;
   return call.arguments.some((a, i) => i !== at && mayHaveEffect(a))
     ? undefined
     : call.arguments[at];
