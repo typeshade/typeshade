@@ -5,8 +5,11 @@ import { isMemoryName } from './caller-memory.js';
 export const isHandleVariable = ({ type, mode }: FuncDecl['params'][number]): boolean =>
   mode === 'inout' && isMemoryName(type);
 
-export function handleVariablesOf(f: FuncDecl): ReadonlySet<string> {
-  const found = new Set(f.params.filter(isHandleVariable).map((p) => p.name));
+export const handleVariablesOf = (f: FuncDecl): ReadonlySet<string> =>
+  new Set([...f.params.filter(isHandleVariable).map((p) => p.name), ...handlesAssignedIn(f.body)]);
+
+export function handlesAssignedIn(body: readonly Stmt[]): ReadonlySet<string> {
+  const found = new Set<string>();
   const visit = (s: Stmt): void => {
     if (s.s === 'assign' && isMemoryName(s.target.type) && 'name' in s.target)
       found.add(s.target.name);
@@ -24,6 +27,6 @@ export function handleVariablesOf(f: FuncDecl): ReadonlySet<string> {
       visit,
     );
   };
-  f.body.forEach(visit);
+  body.forEach(visit);
   return found;
 }

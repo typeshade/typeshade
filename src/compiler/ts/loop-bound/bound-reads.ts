@@ -14,24 +14,29 @@ const FIXED_SIZES: ReadonlySet<string> = new Set([
 ]);
 
 const measures = (call: Call, at: number): boolean =>
-  callArgAccess(call, at) === 'length' ||
-  (at === 0 && call.declRef === undefined && FIXED_SIZES.has(call.fn));
+  at === 0 && call.declRef === undefined && FIXED_SIZES.has(call.fn);
+
+export type Reads = 'its content' | 'which memory it is';
 
 export function eachBoundRead(
   e: Expr,
-  visit: (e: Expr) => void,
+  visit: (e: Expr, reads: Reads) => void,
   isRead: (call: Call, at: number) => boolean = () => true,
+  reads: Reads = 'its content',
 ): void {
-  visit(e);
+  visit(e, reads);
+  const ofPart = (c: Expr): Reads => (isMemoryName(c.type) ? reads : 'its content');
   if (e.op !== 'call') {
     mapChildren(e, (c) => {
-      eachBoundRead(c, visit, isRead);
+      eachBoundRead(c, visit, isRead, ofPart(c));
       return c;
     });
     return;
   }
   e.args.forEach((arg, at) => {
-    if (!measures(e, at) && isRead(e, at)) eachBoundRead(arg, visit, isRead);
+    if (callArgAccess(e, at) === 'length') return;
+    const isMeasured = measures(e, at) || !isRead(e, at);
+    eachBoundRead(arg, visit, isRead, isMeasured ? 'which memory it is' : ofPart(arg));
   });
 }
 
@@ -59,7 +64,12 @@ export function isReadThrough(call: Call, at: number): boolean {
       return false;
     };
     const visit = (s: Stmt): void =>
-      eachStmtExpr(s, (e) => eachBoundRead(e, (x) => (isRead ||= isHeld(x)), follow), visit);
+      eachStmtExpr(
+        s,
+        (e) =>
+          eachBoundRead(e, (x, reads) => (isRead ||= reads === 'its content' && isHeld(x)), follow),
+        visit,
+      );
     fn.body.forEach(visit);
   }
   return isRead;

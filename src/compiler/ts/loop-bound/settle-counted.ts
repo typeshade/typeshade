@@ -2,6 +2,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
+import { handlesAssignedIn } from '../../../core/passes/handle-variables.js';
 import {
   callWrites,
   fnReads,
@@ -18,23 +19,27 @@ type ForStmt = Stmt & { s: 'for' };
 interface BoundNames {
   readonly spelled: ReadonlySet<string>;
   readonly memory: ReadonlySet<string>;
+  readonly handles: ReadonlySet<string>;
   readonly readByFunctions: ReadonlySet<string>;
 }
 
 function boundNames(loop: ForStmt, counter: string, reads: FnReads): BoundNames {
   const spelled = new Set<string>();
   const memory = new Set<string>();
+  const handles = new Set<string>();
   const readByFunctions = new Set<string>();
   eachBoundRead(
     loop.cond,
-    (x) => {
-      if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter)
-        (isMemoryName(x.type) ? memory : spelled).add(x.name);
+    (x, readsOf) => {
+      if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter) {
+        (isMemoryName(x.type) ? handles : spelled).add(x.name);
+        if (isMemoryName(x.type) && readsOf === 'its content') memory.add(x.name);
+      }
       if (x.op === 'call') for (const name of reads.get(x.fn) ?? []) readByFunctions.add(name);
     },
     isReadThrough,
   );
-  return { spelled, memory, readByFunctions };
+  return { spelled, memory, handles, readByFunctions };
 }
 
 interface WrittenNames {
@@ -74,9 +79,15 @@ export function openLoopsWhoseBoundACallWrites(
     const settle = (st: Stmt): void => {
       if (st.s === 'for' && st.counted !== undefined) {
         const everyTrip: Stmt[] = [{ s: 'call', expr: st.cond }, ...st.body];
-        const { spelled, memory, readByFunctions } = boundNames(st, st.counted.name, reads);
+        const { spelled, memory, handles, readByFunctions } = boundNames(
+          st,
+          st.counted.name,
+          reads,
+        );
         const { byAnything, byFunctions, ofTheModule } = namesWrittenIn(everyTrip, writes, params);
+        const assigned = handlesAssignedIn(everyTrip);
         const written =
+          [...handles].some((name) => assigned.has(name)) ||
           [...spelled].some((name) => byFunctions.has(name)) ||
           [...memory].some((name) => byAnything.has(name)) ||
           [...readByFunctions].some((name) => ofTheModule.has(name));

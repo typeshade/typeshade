@@ -90,3 +90,37 @@ function sum(t: RW, u: RW): u32 { return most(u) * 0 + most(t); }`;
     expect(countedLoops(bothTake(source).result.module)).toEqual([false]);
   });
 });
+
+describe('a loop whose bound asks for the size of a texture that the loop chooses again', () => {
+  const HELPERS = `function dim(t: RW): u32 { return textureDimensions(t).x; }
+function pick(t: RW, u: RW, k: u32): RW { if (k > 1) { return t; } return u; }`;
+
+  it.each([
+    ['a local that takes another texture', 'let q = b;', 'textureDimensions(q).x', 'q = a;'],
+    ['the same, through a function', 'let q = b;', 'dim(q)', 'q = a;'],
+    [
+      'the same, in a closure',
+      'let q = b; const next = (): void => { q = a; };',
+      'dim(q)',
+      'next();',
+    ],
+    ['the argument that chooses', 'let k = n;', 'textureDimensions(pick(a, b, k)).x', 'k = 0;'],
+    ['the same, through a function', 'let k = n;', 'dim(pick(a, b, k))', 'k = 0;'],
+    [
+      'the same, in a closure',
+      'let k = n; const next = (): void => { k = 0; };',
+      'dim(pick(a, b, k))',
+      'next();',
+    ],
+    ['an index', 'let k = 1; const ts = [a, b];', 'dim(ts[k])', 'k = 0;'],
+    ['a field', 'let s: S = { t: b, k: 1. };', 'dim(s.t)', 's.t = a;'],
+    ['an object', 'let s: S = { t: b, k: 1. };', 'dim(s.t)', 's = { t: a, k: 1. };'],
+  ])('is open: %s', (_name, before, bound, change) => {
+    const source = textureKernel(
+      `${before} let c = 0.; for (let i: u32 = 0; i < ${bound}; i++) { c += 1.; ${change} } out[0] = c;`,
+      HELPERS,
+    );
+    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    expect(countedLoops(module)).toEqual([false]);
+  });
+});
