@@ -51,5 +51,24 @@ export function f(): f32 {
       want: 7,
       now: { throws: 'Maximum call stack size exceeded.' },
     },
+    arrowThatCallsWithAnArrow: {
+      source: `"use typeshade";
+type T0 = () => f32;
+type T1 = (a: f32) => f32;
+interface B { f: T1 }
+function ub(x: B): f32 { return x.f(2.); }
+function b<T>(x: T, h: T0): f32 { return ub({ f: (v) => h() }); }
+function c(g: T1): f32 { return ub({ f: g }) + g(b(2., () => 1.)); }
+export function f(): f32 {
+  return ub({ f: (v) => c((w) => w) });
+}
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return vec4(f(), 0., 0., 1.);
+}
+`,
+      call: { fn: 'f', args: [] },
+      want: 3,
+      now: { throws: 'Maximum call stack size exceeded.' },
+    },
   },
 } satisfies IssueCase;
