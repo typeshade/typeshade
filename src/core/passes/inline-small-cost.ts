@@ -35,20 +35,26 @@ const viewOf = (f: FuncDecl, m: ModuleDecl): ModuleDecl => {
 export const settledFn = (f: FuncDecl, m: ModuleDecl): FuncDecl =>
   fixpoint(viewOf(f, m), SETTLE).funcs[0]!;
 
-export function whatSettlingSees(f: FuncDecl, m: ModuleDecl, called: Iterable<string>): string {
-  const discardable = prepareDce(viewOf(f, m));
+export const seedDiscardable = (f: FuncDecl, m: ModuleDecl): ReadonlySet<string> =>
+  prepareDce(viewOf(f, m));
+
+export function whatSettlingSees(
+  called: Iterable<string>,
+  m: ModuleDecl,
+  discardable: ReadonlySet<string>,
+): string {
   const writes = fnWrites(m);
   const reads = knownReads(m);
-  const seen = [...called].map((name) => [
-    name,
-    writes.has(name),
-    [...writesOutside(name, writes)],
-    [...writesThroughParams(name, writes)],
-    readsAnew(name, writes),
-    writes.hostCallers.all.has(name),
-    writes.hostCallers.marked.has(name),
-    discardable.has(name),
-    [...(reads?.get(name) ?? [])],
-  ]);
-  return JSON.stringify([reads !== undefined, seen]);
+  return JSON.stringify(
+    [...called].map((name) => [
+      name,
+      writes.has(name),
+      [...writesOutside(name, writes)],
+      [...writesThroughParams(name, writes)],
+      readsAnew(name, writes),
+      writes.hostCallers.marked.has(name),
+      discardable.has(name),
+      [...(reads?.get(name) ?? [])],
+    ]),
+  );
 }

@@ -1,7 +1,7 @@
 import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { writeFacts } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils.js';
-import { bodyCost, settledFn, whatSettlingSees } from './inline-small-cost.js';
+import { bodyCost, seedDiscardable, settledFn, whatSettlingSees } from './inline-small-cost.js';
 import { isStraightLine, shapeOf, type Plan } from './inline-small-plan.js';
 
 function once<K extends object, V>(compute: (key: K) => V): (key: K) => V {
@@ -41,7 +41,7 @@ export function inlineFacts() {
     },
     settled(f: FuncDecl, m: ModuleDecl): FuncDecl {
       const known = settledBy(f);
-      const seen = whatSettlingSees(f, m, sites(f).keys());
+      const seen = whatSettlingSees(sites(f).keys(), m, seedDiscardable(f, m));
       const out = known.get(seen) ?? settledFn(f, m);
       known.set(seen, out);
       return out;

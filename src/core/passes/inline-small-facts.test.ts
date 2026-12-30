@@ -359,6 +359,33 @@ describe('inlineSmall and a large function that it keeps', () => {
   });
 });
 
+const DROPS_ITS_CALL_OF_P = `
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function q(x: f32): f32 { const u = p(x) * 2 + x * 3 + 1; return x * 5; }${entry(
+  `return { color: vec4(p(uv.x) + p(uv.y), q(uv.x), q(uv.y), 1) };`,
+)}`;
+
+const HIDES_THE_FREE_NAME_OF_A_PLAN = `
+function w(x: f32): f32 {
+  const a = x * x + gain; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function q(x: f32): f32 { const hides = p(x) * 2 + x * 3 + 1; return x * 5; }
+function z(x: f32): f32 { const u = w(x) * 2 + x * 3 + 1; return x * gain; }${entry(
+  `return { color: vec4(w(uv.x) + p(uv.x) + p(uv.y), q(uv.x) + q(uv.y), z(uv.x), z(uv.y)) };`,
+)}`;
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+const renamed = <T>(value: T, from: string, to: string): T =>
+  JSON.parse(JSON.stringify(value).replaceAll(`"${from}"`, `"${to}"`)) as T;
+
+const namesOf = (m: ModuleDecl): readonly string[] => m.funcs.map((f) => f.name);
+
 describe('a settled function', () => {
   it('is settled again where a function that it calls writes what it reads', () => {
     const pure = lowerModule(
@@ -383,5 +410,29 @@ function f(x: f32): f32 { const a = state; const b = g(x); return a + b; }${entr
     expect(settled).toEqual([pure, writing, pure].map((m) => settledFn(f, { ...m })));
     expect(settled[1]).not.toEqual(settled[0]);
     expect(settled[2]).toBe(settled[0]!);
+  });
+
+  it('is settled again in another module that holds the same function objects', () => {
+    const first = lowerModule(moduleOf(DROPS_ITS_CALL_OF_P));
+    const [p, fs] = ['p', 'fs'].map((name) => first.funcs.find((f) => f.name === name)!);
+    const second: ModuleDecl = {
+      ...first,
+      funcs: [
+        renamed(p!, 'p', 'p0'),
+        ...first.funcs,
+        renamed(renamed(fs!, 'p', 'p0'), 'fs', 'other'),
+      ],
+    };
+    const alone = namesOf(inlineSmall(clone(second)));
+    expect(namesOf(inlineSmall(first))).toEqual(['p', 'fs']);
+    expect(namesOf(inlineSmall(second))).toEqual(alone);
+  });
+
+  it('is settled again where the function keeps its object through a round', () => {
+    const lowered = lowerModule(moduleOf(HIDES_THE_FREE_NAME_OF_A_PLAN));
+    const hiding = { ...lowered, funcs: renamed(lowered.funcs, 'hides', 'gain') };
+    const out = inlineSmall(hiding);
+    expect(namesOf(out)).not.toContain('q');
+    expect(out).toEqual(referenceInlineSmall(clone(hiding)));
   });
 });
