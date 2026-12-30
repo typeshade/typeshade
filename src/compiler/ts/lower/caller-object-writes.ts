@@ -7,7 +7,7 @@ import { sourceSpanOf } from '../../../core/ir/span.js';
 import { diagnosticAtSpan, makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { writtenName } from '../written-context.js';
-import { isObjectType } from '../new-object.js';
+import { isObjectType } from '../object-type.js';
 import type { Declared } from '../object-reference/origins.js';
 import { objectWrites } from '../object-reference/written.js';
 import { authoredParamName } from './authored-param-name.js';

@@ -7,11 +7,11 @@ import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { LITERAL_METHOD } from '../function-values/cells/requests.js';
 import { noteCaptureInMethod } from './copied-captures.js';
-import { isStructOrArray } from './known-uses.js';
 import { markChosenBinding } from '../chosen-f32/origin.js';
 import { literalClassByName } from './registry.js';
 import { readsByName } from '../lower/closures.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
+import { isObjectOrList } from '../object-type.js';
 
 export function literalCapturePrologue(
   stub: FuncDecl,
@@ -44,7 +44,7 @@ export function literalCapturePrologue(
       };
     }
     scope.bindDeclaration(c.decl, stored);
-    if (isStructOrArray(c.cell ?? type))
+    if (isObjectOrList(c.cell ?? type))
       noteCaptureInMethod(sourceFile, {
         method: stub.name,
         irName: irNameOf(stored),

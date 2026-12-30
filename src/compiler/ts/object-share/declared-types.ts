@@ -14,12 +14,9 @@ import {
   isIdentifier,
   isImportDeclaration,
   isInterfaceDeclaration,
-  isLiteralTypeNode,
   isModuleBlock,
   isParenthesizedTypeNode,
-  isPrefixUnaryExpression,
   isSourceFile,
-  isStringLiteral,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeReferenceNode,
@@ -30,17 +27,20 @@ import { VALUE_TYPE } from '../object-reference/places.js';
 const WRAPPERS = new Set(['uniform', 'storage', 'workgroup', 'override']);
 export const LISTS = new Set(['array', 'Array', 'ReadonlyArray']);
 const COMPONENTS = /^(vec|mat)\d/;
-const WITHOUT_A_UNION = new Set([
+const VALUES = new Set([
   SyntaxKind.NumberKeyword,
   SyntaxKind.BooleanKeyword,
   SyntaxKind.StringKeyword,
   SyntaxKind.UndefinedKeyword,
   SyntaxKind.VoidKeyword,
   SyntaxKind.LiteralType,
+  SyntaxKind.FunctionType,
+]);
+const WITHOUT_A_UNION = new Set([
+  ...VALUES,
   SyntaxKind.TypeLiteral,
   SyntaxKind.ArrayType,
   SyntaxKind.TupleType,
-  SyntaxKind.FunctionType,
   SyntaxKind.ThisType,
 ]);
 
@@ -101,21 +101,16 @@ export const membersOfUnion = (type: TypeNode): readonly TypeNode[] => {
   return isUnionTypeNode(at) ? at.types.flatMap(membersOfUnion) : [at];
 };
 
-function keyKind(type: TypeNode): 'text' | 'number' | undefined {
-  if (!isLiteralTypeNode(type)) return undefined;
-  const { literal } = type;
-  if (isStringLiteral(literal)) return 'text';
-  return isPrefixUnaryExpression(literal) || literal.kind === SyntaxKind.NumericLiteral
-    ? 'number'
-    : undefined;
+function mayBeAnObject(member: TypeNode): boolean {
+  if (!isTypeReferenceNode(member)) return !VALUES.has(member.kind);
+  const declared = declaredBy(member);
+  if (declared === 'language') return isOfTheLanguage(member, LISTS);
+  return declared !== 'enum';
 }
 
-export function typeMayBeAUnion(type: TypeNode): boolean {
+export function typeMayMixInAnObject(type: TypeNode): boolean {
   const at = followed(type);
-  if (isUnionTypeNode(at)) {
-    const kinds = new Set(membersOfUnion(at).map(keyKind));
-    return kinds.size > 1 || kinds.has(undefined);
-  }
+  if (isUnionTypeNode(at)) return membersOfUnion(at).some(mayBeAnObject);
   if (isTypeReferenceNode(at)) return declaredBy(at) === 'unknown';
   return !WITHOUT_A_UNION.has(at.kind) && at.kind !== SyntaxKind.TypeOperator;
 }

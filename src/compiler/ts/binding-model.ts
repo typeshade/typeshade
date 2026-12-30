@@ -57,6 +57,7 @@ export interface Binding {
   readonly reference?: boolean;
   readonly temporary?: boolean;
   readonly keepsAbsent?: boolean;
+  readonly namesAPlace?: boolean;
 }
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;

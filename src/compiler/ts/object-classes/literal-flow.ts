@@ -15,8 +15,8 @@ import {
   type State,
 } from './flow-state.js';
 import { keepsAnArgument } from './kept-argument.js';
-import { isStructOrArray } from './known-uses.js';
 import { ownStorage, paramsOf, placeOf } from './lowered-places.js';
+import { isObjectOrList } from '../object-type.js';
 
 type Call = Expr & { readonly op: 'call' };
 type Loop = Stmt & { readonly s: 'for' };
@@ -122,7 +122,7 @@ class Flow {
     if (!isOfCopy && !this.q.canHold(e.type)) return NONE;
     const level = this.state?.get(root) ?? NONE;
     this.use(level);
-    return isOfCopy && !isStructOrArray(e.type) ? NONE : level;
+    return isOfCopy && !isObjectOrList(e.type) ? NONE : level;
   }
 
   private value(e: Expr): Level {

@@ -4,7 +4,8 @@ import { isCopy } from '../../copied-value.js';
 import { isOptional } from '../../optional.js';
 import { unitsOf } from '../../sequence/waiting.js';
 import { ParameterReads } from './parameter-reads.js';
-import { addPlaces, chainOf, isObject, NEW_OBJECT, replaces, within, type Place } from './place.js';
+import { addPlaces, chainOf, NEW_OBJECT, replaces, within, type Place } from './place.js';
+import { isObjectOrList } from '../../object-type.js';
 import { Replacements } from './replacements.js';
 
 type Places = Map<string, Place>;
@@ -43,7 +44,7 @@ export class ObjectEffects {
   }
 
   objectsOf(e: Expr, f: FuncDecl): Place[] {
-    if (!isObject(e.type)) return [];
+    if (!isObjectOrList(e.type)) return [];
     if (isCopy(e)) return ANOTHER;
     const { root, steps } = chainOf(e);
     return this.rootsOf(root, f).map((place) => within(place, steps));
@@ -92,7 +93,7 @@ export class ObjectEffects {
     };
     const locals = this.held.get(f.name)!;
     const hold = (name: string, value: Expr): void => {
-      if (!isObject(value.type)) return;
+      if (!isObjectOrList(value.type)) return;
       const places = locals.get(name) ?? new Map<string, Place>();
       if (!locals.has(name)) locals.set(name, places);
       if (addPlaces(places, this.objectsOf(value, f))) grew = true;

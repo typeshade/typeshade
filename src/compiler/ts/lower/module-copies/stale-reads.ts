@@ -3,9 +3,9 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { movedTempOf, runsFirst } from '../../sequence/moved.js';
 import { unitsOf, Waiting } from '../../sequence/waiting.js';
 import type { ObjectEffects } from './effects.js';
+import { isObjectOrList } from '../../object-type.js';
 import {
   chainOf,
-  isObject,
   isPresenceTest,
   NEW_OBJECT,
   placeKey,
@@ -90,7 +90,7 @@ export class StaleReads {
   ) {
     const start = new Map<CopyOfModule, Since>();
     f.params.forEach((p, i) => {
-      if (p.mode === 'inout' || !isObject(p.type)) return;
+      if (p.mode === 'inout' || !isObjectOrList(p.type)) return;
       this.names.add(p.name);
       const objects = [{ root: i, steps: [] }];
       start.set({ statement: undefined, name: p.name, type: p.type, objects }, NOTHING_YET);
@@ -305,7 +305,7 @@ export class StaleReads {
 
   private beforeCall(argument: Expr, from: State): State {
     const { root, indexes } = chainOf(argument);
-    const isHanded = isObject(argument.type) && (root.op === 'varref' || root.op === 'param');
+    const isHanded = isObjectOrList(argument.type) && (root.op === 'varref' || root.op === 'param');
     if (!isHanded) return this.expression(argument, from);
     const start = root.op === 'varref' ? this.runWaiting(root.name, from) : from;
     return indexes.reduce((state, at) => this.expression(at, state), start);
@@ -314,7 +314,7 @@ export class StaleReads {
   private readByCallee(call: Expr & { op: 'call' }, i: number, state: State): void {
     const argument = call.args[i]!;
     const { root, steps } = chainOf(argument);
-    if (!isObject(argument.type) || (root.op !== 'varref' && root.op !== 'param')) return;
+    if (!isObjectOrList(argument.type) || (root.op !== 'varref' && root.op !== 'param')) return;
     for (const read of this.effects.parameterReads.of(call, i)) {
       this.readOf(root.name, [...steps, ...read], state);
     }

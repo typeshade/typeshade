@@ -11,7 +11,7 @@ import {
 import { bare, writeTargets } from '../object-reference/places.js';
 import { Reader, within } from '../source-types.js';
 import { calledWrites, elementsOf, type Runs } from './called-writes.js';
-import { mayHoldAUnion } from './holds-a-union.js';
+import { mayMixInAnObject } from './mixes-in-an-object.js';
 import { isNumber } from './number-values.js';
 import type { NamedPlace, PlacesOf } from './named-places.js';
 import { ASSIGNS, stepsOf } from './uses.js';
@@ -35,7 +35,7 @@ function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readon
     targets.length > 1 && isBinaryExpression(n) && isArrayLiteralExpression(bare(n.right));
   return targets.flatMap((t) => {
     const place = bare(t);
-    if (putsANumber && !mayHoldAUnion(place, reader)) return [];
+    if (putsANumber && !mayMixInAnObject(place, reader)) return [];
     if (isIdentifier(place))
       return outerVariable(place, fn, reader).map((p) =>
         moved(putsANumber ? { ...p, numberAt: [] } : p),
@@ -43,7 +43,7 @@ function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readon
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
     const mayLoseAnObject =
       isPlain && (reader.typeOf(place) === undefined || reader.isObject(place));
-    if (!mayLoseAnObject && !putsANumber && !mayHoldAUnion(place, reader)) return [];
+    if (!mayLoseAnObject && !putsANumber && !mayMixInAnObject(place, reader)) return [];
     const isOfAnObject = mayLoseAnObject && !putsANumber;
     return placesOf(place).map((p) =>
       moved({

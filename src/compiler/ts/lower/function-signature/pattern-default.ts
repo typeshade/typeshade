@@ -51,6 +51,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { pushDiag } from '../push-diag.js';
 import { freeName, patternText } from './pattern-parameter.js';
+import { isObjectOrList } from '../../object-type.js';
 
 const CONSTRUCTORS: ReadonlySet<string> = new Set([
   'array',
@@ -240,7 +241,7 @@ export function refuseDefaultAfterPattern(
   const followed = parameters
     .slice(index + 1)
     .some((q) => q.questionToken === undefined && q.initializer === undefined);
-  const isObject = type.kind === 'struct' || type.kind === 'array';
+  const isObject = isObjectOrList(type);
   const grouped =
     isBinaryExpression(value) || isConditionalExpression(value) ? `(${written})` : written;
   const local = freeName(p, sourceFile, `${name}Value`);
