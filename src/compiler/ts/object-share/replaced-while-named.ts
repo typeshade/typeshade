@@ -1,18 +1,10 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
-import type {
-  CallExpression,
-  Expression,
-  Node,
-  SourceFile,
-  VariableDeclaration,
-} from 'typescript/ast';
+import type { Expression, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
-  isCallExpression,
   isForStatement,
   isIdentifier,
-  isPropertyAccessExpression,
   isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
@@ -38,7 +30,6 @@ import {
 export interface Replacing {
   readonly node: Node;
   readonly leavesACopy: boolean;
-  readonly isInItsChain: boolean;
 }
 
 export function replacedWhileNamed(
@@ -56,8 +47,7 @@ export function replacedWhileNamed(
     replaced.filter((r) => places.some((named) => losesItsObject(named, r, reader)));
   const uses = places.length === 0 ? [] : usesOfDeclared(decl, regionOf(decl), sourceFile);
   const aliased = aliasedCall(decl);
-  const chain = aliased && chainBefore(aliased.call);
-  if (places.length === 0 || (uses.length === 0 && chain === undefined)) return [];
+  if (uses.length === 0) return [];
   const list = decl.parent;
   const isNamedOnce = (l: Node): boolean =>
     !within(decl, l) || (isForStatement(l) && l.initializer === list);
@@ -88,16 +78,14 @@ export function replacedWhileNamed(
   const out = new Map<Node, Replacing>();
   const check = (t: Node, at: Node): void => {
     if (out.has(at) || isBefore(at)) return;
-    const isInItsChain = chain !== undefined && within(at, chain);
     const isAssigned = assigns(t);
     const called = losing(placesReplacedBy(t, placesOf, reader));
-    if ((!isAssigned && called.length === 0) || !(isInItsChain || isUsedAfter(at))) return;
+    if ((!isAssigned && called.length === 0) || !isUsedAfter(at)) return;
     const isSwapped = isAssigned && isBinaryExpression(t) && isArrayLiteralExpression(bare(t.left));
     const isKeptElsewhere = isSwapped || called.some((p) => p.movesElsewhere === true);
     out.set(at, {
       node: at,
-      leavesACopy: !isKeptElsewhere && !(isAssigned && t === at) && !isInItsChain,
-      isInItsChain,
+      leavesACopy: !isKeptElsewhere && !(isAssigned && t === at),
     });
   };
   eachOwn(body, (t) => {
@@ -105,12 +93,6 @@ export function replacedWhileNamed(
     eachRunBy(t, reader, (u) => check(u, t));
   });
   return [...out.values()];
-}
-
-function chainBefore(call: CallExpression): CallExpression | undefined {
-  if (!isPropertyAccessExpression(call.expression)) return undefined;
-  const receiver = bare(call.expression.expression);
-  return isCallExpression(receiver) ? receiver : undefined;
 }
 
 function regionOf(decl: VariableDeclaration): Node {

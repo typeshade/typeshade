@@ -47,7 +47,8 @@ import {
   type Owner,
 } from './class-lines.js';
 import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
-import { returnsThis } from '../class-names/method-shape.js';
+import { namesATypeParameter } from './places.js';
+import { functionHeldBy, returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
 import { membersNamed } from '../source-types/members.js';
@@ -72,10 +73,11 @@ export function ownerOfType(
   type: SourceType | undefined,
   sourceFile: SourceFile,
 ): Owner | undefined {
-  if (type?.kind === 'named') return ownerNamed(type.name.text, sourceFile);
-  const at = type === undefined ? undefined : presentType(type);
-  return at !== undefined && isTypeReferenceNode(at) && isIdentifier(at.typeName)
-    ? ownerNamed(at.typeName.text, sourceFile)
+  const at = type === undefined || type.kind === 'named' ? undefined : presentType(type);
+  const written = at !== undefined && isTypeReferenceNode(at) ? at.typeName : undefined;
+  const name = type?.kind === 'named' ? type.name : written;
+  return name !== undefined && isIdentifier(name) && !namesATypeParameter(name)
+    ? ownerNamed(name.text, sourceFile)
     : undefined;
 }
 
@@ -101,9 +103,9 @@ export function memberType(x: Expression, reader: Reader): SourceType | undefine
     return types.length === 1 ? types[0] : undefined;
   }
   if (!isCallExpression(x) || !isPropertyAccessExpression(x.expression)) return undefined;
-  const [method, another] = membersRead(x.expression, reader);
-  if (method === undefined || another !== undefined || !isMethodDeclaration(method))
-    return undefined;
+  const [member, another] = membersRead(x.expression, reader);
+  const method = member === undefined || another !== undefined ? undefined : methodOf(member);
+  if (method === undefined) return undefined;
   if (method.type !== undefined && method.type.kind !== SyntaxKind.ThisType) return method.type;
   return returnsThis(method.body) ? reader.typeOf(x.expression.expression) : undefined;
 }
@@ -179,7 +181,9 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
       ];
   const running = [...new Set(found.filter(isRunning))];
   const isOfMixin = running.some((m) => isClassExpression(m.parent));
-  const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m));
+  const holdsAField = found.some(
+    (m) => !isRunning(m) && !isBodyless(m) && !(isKnown && isMadeAMethod(m)),
+  );
   return {
     running,
     fields: [...new Set(found.filter(isPropertyDeclaration))],
@@ -196,6 +200,14 @@ export const mayRun = (
   kind: Kind,
   reader: Reader,
 ): readonly Running[] => mayReach(receiver, name, kind, reader).running;
+
+function methodOf(m: Node): MethodDeclaration | ReturnType<typeof functionHeldBy> {
+  if (isMethodDeclaration(m)) return m;
+  const isFixed = isPropertyDeclaration(m) && m.type === undefined && !isStatic(m);
+  return isFixed ? functionHeldBy(m) : undefined;
+}
+
+const isMadeAMethod = (m: Node): boolean => isPropertyDeclaration(m) && methodOf(m) !== undefined;
 
 const isBodyless = (m: Node): boolean =>
   (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
