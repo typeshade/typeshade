@@ -184,7 +184,7 @@ function up(n: i32): f32 { return down(n - 1); }
         cycle,
       ),
       'TS8099',
-      mayNotRun('an array of "f"', 'writes "g"', { isAfterEffect: true }),
+      mayNotRun('an array of "f"', 'writes "g"'),
     );
   });
 

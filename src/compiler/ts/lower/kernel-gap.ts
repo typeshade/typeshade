@@ -6,8 +6,6 @@ import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 export interface MethodInPart {
   readonly call: Expr & { op: 'call' };
   readonly effect: string | undefined;
-  readonly isAfterEffect: boolean;
-  readonly isWithinArm: boolean;
 }
 
 export type KernelInlineGap = { readonly at?: SourceSpan | undefined } & (
@@ -22,19 +20,9 @@ function startOf(type: ShaderType): string {
   return type.scalar === 'i32' || type.scalar === 'u32' ? '0' : 'start';
 }
 
-function advice({ call, isAfterEffect, isWithinArm }: MethodInPart): string {
-  const start = `let r = ${startOf(call.type)};`;
-  const run = `r = xs.${(call.declRef && KERNEL_LOOPS.get(call.declRef)) ?? 'reduce'}(...);`;
-  const inIf = 'and call the method inside an "if", as in';
-  if (isWithinArm) {
-    const ifs = 'Write each choice around it as an "if", from the outside in,';
-    return isAfterEffect
-      ? `${ifs} with the parts before it in a const each where they run, ${inIf} "${start} if (c) { const a = next(); if (d) { ${run} } }".`
-      : `${ifs} ${inIf} "${start} if (c) { if (d) { ${run} } }".`;
-  }
-  return isAfterEffect
-    ? `Take the parts before it in a const each, ${inIf} "const a = next(); ${start} if (c) { ${run} }".`
-    : `Declare a variable for its value first, ${inIf} "${start} if (c) { ${run} }".`;
+function advice({ call }: MethodInPart): string {
+  const method = (call.declRef && KERNEL_LOOPS.get(call.declRef)) ?? 'reduce';
+  return `Write the expression as statements in the order in which it runs: each part before the method in a const, each choice around a part as an "if", and the method inside its "if", as in "const a = next(); let r = ${startOf(call.type)}; if (c) { r = xs.${method}(...); }".`;
 }
 
 function partSentence(array: string, part: MethodInPart): string {

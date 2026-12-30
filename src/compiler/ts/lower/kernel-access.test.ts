@@ -192,22 +192,21 @@ out[1] = xs.some((x) => { ${CHOOSES} return rd(q, 0) > 6.; }) ? 1. : 0.;`,
   });
 
   it.each([
-    ['stores into a texture', 'wr(a, 0, x)', 'writes "a"', false],
-    ['logs', 'logged(x)', SEEN_BY_THE_HOST, false],
+    ['stores into a texture', 'wr(a, 0, x)', 'writes "a"'],
+    ['logs', 'logged(x)', SEEN_BY_THE_HOST],
     [
       'stores into a texture that it chooses',
       'chosen(a, b, x)',
       'writes memory that only the run knows',
-      true,
     ],
-  ])('is refused with its effect where its function %s', (_name, call, effect, isAfterEffect) => {
+  ])('is refused with its effect where its function %s', (_name, call, effect) => {
     const helpers = `function logged(x: f32): f32 { console.log(x); return x; }
 function chosen(a: RW, b: RW, x: f32): f32 { ${CHOOSES} return wr(q, 0, x); }`;
     const refused = (body: string, advice = {}): void => {
       bothRefuse(
         textureKernel(body, helpers),
         'TS8099',
-        mayNotRun('an array of "main"', effect, { isAfterEffect, ...advice }),
+        mayNotRun('an array of "main"', effect, advice),
       );
     };
     refused(`out[0] = n > 2 ? xs.reduce((s, x) => s + ${call}, 0.) : 0.;`);

@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { movedTempOf } from '../sequence/moved.js';
-import { mapInOrder } from '../sequence/ordered-select.js';
+import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
   type Accesses,
   effectOf,
@@ -17,8 +17,6 @@ import {
   type Place,
 } from './kernel-access.js';
 import type { MethodInPart } from './kernel-gap.js';
-import { choiceOf } from './kernel-choice.js';
-import type { PartsBefore } from './kernel-parts-before.js';
 
 type Call = Expr & { op: 'call' };
 
@@ -32,9 +30,16 @@ const copyOf = ({ reads, writes }: Accesses): Accesses => ({
   writes: [...writes],
 });
 
+function choiceOf(e: Expr): { readonly first: Expr; readonly arms: readonly Expr[] } | undefined {
+  if (e.op === 'select' && !runsAllThree(e)) return { first: e.cond, arms: [e.ifTrue, e.ifFalse] };
+  if (e.op === 'logical') return { first: e.a, arms: [e.b] };
+  if (e.op === 'matchExpr')
+    return { first: e.scrutinee, arms: [...e.cases.map(([, value]) => value), e.default] };
+  return undefined;
+}
+
 export function orderOfLoops(
   st: Stmt,
-  outside: PartsBefore,
   loops: (e: Expr) => FuncDecl | undefined,
   access: KernelAccess,
 ): LoopOrder {
@@ -42,88 +47,68 @@ export function orderOfLoops(
   const objects: Place[] = [];
   let waits = false;
   let staying = noAccesses();
-  const moved = noAccesses();
-  const writtenInAnArm = new Set<Place>();
-  const moves = (e: Call, armsAround: number): boolean => {
+  const settle = (e: Call, isInArm: boolean): void => {
     const { reads, writes } = access.of(e);
     const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
     const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
-    if (armsAround > 0 && (passes || writes.length > 0)) {
-      refused.push({
-        call: e,
-        effect: effectOf(writes),
-        isAfterEffect:
-          passes ||
-          outside.writes.length + staying.writes.length + moved.writes.length > 0 ||
-          meet([...outside.reads, ...moved.reads], writes),
-        isWithinArm:
-          armsAround > 1 ||
-          outside.writesInAnArm ||
-          staying.writes.some((w) => writtenInAnArm.has(w)),
-      });
-      return false;
+    if (isInArm && (passes || writes.length > 0)) {
+      refused.push({ call: e, effect: effectOf(writes) });
+      return;
     }
     waits ||= passes || replaces;
-    return true;
   };
   const name = (e: Expr): void => {
     const object = placeOf(e);
     if (object !== undefined) objects.push(object);
   };
-  const visitPlace = (place: Expr, armsAround: number): void => {
+  const visitPlace = (place: Expr, isInArm: boolean): void => {
     if (place.op !== 'index' && place.op !== 'member') {
-      if (!isName(place)) visit(place, armsAround);
+      if (!isName(place)) visit(place, isInArm);
       return;
     }
-    visitPlace(place.base, armsAround);
+    visitPlace(place.base, isInArm);
     if (place.op !== 'index') return;
     name(place.base);
-    visit(place.idx, armsAround);
+    visit(place.idx, isInArm);
   };
-  const visit = (e: Expr, armsAround: number): void => {
+  const visit = (e: Expr, isInArm: boolean): void => {
     if (e.op === 'call' && loops(e) !== undefined) {
-      const isMoved = moves(e, armsAround);
+      settle(e, isInArm);
       const before = staying;
       staying = copyOf(before);
-      for (const a of e.args) visit(a, armsAround);
+      for (const a of e.args) visit(a, isInArm);
       staying = before;
-      if (!isMoved) return;
-      const { reads, writes } = access.of(e);
-      moved.reads.push(...reads);
-      moved.writes.push(...writes);
       return;
     }
     if (placeOf(e) !== undefined) {
-      visitPlace(e, armsAround);
+      visitPlace(e, isInArm);
       staying.reads.push(...readsAt(e));
       return;
     }
     if (e.op === 'call') {
       e.args.forEach((a, i) => {
-        for (const part of readPartsAt(e, i)) visit(part, armsAround);
+        for (const part of readPartsAt(e, i)) visit(part, isInArm);
         name(a);
         staying.reads.push(...readToPass(e, i));
       });
       const { reads, writes } = access.ofBody(e);
       staying.reads.push(...reads);
-      const here = writes.map((w) => ({ ...w }));
-      staying.writes.push(...here);
-      if (armsAround > 0) for (const w of here) writtenInAnArm.add(w);
+      staying.writes.push(...writes);
       return;
     }
     const choice = choiceOf(e);
     if (choice === undefined) {
       mapInOrder(e, (c) => {
-        visit(c, armsAround);
+        visit(c, isInArm);
         return c;
       });
       return;
     }
-    visit(choice.first, armsAround);
+    visit(choice.first, isInArm);
     const before = staying;
     const ends = choice.arms.map((value) => {
       staying = copyOf(before);
-      visit(value, armsAround + 1);
+      visit(value, true);
       return staying;
     });
     staying = {
@@ -132,16 +117,16 @@ export function orderOfLoops(
     };
   };
   if (st.s === 'if') {
-    st.arms.forEach((a, armsBefore) => visit(a.cond, armsBefore));
+    st.arms.forEach((a, i) => visit(a.cond, i > 0));
   } else if (st.s === 'assign' || st.s === 'assignOp') {
-    if (st.s === 'assign') visitPlace(st.target, 0);
-    else visit(st.target, 0);
+    if (st.s === 'assign') visitPlace(st.target, false);
+    else visit(st.target, false);
     if (st.target.op === 'index' || st.target.op === 'member') name(st.target.base);
-    visit(st.expr, 0);
+    visit(st.expr, false);
   } else
     eachStmtExpr(
       st,
-      (e) => visit(e, 0),
+      (e) => visit(e, false),
       () => {},
     );
   return { refused, waits };

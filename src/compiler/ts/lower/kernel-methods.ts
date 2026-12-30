@@ -19,7 +19,6 @@ import { untilItDecides } from './array-methods/first-decision.js';
 import type { KernelAccess } from './kernel-access.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
-import { partsBefore } from './kernel-parts-before.js';
 import { readsHiddenName } from './kernel-hidden-names.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
@@ -92,23 +91,12 @@ function block(sts: readonly Stmt[], callbacks: ReadonlySet<FuncDecl>, c: Ctx): 
   for (const run of unitsOf(sts)) {
     const clashes =
       run.length > 1 && run.some((s) => callsIn(s, callbacks)) && clash(run, c.access);
-    run.forEach((st, at) => out.push(...statement(st, callbacks, c, { run, at, clashes })));
+    for (const st of run) out.push(...statement(st, callbacks, c, clashes));
   }
   return out;
 }
 
-interface InUnit {
-  readonly run: readonly Stmt[];
-  readonly at: number;
-  readonly clashes: boolean;
-}
-
-function statement(
-  st: Stmt,
-  callbacks: ReadonlySet<FuncDecl>,
-  c: Ctx,
-  { run, at, clashes }: InUnit,
-): Stmt[] {
+function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: boolean): Stmt[] {
   const nested = (sts: readonly Stmt[]): Stmt[] => block(sts, callbacks, c);
   let s: Stmt = st;
   if (s.s === 'if') {
@@ -158,7 +146,7 @@ function statement(
 
   const before: Stmt[] = [];
   const order = callsIn(s, callbacks)
-    ? orderOfLoops(s, partsBefore(run, at, c.access), (x) => inlined(x, callbacks), c.access)
+    ? orderOfLoops(s, (x) => inlined(x, callbacks), c.access)
     : undefined;
   for (const part of order?.refused ?? [])
     c.gaps.push({ fn: part.call.fn, why: 'part', part, at: part.call.span });
@@ -321,8 +309,7 @@ function written(
   if (result !== undefined && (tailWaits || hasCall(result, handed))) {
     const own: Stmt = { s: 'let', name: fresh('_r'), expr: result };
     const held = inScope(tailWaits ? besideInUnit(stmt(last!), own) : own, within.scope);
-    const run = unitOfLast([...body, held]);
-    const st = statement(held, handed, within, { run, at: run.length - 1, clashes: tailWaits });
+    const st = statement(held, handed, within, tailWaits);
     const lastSt = st[st.length - 1]!;
     if (lastSt.s === 'let' && unitOf(lastSt) === undefined) {
       before.push(...st.slice(0, -1));
