@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { movedTempOf } from '../sequence/moved.js';
-import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
+import { mapInOrder } from '../sequence/ordered-select.js';
 import {
   type Accesses,
   effectOf,
@@ -17,6 +17,8 @@ import {
   type Place,
 } from './kernel-access.js';
 import type { MethodInPart } from './kernel-gap.js';
+import { choiceOf } from './kernel-choice.js';
+import type { PartsBefore } from './kernel-parts-before.js';
 
 type Call = Expr & { op: 'call' };
 
@@ -30,16 +32,9 @@ const copyOf = ({ reads, writes }: Accesses): Accesses => ({
   writes: [...writes],
 });
 
-function choiceOf(e: Expr): { readonly first: Expr; readonly arms: readonly Expr[] } | undefined {
-  if (e.op === 'select' && !runsAllThree(e)) return { first: e.cond, arms: [e.ifTrue, e.ifFalse] };
-  if (e.op === 'logical') return { first: e.a, arms: [e.b] };
-  if (e.op === 'matchExpr')
-    return { first: e.scrutinee, arms: [...e.cases.map(([, value]) => value), e.default] };
-  return undefined;
-}
-
 export function orderOfLoops(
   st: Stmt,
+  outside: PartsBefore,
   loops: (e: Expr) => FuncDecl | undefined,
   access: KernelAccess,
 ): LoopOrder {
@@ -58,8 +53,13 @@ export function orderOfLoops(
         call: e,
         effect: effectOf(writes),
         isAfterEffect:
-          passes || staying.writes.length + moved.writes.length > 0 || meet(moved.reads, writes),
-        isWithinArm: armsAround > 1 || staying.writes.some((w) => writtenInAnArm.has(w)),
+          passes ||
+          outside.writes.length + staying.writes.length + moved.writes.length > 0 ||
+          meet([...outside.reads, ...moved.reads], writes),
+        isWithinArm:
+          armsAround > 1 ||
+          outside.writesInAnArm ||
+          staying.writes.some((w) => writtenInAnArm.has(w)),
       });
       return false;
     }

@@ -7,7 +7,10 @@ import { agreesWithJavaScript, textureKernel } from '../../../testing/texture-pr
 const ARRAY = 'an array of "main"';
 const HELPERS = `let g: f32 = 0.;
 function next(): f32 { g += 1.; return g; }
-function logged(x: f32): f32 { console.log(x); return x; }`;
+function logged(x: f32): f32 { console.log(x); return x; }
+function one(x: f32, y: f32): f32 { return x * 2. + y; }
+function two(x: f32, y: f32): f32 { return x - y + g; }`;
+const CHOSEN = 'const v = n > 2 ? one : two;';
 const SUM = 'xs.reduce((s, x) => { g += x; return s + g; }, 0.)';
 const FOUND = '((x) => { g += x; return g > 2.; })';
 const STORES = 'xs.reduce((s, x) => s + wr(a, 0, x), 0.)';
@@ -124,6 +127,48 @@ describe('the form that the refusal of a method in a part that may not run advis
       `out[0] = (n > 2 ? next() : 0.) > 0. ? ${SUM} : 0.;`,
       mayNotRun(ARRAY, 'writes "g"', insideArm),
       `let p = 0.; if (n > 2) { p = next(); } let r = 0.; if (p > 0.) { r = ${SUM}; } out[0] = r;`,
+    ],
+    [
+      'a reduce in an argument of a chosen function after an argument that writes',
+      `${CHOSEN} out[0] = v(next(), n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `${CHOSEN} const p = next(); let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = v(p, r);`,
+    ],
+    [
+      'a reduce that writes what an earlier argument of a chosen function reads',
+      `${CHOSEN} out[0] = v(g, n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `${CHOSEN} const p = g; let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = v(p, r);`,
+    ],
+    [
+      'a reduce in an argument of a chosen function after an argument whose arm writes',
+      `${CHOSEN} out[0] = v(n > 1 ? next() : 2., n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', insideArm),
+      `${CHOSEN} let p = 2.; if (n > 1) { p = next(); } let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = v(p, r);`,
+    ],
+    [
+      'a reduce in an argument of a chosen function whose call has a call before it',
+      `${CHOSEN} out[0] = next() * v(2., n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `${CHOSEN} const p = next(); let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = p * v(2., r);`,
+    ],
+    [
+      'a reduce in an argument of a chosen function whose result another one takes',
+      `${CHOSEN} out[0] = next() * v(v(n > 1 ? ${SUM} : 0., 1.), 2.);`,
+      mayNotRun(ARRAY, 'writes "g"', afterEffect),
+      `${CHOSEN} const p = next(); let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = p * v(v(r, 1.), 2.);`,
+    ],
+    [
+      'a reduce that logs in an argument of a chosen function after one that logs',
+      `${CHOSEN} out[0] = v(logged(1.), n > 1 ? xs.reduce((s, x) => s + logged(x), 0.) : 0.);`,
+      mayNotRun(ARRAY, SEEN_BY_THE_HOST, afterEffect),
+      `${CHOSEN} const p = logged(1.); let r = 0.; if (n > 1) { r = xs.reduce((s, x) => s + logged(x), 0.); } out[0] = v(p, r);`,
+    ],
+    [
+      'a reduce in an argument of a chosen function after one that writes nothing',
+      `${CHOSEN} out[0] = v(2., n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"'),
+      `${CHOSEN} let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = v(2., r);`,
     ],
   ])('compiles and gives the value of TypeScript for %s', (_form, refused, sentence, advised) => {
     bothRefuse(textureKernel(refused, HELPERS), 'TS8099', sentence);
