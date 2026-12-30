@@ -13,6 +13,7 @@ import {
   type FnWrites,
 } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { absentOfReceiver, isLateDefault } from './moved.js';
 import { isSeenOutside } from './seen-outside.js';
 import { mayWriteAnything } from './unknown-effects.js';
 import type { Moved } from './pending.js';
@@ -35,6 +36,7 @@ export interface Fn {
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly callCache: WeakMap<Call, ReadonlySet<string>>;
   readonly writeCache: WeakMap<Expr, boolean>;
+  readonly effectCache: WeakMap<Expr, boolean>;
   readonly built: Map<Stmt, BuiltIf>;
   done: WeakMap<Stmt[], Map<Expr, Expr>>;
   readonly objects: ObjectWrites;
@@ -61,16 +63,36 @@ export function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
   return w;
 }
 
-export function hasWrite(e: Expr, fn: Fn): boolean {
-  let hit = fn.writeCache.get(e);
+const isSeen = (x: Call, fn: Fn): boolean => isSeenOutside(x) || fn.seen.has(x.fn);
+
+export const hasOwnEffect = (x: Call, fn: Fn): boolean => writesOf(x, fn).size > 0 || isSeen(x, fn);
+
+function holdsACall(e: Expr, known: WeakMap<Expr, boolean>, isOne: (x: Call) => boolean): boolean {
+  let hit = known.get(e);
   if (hit === undefined) {
     hit = false;
     eachExpr(e, (x) => {
-      if (!hit && x.op === 'call' && writesOf(x, fn).size > 0) hit = true;
+      if (!hit && x.op === 'call' && isOne(x)) hit = true;
     });
-    fn.writeCache.set(e, hit);
+    known.set(e, hit);
   }
   return hit;
+}
+
+export const hasWrite = (e: Expr, fn: Fn): boolean =>
+  holdsACall(e, fn.writeCache, (x) => writesOf(x, fn).size > 0);
+
+export const hasEffect = (e: Expr, fn: Fn): boolean =>
+  holdsACall(e, fn.effectCache, (x) => hasOwnEffect(x, fn));
+
+function isOutOfOrder(e: Expr, fn: Fn): boolean {
+  if (hasWrite(e, fn)) return true;
+  if (!hasEffect(e, fn)) return false;
+  let found = false;
+  eachExpr(e, (x) => {
+    found ||= (absentOfReceiver(x) !== undefined || isLateDefault(x)) && hasEffect(x, fn);
+  });
+  return found;
 }
 
 export const namesAStore = (names: ReadonlySet<string>): boolean =>
@@ -88,6 +110,11 @@ export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   return out;
 }
 
+export function effectsIn(e: Expr, fn: Fn): ReadonlySet<string> {
+  const writes = writesIn(e, fn);
+  return runsSeenCode(e, fn) ? new Set([...writes, HOST_STATE]) : writes;
+}
+
 export function writesOfUnseen(e: Expr, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachExpr(e, (x) => {
@@ -101,7 +128,7 @@ export function writesOfUnseen(e: Expr, fn: Fn): ReadonlySet<string> {
 export function runsSeenCode(e: Expr, fn: Fn): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    if (x.op === 'call' && (isSeenOutside(x) || fn.seen.has(x.fn))) found = true;
+    if (x.op === 'call' && isSeen(x, fn)) found = true;
   });
   return found;
 }
@@ -109,47 +136,46 @@ export function runsSeenCode(e: Expr, fn: Fn): boolean {
 export function stmtWriteNames(s: Stmt, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachStmtExpr(s, (e) => {
-    for (const n of writesIn(e, fn)) out.add(n);
-    if (runsSeenCode(e, fn)) out.add(HOST_STATE);
+    for (const n of effectsIn(e, fn)) out.add(n);
   });
   return out;
 }
 
-export function stmtWrites(s: Stmt, fn: Fn): boolean {
+function holdsAn(s: Stmt, isOne: (e: Expr) => boolean): boolean {
+  const inside = (b: Stmt): boolean => holdsAn(b, isOne);
   switch (s.s) {
     case 'let':
-      return hasWrite(s.expr, fn);
+      return isOne(s.expr);
     case 'var':
-      return s.init !== undefined && hasWrite(s.init, fn);
+      return s.init !== undefined && isOne(s.init);
     case 'assign':
     case 'assignOp':
-      return hasWrite(s.target, fn) || hasWrite(s.expr, fn);
+      return isOne(s.target) || isOne(s.expr);
     case 'call':
-      return hasWrite(s.expr, fn);
+      return isOne(s.expr);
     case 'return':
-      return s.expr !== undefined && hasWrite(s.expr, fn);
+      return s.expr !== undefined && isOne(s.expr);
     case 'if':
       return (
-        s.arms.some((a) => hasWrite(a.cond, fn) || a.body.some((b) => stmtWrites(b, fn))) ||
-        (s.elseBody?.some((b) => stmtWrites(b, fn)) ?? false)
+        s.arms.some((a) => isOne(a.cond) || a.body.some(inside)) ||
+        (s.elseBody?.some(inside) ?? false)
       );
     case 'for':
-      return (
-        stmtWrites(s.init, fn) ||
-        hasWrite(s.cond, fn) ||
-        stmtWrites(s.update, fn) ||
-        s.body.some((b) => stmtWrites(b, fn))
-      );
+      return inside(s.init) || isOne(s.cond) || inside(s.update) || s.body.some(inside);
     case 'switch':
       return (
-        hasWrite(s.scrut, fn) ||
-        s.cases.some((c) => c.body.some((b) => stmtWrites(b, fn))) ||
-        (s.defaultBody?.some((b) => stmtWrites(b, fn)) ?? false)
+        isOne(s.scrut) ||
+        s.cases.some((c) => c.body.some(inside)) ||
+        (s.defaultBody?.some(inside) ?? false)
       );
     default:
       return false;
   }
 }
+
+export const runsOutOfOrder = (s: Stmt, fn: Fn): boolean => holdsAn(s, (e) => isOutOfOrder(e, fn));
+
+export const stmtHasEffect = (s: Stmt, fn: Fn): boolean => holdsAn(s, (e) => hasEffect(e, fn));
 
 const ordersBeyondLocals = (x: Call, fn: Fn): boolean =>
   fn.byName.has(x.fn) || sharedBySync(x, fn.writes).length > 0;
@@ -158,7 +184,10 @@ export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean
   if (written.size === 0 || e.type.kind === 'void') return false;
   if (isHandle(e.type) && 'name' in e) return fn.handleVariables.has(e.name) && written.has(e.name);
   const anything = written.has(ANYTHING);
-  const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
+  const isSeenLater = written.has(HOST_STATE);
+  const beyondLocals = [...written].some(
+    (n) => n !== DISCARD_EFFECT && n !== HOST_STATE && !fn.locals.has(n),
+  );
   let hit = false;
   eachExpr(e, (x) => {
     if (hit) return;
@@ -167,8 +196,8 @@ export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean
       (anything || written.has(x.name))
     ) {
       hit = true;
-    } else if (beyondLocals && x.op === 'call' && ordersBeyondLocals(x, fn)) {
-      hit = true;
+    } else if (x.op === 'call') {
+      hit = (beyondLocals && ordersBeyondLocals(x, fn)) || (isSeenLater && isSeen(x, fn));
     }
   });
   return hit;

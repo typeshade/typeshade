@@ -12,9 +12,9 @@ import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
 import {
   NONE,
-  writesOf,
-  hasWrite,
-  writesIn,
+  hasOwnEffect,
+  hasEffect,
+  effectsIn,
   readsAny,
   isPlace,
   type Call,
@@ -62,7 +62,7 @@ function seqGivenBack(
   out: Stmt[],
   fn: Fn,
 ): Expr {
-  const after = new Set([...later, ...writesIn(expr, fn)]);
+  const after = new Set([...later, ...effectsIn(expr, fn)]);
   return runOn(seqPlace(place, out, fn, after), (call) => void seqExpr(call, out, false, fn));
 }
 
@@ -117,7 +117,7 @@ export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string
 }
 
 export function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
-  if (!hasWrite(e, fn) && pendingIn(e, fn).length === 0) return e;
+  if (!hasEffect(e, fn) && pendingIn(e, fn).length === 0) return e;
   if (whole) return seqNode(e, out, true, fn);
   let done = fn.done.get(out);
   if (done === undefined) fn.done.set(out, (done = new Map()));
@@ -137,7 +137,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
     case 'call': {
       const args = seqArguments(argumentsOf(e, fn), out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
-      if (whole || writesOf(e, fn).size === 0) return call;
+      if (whole || !hasOwnEffect(e, fn)) return call;
       return bind(call, out, fn);
     }
     case 'binop':
@@ -171,7 +171,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
     }
     case 'logical': {
       const a = heldAcross(seqExpr(e.a, out, false, fn), pendingIn(e.b, fn), out, fn);
-      if (!hasWrite(e.b, fn)) return a === e.a ? e : { ...e, a };
+      if (!hasEffect(e.b, fn)) return a === e.a ? e : { ...e, a };
       const name = fresh(fn);
       out.push({ s: 'var', name, type: e.type, init: a });
       const t: Expr = { op: 'varref', type: e.type, name };
@@ -197,7 +197,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       const asked = seqExpr(e.cond, out, false, fn);
       const arms = [...pendingIn(e.ifTrue, fn), ...pendingIn(e.ifFalse, fn)];
       const cond = heldAcross(asked, arms, out, fn);
-      if (!hasWrite(e.ifTrue, fn) && !hasWrite(e.ifFalse, fn)) {
+      if (!hasEffect(e.ifTrue, fn) && !hasEffect(e.ifFalse, fn)) {
         return cond === e.cond ? e : { ...e, cond };
       }
       const name = fresh(fn);
