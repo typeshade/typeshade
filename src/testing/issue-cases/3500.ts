@@ -16,8 +16,7 @@ export function f(x: f32): f32 {
   return c.go();
 }`,
       call: { fn: 'f', args: [1] },
-      want: 6,
-      now: { value: [1] },
+      want: { refused: ['typeshade TS8099'] },
     },
     overriddenMethod: {
       source: `"use typeshade";
@@ -33,8 +32,7 @@ export function f(x: f32): f32 {
   return c.go();
 }`,
       call: { fn: 'f', args: [1] },
-      want: 6,
-      now: { value: [1] },
+      want: { refused: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

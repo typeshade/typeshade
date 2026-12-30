@@ -19,10 +19,11 @@ import {
   isIdentifier,
   isMethodDeclaration,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { returnsThis } from '../class-names/method-shape.js';
+import { functionHeldBy, returnsThis } from '../class-names/method-shape.js';
 import { returnsItsParameter } from '../new-object.js';
 import { Reader } from '../source-types.js';
 import { presenceOf } from './absent.js';
@@ -77,7 +78,9 @@ export function sameObjectOf(call: CallExpression, sourceFile: SourceFile): Expr
   }
   if (!isPropertyAccessExpression(call.expression)) return undefined;
   const chained = membersRead(call.expression, new Reader(sourceFile)).some(
-    (m) => isMethodDeclaration(m) && returnsThis(m.body),
+    (m) =>
+      (isMethodDeclaration(m) && returnsThis(m.body)) ||
+      (isPropertyDeclaration(m) && returnsThis(functionHeldBy(m)?.body)),
   );
   return chained ? call.expression.expression : undefined;
 }
