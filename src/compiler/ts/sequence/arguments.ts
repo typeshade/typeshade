@@ -33,6 +33,7 @@ export interface Child {
   readonly live?: boolean;
   readonly keptObject?: boolean;
   readonly givenBack?: OnePlace;
+  readonly writtenLater?: ReadonlySet<string>;
   readonly heldUntil?: Expr | 'the call';
   readonly isLiveUnless?: Expr;
 }

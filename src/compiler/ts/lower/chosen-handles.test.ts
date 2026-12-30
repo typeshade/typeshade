@@ -197,12 +197,19 @@ export function f(t: ${RW}, xs: array<f32>, n: u32): f32 {
   });
 
   it('stays on the CPU where a function that it calls chooses a texture', () => {
-    const either = `function either(z: ${RW}, y: ${RW}, n: u32, i: u32) {
-  let q = z; if (n > 2) { q = y; } textureStore(q, vec2u(i, 0), vec4(1.));
+    const either = (
+      use: string,
+    ): string => `function either(z: ${RW}, y: ${RW}, n: u32, i: u32): f32 {
+  let q = z; if (n > 2) { q = y; } ${use}
 }
 `;
-    expect(planOf(loop('either(t, u, n, i);', either))).toBe(
+    const reads = either('return textureLoad(q, vec2u(i, 0)).x;');
+    const stores = either('textureStore(q, vec2u(i % 4, i / 4), vec4(1.)); return 1.;');
+    expect(planOf(loop('xs[i] = either(t, u, n, i);', reads))).toBe(
       '"either" holds a texture as a value, and no shader variable holds one',
+    );
+    expect(planOf(loop('xs[i] = either(t, u, n, i);', stores))).toBe(
+      'a loop of it runs on the CPU (TS8070)',
     );
   });
 });

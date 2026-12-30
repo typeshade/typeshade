@@ -1,3 +1,5 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
+
 // Why: WGSL's uniform address space requires every array element to start on a 16-byte
 // boundary, so `array<f32, 4>` in a `var<uniform>` is a shader-creation error unless the optional
 // `uniform_buffer_standard_layout` language feature is present. Chromium 141 refuses it with
@@ -13,6 +15,8 @@ import { arrayT, structT, typeKey, type ShaderType } from '../ir/types.js';
 import { typeKeyText } from '../ir/type-name-text.js';
 import { eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
+import { plannedNames, spellingsOf } from '../spelling-plan.js';
+import { namesInModule, ownNames } from './fresh-names.js';
 import { typeLayout } from '../reflect/layout.js';
 
 const UNIFORM_ARRAY_ALIGN = 16;
@@ -116,6 +120,15 @@ export function padUniformArrays(m: ModuleDecl): ModuleDecl {
 
   const padded = new Map<string, Extract<ShaderType, { kind: 'array' }>>();
   const wrappers = new Map<string, StructDecl>();
+  let own: ((wanted: string) => string) | undefined;
+  const chosen = new Map<string, string>();
+  const nameOf = (elem: ShaderType): string => {
+    const wanted = wrapperName(elem);
+    own ??= ownNames([...namesInModule(m), ...plannedNames(spellingsOf(m).wgsl)]);
+    const name = chosen.get(wanted) ?? own(wanted);
+    chosen.set(wanted, name);
+    return name;
+  };
   const wrapperSizes = new Map<string, number>();
   const layoutOf = makeLayout(structs, (elem, size) => {
     wrapperSizes.set(typeKey(elem), size);
@@ -189,14 +202,14 @@ export function padUniformArrays(m: ModuleDecl): ModuleDecl {
             `Declare one struct per address space.`,
         );
       }
-      const name = wrapperName(arrayElem);
-      if (structs.has(name)) {
+      if (structs.has(wrapperName(arrayElem))) {
         throw new UnsupportedFeatureError(
-          `wgsl: this module declares a struct named '${name}', which is the name the uniform ` +
+          `wgsl: this module declares a struct named '${wrapperName(arrayElem)}', which is the name the uniform ` +
             `layout pass generates for the padded element of '${s.name}.${f.name}' (§51). ` +
             `Rename it; names beginning with '_Pad16_' are reserved for that padding.`,
         );
       }
+      const name = nameOf(arrayElem);
       if (!wrappers.has(name)) {
         wrappers.set(name, { name, fields: [{ name: WRAPPED_FIELD, type: arrayElem, size }] });
       }
@@ -221,7 +234,7 @@ export function padUniformArrays(m: ModuleDecl): ModuleDecl {
 
   const wrapperTypeOf = (arr: Extract<ShaderType, { kind: 'array' }>): ShaderType => ({
     kind: 'struct',
-    name: wrapperName(arr.elem),
+    name: nameOf(arr.elem),
   });
 
   const retypedMember = (e: Expr, arr: Extract<ShaderType, { kind: 'array' }>): Expr => ({

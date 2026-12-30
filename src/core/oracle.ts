@@ -364,9 +364,9 @@ function evalAtomic(
   return step.result;
 }
 
-function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
-  if (target.op !== 'varref' && target.op !== 'param') refOf(target, env, ctx).set(value);
-  else writeName(target.name, value, env, ctx.vars, ctx.bindings);
+function assign(target: Expr, value: () => CpuValue, env: Map<string, CpuValue>, ctx: Ctx): void {
+  if (target.op !== 'varref' && target.op !== 'param') refOf(target, env, ctx).set(value());
+  else writeName(target.name, value(), env, ctx.vars, ctx.bindings);
 }
 
 /** A call's value, having stored what each of the callee's `inout` parameters holds as it
@@ -386,7 +386,7 @@ function storeBack(
   params.forEach((p, i) => {
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
-    if (arg.op === 'varref' || arg.op === 'param') setLValue(arg, out[i] as CpuValue, env, ctx);
+    if (arg.op === 'varref' || arg.op === 'param') assign(arg, () => out[i]!, env, ctx);
     else places[i]?.set(out[i] as CpuValue);
   });
   return value;
@@ -477,7 +477,7 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
       case 'assign':
         // Through bindValue, as `let`/`var` are: an aggregate is copied into the target
         // rather than shared with the source.
-        setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
+        assign(s.target, () => bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
       case 'assignOp': {
         const place = refOf(s.target, env, ctx);

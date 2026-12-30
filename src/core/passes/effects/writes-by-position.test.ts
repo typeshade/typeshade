@@ -60,11 +60,11 @@ function through(o: ${STORAGE}, i: u32) { put(o, i); }
 
   it('so a kernel loop runs on the GPU though a parameter below it has the name of a binding', () => {
     const m = taken(`declare const t: ${STORAGE};
-function put(t: ${STORAGE}, i: u32) { textureStore(t, vec2u(i, 0), vec4(1.)); }
+function put(t: ${STORAGE}, p: vec2u) { textureStore(t, p, vec4(1.)); }
 export function f(q: ${STORAGE}, xs: array<f32>) {
-  for (let i: u32 = 0; i < xs.length; i++) { put(q, i); }
+  for (let i: u32 = 0; i < xs.length; i++) { put(q, vec2u(i % 4, i / 4)); }
 }
-@compute([1]) export function main(id: builtin<"global_invocation_id">) { put(t, id.x); }`);
+@compute([1]) export function main(id: builtin<"global_invocation_id">) { put(t, id.xy); }`);
     const [proof] = proveKernels(m);
     expect(proof!.loops.map((loop) => loop.ok)).toEqual([true]);
     expect(

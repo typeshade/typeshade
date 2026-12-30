@@ -18,6 +18,7 @@ import {
   isPropertySignatureDeclaration,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
+import { implicitWidthOf } from '../lower/function-signature/body-decided.js';
 import { typeAttributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -148,8 +149,10 @@ export function parameterPropertyField(
     );
     return undefined;
   }
-  if (p.type === undefined) return undefined;
-  const mapped = mapTsTypeToShaderType(p.type, sourceFile, undefined);
+  const mapped =
+    p.type === undefined
+      ? implicitWidthOf(p, sourceFile).implicit
+      : mapTsTypeToShaderType(p.type, sourceFile, diagnostics);
   const type = optionalFieldType(mapped, p.questionToken, name, owner, sourceFile, diagnostics);
   if (type === undefined) return undefined;
   if (p.questionToken !== undefined) markOmittableField(sourceFile, owner, name);

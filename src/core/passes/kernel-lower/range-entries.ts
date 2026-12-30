@@ -159,8 +159,10 @@ export function laneSkips(
       if (x.fn === 'textureLoad' && first?.op === 'param' && stored.has(first.name)) found = true;
       x.declRef?.params.forEach((p, i) => {
         const a = x.args[i];
-        if (p.mode !== 'inout' || a === undefined) return;
+        if (a === undefined) return;
         const root = placeRoot(a);
+        if (root.op === 'param' && stored.has(root.name)) found = true;
+        if (p.mode !== 'inout') return;
         if (root.op === 'param' && arrays.has(root.name)) found = true;
       });
     });

@@ -4,7 +4,7 @@
 // on the same source (Rule 12.7): `compile()`'s TS8052 and the language service's, and, where
 // the rewrite reaches the call, the WGSL and the GLSL ES 3.00 it emits.
 //
-// Verifies: Rule 8.5 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.2, Rule 8.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
@@ -12,6 +12,7 @@ import { TS_CODES } from '../../compiler/ts/codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModule } from '../oracle.js';
 import { keepHelpers } from '../testing/keep-helpers.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
 const HEAD = `declare const t: texture_2d<f32>;
@@ -77,6 +78,27 @@ describe('the shapes the rewrite reaches', () => {
     expect(glsl).toMatch(/= dFdx\(/);
     expect(glsl!.indexOf('dFdx(')).toBeLessThan(glsl!.indexOf('if ('));
   });
+
+  it.each(['pick_', '_value_', 'a__b', 'gl_pick', 'webgl_pick', 'é', '__pick', 'pick$'])(
+    'calls the copy of a helper %s by the name it declares (#3377)',
+    (name) => {
+      const helper = `function ${name}(uv: vec2): vec4 { return textureSample(t, s, uv); }`;
+      const source = frag(
+        `  if (v.uv.x > 0.5) { return outer(v.uv); }
+  return vec4(0., 0., 0., 1.);`,
+        `${helper}\nfunction outer(uv: vec2): vec4 { return ${name}(uv); }\n`,
+      );
+      const { result } = keepHelpers(() => bothTake(`"use typeshade";\n${source}`))();
+      for (const text of [result.wgsl!, result.glsl!.fragment]) {
+        const declared = new Set(
+          [...text.matchAll(/^\s*(?:fn|vec4)\s+([\w$é]+)\(/gm)].map((m) => m[1]),
+        );
+        const called = [...text.matchAll(/([\w$é]*_grad\w*)\(/g)].map((m) => m[1]);
+        expect(called.length).toBeGreaterThan(2);
+        for (const callee of called) expect(declared, text).toContain(callee);
+      }
+    },
+  );
 
   it('a switch, a ?: picked by an if, and the right side of an &&', () => {
     reached(

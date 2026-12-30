@@ -1,6 +1,6 @@
-import { describe, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { TS_CODES } from '../codes.js';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 import { agreesWithTypeScript, fragmentProgram } from '../../../testing/typescript-value.js';
 
 // Verifies: Rule 8.25
@@ -12,12 +12,13 @@ const RUN = 'function run(f: () => void): void { f(); }\n';
 const named = (object: string, call: string): string =>
   `const k = ${object}.p; k.a = 5.; ${call}; return k.a * 10. + ${object}.p.a + ${object}.r * 100.;`;
 
+const replacedAt = (place: string): string =>
+  `"k" names "${place}", and this statement puts another object there while "k" is still used. ` +
+  `That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ` +
+  `statement.`;
+
 const refused = (body: string, before: string, place: string): void => {
-  bothRefuse(fragmentProgram(body, before), TS_CODES.UNSUPPORTED, [
-    `"k" names "${place}", and this statement puts another object there while "k" is still used. ` +
-      `That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ` +
-      `statement.`,
-  ]);
+  bothRefuse(fragmentProgram(body, before), TS_CODES.UNSUPPORTED, [replacedAt(place)]);
 };
 
 const REPLACES = 'this.p = new P();';
@@ -88,16 +89,21 @@ describe('a function in a field that puts another object under a name (#3264)', 
   });
 
   it('is refused where the constructor of a class below a mixin takes the function', () => {
-    refused(
-      'return new D(put).t();',
+    const before =
       `type Ctor<T> = new (...args: any[]) => T;\n${P}` +
-        `function put(q: A): f32 { q.p = new P(); return 0.; }\n` +
-        `class A { ${FIELDS} constructor(readonly w: (q: A) => f32) {} ` +
-        `t(): f32 { ${named('this', 'const z = this.w(this)')} } }\n` +
-        `function M<T extends Ctor<A>>(Base: T) { return class extends Base { u: f32 = 1.; }; }\n` +
-        `class D extends M(A) { v: f32 = 1.; }\n`,
-      'this.p',
-    );
+      `function put(q: A): f32 { q.p = new P(); return 0.; }\n` +
+      `class A { ${FIELDS} constructor(readonly w: (q: A) => f32) {} ` +
+      `t(): f32 { ${named('this', 'const z = this.w(this)')} } }\n` +
+      `function M<T extends Ctor<A>>(Base: T) { return class extends Base { u: f32 = 1.; }; }\n` +
+      `class D extends M(A) { v: f32 = 1.; }\n`;
+    const { compiler, editor } = bothHalves(fragmentProgram('return new D(put).t();', before));
+    const want = [
+      `typeshade TS8099: ${replacedAt('this.p')}`,
+      'typeshade TS8073: "put" writes its parameter "q", the caller\'s object (q: A), and "this" ' +
+        "is D. The place must be of exactly the parameter's type.",
+    ];
+    expect(compiler).toEqual(want);
+    expect(editor).toEqual(want);
   });
 
   it('is refused where a static function runs a static field of a class below', () => {

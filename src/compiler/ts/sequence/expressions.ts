@@ -2,6 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren } from '../../../core/ir/visit.js';
 import { isBuiltUnion } from './union-slots.js';
 import type { OnePlace } from './given-back.js';
+import { partIn } from './given-steps.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { sameBranchAs } from './written-branch.js';
 import { argumentsOf, inRunOrder } from './argument-order.js';
@@ -48,8 +49,10 @@ function seqList(
   return children.map((c, i) => {
     if (c.heldUntil !== undefined) return keepObject(seqExpr(c.expr, out, false, fn), out, fn);
     if (c.keptObject) return keepObject(seqObject(c.expr, out, fn), out, fn);
-    if (c.givenBack) return seqGivenBack(c, c.givenBack, later[i]!, out, fn);
-    if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
+    const written = new Set([...later[i]!, ...(c.writtenLater ?? NONE)]);
+    if (c.givenBack)
+      return seqGivenBack(c.givenBack, new Set([...written, ...effectsIn(c.expr, fn)]), out, fn);
+    if (c.place) return seqPlace(c.expr, out, fn, written);
     let r = seqExpr(c.expr, out, false, fn);
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
@@ -59,8 +62,12 @@ function seqList(
 const seqObject = (e: Expr, out: Stmt[], fn: Fn): Expr =>
   readsAnOldObject(e, fn) ? seqExpr(e, out, false, fn) : seqPlace(e, out, fn, NONE);
 
-function seqArguments(call: Call, out: Stmt[], fn: Fn): Expr[] {
-  const children = argumentsOf(call, fn);
+function seqArguments(
+  call: Call,
+  out: Stmt[],
+  fn: Fn,
+  children: readonly Child[] = argumentsOf(call, fn),
+): Expr[] {
   if (!hasLateDefault(call.args)) return seqList(children, out, fn);
   const taken = seqList(givenOf(children), out, fn, writtenByDefaults(children, fn));
   const order = inRunOrder(children);
@@ -79,15 +86,43 @@ function seqArguments(call: Call, out: Stmt[], fn: Fn): Expr[] {
   });
 }
 
+function nodeOf(given: Exclude<OnePlace, { is: 'the place' }>): Expr {
+  if (given.is === 'given by a call') return given.call;
+  return given.is === 'a part' ? given.part : given.union;
+}
+
 function seqGivenBack(
-  { expr }: Child,
-  { place, runOn }: OnePlace,
-  later: ReadonlySet<string>,
+  given: OnePlace,
+  writtenLater: ReadonlySet<string>,
   out: Stmt[],
   fn: Fn,
 ): Expr {
-  const after = new Set([...later, ...effectsIn(expr, fn)]);
-  return runOn(seqPlace(place, out, fn, after), (call) => void seqExpr(call, out, false, fn));
+  if (given.is === 'the place') return seqPlace(given.place, out, fn, writtenLater);
+  runMoved(runsFirst(nodeOf(given)), out, fn);
+  if (given.is === 'given by a call') return seqGivingCall(given, writtenLater, out, fn);
+  const object = seqGivenBack(given.of, writtenLater, out, fn);
+  if (given.is === 'a part') return { ...given.part, base: object };
+  const { union, slot } = given;
+  return { ...union, args: union.args.map((arg) => (arg === slot ? object : arg)) };
+}
+
+function seqGivingCall(
+  { call, argument, path, of }: Extract<OnePlace, { is: 'given by a call' }>,
+  writtenLater: ReadonlySet<string>,
+  out: Stmt[],
+  fn: Fn,
+): Expr {
+  const children = argumentsOf(call, fn);
+  const given = argument === undefined ? undefined : children[argument]!;
+  const isTakenEarly = given === undefined || given.keptObject || given.heldUntil !== undefined;
+  const early = isTakenEarly ? seqGivenBack(of, writtenLater, out, fn) : undefined;
+  const asked =
+    early === undefined
+      ? children.map((c) => (c === given ? { expr: c.expr, givenBack: of, writtenLater } : c))
+      : argumentsOf({ ...call, args: call.args.map((a, i) => (i === argument ? early : a)) }, fn);
+  const args = seqArguments(call, out, fn, asked);
+  if (hasOwnEffect(call, fn)) bind({ ...call, args }, out, fn);
+  return partIn(early ?? args[argument!]!, path);
 }
 
 const eachPlaceIn = (e: Expr, take: (place: Expr) => Expr): Expr =>

@@ -3,6 +3,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { eachStmtExpr, mapStmtExpr } from '../../ir/visit.js';
 import { eachOperand, isAtomicAccess } from '../access.js';
 import { forEachChild, mapStmt, placeRoot } from '../kernel-lower-ir.js';
+import { readsElements } from '../kernel-stores.js';
 import type { LoopReduction } from '../parallel-loop.js';
 
 export function subgroupFoldable(r: LoopReduction): boolean {
@@ -211,4 +212,17 @@ function notShareable(t: ShaderType, m: ModuleDecl, seen: Set<string>): string |
     default:
       return `a ${t.kind}, which the call does not pack yet`;
   }
+}
+
+export function readByWidth(
+  width: Expr,
+  prelude: readonly Stmt[],
+  textures: ReadonlySet<string>,
+  arrays: readonly { readonly name: string }[],
+): string | undefined {
+  const own: Stmt = { s: 'call', expr: width };
+  const texture = firstName([...prelude, own], textures);
+  if (texture !== undefined) return `the texture "${texture}"`;
+  const array = arrays.find((a) => readsElements([own], new Set([a.name])));
+  return array && `an element of "${array.name}"`;
 }

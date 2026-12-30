@@ -1,8 +1,9 @@
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { callArgAccess } from '../../../core/passes/access.js';
-import { isMemoryName } from '../../../core/passes/caller-memory.js';
+import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
+import { eachStmtExpr, mapChildren } from '../ir/visit.js';
+import { callArgAccess } from './access.js';
+import { isMemoryName } from './caller-memory.js';
+import { collectLocals } from './opt/expr-utils/statements.js';
 
 type Call = Expr & { op: 'call' };
 
@@ -18,7 +19,7 @@ const measures = (call: Call, at: number): boolean =>
 
 export type Reads = 'its content' | 'which memory it is';
 
-export function eachBoundRead(
+export function eachMemoryRead(
   e: Expr,
   visit: (e: Expr, reads: Reads) => void,
   isRead: (call: Call, at: number) => boolean = () => true,
@@ -28,7 +29,7 @@ export function eachBoundRead(
   const ofPart = (c: Expr): Reads => (isMemoryName(c.type) ? reads : 'its content');
   if (e.op !== 'call') {
     mapChildren(e, (c) => {
-      eachBoundRead(c, visit, isRead, ofPart(c));
+      eachMemoryRead(c, visit, isRead, ofPart(c));
       return c;
     });
     return;
@@ -36,7 +37,7 @@ export function eachBoundRead(
   e.args.forEach((arg, at) => {
     if (callArgAccess(e, at) === 'length') return;
     const isMeasured = measures(e, at) || !isRead(e, at);
-    eachBoundRead(arg, visit, isRead, isMeasured ? 'which memory it is' : ofPart(arg));
+    eachMemoryRead(arg, visit, isRead, isMeasured ? 'which memory it is' : ofPart(arg));
   });
 }
 
@@ -67,10 +68,40 @@ export function isReadThrough(call: Call, at: number): boolean {
       eachStmtExpr(
         s,
         (e) =>
-          eachBoundRead(e, (x, reads) => (isRead ||= reads === 'its content' && isHeld(x)), follow),
+          eachMemoryRead(
+            e,
+            (x, reads) => (isRead ||= reads === 'its content' && isHeld(x)),
+            follow,
+          ),
         visit,
       );
     fn.body.forEach(visit);
   }
   return isRead;
+}
+
+export function moduleNamesReadBy(callee: FuncDecl): ReadonlySet<string> {
+  const names = new Set<string>();
+  const seen = new Set([callee]);
+  for (const f of seen) {
+    const owned = new Set(f.params.map((p) => p.name));
+    collectLocals(f.body, owned);
+    const visit = (s: Stmt): void =>
+      eachStmtExpr(
+        s,
+        (e) =>
+          eachMemoryRead(
+            e,
+            (x, reads) => {
+              if (x.op === 'call' && x.declRef !== undefined) seen.add(x.declRef);
+              if (x.op !== 'varref' || owned.has(x.name)) return;
+              if (!isMemoryName(x.type) || reads === 'its content') names.add(x.name);
+            },
+            isReadThrough,
+          ),
+        visit,
+      );
+    f.body.forEach(visit);
+  }
+  return names;
 }
