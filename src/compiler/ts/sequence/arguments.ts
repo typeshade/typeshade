@@ -11,6 +11,7 @@ import {
   onePlaceGivenBy,
   type OnePlace,
 } from './given-back.js';
+import { isSteadyStep } from './given-steps.js';
 import { isReadAtCall } from './moved.js';
 import {
   isOfAReplacedObject,
@@ -198,7 +199,14 @@ export function objectBefore(
   const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
   const written = fates.some((fate) => fate.startsWith('changed'));
   const replaced = fates.some((fate) => fate.endsWith('replaced'));
-  const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
+  const isLeft =
+    !settled &&
+    places.some((o) => fn.objects.fateOf(o, [expr], fn.self, waiting).endsWith('replaced'));
+  const run = [expr, ...later];
+  const givenBack =
+    written && !replaced && !settled && !isLeft
+      ? onePlaceGivenBy(expr, fn, (step) => isSteadyStep(step, run, fn))
+      : undefined;
   if (givenBack !== undefined) return { expr, givenBack };
   if (!written && runs && writesHidden(expr, later, fn)) refuse(readsUnsure);
   if (written && (replaced || !settled))
