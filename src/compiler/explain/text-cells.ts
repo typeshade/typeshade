@@ -37,3 +37,5 @@ export function linesOf(places: readonly Place[], home: string): string {
 
 export const largestFirst = <T>(rows: readonly T[], size: (row: T) => number): readonly T[] =>
   [...rows].sort((a, b) => (size(a) === size(b) ? 0 : size(b) > size(a) ? 1 : -1));
+
+export const oneLine = (reason: string): string => reason.replace(/\s*\n\s*/g, ' ');

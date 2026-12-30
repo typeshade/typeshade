@@ -193,7 +193,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   on Linux (Node 20, 22 and 24), Windows and macOS (Node 24). `scripts/package-smoke.mjs`
   imports every runtime export, checks compile/eval and CLI acceptance/refusal, and builds and
   runs a Vite host import from a path with spaces. On Windows, `scripts/driver-smoke.mjs` runs the
-  packed `typeshade explain --driver fxc` on two small shaders (change 0224). This is package
+  packed `typeshade explain --driver fxc` on small shaders of both stages, with Edge and with the
+  Chrome of the runner (changes 0224 and 0232). This is package
   coverage, not a GPU gate.
 - `bun run gate:boundary`: `typeshade/runtime`, `typeshade/emit` and `typeshade/fuse` reach no
   file of `src/compiler/` and no package, and each minified, gzipped bundle stays between its

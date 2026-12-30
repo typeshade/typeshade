@@ -346,13 +346,13 @@ The file imports nothing and holds functions, constants and types only. An expor
 
 ### What FXC makes of a shader
 
-WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and one program can take most of a minute to link. `--driver fxc` asks FXC about each `@fragment` entry (change 0224):
+WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and one program can take most of a minute to link. `--driver fxc` asks FXC about each `@vertex` and `@fragment` entry (changes 0224 and 0232):
 
 ```sh
 npx typeshade explain --driver fxc src/scene.shade.ts
 ```
 
-`--host host.shade.ts` links the bodies that the file gives, before each stage that calls them, with each value of the host as a uniform. The report names them; its counts are of your shader alone. `--host` needs `--driver fxc` here.
+`--host host.shade.ts` links the bodies that the file gives, before each stage that calls them, with each value of the host as a uniform. The report names them; its counts of loops, calls and characters are of your shader alone, and the instruction slots hold the bodies. `--host` needs `--driver fxc` here.
 
 An example of the lines that the option adds:
 
@@ -364,11 +364,21 @@ main, @fragment, line 4255
     instruction slots              11561   (d3dcompiler_47.dll 10.0.28000.2270, ps_5_0)
 ```
 
-It needs Windows and Microsoft Edge, and installs nothing. On another system, or without Edge, it says what is missing and exits with 2. The command starts Edge with a new temporary profile, links the program there through Direct3D 11 and draws nothing. The shader does not leave the machine. It then counts the instruction slots of the HLSL that Edge made, with the `d3dcompiler_47.dll` of Edge, or of Windows when Edge has none.
+It needs Windows and a Chromium, and installs nothing. Without `--browser` it takes Microsoft Edge. `--browser` names the executable of another one, such as Chrome or the Chromium of Playwright:
 
-The link time is of this machine: it holds the work of ANGLE, of FXC for both stages and of the graphics driver. An instruction slot is FXC's own unit, and it is not a time on a GPU. The count uses the flags that the link tries first. When the link had to try other flags, the count describes another compile. Ctrl+C can leave a `typeshade-driver-*` folder in the temporary folder. Each entry can take minutes: the limit is 5 minutes for the link and 5 minutes for the count. A limit that passes, a refused link, a renderer that is not Direct3D 11 and a count that cannot be read are lines of the report, and they do not change the exit status. Windows can forbid PowerShell to load a DLL; then the count is `not read` and the link time stays.
+```sh
+npx typeshade explain --driver fxc --browser "C:\tools\chrome-win\chrome.exe" src/scene.shade.ts
+```
 
-An entry is linked with the only `@vertex` entry of its file, or with a full-screen vertex shader when the file has none. A file with more than one `@vertex` entry, a `@vertex` entry with no `@fragment` entry and a `@compute` entry are `not reported yet`. With `--format json`, the record of a `@fragment` entry gains `driver`.
+On another system, or when no browser is there, the command says what is missing and exits with 2. It starts the browser once, with no window and a new temporary profile, and links the programs of all files there through Direct3D 11. It draws nothing, and the shader does not leave the machine. With a new profile a Chromium would try a sign-in to Windows with an empty password; the command prevents it. It then counts the instruction slots of the HLSL that the browser made, with the `d3dcompiler_47.dll` of the browser, or of Windows when the browser has none.
+
+The link time is of this machine: it holds the work of ANGLE, of FXC for both stages and of the graphics driver. An instruction slot is FXC's own unit, and it is not a time on a GPU. The count uses the flags that the link tries first. When the link had to try other flags, the count describes another compile. Ctrl+C can leave a `typeshade-driver-*` folder in the temporary folder. The limit is 5 minutes for a launch of the browser and 5 minutes for each count. A launch starts no new link after 1 minute, and the next launch takes the programs that are left. When a launch fails, each entry with no result gets a launch of its own. A limit that passes, a refused shader, a renderer that is not Direct3D 11 and a count that cannot be read are lines of the report, and they do not change the exit status. Windows can forbid PowerShell to load a DLL; then the count is `not read` and the link time stays.
+
+- **The pairs.** A `@fragment` entry is linked with the first `@vertex` entry of its file that writes each input that it reads, with the same location, type, name and interpolation. A file with no `@vertex` entry takes a full-screen vertex shader. A `@vertex` entry that no `@fragment` entry took is linked with the first one that fits it, or with a fragment shader that reads each output. The report names the other half. The count of a vertex entry belongs to that pair: an output that the fragment entry does not read can cost nothing, and a draw can make the driver compile the vertex shader again for the format of the buffers.
+- **The host.** A `declare function` or an `extern<T>` that `--host` does not define gets a stand-in, so the program links. The report names each one. The slots hold the stand-in and not the code of the host. The stand-in uses each component of each argument, so the work for the arguments stays in the count, except for a function that returns nothing.
+- **A refused shader.** The report says whether the vertex shader or the fragment shader did not compile, or whether the link was refused. It prints the log of the driver, at most 20 lines, with the lines and names of the emitted GLSL.
+
+A `@compute` entry is `not reported yet`. With `--format json`, the record of a `@vertex` and a `@fragment` entry gains `driver`, with `standIns` and the whole `log` where they apply.
 
 ## Coding agents
 
