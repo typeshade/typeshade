@@ -483,3 +483,40 @@ out[0] = (n > ${String(least)} ? one : other)(q, next());`,
       );
   });
 });
+
+describe('an array method that is an argument of a held call (Rule 7.9)', () => {
+  const HELPERS = `let g: f32 = 1.;
+function next(): f32 { g += 1.; return g; }
+function logged(v: f32): f32 { console.log(v); return v; }
+function one(v: f32, w: f32): f32 { return v + w * 3.; }
+function other(v: f32, w: f32): f32 { return v * 2. - w; }`;
+  const FOUND = '(xs.some((x) => { console.log(x); return x > 2.; }) ? 2. : 3.)';
+  const SUM = 'xs.reduce((s, x) => { g += x; return s + g; }, 0.)';
+
+  it.each([
+    ['logs before an argument that logs', `out[0] = v(${FOUND}, logged(1.));`],
+    ['logs after an argument that logs', `out[0] = v(logged(1.), ${FOUND});`],
+    ['writes what the argument before it reads', `out[0] = v(g, ${SUM});`],
+    ['writes what an operator before it reads', `out[0] = v(g * 2., ${SUM});`],
+    [
+      'writes an element that the argument before it reads',
+      'out[0] = 1.; out[1] = v(out[0], xs.reduce((s, x) => { out[0] += x; return s + out[0]; }, 0.));',
+    ],
+    [
+      'writes a local that the argument before it reads',
+      'let y = g; out[0] = v(y, xs.reduce((s, x) => { y += x; return s + y; }, 0.)) + y;',
+    ],
+    [
+      'writes what the method before it reads',
+      `out[0] = v(xs.reduce((s, x) => s + g * x, 0.), ${SUM});`,
+    ],
+    ['writes what the statement reads on both sides', `out[0] = g + v(1., ${SUM}) * g;`],
+    ['stands in an arm of an outer choice', `out[0] = n > 1 ? v(next(), ${SUM}) : 3.;`],
+  ])('runs once, in its place, where it %s', (_form, body) => {
+    for (const count of [1, 2, 3])
+      agreesWithJavaScript(
+        textureKernel(`const v = n > 2 ? one : other; ${body} out[1] += g;`, HELPERS),
+        { count },
+      );
+  });
+});

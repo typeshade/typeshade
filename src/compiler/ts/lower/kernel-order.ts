@@ -25,11 +25,6 @@ export interface LoopOrder {
   readonly waits: boolean;
 }
 
-interface Arm {
-  readonly isNested: boolean;
-  readonly writesBefore: number;
-}
-
 const copyOf = ({ reads, writes }: Accesses): Accesses => ({
   reads: [...reads],
   writes: [...writes],
@@ -53,47 +48,44 @@ export function orderOfLoops(
   let waits = false;
   let staying = noAccesses();
   const moved = noAccesses();
-  const moves = (e: Call, arm: Arm | undefined): boolean => {
+  const writtenInAnArm = new Set<Place>();
+  const moves = (e: Call, armsAround: number): boolean => {
     const { reads, writes } = access.of(e);
     const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
     const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
-    if (arm !== undefined && (passes || writes.length > 0)) {
+    if (armsAround > 0 && (passes || writes.length > 0)) {
       refused.push({
         call: e,
         effect: effectOf(writes),
         isAfterEffect:
           passes || staying.writes.length + moved.writes.length > 0 || meet(moved.reads, writes),
-        isWithinArm: arm.isNested || staying.writes.length > arm.writesBefore,
+        isWithinArm: armsAround > 1 || staying.writes.some((w) => writtenInAnArm.has(w)),
       });
       return false;
     }
     waits ||= passes || replaces;
     return true;
   };
-  const armWithin = (outer: Arm | undefined): Arm =>
-    outer === undefined
-      ? { isNested: false, writesBefore: staying.writes.length }
-      : { ...outer, isNested: true };
   const name = (e: Expr): void => {
     const object = placeOf(e);
     if (object !== undefined) objects.push(object);
   };
-  const visitPlace = (place: Expr, arm: Arm | undefined): void => {
+  const visitPlace = (place: Expr, armsAround: number): void => {
     if (place.op !== 'index' && place.op !== 'member') {
-      if (!isName(place)) visit(place, arm);
+      if (!isName(place)) visit(place, armsAround);
       return;
     }
-    visitPlace(place.base, arm);
+    visitPlace(place.base, armsAround);
     if (place.op !== 'index') return;
     name(place.base);
-    visit(place.idx, arm);
+    visit(place.idx, armsAround);
   };
-  const visit = (e: Expr, arm: Arm | undefined): void => {
+  const visit = (e: Expr, armsAround: number): void => {
     if (e.op === 'call' && loops(e) !== undefined) {
-      const isMoved = moves(e, arm);
+      const isMoved = moves(e, armsAround);
       const before = staying;
       staying = copyOf(before);
-      for (const a of e.args) visit(a, arm);
+      for (const a of e.args) visit(a, armsAround);
       staying = before;
       if (!isMoved) return;
       const { reads, writes } = access.of(e);
@@ -102,35 +94,36 @@ export function orderOfLoops(
       return;
     }
     if (placeOf(e) !== undefined) {
-      visitPlace(e, arm);
+      visitPlace(e, armsAround);
       staying.reads.push(...readsAt(e));
       return;
     }
     if (e.op === 'call') {
       e.args.forEach((a, i) => {
-        for (const part of readPartsAt(e, i)) visit(part, arm);
+        for (const part of readPartsAt(e, i)) visit(part, armsAround);
         name(a);
         staying.reads.push(...readToPass(e, i));
       });
       const { reads, writes } = access.ofBody(e);
       staying.reads.push(...reads);
-      staying.writes.push(...writes);
+      const here = writes.map((w) => ({ ...w }));
+      staying.writes.push(...here);
+      if (armsAround > 0) for (const w of here) writtenInAnArm.add(w);
       return;
     }
     const choice = choiceOf(e);
     if (choice === undefined) {
       mapInOrder(e, (c) => {
-        visit(c, arm);
+        visit(c, armsAround);
         return c;
       });
       return;
     }
-    visit(choice.first, arm);
+    visit(choice.first, armsAround);
     const before = staying;
-    const inside = armWithin(arm);
     const ends = choice.arms.map((value) => {
       staying = copyOf(before);
-      visit(value, inside);
+      visit(value, armsAround + 1);
       return staying;
     });
     staying = {
@@ -139,20 +132,16 @@ export function orderOfLoops(
     };
   };
   if (st.s === 'if') {
-    let arm: Arm | undefined;
-    for (const a of st.arms) {
-      visit(a.cond, arm);
-      arm = armWithin(arm);
-    }
+    st.arms.forEach((a, armsBefore) => visit(a.cond, armsBefore));
   } else if (st.s === 'assign' || st.s === 'assignOp') {
-    if (st.s === 'assign') visitPlace(st.target, undefined);
-    else visit(st.target, undefined);
+    if (st.s === 'assign') visitPlace(st.target, 0);
+    else visit(st.target, 0);
     if (st.target.op === 'index' || st.target.op === 'member') name(st.target.base);
-    visit(st.expr, undefined);
+    visit(st.expr, 0);
   } else
     eachStmtExpr(
       st,
-      (e) => visit(e, undefined),
+      (e) => visit(e, 0),
       () => {},
     );
   return { refused, waits };

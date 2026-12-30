@@ -101,9 +101,34 @@ describe('the form that the refusal of a method in a part that may not run advis
       mayNotRun(ARRAY, 'writes "g"', { ...insideArm, method: 'some', start: 'false' }),
       `let r = false; if (n > 5) { const p = next(); if (p > 0.) { r = xs.some${FOUND}; } } out[0] = r ? 5. : g;`,
     ],
+    [
+      'a some after a call in the second part of the same "&&"',
+      `out[0] = n > 2 && next() > 0. && xs.some${FOUND} ? 5. : 6.;`,
+      mayNotRun(ARRAY, 'writes "g"', { ...insideArm, method: 'some', start: 'false' }),
+      `let r = false; if (n > 2) { const p = next() > 0.; if (p) { r = xs.some${FOUND}; } } out[0] = r ? 5. : 6.;`,
+    ],
+    [
+      'a some after a call in an arm of the first part of an "||"',
+      `out[0] = (n > 2 && next() > 0.) || xs.some${FOUND} ? 5. : 6.;`,
+      mayNotRun(ARRAY, 'writes "g"', { ...insideArm, method: 'some', start: 'false' }),
+      `let r = false; if (n > 2) { r = next() > 0.; } if (!r) { r = xs.some${FOUND}; } out[0] = r ? 5. : 6.;`,
+    ],
+    [
+      'a reduce after a choice whose arm writes',
+      `out[0] = (n > 2 ? next() : 0.) + (n > 1 ? ${SUM} : 0.);`,
+      mayNotRun(ARRAY, 'writes "g"', insideArm),
+      `let p = 0.; if (n > 2) { p = next(); } let r = 0.; if (n > 1) { r = ${SUM}; } out[0] = p + r;`,
+    ],
+    [
+      'a reduce in a choice whose condition has an arm that writes',
+      `out[0] = (n > 2 ? next() : 0.) > 0. ? ${SUM} : 0.;`,
+      mayNotRun(ARRAY, 'writes "g"', insideArm),
+      `let p = 0.; if (n > 2) { p = next(); } let r = 0.; if (p > 0.) { r = ${SUM}; } out[0] = r;`,
+    ],
   ])('compiles and gives the value of TypeScript for %s', (_form, refused, sentence, advised) => {
     bothRefuse(textureKernel(refused, HELPERS), 'TS8099', sentence);
-    agreesWithJavaScript(textureKernel(`${advised} out[1] = g;`, HELPERS));
+    for (const count of [1, 2, 3, 6])
+      agreesWithJavaScript(textureKernel(`${advised} out[1] = g;`, HELPERS), { count });
   });
 
   it('names no literal for a value that is no scalar', () => {

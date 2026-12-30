@@ -156,13 +156,15 @@ describe('an array method on a captured array in a closure of a kernel function 
     expect(cpuArrays(result.module, threeArrays)).toEqual(typescriptArrays(source, threeArrays));
   });
 
-  it('refuses a method that the choice of a function value may not run', () => {
-    const body =
-      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;';
-    bothRefuse(program(kernel(body, three)), 'TS8099', mayNotRun('an array of "f"', 'writes "c"'));
-  });
-
   it.each([
+    [
+      'an argument of a chosen function value',
+      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
+    ],
+    [
+      'an argument of a chosen function value after a read of what it writes',
+      'let c = 1.; const p = (v: f32, w: f32): f32 => v - w; const q = (v: f32, w: f32): f32 => v * 2. + w; const g = i > 2 ? p : q; const r = g(c, xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
+    ],
     [
       'two methods that share a local',
       'let c = 0.; out[i] = xs.reduce((a, x) => { c += 1.; return a + x; }, 0.) + ys.reduce((a, y) => a + y * c, 0.);',

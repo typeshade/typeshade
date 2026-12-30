@@ -3,6 +3,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { externVarsOf, hostNames, isHostCall } from '../../ir/host-functions.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
+import { isConsoleCall } from '../../ir/console-calls.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
 import {
@@ -97,7 +98,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
       if (e.op !== 'call') return;
       if (isHostCall(e, facts.hosts)) refuse({ kind: 'other' });
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
-      else checkIntrinsic(e.fn);
+      else checkIntrinsic(e);
       e.args.forEach((a, i) => {
         const root = isStorageTexture(a) ? rootName(a) : undefined;
         if (root !== undefined && loadsTexture(facts, e, i)) checkMemory(facts, root);
@@ -111,7 +112,9 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
   if (reason !== null) refuse(reason);
 }
 
-function checkIntrinsic(fn: string): void {
+function checkIntrinsic(c: Call): void {
+  const { fn } = c;
+  if (isConsoleCall(c)) refuse({ kind: 'log' });
   if (isAtomicIntrinsic(fn)) refuse({ kind: 'atomic' });
   if (SUBGROUP_INTRINSICS.has(fn)) refuse({ kind: 'subgroup' });
   if (EFFECTFUL_INTRINSICS.has(fn)) refuse({ kind: 'other' });
@@ -245,7 +248,7 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
           checkPureCall(facts, x.fn);
           for (const r of fnReads(facts.m).get(x.fn) ?? [])
             if (facts.externs.has(r)) refuseAHostWrite(needs, r);
-        } else checkIntrinsic(x.fn);
+        } else checkIntrinsic(x);
         x.args.forEach((a, i) => {
           if (isStorageTexture(a)) {
             addTextureRead(facts, a, loadsTexture(facts, x, i), needs);

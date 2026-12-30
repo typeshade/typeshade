@@ -143,6 +143,11 @@ function unreachedReason(
       return 'its operand depends on an atomic operation';
     case 'subgroup':
       return 'its operand depends on a subgroup operation, whose value depends on which invocations run it';
+    case 'log':
+      return (
+        'its operand logs, and a log stays where the program runs it. Write the log as a ' +
+        'statement of its own'
+      );
     case 'loop-trips':
       return 'its operand is computed in a loop whose trip count is not a constant';
     case 'no-gradient': {

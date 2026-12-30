@@ -8981,6 +8981,7 @@ The reasons:
 | reads `read_write` storage, a `read_write` storage texture, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
 | depends on an atomic operation | its operand depends on an atomic operation |
 | depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
+| logs, itself or in a function that it calls | its operand logs, and a log stays where the program runs it. Write the log as a statement of its own |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
 | reads a value that the function chosen by a held call captured, where the choice is not uniform (below) | its operand reads a value that the chosen function captured, and a neighbouring invocation that chose another function can hold another value in its place |
@@ -9025,7 +9026,9 @@ nothing reads is a `switch` statement, and its sentence is the one of an `if` or
   an argument stands before one that runs, or runs itself, the compiler writes the choice into a
   function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes
   `a`, reads the `a` that `w` left, as TypeScript does.
-- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) stays in the cases.
+- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) runs once too, before the
+  choice. It keeps its place in the order, also where its function writes what an argument before
+  it reads.
 - The compiler computes a derivative, or the gradients of a sample, of each case ahead of the
   `switch`, as it does for an `if` (change 0132), and the tag selects the result. An invocation of
   the quad that has another tag supplies the value of that member or argument as it holds it: zero

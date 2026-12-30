@@ -49,7 +49,12 @@ interface State {
 
 const INPUT = [0.5, 3, -1];
 
-function inJavaScript(source: string, name: string, isSame: boolean): State {
+interface Given {
+  readonly isSame: boolean;
+  readonly count: number;
+}
+
+function inJavaScript(source: string, name: string, { isSame, count }: Given): State {
   const texels = TEXELS.map((row) => [...row]);
   const out = [0, 0];
   const logs: unknown[] = [];
@@ -67,7 +72,7 @@ function inJavaScript(source: string, name: string, isSame: boolean): State {
   };
   const [a, b] = [texels[0], texels[isSame ? 0 : 1]];
   typescriptModule(source.replace(/@compute\([^)]*\)/g, ''), shims)[name]!(
-    ...(source.includes('declare const') ? [] : [out, a, b, [...INPUT], 3]),
+    ...(source.includes('declare const') ? [] : [out, a, b, [...INPUT], count]),
   );
   return { out, texels, logs };
 }
@@ -76,7 +81,7 @@ function onTheCpu(
   m: ModuleDecl,
   name: string,
   engine: typeof compileModule,
-  isSame: boolean,
+  { isSame, count }: Given,
 ): State {
   const textures = TEXELS.map((row) => {
     const t = new CpuTexture(row.length, 1, 'r32float');
@@ -92,7 +97,7 @@ function onTheCpu(
     program.setBinding('out', out);
   }
   const [a, b] = [textures[0], textures[isSame ? 0 : 1]];
-  program.fns[name]!(...((isEntry ? [] : [out, a, b, [...INPUT], 3]) as never[]));
+  program.fns[name]!(...((isEntry ? [] : [out, a, b, [...INPUT], count]) as never[]));
   return {
     out,
     texels: textures.map((t) => [0, 1].map((i) => t.load([i, 0])[0]!)),
@@ -103,16 +108,20 @@ function onTheCpu(
 const HANDLE_VALUE =
   /\b(?:var|let) \w+(?:: texture_\w+<[^>]*>)?(?: = tex\d?)?;|-> texture_|array<texture_|^\s+\w+: texture_|ptr<function, texture_/m;
 
-export function agreesWithJavaScript(source: string, { isSame = false } = {}): ModuleDecl {
+export function agreesWithJavaScript(
+  source: string,
+  { isSame = false, count = 3 } = {},
+): ModuleDecl {
+  const given = { isSame, count };
   const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
   const entries = module.funcs.filter((f) => stageOf(f) !== undefined).map((f) => f.name);
   const names = entries.length === 0 ? ['main'] : entries;
-  const want = names.map((name) => inJavaScript(source, name, isSame));
+  const want = names.map((name) => inJavaScript(source, name, given));
   for (const level of LEVELS) {
     const m = optimizeAt(module, level);
     for (const engine of [compileModule, compileModuleJs as typeof compileModule])
       for (const [i, name] of names.entries())
-        expect([level, engine.name, name, onTheCpu(m, name, engine, isSame)]).toEqual([
+        expect([level, engine.name, name, onTheCpu(m, name, engine, given)]).toEqual([
           level,
           engine.name,
           name,
