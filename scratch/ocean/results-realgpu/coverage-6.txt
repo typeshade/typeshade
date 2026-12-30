@@ -1,0 +1,6 @@
+coverage old-B: wind 12 m/s, mean cover 1.478%, pixels above 0.1 3.519%, Monahan and O'Muircheartaigh 1980 1.838%
+coverage new-B: wind 12 m/s, mean cover 1.841%, pixels above 0.1 3.827%, Monahan and O'Muircheartaigh 1980 1.838%
+coverage new-C: wind 18 m/s, mean cover 7.265%, pixels above 0.1 20.031%, Monahan and O'Muircheartaigh 1980 7.325%
+coverage new-D: wind 8 m/s, mean cover 0.444%, pixels above 0.1 0.713%, Monahan and O'Muircheartaigh 1980 0.461%
+coverage near-C960: wind 18 m/s, mean cover 8.168%, pixels above 0.1 18.293%, Monahan and O'Muircheartaigh 1980 7.325%
+coverage near-C240: wind 18 m/s, mean cover 7.994%, pixels above 0.1 21.376%, Monahan and O'Muircheartaigh 1980 7.325%
