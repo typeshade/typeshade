@@ -19,6 +19,7 @@ import {
   lowerExpressionAsStatement,
   lowerVoidArrowBody,
 } from '../statement/expression-statement.js';
+import { givesNothing, runForEffect } from '../statement/effect-only.js';
 import { inferredArrowValue, lowerArrowValue } from './arrow-values.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
@@ -64,8 +65,10 @@ function lowerAsOneStatement(
     if (isIntegerWrittenValue(body) || isIntegerWrittenRead(body) || readsUndecided(value))
       noteCallerDecided(sourceFile, fn);
   }
-  if (typeKey(value.type) === 'void' && value.op === 'call') {
-    return [withSpan({ s: 'call', expr: value }, sourceFile, body), { s: 'return' }];
+  if (givesNothing(value.type)) {
+    (stub as { ret: ShaderType }).ret = voidT;
+    const run = runForEffect(value, scope).map((s) => withSpan(s, sourceFile, body));
+    return [...run, { s: 'return' }];
   }
   return [withSpan({ s: 'return', expr: value }, sourceFile, body)];
 }
