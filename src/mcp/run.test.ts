@@ -24,3 +24,16 @@ describe('the run tool and a symbol the host supplies', () => {
     expect(runOnCpu(module, { function: 'neither', args: [3] })).toContain('neither returned 3');
   });
 });
+
+describe('the run tool and a parameter named like a module variable', () => {
+  const { module } = compile(`"use typeshade";
+let G = 7.;
+function d(x: f32 = G): f32 { return x; }
+export function h(G: f32): f32 { return d() + G; }
+`);
+
+  it('names the parameter as written', () => {
+    expect(() => runOnCpu(module, { function: 'h', args: [] })).toThrow('h(G: f32) -> f32');
+    expect(() => runOnCpu(module, { function: 'h', args: ['x'] })).toThrow('argument G: ');
+  });
+});

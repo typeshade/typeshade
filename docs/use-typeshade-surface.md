@@ -3592,8 +3592,9 @@ emits the first loop over `i` and the second over `i_1`. A local that shadows a 
 binding or a module value is renamed the same way (`dst_1`), at the top of a function body
 or in a nested block. The module declaration's own name stays its own, so a write through
 it is still a binding write to every pass. Function parameters may shadow module values
-too; the signature retains the authored parameter name, and closures read the nearest
-declaration, as they do in TypeScript (Rule 3.2).
+too; the host's signature retains the authored parameter name, and closures read the nearest
+declaration, as they do in TypeScript (Rule 3.2). The emitted parameter keeps the name too, unless
+its function holds code that reads the module value: then it takes a fresh one (§62).
 
 **The clauses of a `switch` are one block.** A name that a clause declares without braces is in
 scope in the whole `switch` and ends with it, as in TypeScript. In
@@ -9427,6 +9428,9 @@ An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texel
 an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason.
+A helper parameter takes one too where its function holds code that reads a module variable or a
+binding of its name, such as a field initializer in a constructor: `G_1` beside `G`. A parameter of
+an entry or a kernel function keeps its name.
 So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`, `_idiv`).
 A kernel local of such a name, `typeshade_frag_pos` too, keeps the WebGL2 tier.
 A kernel scalar parameter named like

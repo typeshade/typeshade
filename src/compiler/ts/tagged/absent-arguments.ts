@@ -13,6 +13,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
+import { authoredParamName } from '../lower/authored-param-name.js';
 import { declarationOf } from '../lower/closures.js';
 import { defaultInScope } from '../lower/default-readers.js';
 import { isLiteralNode } from '../lower/hoist-order.js';
@@ -145,7 +146,8 @@ export function givenOrDefault(
   needs: ((i: number) => void) | undefined,
 ): Expr | { readonly unlike: string } {
   const argument: Expr = { op: 'param', name: given.name, type: given.type };
-  const { name, type: want } = target.params[i]!;
+  const { type: want } = target.params[i]!;
+  const name = authoredParamName(target.params[i]!);
   if (typeKey(want) === typeKey(given.type)) return argument;
   const inner = optionalInner(given.type);
   const params = [{ name: 'given', type: given.type }];

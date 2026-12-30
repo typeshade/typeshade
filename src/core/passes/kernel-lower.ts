@@ -31,6 +31,7 @@ import type {
   Stmt,
   StructDecl,
 } from '../ir/nodes.js';
+import { shownNameOf } from '../ir/shown-name.js';
 import { u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
@@ -158,12 +159,10 @@ export function lowerKernel(
     if (why !== undefined) return { noGpu: `parameter "${p.name}" holds ${why}` };
   }
   const writes = fnWrites(m);
-  const moduleNames = new Set([
-    ...m.bindings.map((b) => b.name),
-    ...[...(m.vars ?? []), ...(m.externs ?? [])].map((v) => v.name),
-  ]);
+  const reachable = [...m.bindings, ...(m.vars ?? []), ...(m.externs ?? [])];
   for (const n of [...(fnReads(m).get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
-    if (moduleNames.has(n)) return { noGpu: `it reaches "${n}", which the call does not pass` };
+    for (const d of reachable.filter((x) => x.name === n))
+      return { noGpu: `it reaches "${shownNameOf(d)}", which the call does not pass` };
 
   const argsStruct = `${f.name}_Args`;
   const argsBinding = `${f.name}_args`;

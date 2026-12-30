@@ -1,5 +1,6 @@
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { FuncDecl, ShaderType, StructDecl } from '../../core/ir/index.js';
+import { shownNameOf } from '../../core/ir/shown-name.js';
 import { signatureOf, typeName } from './type-names.js';
 
 export function checkArguments(
@@ -17,7 +18,7 @@ export function checkArguments(
   }
   decl.params.forEach((p, i) => {
     const problem = shapeProblem(given[i], p.type, structs);
-    if (problem !== undefined) problems.push(`argument ${p.name}: ${problem}`);
+    if (problem !== undefined) problems.push(`argument ${shownNameOf(p)}: ${problem}`);
   });
   return given as CpuValue[];
 }

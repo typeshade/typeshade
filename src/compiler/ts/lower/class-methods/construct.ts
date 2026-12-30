@@ -29,6 +29,7 @@ import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { classFunctionOf, unparen } from './model.js';
 import { ctorFnName } from '../../joined-names.js';
+import { paramIrName } from '../held-parameters.js';
 import { pushDiag } from './push-diag.js';
 import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
@@ -121,13 +122,14 @@ function paramPropAssigns(
 ): Stmt[] {
   return props.flatMap((p) => {
     const stored = storedTypeOf(type, p, scope);
+    const name = paramIrName(p.name, scope, scope.owner());
     const place = (): Expr => ({
       op: 'member',
       type: stored,
       base: selfRef(type, scope),
       field: p.name,
     });
-    return storeKeys(place, { op: 'param', type: p.type, name: p.name }, p.type, stored);
+    return storeKeys(place, { op: 'param', type: p.type, name }, p.type, stored);
   });
 }
 

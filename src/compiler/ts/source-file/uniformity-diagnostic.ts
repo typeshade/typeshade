@@ -8,6 +8,7 @@ import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { captureStoresOf } from '../function-values/cells/capture-stores.js';
 import { isChosenFunction } from '../function-values/state.js';
 import { isUnion } from '../union/registry.js';
+import { moduleVarSourceName } from '../module-var-names.js';
 import type { sequenceEffects } from '../sequence.js';
 import { calleesAsWritten } from './callees-as-written.js';
 import { entryDeclaration } from './entry-declaration.js';
@@ -33,10 +34,11 @@ export function checkDerivativeUniformity(
   });
   if (rewrite.module.funcs !== funcs) funcs.splice(0, funcs.length, ...rewrite.module.funcs);
   const calleeText = calleesAsWritten(sourceFile, funcs);
+  const written = new Map((shape().vars ?? []).map((v) => [v.name, moduleVarSourceName(v)]));
   const given = { ...source, builtIfs: rewrite.builtIfs, calleeText };
   for (const v of uniformityViolations(shape(), given)) {
     if (!v.isProven) continue;
-    diagnostics.push(uniformityDiagnostic(sourceFile, v, rewrite, source.isCaptureStore));
+    diagnostics.push(uniformityDiagnostic(sourceFile, v, rewrite, source.isCaptureStore, written));
   }
 }
 
@@ -45,6 +47,7 @@ function uniformityDiagnostic(
   violation: UniformityViolation,
   { unreached }: Pick<ReturnType<typeof rewriteDerivatives>, 'unreached'>,
   isCaptureStore: (name: string) => boolean,
+  written: ReadonlyMap<string, string>,
 ): TsCompilerDiagnostic {
   return diagnosticAtSpan(
     sourceFile,
@@ -55,6 +58,7 @@ function uniformityDiagnostic(
           violation,
           unreached.get(reasonKey(violation)) ?? { kind: 'other' },
           isCaptureStore,
+          (name) => written.get(name) ?? name,
         )
       : uniformityMessage(violation),
     TS_CODES.UNIFORMITY,

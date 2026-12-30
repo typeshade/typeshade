@@ -10,6 +10,7 @@ import { writtenName } from '../written-context.js';
 import { isObjectType } from '../new-object.js';
 import type { Declared } from '../object-reference/origins.js';
 import { objectWrites } from '../object-reference/written.js';
+import { authoredParamName } from './authored-param-name.js';
 import { effectsOnObjects, followObject, type ReachedWrite } from './object-flow.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { SELF } from '../receiver-name.js';
@@ -47,18 +48,19 @@ export function refuseLostObjectWrites(
       const hosts = f.kernel === true;
       if (!isObjectType(p.type) || (hosts ? false : p.mode === 'inout' || f.stage !== undefined))
         continue;
-      const id = parameterNamed(node, p.name)?.declared?.name;
-      const authored = id && isIdentifier(id) ? writtenName(id) : p.name;
+      const name = authoredParamName(p);
+      const source = parameterNamed(node, name);
+      const id = source?.declared?.name;
+      const authored = id && isIdentifier(id) ? writtenName(id) : name;
       const local = scopedNamesOf(f)?.find((n) => n.param && n.source === authored)?.ir;
       const writes = reached(f, [p.name, local ?? p.name]);
       if (writes.length === 0) continue;
-      const source = parameterNamed(node, p.name);
       const whole = source === undefined ? undefined : reassignment(source, writes, sourceFile);
       if (whole !== undefined) {
         diagnostics.push(whole);
         continue;
       }
-      const shown = p.name === SELF ? 'this' : p.name;
+      const shown = p.name === SELF ? 'this' : name;
       const message = hosts
         ? `Cannot write through parameter "${shown}" of a kernel function: ${KERNEL}`
         : `Cannot write through parameter "${shown}": ${COPY}`;

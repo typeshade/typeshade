@@ -2,6 +2,7 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { FaceExport } from '../host-face-contracts.js';
+import { authoredParamName } from '../lower/authored-param-name.js';
 import { declaresParamDefault, isOptionalParam, paramDefault } from '../lower/param-defaults.js';
 import { settledExpr } from '../settle-constants.js';
 
@@ -51,12 +52,12 @@ export function fillOf(f: FuncDecl): HostFill | undefined {
   for (let i = f.params.length - 1; i >= 0; i--) {
     if (!declaresParamDefault(f, i) || isOptionalParam(f, i)) break;
     const p = f.params[i]!;
+    const name = authoredParamName(p);
     const expr = constantDefault(f, i);
     if (expr === undefined) {
       open = false;
-      gaps.unshift(p.name);
-    } else if (open)
-      optional.unshift({ name: p.name, decl: defaultFn(f.name, p.name, p.type, expr) });
+      gaps.unshift(name);
+    } else if (open) optional.unshift({ name, decl: defaultFn(f.name, name, p.type, expr) });
   }
   return optional.length === 0 && gaps.length === 0 ? undefined : { optional, gaps };
 }
