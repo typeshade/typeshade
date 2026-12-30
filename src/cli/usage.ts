@@ -4,6 +4,8 @@ export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade migrate [--check] [paths...]
        typeshade explain [--format <text|json>] [--driver fxc] <paths...>
        typeshade explain --against <report.json> <paths...>
+       typeshade results [--format <text|json>] [--inputs <inputs.json>] <paths...>
+       typeshade results --against <results.json> <paths...>
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
 backends the way compile() does. A directory is searched for *.shade.ts files
@@ -62,6 +64,21 @@ With --against, explain compares each file with a report that explain --format j
 wrote before an edit, and prints only the numbers that changed. A smaller number is
 not a shorter time on a GPU.
 
+results runs each function of a file on the CPU, at f32, with 64 trial inputs, and
+--format json saves what each run gave. Do that before an edit. After it, --against
+runs the file again with the same inputs and names each function whose result
+differs: the return value, a discard, a stored texel, and what each written object,
+array, buffer and written module variable holds. A function that did not run, one
+that nothing calls and so has no types, and a branch that no run reached have their
+own lines. --inputs gives your own values for bindings, for the invocations of an
+entry and for the arguments of a helper:
+{"bindings": {}, "invocations": {}, "args": {}}. What is left out keeps its trial
+value. A run gives every argument, so a function whose parameter default changed and
+whose results do not differ is not checked. A function whose saved inputs no longer
+fit is not compared. Textures and
+derivatives are stand-ins. Equal results are no proof that every result is equal. It
+runs no GPU. The exit status is 0 when the comparison ran, also when results differ.
+
 init configures a Vite project explicitly, preserves unrelated settings and comments,
 and refuses conflicts before writing. Repeating it makes no changes. The first set-up
 also writes a marked section for coding agents in AGENTS.md; a later run renews the
@@ -77,9 +94,10 @@ Options:
   --format <text|short|json>  text (default): each diagnostic with its source line
                               short: one line per diagnostic
                               json: the report as data (one-based lines and columns)
-                              explain takes text or json
+                              explain and results take text or json
   --driver fxc                explain: add what FXC makes of each fragment entry
-  --against <report.json>     explain: print what changed since that report
+  --against <report.json>     explain, results: print what changed since that file
+  --inputs <inputs.json>      results: your own inputs, for the runs of both sides
   --deprecations              also report deprecation warnings (none today)
   -h, --help                  show this help
   -v, --version               show the version

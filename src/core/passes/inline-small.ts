@@ -286,12 +286,14 @@ function planNext(
   facts: InlineFacts,
   tried: ReadonlySet<string>,
   writes: FnWrites,
+  always: ReadonlySet<string>,
 ): Plan | undefined {
   const sensitive = sensitiveFns(m, facts);
   for (const f of m.funcs) {
     if (tried.has(f.name)) continue;
     const raw = planOf(f, m.funcs, facts, writes, sensitive);
-    const plan = raw && settledPlan(raw, m, facts, writes, sensitive);
+    const plan =
+      raw && always.has(f.name) ? raw : raw && settledPlan(raw, m, facts, writes, sensitive);
     if (plan !== undefined) return plan;
   }
   return undefined;
@@ -299,14 +301,18 @@ function planNext(
 
 export type InlineStep = (before: ModuleDecl, after: ModuleDecl, callee: FuncDecl) => void;
 
-export function inlineSmall(m: ModuleDecl, onStep?: InlineStep): ModuleDecl {
+export function inlineSmall(
+  m: ModuleDecl,
+  onStep?: InlineStep,
+  always: ReadonlySet<string> = new Set(),
+): ModuleDecl {
   const facts = inlineFacts();
   if (!m.funcs.some(isEntry) || m.funcs.some(facts.raw)) return m;
   const tried = new Set<string>();
   const counter = tempCounterOf(m);
   for (;;) {
     const writes = fnWrites(m, facts.writes);
-    const plan = planNext(m, facts, tried, writes);
+    const plan = planNext(m, facts, tried, writes, always);
     if (plan === undefined) return m;
     tried.add(plan.fn.name);
     const next = inlineOne(m, facts, plan, writes, counter);

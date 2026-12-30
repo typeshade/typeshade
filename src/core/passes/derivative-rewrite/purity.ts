@@ -3,9 +3,17 @@ import type { ShaderType } from '../../ir/types.js';
 import { externVarsOf, hostNames, isHostCall } from '../../ir/host-functions.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
+import { isConsoleCall } from '../../ir/console-calls.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
-import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
+import {
+  changesSomething,
+  fnEffectsOf,
+  EFFECTFUL_INTRINSICS,
+  SYNC_WRITE,
+  fnReads,
+  fnWrites,
+} from '../effects.js';
 import { writesHostState } from '../host-calls.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
 import type { Call, ModuleFacts, Needs } from './types.js';
@@ -17,7 +25,7 @@ export function factsOf(m: ModuleDecl, unlikeSlots: ReadonlySet<Expr>): ModuleFa
   const externs = new Set(externVarsOf(m).map((x) => x.name));
   const written = new Set<string>();
   for (const f of m.funcs)
-    for (const n of writes.get(f.name) ?? [])
+    for (const n of fnEffectsOf(f.name, writes).outside)
       if (n !== SYNC_WRITE && !externs.has(n)) written.add(n);
   return {
     m,
@@ -73,8 +81,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
   facts.pure.set(name, { kind: 'other' });
   try {
     if (f === undefined || f.params.some((p) => p.mode === 'inout')) refuse({ kind: 'other' });
-    const w = fnWrites(facts.m).get(name);
-    if (w !== undefined && w.size > 0) refuse({ kind: 'other' });
+    if (changesSomething(name, fnWrites(facts.m))) refuse({ kind: 'other' });
     const textures = new Set(facts.m.bindings.filter(isStorageTexture).map((b) => b.name));
     for (const r of fnReads(facts.m).get(name) ?? []) if (!textures.has(r)) checkMemory(facts, r);
     const stmt = (s: Stmt): void => {
@@ -91,7 +98,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
       if (e.op !== 'call') return;
       if (isHostCall(e, facts.hosts)) refuse({ kind: 'other' });
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
-      else checkIntrinsic(e.fn);
+      else checkIntrinsic(e);
       e.args.forEach((a, i) => {
         const root = isStorageTexture(a) ? rootName(a) : undefined;
         if (root !== undefined && loadsTexture(facts, e, i)) checkMemory(facts, root);
@@ -105,7 +112,9 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
   if (reason !== null) refuse(reason);
 }
 
-function checkIntrinsic(fn: string): void {
+function checkIntrinsic(c: Call): void {
+  const { fn } = c;
+  if (isConsoleCall(c)) refuse({ kind: 'log' });
   if (isAtomicIntrinsic(fn)) refuse({ kind: 'atomic' });
   if (SUBGROUP_INTRINSICS.has(fn)) refuse({ kind: 'subgroup' });
   if (EFFECTFUL_INTRINSICS.has(fn)) refuse({ kind: 'other' });
@@ -239,7 +248,7 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
           checkPureCall(facts, x.fn);
           for (const r of fnReads(facts.m).get(x.fn) ?? [])
             if (facts.externs.has(r)) refuseAHostWrite(needs, r);
-        } else checkIntrinsic(x.fn);
+        } else checkIntrinsic(x);
         x.args.forEach((a, i) => {
           if (isStorageTexture(a)) {
             addTextureRead(facts, a, loadsTexture(facts, x, i), needs);

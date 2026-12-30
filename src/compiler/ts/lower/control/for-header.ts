@@ -10,6 +10,7 @@ import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inf
 import { originOf, withReadTypes } from '../../abstract-const.js';
 import { peeking } from '../peek.js';
 import { copyOfStep } from './step-copies.js';
+import { isMemoryName } from '../../../../core/passes/caller-memory.js';
 import { countingLoop, withStep } from '../../../../core/passes/hoist-in-place/step-in-body.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
@@ -107,6 +108,9 @@ export function startAhead(
   return { ahead: [held], init: { ...init, init: { op: 'varref', type: init.init.type, name } } };
 }
 
+const isOneValue = (t: ShaderType): boolean =>
+  t.kind !== 'struct' && t.kind !== 'array' && !isMemoryName(t);
+
 export function openFor(
   pre: readonly Stmt[],
   cond: Expr,
@@ -119,9 +123,11 @@ export function openFor(
   if (
     pre.length === 1 &&
     first!.s === 'var' &&
+    isOneValue(first!.type) &&
     update.length === 1 &&
     (step!.s === 'assign' || step!.s === 'assignOp') &&
-    step!.target.op === 'varref'
+    step!.target.op === 'varref' &&
+    isOneValue(step!.target.type)
   ) {
     const { ahead, init } = startAhead(first as Start, scope);
     const loop: Stmt = { s: 'for', init, cond, update: step!, body };

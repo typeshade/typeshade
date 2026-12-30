@@ -219,9 +219,9 @@ function peek(i: u32): u32 {
 `);
     expect(r.diagnostics).toEqual([]);
     const w = fnWrites(r.module);
-    expect([...w.get('bump')!]).toEqual(['bins']);
-    expect([...w.get('peek')!]).toEqual([]);
-    expect([...w.get('k')!]).toEqual(['bins']);
+    expect([...w.get('bump')!.outside]).toEqual(['bins']);
+    expect(w.get('peek')).toEqual({ outside: new Set(), params: new Set() });
+    expect([...w.get('k')!.outside]).toEqual(['bins']);
     expect(emitModule(optimizeAt(r.module, 'O2'))).toContain('bump(gid.x);');
   });
 });

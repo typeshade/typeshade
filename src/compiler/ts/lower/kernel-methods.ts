@@ -13,8 +13,10 @@ import {
   withRenamedTemps,
 } from '../sequence/moved.js';
 import { mapInOrder } from '../sequence/ordered-select.js';
+import type { KernelInlineGap } from './kernel-gap.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { untilItDecides } from './array-methods/first-decision.js';
+import type { KernelAccess } from './kernel-access.js';
 import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
 import { clash, orderOfLoops } from './kernel-order.js';
 import { readsHiddenName } from './kernel-hidden-names.js';
@@ -37,29 +39,13 @@ export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
   return kept;
 }
 
-export interface KernelInlineGap {
-  readonly fn: string;
-  readonly why: 'return' | 'header' | 'order';
-  readonly at?: SourceSpan | undefined;
-}
-
-export function gapSentence(why: KernelInlineGap['why'], array: string, written: string): string {
-  switch (why) {
-    case 'return':
-      return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
-    case 'header':
-      return `A method on ${array} is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`;
-    case 'order':
-      return `A method on ${array} is part of an expression that reads or writes a variable that its function also uses, or that may not run it, which is not supported yet. Read it into a const in a statement of its own first.`;
-  }
-}
-
 export function inlineKernelMethods(
   body: readonly Stmt[],
   params: readonly string[],
   gaps: KernelInlineGap[],
   names: Map<string, string>,
   inlining: Inlining,
+  access: KernelAccess,
 ): Stmt[] {
   const taken = new Set(params);
   const visit = (x: Expr): Expr => {
@@ -78,7 +64,8 @@ export function inlineKernelMethods(
     taken.add(name);
     return name;
   };
-  return block(body, new Set(), { fresh, gaps, names, inlining, params: new Set(params) });
+  const ctx = { fresh, gaps, names, inlining, access, params: new Set(params) };
+  return block(body, new Set(), ctx);
 }
 
 interface Ctx {
@@ -86,6 +73,7 @@ interface Ctx {
   readonly gaps: KernelInlineGap[];
   readonly names: Map<string, string>;
   readonly inlining: Inlining;
+  readonly access: KernelAccess;
   readonly params: ReadonlySet<string>;
   readonly scope?: InlinedScope | undefined;
   readonly site?: SourceSpan | undefined;
@@ -101,7 +89,8 @@ const inlined = (e: Expr, callbacks: ReadonlySet<FuncDecl>): FuncDecl | undefine
 function block(sts: readonly Stmt[], callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const out: Stmt[] = [];
   for (const run of unitsOf(sts)) {
-    const clashes = run.length > 1 && run.some((s) => callsIn(s, callbacks)) && clash(run);
+    const clashes =
+      run.length > 1 && run.some((s) => callsIn(s, callbacks)) && clash(run, c.access);
     for (const st of run) out.push(...statement(st, callbacks, c, clashes));
   }
   return out;
@@ -156,8 +145,11 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
   }
 
   const before: Stmt[] = [];
-  const order = callsIn(s, callbacks) ? orderOfLoops(s, (x) => inlined(x, callbacks)) : undefined;
-  for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  const order = callsIn(s, callbacks)
+    ? orderOfLoops(s, (x) => inlined(x, callbacks), c.access)
+    : undefined;
+  for (const part of order?.refused ?? [])
+    c.gaps.push({ fn: part.call.fn, why: 'part', part, at: part.call.span });
   const waits = order !== undefined && (clashes || order.waits);
   const rewrite = (e: Expr): Expr => {
     const x = mapInOrder(e, rewrite);
@@ -220,7 +212,7 @@ function written(
   callbacks: ReadonlySet<FuncDecl>,
   c: Ctx,
 ): { before: Stmt[]; result: Expr | undefined; declared: Map<string, Stmt> } | undefined {
-  const whole = untilItDecides(fn);
+  const whole = untilItDecides(fn, c.access);
   const last = whole[whole.length - 1];
   const tail = last?.s === 'return' ? last.expr : undefined;
   const lead = last?.s === 'return' ? whole.slice(0, -1) : whole;
@@ -312,7 +304,7 @@ function written(
       WRITTEN_IN.add(callback);
     }
   before.push(...block(body, handed, within));
-  const tailWaits = last !== undefined && clash(unitOfLast(fn.body));
+  const tailWaits = last !== undefined && clash(unitOfLast(fn.body), c.access);
   let result = tail === undefined ? undefined : expr(tail);
   if (result !== undefined && (tailWaits || hasCall(result, handed))) {
     const own: Stmt = { s: 'let', name: fresh('_r'), expr: result };

@@ -1,11 +1,12 @@
 import type { Expr, ModuleDecl, Stmt } from '../../../ir/index.js';
+import { isConsoleCall } from '../../../ir/console-calls.js';
 import { eachExpr, eachStmtExpr } from '../../../ir/visit.js';
 import {
   BARRIER_INTRINSICS,
   DERIVATIVE_INTRINSICS,
   isKnownIntrinsic,
 } from '../../../intrinsics.js';
-import { EFFECTFUL_INTRINSICS, type FnWrites } from '../../effects.js';
+import { changesSomething, EFFECTFUL_INTRINSICS, type FnWrites } from '../../effects.js';
 import { bodyHasRaw } from '../dce.js';
 
 const needsUniformFlowOrHasEffect = (name: string): boolean =>
@@ -20,7 +21,7 @@ export function everyCallIsSafe(e: Expr, safeModuleFn: (name: string) => boolean
   let ok = true;
   eachExpr(e, (x) => {
     if (!ok || x.op !== 'call') return;
-    if (x.fn.startsWith('console.')) ok = false;
+    if (isConsoleCall(x)) ok = false;
     else if (safeModuleFn(x.fn)) return;
     else if (
       x.declRef !== undefined ||
@@ -42,7 +43,7 @@ export function functionsSafeToSkip(m: ModuleDecl, writes: FnWrites): ReadonlySe
     const undefinedOrRecursive = f === undefined || calling.has(name);
     if (undefinedOrRecursive) return false;
     const writesOutside =
-      (writes.get(name)?.size ?? 0) > 0 || f.params.some((p) => p.mode === 'inout');
+      changesSomething(name, writes) || f.params.some((p) => p.mode === 'inout');
     if (writesOutside || bodyHasRaw(f.body)) {
       memo.set(name, false);
       return false;

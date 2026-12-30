@@ -2,7 +2,7 @@ import { stageOf } from '../ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
 import { eachBlockStmt as eachBodyStmt, eachBodyExpr } from './opt/sroa/blocks.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
-import { callHasEffect, type FnWrites } from './effects.js';
+import { changesSomething, callHasEffect, type FnWrites } from './effects.js';
 import { freeNames, hidesAny } from './inline-capture.js';
 import type { InlineFacts } from './inline-small-facts.js';
 
@@ -116,7 +116,7 @@ export function planOf(
   if (isEntry(f) || f.opaque === true || f.kernel === true || f.ret.kind === 'void')
     return undefined;
   if (f.params.some((p) => p.mode === 'inout')) return undefined;
-  if ((writes.get(f.name)?.size ?? 0) > 0 || sensitive.has(f.name)) return undefined;
+  if (changesSomething(f.name, writes) || sensitive.has(f.name)) return undefined;
   if (facts.writes(f).calls.some((c) => callHasEffect(c, writes)) || facts.raw(f)) return undefined;
   if (!facts.plain(f) || !facts.totals(funcs).has(f.name) || facts.sites(f).has(f.name))
     return undefined;

@@ -1,9 +1,8 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import { searchExit } from '../../../../core/ir/search-exit.js';
 import { mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
-import { writeFacts } from '../../../../core/passes/effects.js';
-import { mustRunOnce } from '../../../../core/passes/runs-once.js';
-import { KernelAccess } from '../kernel-access.js';
+import type { KernelAccess } from '../kernel-access.js';
 import { STOPS_EARLY } from './loop-limits.js';
 
 type For = Extract<Stmt, { s: 'for' }>;
@@ -20,24 +19,20 @@ function fromTheEnd({ body, cond, init }: For): readonly Stmt[] {
   return body.map(stmt);
 }
 
-function leaving(body: readonly Stmt[], fn: FuncDecl): Stmt[] {
+function leaving(body: readonly Stmt[], fn: FuncDecl, method: string): Stmt[] {
   const [test, ...others] = body;
   if (test?.s !== 'if' || test.arms.length !== 1 || others.length > 0)
     throw new Error(`The loop of "${fn.name}" holds more than the test that decides.`);
   const [arm] = test.arms;
-  return [{ ...test, arms: [{ ...arm!, body: [...arm!.body, { s: 'break' }] }] }];
+  return [{ ...test, arms: [{ ...arm!, body: [...arm!.body, searchExit(method)] }] }];
 }
 
-const changesSomething = (fn: FuncDecl): boolean =>
-  new KernelAccess().writtenBy(fn).size > 0 ||
-  writeFacts(fn).calls.some((call) => mustRunOnce(call));
-
-export function untilItDecides(fn: FuncDecl): readonly Stmt[] {
+export function untilItDecides(fn: FuncDecl, access: KernelAccess): readonly Stmt[] {
   const method = STOPS_EARLY.get(fn);
-  if (method === undefined || !changesSomething(fn)) return fn.body;
+  if (method === undefined || access.writtenBy(fn).size === 0) return fn.body;
   return fn.body.map((s) => {
     if (s.s !== 'for') return s;
     const body = method === 'findLastIndex' ? fromTheEnd(s) : s.body;
-    return { ...s, body: leaving(body, fn) };
+    return { ...s, body: leaving(body, fn, method) };
   });
 }

@@ -11,6 +11,7 @@ interface ParsedArgs {
   readonly project?: string | undefined;
   readonly driver?: DriverName | undefined;
   readonly against?: string | undefined;
+  readonly inputs?: string | undefined;
   readonly agents?: boolean | undefined;
   readonly help: boolean;
   readonly version: boolean;
@@ -28,6 +29,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let agents: boolean | undefined;
   let driver: DriverName | undefined;
   let against: string | undefined;
+  let inputs: string | undefined;
   let help = false;
   let version = false;
   for (let i = 0; i < argv.length; i++) {
@@ -65,7 +67,8 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         };
     } else if (arg === '--format' || arg.startsWith('--format=')) {
       const value = arg === '--format' ? argv[++i] : arg.slice('--format='.length);
-      const formats: readonly string[] = command === 'explain' ? EXPLAIN_FORMATS : CHECK_FORMATS;
+      const formats: readonly string[] =
+        command === 'explain' || command === 'results' ? EXPLAIN_FORMATS : CHECK_FORMATS;
       if (!formats.includes(value ?? '')) {
         return {
           paths,
@@ -92,7 +95,21 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
           project,
           help,
           version,
-          error: '--against needs the path of a report that explain --format json wrote.',
+          error: '--against needs the path of a file that explain or results --format json wrote.',
+        };
+    } else if (arg === '--inputs' || arg.startsWith('--inputs=')) {
+      inputs = arg === '--inputs' ? argv[++i] : arg.slice('--inputs='.length);
+      if (!inputs)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: '--inputs needs the path of a JSON file of inputs.',
         };
     } else if (arg === '--driver' || arg.startsWith('--driver=')) {
       const value = arg === '--driver' ? argv[++i] : arg.slice('--driver='.length);
@@ -135,6 +152,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     agents,
     driver,
     against,
+    inputs,
     help,
     version,
   };

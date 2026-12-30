@@ -4,7 +4,8 @@ import type { CmpOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { localsWrittenIn } from '../../../core/passes/opt/expr-utils.js';
-import { eachBoundRead } from './settle-counted.js';
+import { eachBoundRead } from './bound-reads.js';
+import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import { foldConstNumber } from './fold-const.js';
 import { readCond } from './exit-compare.js';
 import { readStep, stepText, forUpdateRefusal, stalls, type Step } from './step.js';
@@ -130,7 +131,7 @@ export function boundWrittenIn(
   const written = localsWrittenIn(body);
   let hit: string | undefined;
   eachBoundRead(exit.bound, (x) => {
-    if (hit !== undefined) return;
+    if (hit !== undefined || isMemoryName(x.type)) return;
     if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && written.has(x.name)) {
       hit = scope.resolveIr(x.name)?.name ?? x.name;
     }

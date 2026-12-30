@@ -194,6 +194,12 @@ export function runningFirst(e: Expr, temps: readonly Expr[]): Expr {
   return e;
 }
 
+export function runningBefore(e: Expr, names: readonly string[]): Expr {
+  const { [FIRST]: _, ...own } = e as Expr & Marks;
+  if (names.length > 0) marks(own as Expr)[FIRST] = names;
+  return own as Expr;
+}
+
 function eachStmt(s: Stmt, visit: (s: Stmt) => void): void {
   visit(s);
   eachStmtExpr(

@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl } from '../ir/nodes.js';
 import { eachExpr } from '../ir/visit.js';
+import { isConsoleCall } from '../ir/console-calls.js';
 import { isCheckCall } from '../check-message.js';
 import { EFFECTFUL_INTRINSICS, targetRoot, writeFacts, type WriteFacts } from './effects.js';
 
@@ -8,16 +9,27 @@ type Call = Expr & { op: 'call' };
 const hasOwnEffect = (x: Call): boolean =>
   x.host === true ||
   isCheckCall(x) ||
-  x.fn.startsWith('console.') ||
+  isConsoleCall(x) ||
   (EFFECTFUL_INTRINSICS.has(x.fn) && x.fn !== 'pushCount');
 
-const isGivenAPlaceOutside = (x: Call, callee: FuncDecl, facts: WriteFacts): boolean =>
+const isInout = (f: FuncDecl, name: string): boolean =>
+  f.params.some((p) => p.name === name && p.mode === 'inout');
+
+const writesAHandle = (f: FuncDecl, { direct }: WriteFacts): boolean =>
+  [...direct.params].some((at) => f.params[at]!.mode !== 'inout');
+
+const isGivenAPlaceOutside = (
+  x: Call,
+  callee: FuncDecl,
+  f: FuncDecl,
+  { owned }: WriteFacts,
+): boolean =>
   callee.params.some((p, i) => {
     if (p.mode !== 'inout') return false;
     const root = x.args[i] === undefined ? undefined : targetRoot(x.args[i]);
     return !(
       (root?.op === 'varref' || root?.op === 'param') &&
-      (facts.owned.has(root.name) || facts.inoutParams.has(root.name))
+      (owned.has(root.name) || isInout(f, root.name))
     );
   });
 
@@ -32,10 +44,11 @@ export function mustRunOnce(e: Expr, funcs: readonly FuncDecl[] = []): boolean {
     const facts = writeFacts(f);
     const writes =
       facts.direct.outside.size > 0 ||
+      writesAHandle(f, facts) ||
       facts.calls.some((x) => {
         const callee = calleeOf(x);
         if (callee === undefined) return hasOwnEffect(x);
-        return writesOutside(callee) || isGivenAPlaceOutside(x, callee, facts);
+        return writesOutside(callee) || isGivenAPlaceOutside(x, callee, f, facts);
       });
     known.set(f, writes);
     return writes;

@@ -1,3 +1,4 @@
+import type { FnWrites } from '../../../core/passes/effects.js';
 import type { SourceFile } from 'typescript/ast';
 import type {
   BindingDecl,
@@ -29,7 +30,7 @@ interface EntryCtx {
   readonly module: ModuleDecl;
   readonly bindings: readonly BindingDecl[];
   readonly reads: ReadonlyMap<string, ReadonlySet<string>>;
-  readonly writes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly writes: FnWrites;
   readonly reach: (entry: string) => BindingReach;
   readonly callees: ReadonlyMap<string, ReadonlySet<string>>;
   readonly declared: ReadonlySet<string>;

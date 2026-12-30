@@ -544,9 +544,15 @@ class Particle {
 
   it('a write through a reference is a write in the effect table, named as the caller knows it', () => {
     const r = compile(PARTICLES);
-    expect([...fnWrites(r.module).get('k')!]).toEqual(['ps']);
-    expect([...fnWrites(r.module).get('Particle_step')!]).toEqual(['self_']);
-    expect([...fnWrites(r.module).get('Particle_speed')!]).toEqual([]);
+    expect([...fnWrites(r.module).get('k')!.outside]).toEqual(['ps']);
+    expect(fnWrites(r.module).get('Particle_step')).toEqual({
+      outside: new Set(),
+      params: new Set([0]),
+    });
+    expect(fnWrites(r.module).get('Particle_speed')).toEqual({
+      outside: new Set(),
+      params: new Set(),
+    });
   });
 
   it('the oracle and the codegen agree on the particles', () => {

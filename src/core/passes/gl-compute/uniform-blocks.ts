@@ -5,7 +5,7 @@ import { freshLocal } from '../../backends/glsl/fresh-local.js';
 import { plannedNames, spellingsOf } from '../../spelling-plan.js';
 import { declaredNames } from '../kernel-lower-ir/names.js';
 import { GlComputeError } from './constants.js';
-import { isHandle } from './textures.js';
+import { isHandle } from '../caller-memory.js';
 
 export const wrapsBareUniform = (b: ModuleDecl['bindings'][number]): boolean =>
   b.space === 'uniform' && b.type.kind !== 'struct' && !isHandle(b.type);

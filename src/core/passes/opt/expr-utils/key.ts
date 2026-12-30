@@ -57,6 +57,7 @@ const isGuardFetch = (e: Expr): boolean =>
   e.op === 'call' && e.fn === 'f64Guard' && e.args.length === 0;
 
 export const isCompound = (e: Expr): boolean =>
+  e.type.kind !== 'void' &&
   e.op !== 'lit' &&
   e.op !== 'constref' &&
   e.op !== 'overrideref' &&

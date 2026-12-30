@@ -14,6 +14,8 @@
 import type { Expr, ModuleDecl } from '../../ir/index.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots } from './expr-utils.js';
+import { isMemoryName } from '../caller-memory.js';
+import { handleVariablesOf } from '../handle-variables.js';
 import { fnWrites } from '../effects.js';
 
 /** A "copy" RHS = a leaf reference with no computation: param / varref / constref. */
@@ -24,15 +26,17 @@ function isCopySource(e: Expr): e is Extract<Expr, { op: 'param' | 'varref' | 'c
 /** Propagate bare copy bindings (let y = x) into their uses. Pure (module -> module). */
 export function copyProp(m: ModuleDecl): ModuleDecl {
   return mapModuleExprsPerFunc(m, (f) => {
+    const variables = handleVariablesOf(f);
+    const isWhole = (e: Expr): boolean =>
+      (e.op === 'param' && !variables.has(e.name)) ||
+      (e.op === 'varref' && m.bindings.some((b) => b.name === e.name));
     const mutated = new Set<string>();
     collectMutatedRoots(f.body, mutated, fnWrites(m));
     const copies = collectLets(
       f.body,
       (name, e): e is Extract<Expr, { op: 'param' | 'varref' | 'constref' }> =>
         isCopySource(e) &&
-        !mutated.has(name) &&
-        // a constref is immutable; a param/varref source must itself never be reassigned
-        (e.op === 'constref' || !mutated.has(e.name)),
+        (isMemoryName(e.type) ? isWhole(e) : !mutated.has(name) && !mutated.has(e.name)),
     );
     if (copies.size === 0) return undefined;
     return (e) => (e.op === 'varref' && copies.has(e.name) ? copies.get(e.name)! : e);
