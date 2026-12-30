@@ -25,9 +25,9 @@ import type { Changes } from './changes.js';
 import { pathKey, skip } from './condition.js';
 import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
-import { nodeRunTable } from '../source-file/run-state.js';
+import { bodyTable } from '../source-file/body-notes.js';
 
-const ASSIGNED_TAGS = nodeRunTable<Node, number | undefined>();
+const ASSIGNED_TAGS = bodyTable<Node, number | undefined>();
 
 function writtenTagOf(value: Expr): number | undefined {
   const tag = isUnion(value.type) && value.op === 'construct' ? value.args[0] : undefined;

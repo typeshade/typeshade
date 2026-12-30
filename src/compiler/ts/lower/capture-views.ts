@@ -2,6 +2,7 @@ import type { Node } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { CaptureKey, FileFunctions } from '../file-functions.js';
+import { inBody } from '../source-file/body-notes.js';
 import { CallersObject, isThisOwner, thisOwnerOf, type ThisOwner } from './this-owner.js';
 
 const thisOwners = new WeakMap<FileFunctions, Map<string, ThisOwner | CallersObject>>();
@@ -70,6 +71,14 @@ export function seeCaptures(
 export function nestView(file: FileFunctions, inner: string, outer: string): void {
   if (inner !== outer) viewOf(file, inner).outer = outer;
 }
+
+function bodiesAround(file: FileFunctions, within: string): readonly string[] {
+  const outer = viewOf(file, within).outer;
+  return outer === undefined ? [] : [outer, ...bodiesAround(file, outer)];
+}
+
+export const inBodyOf = <T>(file: FileFunctions, fn: FuncDecl, lower: () => T): T =>
+  inBody(fn.name, bodiesAround(file, fn.name), lower);
 
 export function viewedCaptures(
   file: FileFunctions,

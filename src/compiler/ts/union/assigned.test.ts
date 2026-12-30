@@ -93,3 +93,52 @@ describe('a union whose member only the run knows keeps its tag (Rule 7.10)', ()
     agrees(declarations, body);
   });
 });
+
+const NESTED = 'function g<A extends boolean | f32>(a: A, n: f32, x: f32): f32';
+
+describe('a body that is built inside its own build keeps its own tags (Rule 7.10)', () => {
+  it.each([
+    [
+      'the union, then one member',
+      `${NESTED} { const q: T = a; let r = 0.; if (n > 0.) { r = g(false, n - 1., x); } return r * 10. + rd(q); }`,
+      'return g(some(x), 1., x);',
+    ],
+    [
+      'one member, then the union',
+      `${NESTED} { const q: T = a; let r = 0.; if (n > 0.) { r = g(some(x), n - 1., x); } return r * 10. + rd(q); }`,
+      'return g(false, 1., x);',
+    ],
+    [
+      'one member, then the other',
+      `${NESTED} { const q: T = a; let r = 0.; if (n > 0.) { r = g(x, n - 1., x); } return r * 10. + rd(q); }`,
+      'return g(false, 1., x);',
+    ],
+    [
+      'two functions that call each other',
+      `${NESTED} { const q: T = a; let r = 0.; if (n > 0.) { r = h(false, n - 1., x); } return r * 10. + rd(q); }
+function h<A extends boolean | f32>(a: A, n: f32, x: f32): f32 { const p: T = a; return g(a, n, x) + rd(p); }`,
+      'return g(some(x), 1., x);',
+    ],
+    [
+      'a generic method',
+      `class M { g<A extends boolean | f32>(a: A, n: f32, x: f32): f32 {
+  const q: T = a; let r = 0.; if (n > 0.) { r = this.g(false, n - 1., x); } return r * 10. + rd(q);
+} }`,
+      'return new M().g(some(x), 1., x);',
+    ],
+    [
+      'a write in a generic method',
+      `class M { g<A extends boolean | f32>(a: A, n: f32, x: f32): f32 {
+  let q: T = 1.; q = a; let r = 0.; if (n > 0.) { r = this.g(false, n - 1., x); } return r * 10. + rd(q);
+} }`,
+      'return new M().g(some(x), 1., x);',
+    ],
+    [
+      'a generic function handed into itself',
+      `function g<A extends boolean | f32>(a: A, h: () => f32): f32 { const q: T = a; const r = h(); return r * 10. + rd(q); }`,
+      'const t = some(x); return g(t, () => g(false, () => 2.));',
+    ],
+  ])('%s', (_name, functions, body) => {
+    agrees(`${GENERIC}\n${functions}`, body);
+  });
+});

@@ -100,7 +100,7 @@ import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { takeHiddenCaptures, withHandedCaptures } from './function/hidden-captures.js';
 import { handedPattern, memberHidden, noteCopy, seenBy } from './function/handed-captures.js';
-import { capturesBeside, copyCaptures, noteCaptures } from './capture-views.js';
+import { capturesBeside, copyCaptures, inBodyOf, noteCaptures } from './capture-views.js';
 import { thisOwnerOf } from './this-owner.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
@@ -419,7 +419,7 @@ export function lowerSourceFunctions(
     filling.push(stub);
     if (infers) inferring.add(stub);
     try {
-      run();
+      inBodyOf(file, stub, run);
     } finally {
       filling.pop();
       inferring.delete(stub);
