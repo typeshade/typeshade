@@ -486,13 +486,14 @@ function assemble(
   const [foldName, iterationName] = [`${entryName}_fold`, `${entryName}_iteration`];
   // The names the fused module declares at its top level. A name is one declaration there,
   // whatever it declares.
+  const folds = reducing?.k.gpu!.loops[0]!.reduce!.vars ?? [];
+  const shared = [...structs, ...consts, ...vars, ...overrides, ...folds.map((v) => v.binding)];
+  const twice = shared.find((d, i) => shared.findIndex((o) => o.name === d.name) !== i);
+  if (twice !== undefined) throw new Error(`two calls of the group declare "${twice.name}"`);
   const used = new Set<string>([
     entryName,
     ...(reducing !== undefined ? [foldName, iterationName] : []),
-    ...structs.map((s) => s.name),
-    ...consts.map((c) => c.name),
-    ...vars.map((v) => v.name),
-    ...overrides.map((o) => o.name),
+    ...shared.map((d) => d.name),
   ]);
 
   // A helper is one function for each (origin, name). Another origin's of the same name is
@@ -769,7 +770,6 @@ function assemble(
   // The arrays the entry binds: all but the ones it holds as locals. A loop that reduces adds the
   // partials of each variable it folds, after them.
   const bound = slots.filter((s) => !s.contracted);
-  const folds = reducing?.k.gpu!.loops[0]!.reduce!.vars ?? [];
   const partials = folds.map((v, k) => {
     const decl = reducing!.mod.bindings.find((b) => b.name === v.binding.name);
     if (decl === undefined)

@@ -58,6 +58,9 @@ export function rangeEntryFor(
   const t = header.type;
   const isU = t.kind === 'scalar' && t.scalar === 'u32';
   const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
+  const [rs, rb, rn, extent, rg, rx, ry] = '_rs _rb _rn _span _rg _rx _ry'
+    .split(' ')
+    .map((n) => c.names(n)) as [string, string, string, string, string, string, string];
   const asU = (e: Expr): Expr => (isU ? e : { op: 'call', type: u32T, fn: 'u32', args: [e] });
   const sub = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: u32T, bop: '-', a, b });
   const div = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: u32T, bop: '/', a, b });
@@ -85,8 +88,8 @@ export function rangeEntryFor(
       ],
     },
   ];
-  const s = ref('_rs', t);
-  const b = ref('_rb', t);
+  const s = ref(rs, t);
+  const b = ref(rb, t);
   const up = header.cop === '<' || header.cop === '<=';
   const inclusive = header.cop === '<=' || header.cop === '>=';
   const span0 = up ? sub(asU(b), asU(s)) : sub(asU(s), asU(b));
@@ -103,45 +106,45 @@ export function rangeEntryFor(
   });
   const body: Stmt[] = [
     ...c.prelude.map((st) => mapStmt(st, rewrite)),
-    { s: 'let', name: '_rs', expr: rewrite(header.start) },
-    { s: 'let', name: '_rb', expr: rewrite(header.bound) },
-    { s: 'var', name: '_rn', type: u32T, init: u(0) },
+    { s: 'let', name: rs, expr: rewrite(header.start) },
+    { s: 'let', name: rb, expr: rewrite(header.bound) },
+    { s: 'var', name: rn, type: u32T, init: u(0) },
     {
       s: 'if',
       arms: [
         {
           cond: { op: 'compare', type: boolT, cop: header.cop, a: s, b },
           body: [
-            { s: 'let', name: '_span', expr: span },
-            ...ceilDiv('_rn', ref('_span', u32T), Math.abs(c.step)),
+            { s: 'let', name: extent, expr: span },
+            ...ceilDiv(rn, ref(extent, u32T), Math.abs(c.step)),
           ],
         },
       ],
     },
-    { s: 'var', name: '_rg', type: u32T, init: u(0) },
-    ...ceilDiv('_rg', ref('_rn', u32T), c.wg),
+    { s: 'var', name: rg, type: u32T, init: u(0) },
+    ...ceilDiv(rg, ref(rn, u32T), c.wg),
     {
       s: 'let',
-      name: '_rx',
+      name: rx,
       expr: {
         op: 'call',
         type: u32T,
         fn: 'max',
-        args: [u(1), { op: 'call', type: u32T, fn: 'min', args: [ref('_rg', u32T), u(65535)] }],
+        args: [u(1), { op: 'call', type: u32T, fn: 'min', args: [ref(rg, u32T), u(65535)] }],
       },
     },
     {
       s: 'let',
-      name: '_ry',
-      expr: div(sub(bin('+', ref('_rg', u32T), ref('_rx', u32T)), u(1)), ref('_rx', u32T)),
+      name: ry,
+      expr: div(sub(bin('+', ref(rg, u32T), ref(rx, u32T)), u(1)), ref(rx, u32T)),
     },
     store(0, asU(s)),
-    store(1, ref('_rn', u32T)),
-    store(2, ref('_rx', u32T)),
-    store(3, ref('_ry', u32T)),
+    store(1, ref(rn, u32T)),
+    store(2, ref(rx, u32T)),
+    store(3, ref(ry, u32T)),
     store(4, u(1)),
   ];
-  return computeEntry(`${c.f.name}_range${c.j}`, body, false, 1);
+  return computeEntry(c.names(`${c.f.name}_range${c.j}`), body, false, 1);
 }
 
 export function laneSkips(
@@ -178,7 +181,7 @@ export function entryFor(c: LoopCtx): { entry: FuncDecl; iteration: number } {
   ];
   return {
     entry: computeEntry(
-      `${c.f.name}_loop${c.j}`,
+      c.names(`${c.f.name}_loop${c.j}`),
       body,
       false,
       c.wg,

@@ -19,10 +19,9 @@ import {
 export { rangeOf } from './kernel-lower-ir/loop-range.js';
 export {
   declaredNames,
-  argsRefusal,
   KERNEL_WRITER_NAMES,
   argsFieldNames,
-  kernelReservedWgsl,
+  kernelReservedIn,
   moduleScopeNames,
   spellArrayBindings,
 } from './kernel-lower-ir/names.js';
@@ -160,7 +159,7 @@ export function iterationOf(
     ...c.prelude,
     ...reset,
     ...(c.subgroupScatter === true
-      ? deferScatters(body, c.scatter, deferred)
+      ? deferScatters(body, c.scatter, deferred, c.names)
       : body.map((st) => toAtomics(st, c.scatter))),
   ].map((st) => mapStmt(st, rewrite));
   if (lane?.skip === true) rest = [{ s: 'if', arms: [{ cond: lane.mask, body: rest }] }];
@@ -194,9 +193,9 @@ function scatterIdentity(d: DeferredScatter): Expr {
 
 function scatterSlots(d: DeferredScatter): Stmt[] {
   return [
-    { s: 'var', name: `_sgw${d.i}`, type: boolT, init: { op: 'lit', type: boolT, value: false } },
-    { s: 'var', name: `_sgk${d.i}`, type: u32T, init: u(0) },
-    { s: 'var', name: `_sgv${d.i}`, type: d.elem, init: scatterIdentity(d) },
+    { s: 'var', name: d.local('w'), type: boolT, init: { op: 'lit', type: boolT, value: false } },
+    { s: 'var', name: d.local('k'), type: u32T, init: u(0) },
+    { s: 'var', name: d.local('v'), type: d.elem, init: scatterIdentity(d) },
   ];
 }
 
@@ -205,17 +204,17 @@ function scatterFold(d: DeferredScatter): Stmt[] {
   const k = scatterRef(d, 'k');
   const v = scatterRef(d, 'v');
   const p = scatterRef(d, 'p');
-  const j: Expr = { op: 'varref', type: u32T, name: `_sgj${d.i}` };
-  const key: Expr = { op: 'varref', type: u32T, name: `_sgkey${d.i}` };
-  const mine: Expr = { op: 'varref', type: boolT, name: `_sgm${d.i}` };
-  const sum: Expr = { op: 'varref', type: d.elem, name: `_sgs${d.i}` };
+  const j: Expr = { op: 'varref', type: u32T, name: d.local('j') };
+  const key: Expr = { op: 'varref', type: u32T, name: d.local('key') };
+  const mine: Expr = { op: 'varref', type: boolT, name: d.local('m') };
+  const sum: Expr = { op: 'varref', type: d.elem, name: d.local('s') };
   const atomicT = (d.array.type as { elem: ShaderType }).elem;
   const none = u(0xffffffff);
   return [
-    { s: 'var', name: `_sgp${d.i}`, type: boolT, init: w },
+    { s: 'var', name: d.local('p'), type: boolT, init: w },
     {
       s: 'for',
-      init: { s: 'var', name: `_sgj${d.i}`, type: u32T, init: u(0) },
+      init: { s: 'var', name: d.local('j'), type: u32T, init: u(0) },
       cond: { op: 'compare', type: boolT, cop: '<', a: j, b: u(SUBGROUP_MAX) },
       update: { s: 'assign', target: j, expr: bin('+', j, u(1)) },
       body: [
@@ -227,7 +226,7 @@ function scatterFold(d: DeferredScatter): Stmt[] {
               body: [
                 {
                   s: 'let',
-                  name: `_sgkey${d.i}`,
+                  name: d.local('key'),
                   expr: {
                     op: 'call',
                     type: u32T,
@@ -237,7 +236,7 @@ function scatterFold(d: DeferredScatter): Stmt[] {
                 },
                 {
                   s: 'let',
-                  name: `_sgm${d.i}`,
+                  name: d.local('m'),
                   expr: {
                     op: 'logical',
                     type: boolT,
@@ -248,7 +247,7 @@ function scatterFold(d: DeferredScatter): Stmt[] {
                 },
                 {
                   s: 'let',
-                  name: `_sgs${d.i}`,
+                  name: d.local('s'),
                   expr: {
                     op: 'call',
                     type: d.elem,

@@ -45,14 +45,19 @@ export function reductionEntries(
   iterate: string;
 } {
   const base = `${c.f.name}_loop${c.j}`;
+  const made = (suffix: string, role = suffix): string =>
+    c.names(`${base}${suffix}`, `${base} ${role}`);
   const field = argsOf(c);
   const struct: StructDecl = {
-    name: `${base}_Sums`,
+    name: made('_Sums'),
     fields: reductions.map((r) => ({ name: r.name, type: r.type })),
   };
   const structT: ShaderType = { kind: 'struct', name: struct.name };
-  const vars = reductions.map((r) => ({ ...r, binding: `${base}_${r.name}` }));
-  const shared = (r: LoopReduction): string => `${base}_tree_${r.name}`;
+  const vars = reductions.map((r) => ({
+    ...r,
+    binding: made(`_${r.name}`, `part ${r.name}`),
+  }));
+  const shared = (r: LoopReduction): string => made(`_tree_${r.name}`, `tree ${r.name}`);
   const workgroup: ModuleVarDecl[] = reductions.map((r) => ({
     name: shared(r),
     space: 'workgroup',
@@ -79,7 +84,7 @@ export function reductionEntries(
       ? { op: 'param', type: u32T, name: '_k' }
       : mapChildren(e, asParam);
   const helper: FuncDecl = {
-    name: `${base}_iteration`,
+    name: made('_iteration'),
     params: [
       { name: '_k', type: u32T },
       { name: '_live', type: boolT },
@@ -137,7 +142,8 @@ export function reductionEntries(
       },
     ],
   });
-  const sumsRef: Expr = { op: 'varref', type: structT, name: '_sums' };
+  const sumsName = c.names('_sums');
+  const sumsRef: Expr = { op: 'varref', type: structT, name: sumsName };
   const n = field('_n', u32T);
   const runOf = (k: Expr): Expr => ({
     op: 'call',
@@ -146,7 +152,9 @@ export function reductionEntries(
     args: [k, liveRef],
     declRef: helper,
   });
-  const ranRef: Expr = { op: 'varref', type: structT, name: '_ran' };
+  const ran = c.names('_ran');
+  const held = (r: LoopReduction): string => c.names(`_v_${r.name}`);
+  const ranRef: Expr = { op: 'varref', type: structT, name: ran };
   const iteration: Stmt[] = c.skip
     ? [
         {
@@ -155,7 +163,7 @@ export function reductionEntries(
         },
       ]
     : [
-        { s: 'let', name: '_ran', expr: runOf(kcRef) },
+        { s: 'let', name: ran, expr: runOf(kcRef) },
         {
           s: 'if',
           arms: [{ cond: liveRef, body: [{ s: 'assign', target: sumsRef, expr: ranRef }] }],
@@ -232,12 +240,12 @@ export function reductionEntries(
   };
   const subgroup = c.subgroup === true;
   const loopEntry = computeEntry(
-    base,
+    made(''),
     [
       ...laneScaffold(KERNEL_TREE, n),
       {
         s: 'var',
-        name: '_sums',
+        name: sumsName,
         type: structT,
         init: { op: 'construct', type: structT, args: reductions.map(identityOf) },
       },
@@ -259,11 +267,11 @@ export function reductionEntries(
     subgroup ? 'reduce' : undefined,
   );
   const reduceEntry = computeEntry(
-    `${base}_fold`,
+    made('_fold'),
     [
       invocationIndex(KERNEL_TREE),
       ...vars.flatMap((r): Stmt[] => [
-        { s: 'var', name: `_v_${r.name}`, type: r.type, init: identityOf(r) },
+        { s: 'var', name: held(r), type: r.type, init: identityOf(r) },
         {
           s: 'if',
           arms: [
@@ -272,7 +280,7 @@ export function reductionEntries(
               body: [
                 {
                   s: 'assign',
-                  target: { op: 'varref', type: r.type, name: `_v_${r.name}` },
+                  target: { op: 'varref', type: r.type, name: held(r) },
                   expr: part(r, bin('+', field('_in', u32T), kRef)),
                 },
               ],
@@ -285,13 +293,11 @@ export function reductionEntries(
               {
                 s: 'assign',
                 target: slot(r, lid),
-                expr: { op: 'varref', type: r.type, name: `_v_${r.name}` },
+                expr: { op: 'varref', type: r.type, name: held(r) },
               } as Stmt,
             ]),
       ]),
-      ...(subgroup
-        ? subgroupFold((r) => ({ op: 'varref', type: r.type, name: `_v_${r.name}` }))
-        : tree),
+      ...(subgroup ? subgroupFold((r) => ({ op: 'varref', type: r.type, name: held(r) })) : tree),
       store(bin('+', field('_out', u32T), group)),
     ],
     true,

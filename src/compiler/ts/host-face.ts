@@ -324,7 +324,7 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'compute') return computeFace(name, f, c);
     const hosts = hostSymbolsUsed(c.entry.module, f.name);
     if (hosts.length > 0) return never(name, REASON.reachesHost(hosts.join(', ')));
-    if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c.structs), f);
+    if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c), f);
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {
       const t = hostTypeOf(p.type, c.structs);

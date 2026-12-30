@@ -219,14 +219,14 @@ export function k(keys: array<u32>, seen: Set<u32>) {
 
   it('gives each record array a name the module does not use', () => {
     const plan = lower(`function _seen_records(): u32 { return 0; }\n${ADDS}`, 'labels');
-    expect(plan.collections![0]!.records).toBe('__seen_records');
+    expect(plan.collections![0]!.records).toBe('_seen_records_');
     const entry = lower(`function latest_last_Entry(): u32 { return 0; }\n${ADDS}`, 'latest');
-    expect(entry.module.structs.map((s) => s.name)).toContain('_latest_last_Entry');
+    expect(entry.module.structs.map((s) => s.name)).toContain('latest_last_Entry_');
   });
 
   it('gives the keys and the search of a collection a name the module does not use', () => {
     const plan = lower(`function _m_keys(): u32 { return 0; }\n${LOOKUPS_FOR_NAMES}`, 'measured');
-    expect(plan.lookups).toEqual([{ param: 'm', keys: '__m_keys', loop: 0 }]);
+    expect(plan.lookups).toEqual([{ param: 'm', keys: '_m_keys_', loop: 0 }]);
   });
 });
 

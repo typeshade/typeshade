@@ -31,6 +31,7 @@ export const ctx = (over: Partial<LoopCtx> & { loop: ForStmt }): LoopCtx => ({
   arrays: ['out'],
   argsBinding: '_args',
   argsStruct: 'Args',
+  names: (wanted) => wanted,
   scatter: new Set(),
   bindingNames: new Map(),
   skip: false,

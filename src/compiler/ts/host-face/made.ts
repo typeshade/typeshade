@@ -20,6 +20,8 @@ import {
   type KernelMade,
 } from '../../../core/kernel-made-face.js';
 import type { HostExport } from '../host-face-contracts.js';
+import type { FaceCtx } from './context.js';
+import { kernelNames } from '../../../core/passes/kernel-lower-ir/kernel-names.js';
 import { hostTypeOf } from '../host-types.js';
 import { madeArrayOf, type GrownLoop } from '../lower/made-array/registry.js';
 import { grownChecks, type GrownSite } from '../lower/made-array/bounds.js';
@@ -126,15 +128,15 @@ export function planFlags(plan: CheckedKernelPlan): {
   };
 }
 
-export function madeFace(
-  e: HostExport,
-  f: FuncDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-): HostExport {
+export function madeFace(e: HostExport, f: FuncDecl, c: FaceCtx): HostExport {
   const made = madeArrayOf(f);
   if (made === undefined || e.kind !== 'kernel') return e;
+  const names = kernelNames(
+    c.entry.module,
+    e.ranges.map((r) => r.name),
+  );
   const cpuFn = (suffix: string, expr: NonNullable<typeof made.fill>): FuncDecl => ({
-    name: `${f.name}__${suffix}`,
+    name: names(`${f.name}__${suffix}`),
     params: f.params,
     ret: expr.type,
     body: [...made.prelude, { s: 'return', expr }],
@@ -179,7 +181,7 @@ export function madeFace(
     param: made.param,
     count: made.count,
     shown: made.shown,
-    ...madeShape(made.element, structs),
+    ...madeShape(made.element, c.structs),
     ...(length !== undefined ? { length: length.name } : {}),
     ...(made.capacity !== undefined ? { capacity } : {}),
     ...(fill !== undefined ? { fill: fill.name } : {}),

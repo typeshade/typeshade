@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { array, configure } from '../runtime.js';
 import { fakeDevice } from '../runtime/testing/fake-device.js';
+import type { KernelFace } from './host-kernel.js';
 import { RecordedBatch } from './host-entry/recorded-batch.js';
 import { onWebgl2, type KernelGlLoop } from './host-kernel-gl.js';
 import { recordingGl } from '../runtime/testing/gl-names-fixtures.js';
@@ -34,7 +35,8 @@ beforeEach(() => {
   const add = RecordedBatch.prototype.add;
   vi.spyOn(RecordedBatch.prototype, 'add').mockImplementation(function (this: RecordedBatch, ...a) {
     const values = (a[1] as { values: Record<string, unknown> }).values;
-    uniforms.push({ ...(values['f_args'] as Record<string, unknown>) });
+    const args = values['f_args'] ?? values['f_args_'];
+    uniforms.push({ ...(args as Record<string, unknown>) });
     return add.apply(this, a);
   });
   configure({ prefer: ['webgpu'], runtime: { device: compilingDevice() } });
@@ -105,6 +107,28 @@ describe('the host fills a kernel scalar by the name of its field (#3525)', () =
     const f = await load(REDUCING);
     await f(Float32Array.of(1, 2), new Float32Array(1), 100);
     expect(uniforms.length).toBeGreaterThanOrEqual(2);
+    expect(given('_n_')).toEqual(uniforms.map(() => 100));
+  });
+});
+
+describe('the face of a kernel carries the name the WGSL declares (#3538)', () => {
+  it('for the uniform and the length word, and the host fills them under those names', async () => {
+    const source = `const f_args: f32 = 2.;
+const f_len0: u32 = 2;
+${PUSHING.replace('list.push(i + _n)', 'list.push(i + _n + f_len0)')}`;
+    const face = hostFace(`"use typeshade";\n${source}`, {
+      fileName: '/app/m.shade.ts',
+      runtime: RUNTIME,
+    });
+    const gpu = (face.exports!.find((e) => e.kind === 'kernel')!.face as KernelFace).gpu!;
+    for (const b of [gpu.args, ...gpu.words!.map((w) => w.binding)])
+      expect(gpu.wgsl).toContain(
+        `@group(${b.group}) @binding(${b.binding}) var<${b.space === 'uniform' ? 'uniform' : 'storage, read_write'}> ${b.name}:`,
+      );
+    expect([gpu.args.name, gpu.words![0]!.binding.name]).toEqual(['f_args_', 'f_len0_']);
+    const f = await load(source);
+    await f(Float32Array.of(1, -1), new Uint32Array(2), new Uint32Array(2), 100, 7);
+    expect(uniforms.length).toBeGreaterThanOrEqual(3);
     expect(given('_n_')).toEqual(uniforms.map(() => 100));
   });
 });

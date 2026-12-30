@@ -40,13 +40,12 @@ import { fnReads, fnWrites } from './effects.js';
 import {
   argsFieldNames,
   argsOf,
-  argsRefusal,
   atomicArray,
   boolT,
   declaredNames,
   entryRewrite,
   isRuntimeArray,
-  kernelReservedWgsl,
+  kernelReservedIn,
   mapStmt,
   rangeOf,
   spellArrayBindings,
@@ -58,6 +57,7 @@ import {
   type LowerOptions,
   type PushWord,
 } from './kernel-lower-ir.js';
+import { kernelNames } from './kernel-lower-ir/kernel-names.js';
 import { collectionRefusal } from './kernel-lower/collection-refusal.js';
 import { foldedNamer } from './kernel-lower/folded-names.js';
 import { computeEntry } from './kernel-push/entry.js';
@@ -167,15 +167,9 @@ export function lowerKernel(
     for (const d of reachable.filter((x) => x.name === n))
       return { noGpu: `it reaches "${shownNameOf(d)}", which the call does not pass` };
 
-  const argsStruct = `${f.name}_Args`;
-  const argsBinding = `${f.name}_args`;
-  const taken = new Set([
-    ...m.funcs.map((x) => x.name),
-    ...m.structs.map((s) => s.name),
-    ...m.bindings.map((b) => b.name),
-  ]);
-  const refused = argsRefusal(taken, argsStruct, argsBinding);
-  if (refused !== undefined) return { noGpu: refused };
+  const made = kernelNames(m, options.reservedNames);
+  const argsStruct = made(`${f.name}_Args`);
+  const argsBinding = made(`${f.name}_args`);
   const afterLoops = f.body.slice(lastLoop + 1).filter((st) => st.s !== 'return');
   const lengthsRead = new Set([
     ...(stores.length > 0 ? pushCountsIn(afterLoops) : []),
@@ -191,23 +185,16 @@ export function lowerKernel(
     .entries()) {
     const loops = pushers.get(name)!;
     if (options.held !== true && loops.length < 2 && !lengthsRead.has(name)) continue;
-    const binding = `${f.name}_len${String(k)}`;
-    if (taken.has(binding) || declared.has(binding))
-      return {
-        noGpu: `the module already declares "${binding}", the name of the length word of "${name}"`,
-      };
+    const binding = made(`${f.name}_len${String(k)}`);
     const word: PushWord = { param: name, binding, field: `_off${String(k)}`, loops };
     words.push(word);
     wordOf.set(name, word);
   }
 
-  let trips: { readonly write: string; readonly read: string } | undefined;
-  if (device.size > 0) {
-    trips = { write: `${f.name}_trips`, read: `${f.name}_tripsIn` };
-    for (const n of [trips.write, trips.read])
-      if (taken.has(n) || declared.has(n))
-        return { noGpu: `the module already declares "${n}", the name of the call's trip buffer` };
-  }
+  const trips =
+    device.size > 0
+      ? { write: made(`${f.name}_trips`), read: made(`${f.name}_tripsIn`) }
+      : undefined;
 
   // Why: Rule 3.3. A storage binding is the WGSL name of an array parameter, and WGSL reserves some
   // of the names an author may give one. Only the emitted spelling changes: the face, the
@@ -219,7 +206,7 @@ export function lowerKernel(
       ...words.map((w) => w.binding),
       ...(trips !== undefined ? [trips.write, trips.read] : []),
     ]),
-    kernelReservedWgsl,
+    kernelReservedIn(m),
   );
   const scalarNames = scalars.map((p) => p.name);
   const scalarFields = argsFieldNames(scalarNames, proof, stores.length > 0, pushers.size);
@@ -268,7 +255,7 @@ export function lowerKernel(
         noGpu: `the statements before loop ${j + 1} read the texture "${before}", which the call runs before it dispatches`,
       };
     const range: FuncDecl = {
-      name: `${f.name}__range${j}`,
+      name: made(`${f.name}__range${j}`),
       params: f.params,
       ret: {
         kind: 'vec',
@@ -311,7 +298,7 @@ export function lowerKernel(
             noGpu: `the row width loop ${j + 1} stores "${w.name}" at reads the texture "${reads}"`,
           };
         const width: FuncDecl = {
-          name: `${f.name}__texel${j}_${texels.length}`,
+          name: made(`${f.name}__texel${j}_${texels.length}`),
           params: f.params,
           ret: w.width.type,
           body: [...prelude, { s: 'return', expr: w.width }],
@@ -324,7 +311,7 @@ export function lowerKernel(
     const rows: NonNullable<KernelLoopPlan['rows']>[number][] = [];
     const rangeFn = (suffix: string, e: Expr): FuncDecl => {
       const fn: FuncDecl = {
-        name: `${f.name}__${suffix}${j}_${strides.length + rows.length}`,
+        name: made(`${f.name}__${suffix}${j}_${strides.length + rows.length}`),
         params: f.params,
         ret: e.type,
         body: [...prelude, { s: 'return', expr: e }],
@@ -361,7 +348,7 @@ export function lowerKernel(
             if (readsElements(asStmt, arrayNames) || firstName(asStmt, textureNames) !== undefined)
               continue;
             const fn: FuncDecl = {
-              name: `${f.name}__guard${j}_${guardCount++}`,
+              name: made(`${f.name}__guard${j}_${guardCount++}`),
               params: f.params,
               ret: g.bound.type,
               body: [...prelude, { s: 'return', expr: g.bound }],
@@ -397,6 +384,7 @@ export function lowerKernel(
       arrays: [...arrays, ...textures].map((p) => p.name),
       argsBinding,
       argsStruct,
+      names: made,
       scatter,
       skip: v.ok && laneSkips(v, st.body, new Set(arrays.map((p) => p.name))),
       words: wordOf,
@@ -529,7 +517,7 @@ export function lowerKernel(
         noGpu: `its result reads the texture "${named}", which the call computes on the CPU tier`,
       };
     tail = {
-      name: `${f.name}__tail`,
+      name: made(`${f.name}__tail`),
       params: [...f.params, ...folded],
       ret: f.ret,
       body,
@@ -573,7 +561,7 @@ export function lowerKernel(
       const at = field(`_at${String(j)}`, u32T);
       if (vars.length > 0) atFields.push({ name: `_at${String(j)}`, type: u32T });
       for (const [i, r] of (v.ok ? v.reductions : []).entries()) {
-        const local = `_f${String(j)}_${r.name}`;
+        const local = made(`_f${String(j)}_${r.name}`);
         const part: Expr = {
           op: 'index',
           type: r.type,
@@ -601,10 +589,10 @@ export function lowerKernel(
       }
       j++;
     }
-    const entry = computeEntry(`${f.name}_finish`, gpuBody, false, 1);
+    const entry = computeEntry(made(`${f.name}_finish`), gpuBody, false, 1);
     entries.push(entry);
     const fn: FuncDecl = {
-      name: `${f.name}__finish`,
+      name: made(`${f.name}__finish`),
       params: [...f.params, ...folded],
       ret: { kind: 'void' },
       body: cpuBody,
