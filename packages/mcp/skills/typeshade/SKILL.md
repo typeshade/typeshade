@@ -55,6 +55,10 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    same report, with at most 17 functions for each entry. Save `npx typeshade explain --format json
 <paths> > before.json` before an edit, and `npx typeshade explain --against before.json <paths>`
    prints only the numbers that the edit changed.
+6. **Before an optimisation**, save the results with
+   `npx typeshade results --format json <paths> > before-results.json`. After it, run `npx typeshade results --against before-results.json <paths>`
+   and tell the author each function that differs, each one that was not checked or not compared and
+   each line that no run reached. The same results with trial inputs are no proof that the picture is the same.
 
 Lines and columns are 1-based everywhere; the navigation tools take `{ "line": 12, "symbol":
 "tint" }` instead of a column. If the MCP tools are not connected, compile with the project's own

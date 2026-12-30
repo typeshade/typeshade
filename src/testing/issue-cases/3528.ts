@@ -18,8 +18,7 @@ export function f(x: f32): f32 {
 }
 `,
       call: { fn: 'f', args: [1] },
-      want: 50,
-      now: { value: [3] },
+      want: { refused: ['typeshade TS8099'] },
     },
     writeByAField: {
       source: `"use typeshade";
@@ -37,8 +36,7 @@ export function f(x: f32): f32 {
 }
 `,
       call: { fn: 'f', args: [1] },
-      want: 50,
-      now: { value: [3] },
+      want: { refused: ['typeshade TS8099'] },
     },
     readByAMethod: {
       source: `"use typeshade";
@@ -56,7 +54,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [50] },
     },
     readByAField: {
       source: `"use typeshade";
@@ -74,7 +71,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [50] },
     },
     readIntoAConst: {
       source: `"use typeshade";
@@ -93,7 +89,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [50] },
     },
     laterLink: {
       source: `"use typeshade";
@@ -111,7 +106,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [50] },
     },
   },
 } satisfies IssueCase;

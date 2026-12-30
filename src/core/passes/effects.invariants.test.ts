@@ -150,16 +150,16 @@ function callsInLoop(i: u32): void {
 describe('fnWrites', () => {
   it('does not count a write to a by-value parameter or a local', () => {
     const w = fnWrites(moduleOf(WRITES));
-    expect([...w.get('byValue')!]).toEqual([]);
-    expect([...w.get('localAssign')!]).toEqual([]);
+    expect(w.get('byValue')).toEqual({ outside: new Set(), params: new Set() });
+    expect(w.get('localAssign')).toEqual({ outside: new Set(), params: new Set() });
   });
 
   it('finds a write in an else branch, a switch case, a hoisted for initializer and a for update', () => {
     const w = fnWrites(moduleOf(WRITES));
-    expect([...w.get('inElse')!].sort()).toEqual(['dst', 'gr']);
-    expect([...w.get('inSwitch')!].sort()).toEqual(['dst', 'gr']);
-    expect([...w.get('inForInit')!].sort()).toEqual(['gp', 'gr']);
-    expect([...w.get('inForUpdate')!]).toEqual(['gq']);
+    expect([...w.get('inElse')!.outside].sort()).toEqual(['dst', 'gr']);
+    expect([...w.get('inSwitch')!.outside].sort()).toEqual(['dst', 'gr']);
+    expect([...w.get('inForInit')!.outside].sort()).toEqual(['gp', 'gr']);
+    expect([...w.get('inForUpdate')!.outside]).toEqual(['gq']);
   });
 
   it('finds a write that the initializer of a for statement of the IR makes', () => {
@@ -169,16 +169,16 @@ describe('fnWrites', () => {
     const assign = source.body.find((s) => s.s === 'assign') as Stmt;
     const rewritten = { ...source, name: 'initWrites', body: [{ ...loop, init: assign }] };
     const w = fnWrites({ ...m, funcs: [...m.funcs, rewritten] });
-    expect(w.get('initWrites')!.has('gp')).toBe(true);
+    expect(w.get('initWrites')!.outside.has('gp')).toBe(true);
   });
 
   it('finds a write inside a branch or a loop, and carries a call there to the caller', () => {
     const w = fnWrites(moduleOf(WRITES));
-    expect([...w.get('inBranch')!]).toEqual(['dst']);
-    expect([...w.get('inLoop')!]).toEqual(['bins']);
-    expect([...w.get('callsInBranch')!]).toEqual(['dst']);
-    expect([...w.get('callsInLoop')!]).toEqual(['bins']);
-    expect([...w.get('k')!].sort()).toEqual(['bins', 'dst']);
+    expect([...w.get('inBranch')!.outside]).toEqual(['dst']);
+    expect([...w.get('inLoop')!.outside]).toEqual(['bins']);
+    expect([...w.get('callsInBranch')!.outside]).toEqual(['dst']);
+    expect([...w.get('callsInLoop')!.outside]).toEqual(['bins']);
+    expect([...w.get('k')!.outside].sort()).toEqual(['bins', 'dst']);
   });
 
   it('is computed once for a module object and again for another', () => {
@@ -267,9 +267,9 @@ function viaParam(q: P): void {
   it('drops a receiver the caller owns as a local from what the caller writes', () => {
     const m = moduleOf(OWNED);
     const w = fnWrites(m);
-    expect([...w.get('ownsLocal')!]).toEqual([]);
-    expect([...w.get('viaParam')!]).toEqual(['q']);
-    expect([...w.get('k')!]).toEqual([]);
+    expect(w.get('ownsLocal')).toEqual({ outside: new Set(), params: new Set() });
+    expect(w.get('viaParam')).toEqual({ outside: new Set(), params: new Set([0]) });
+    expect(w.get('k')).toEqual({ outside: new Set(), params: new Set() });
     expect(exprHasEffect(callOf(m, 'ownsLocal', 1), w)).toBe(true);
   });
 });

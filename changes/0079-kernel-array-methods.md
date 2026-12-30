@@ -266,6 +266,8 @@ Deviations from the approved text, each with its disposition:
    approved text did not name this refusal. It keeps one answer (Rule 1.1 of TypeCV, Rule 8.22's
    R5 reasoning): the loop runs the predicate for every element, where ECMAScript stops at the
    first that decides. Closed: a refusal inside the declared surface §65, worded in both halves.
+   Reversed on 2026-12-29 by the fixes of issues #3404 and #3411, under OD-12: such a predicate is
+   taken, and its loop stops at the element that decides.
 
 ## What it owes downstream
 

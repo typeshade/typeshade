@@ -23,7 +23,7 @@ import {
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { isBuiltUnion, isConstant, slotsOf, valuesOfTemp } from './union-slots.js';
-import { hasWrite, isHandle, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -34,7 +34,7 @@ export interface Child {
 }
 
 export const isTheSameLater = (e: Expr): boolean =>
-  e.op === 'constref' || e.op === 'overrideref' || isConstant(e) || isHandle(e.type);
+  e.op === 'constref' || e.op === 'overrideref' || isConstant(e);
 
 interface Objects {
   readonly places: readonly Expr[];

@@ -1,7 +1,7 @@
 // Verifies: Rule 8.8 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
-import { takesAsTypeScript } from '../../../testing/typescript-value.js';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
 interface P { a: f32; b: f32; }
@@ -223,5 +223,48 @@ function lof(p: L): array<f32, 2> { return p.l; }
   it('copies nothing where no call replaces the object', () => {
     const { result } = bothTake(program('const p = ga; const y = f(); return p[0] + y;'));
     expect(result.wgsl).not.toMatch(/(?:let|var) \w+(?:: array<f32, 2>)? = ga;/);
+  });
+});
+
+describe('a name of a union that a compound assignment writes', () => {
+  const UNION = `"use typeshade";
+type BF = boolean | f32;
+class H { r: BF = 1.; n: f32 = 0.; }
+function iff(x: f32): i32 | f32 { if (x > 1.) { return x; } return i32(x * 10.); }
+function bf(x: f32): BF { if (x > 1.) { return true; } return x; }
+function bump(h: H): void { if (typeof h.r === 'number') { h.r += 1.; } }
+`;
+  const union = (body: string): string => `${UNION}export function t(x: f32): f32 { ${body} }\n`;
+  const SHOWN = `return typeof y === 'number' ? y : 50.;`;
+  const NARROWED = `let r = bf(x); const y = r; if (typeof r === 'number')`;
+  const HELD = `const h = new H(); h.r = bf(x); const y = h.r;`;
+
+  it.each([
+    ['*=', `${NARROWED} { r *= 2.; } ${SHOWN}`, 'y', 'r'],
+    ['++', `${NARROWED} { r++; } ${SHOWN}`, 'y', 'r'],
+    ['beside two numbers', `let r = iff(x); const y = r; r += 1; return f32(y);`, 'y', 'r'],
+    ['of a field', `${HELD} if (typeof h.r === 'number') { h.r += 1.; } ${SHOWN}`, 'y', 'h.r'],
+    ['of a field, by a call', `${HELD} bump(h); ${SHOWN}`, 'y', 'h.r'],
+  ])('refuses %s', (_, body, name, place) => {
+    bothRefuse(
+      union(body),
+      'TS8099',
+      replaced(name, place).replace('another object', 'another value'),
+    );
+  });
+
+  it.each([
+    ['a name that is not read again', `${NARROWED} { r *= 2.; } return 1.;`],
+    ['a number', `let n = x; const y = n; n += 1.; n++; return y + n;`],
+    [
+      'a number field of an object that has a name',
+      `const h = new H(); const g = h; h.n += x; h.n++; return g.n + h.n;`,
+    ],
+  ])('takes %s', (_, body) => {
+    const source = union(body);
+    for (const x of [0.5, 2]) {
+      const want = typescriptValue(source, 't', [x], { f32: Math.fround }) as number;
+      takesAsTypeScript(source, 't', [x], want, [], { f32: Math.fround });
+    }
   });
 });

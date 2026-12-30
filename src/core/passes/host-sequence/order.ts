@@ -1,6 +1,6 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import { callReadsAny, EFFECTFUL_INTRINSICS, type FnReads, type FnWrites } from '../effects.js';
+import { callHasEffect, callReadsAny, type FnReads, type FnWrites } from '../effects.js';
 import { hostCallCount, reachesHost } from '../host-calls.js';
 
 export interface Order {
@@ -39,13 +39,13 @@ export function discardingFns(m: ModuleDecl): ReadonlySet<string> {
   return out;
 }
 
-const changes = (order: Order, fn: string): boolean =>
-  EFFECTFUL_INTRINSICS.has(fn) || order.discarding.has(fn) || (order.writes.get(fn)?.size ?? 0) > 0;
+const changes = (order: Order, x: Expr & { op: 'call' }): boolean =>
+  order.discarding.has(x.fn) || callHasEffect(x, order.writes);
 
 export function acts(order: Order, e: Expr): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    if (x.op === 'call' && changes(order, x.fn)) found = true;
+    if (x.op === 'call' && changes(order, x)) found = true;
   });
   return found;
 }
@@ -65,7 +65,7 @@ export function hasEffect(order: Order, written: ReadonlySet<string>, e: Expr): 
   eachExpr(e, (x) => {
     if (x.op === 'externref') found = true;
     else if (x.op === 'call')
-      found ||= changes(order, x.fn) || [...(order.reads.get(x.fn) ?? [])].some(moving);
+      found ||= changes(order, x) || [...(order.reads.get(x.fn) ?? [])].some(moving);
     else if (x.op === 'varref' || x.op === 'param') found ||= moving(x.name);
   });
   return found;

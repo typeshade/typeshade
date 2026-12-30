@@ -16,7 +16,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 4,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
     letName: {
       source: `"use typeshade";
@@ -32,7 +31,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 4,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
     typedConst: {
       source: `"use typeshade";
@@ -48,7 +46,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 4,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
   },
 } satisfies IssueCase;

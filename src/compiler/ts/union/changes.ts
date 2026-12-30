@@ -24,6 +24,7 @@ import {
 } from '../object-share/named-places.js';
 import { outerVariable } from '../object-share/replaces.js';
 import { Reader } from '../source-types.js';
+import { dividesInteger, isArithmeticWrite, type ReadAt } from './read-order.js';
 
 type VariableWritten = (id: Identifier) => readonly NamedPlace[];
 
@@ -40,7 +41,7 @@ const calledAssignments = calledWrites((n, fn, placesOf, reader) =>
   assigned(n, placesOf, (id) => outerVariable(id, fn, reader)),
 );
 
-export type Changes = (regions: readonly Node[]) => boolean;
+export type Changes = (regions: readonly Node[], read?: ReadAt) => boolean;
 
 export function changesBefore(read: Expression, sourceFile: SourceFile): Changes {
   const reader = new Reader(sourceFile);
@@ -66,15 +67,18 @@ export function changesBefore(read: Expression, sourceFile: SourceFile): Changes
         losesItsObject(underneath(object, { steps: fields }), written, reader),
     );
   };
-  return (regions) => {
+  return (regions, readAs) => {
+    const keepsTag = (n: Node): boolean =>
+      readAs?.oneNumber === true && isArithmeticWrite(n) && !dividesInteger(n, readAs);
+    const written = (n: Node): readonly NamedPlace[] => [
+      ...(keepsTag(n) ? [] : assigned(n, placesOf, variable)),
+      ...calledAssignments(n, placesOf, reader),
+    ];
     const visit = (n: Node, runsAgain: boolean): boolean => {
       if (n.getStart(sourceFile) >= read.end && !runsAgain) return false;
       const again = runsAgain || (isIterationStatement(n, false) && encloses(n, read));
       return (
-        ((again || n.end <= read.getStart(sourceFile)) &&
-          [...assigned(n, placesOf, variable), ...calledAssignments(n, placesOf, reader)].some(
-            changes,
-          )) ||
+        ((again || n.end <= read.getStart(sourceFile)) && written(n).some(changes)) ||
         n.forEachChild(
           (child) => (again || !isArmThatMissesTheRead(child, n, read)) && visit(child, again),
         ) === true

@@ -76,7 +76,7 @@ function withTheOthers(value: Expression): readonly Callee[] {
 
 function holdsAFunction(value: Expression, followed: readonly Node[] = []): boolean {
   const e = bare(value);
-  if (isPropertyAccessExpression(e)) return !namesAMethod(e) || !isSurelyAMethod(e);
+  if (isPropertyAccessExpression(e)) return !isSurelyAMethod(e);
   if (!isIdentifier(e)) return !isArrowFunction(e) && !isFunctionExpression(e);
   const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
   if (declared === undefined) return false;
@@ -96,9 +96,12 @@ function isNameOfAFunction(declared: VariableDeclaration, followed: readonly Nod
 
 const isWrittenFunction = (e: Expression): boolean => isArrowFunction(e) || isFunctionExpression(e);
 
-const isSurelyAMethod = (e: PropertyAccessExpression): boolean =>
-  fileFunctionNamed(e) !== undefined ||
-  mayReach(e.expression, e.name.text, 'method', new Reader(e.getSourceFile())).isCertain;
+function isSurelyAMethod(e: PropertyAccessExpression): boolean {
+  if (fileFunctionNamed(e) !== undefined) return true;
+  const reader = new Reader(e.getSourceFile());
+  const reached = mayReach(e.expression, e.name.text, 'method', reader);
+  return reached.isCertain && reached.running.length + reached.fields.length > 0;
+}
 
 const namesAMethod = (e: Expression): boolean =>
   isPropertyAccessExpression(e) &&

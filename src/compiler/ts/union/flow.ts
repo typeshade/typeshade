@@ -35,6 +35,7 @@ import {
 import { conditionFacts, labelsHeld, pathKey, skip, switchScrutinee } from './condition.js';
 import { boundNames } from '../patterns/bound-names.js';
 import { fullMask } from './classes.js';
+import { readAt } from './read-order.js';
 import { assignedMaskAt, maskAfter } from './assigned.js';
 import type { Changes } from './changes.js';
 import type { Reading } from './held.js';
@@ -114,7 +115,10 @@ export function tagMaskAt(
   const narrow = (to: number | undefined): void => {
     if (to !== undefined && (mask & to) !== 0) mask &= to;
   };
-  const writes = (regions: readonly Node[]): boolean => writesKey(regions, key) || changes(regions);
+  const read = readAt(node, reading.members);
+  const changed: Changes = (regions) => changes(regions, read);
+  const writes = (regions: readonly Node[]): boolean =>
+    writesKey(regions, key, undefined, read) || changed(regions);
   const guard = (
     cond: Expression,
     side: 't' | 'f',
@@ -123,8 +127,8 @@ export function tagMaskAt(
   ): void => {
     const facts = conditionFacts(cond, key, reading, changes);
     if (facts === undefined || writes(regions)) return;
-    if (otherArm === undefined || !changes([otherArm])) narrow(facts[side]);
-    else narrow(maskAfter(otherArm, key, changes));
+    if (otherArm === undefined || !changed([otherArm])) narrow(facts[side]);
+    else narrow(maskAfter(otherArm, key, changed));
   };
   let child: Node = node;
   for (let at: Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
@@ -156,7 +160,7 @@ export function tagMaskAt(
     }
     if (declaresIn(at, root)) break;
   }
-  if (key === root) narrow(assignedMaskAt(node, root, changes));
+  if (key === root) narrow(assignedMaskAt(node, root, changed, read));
   return mask;
 }
 

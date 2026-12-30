@@ -79,8 +79,9 @@ function membersCalled(callee: PropertyAccessExpression): readonly Callee[] {
   const reader = new Reader(callee.getSourceFile());
   const reached = mayReach(callee.expression, callee.name.text, 'method', reader);
   const methods = reached.running.filter(isMethodDeclaration);
-  return methods.length > 0 && reached.isCertain
-    ? methods
+  const inFields = reached.fields.flatMap((f) => (f.initializer ? [f.initializer] : []));
+  return methods.length + inFields.length > 0 && reached.isCertain
+    ? [...methods, ...inFields.flatMap(functionsGivenBy)]
     : [...methods, ...heldInField(callee.name.text, callee.getSourceFile())];
 }
 
@@ -135,8 +136,8 @@ function nestedFunction(name: Identifier): FunctionDeclaration | undefined {
 function functionsReturnedBy(callee: Callee): readonly Callee[] {
   const { body } = callee;
   if (body === undefined) return [];
-  if (!isBlock(body)) return functionsGivenBy(body as Expression);
   return HELD.of(callee.getSourceFile(), callee, () => {
+    if (!isBlock(body)) return functionsGivenBy(body as Expression);
     const given: Callee[] = [];
     eachOwn(body, (n) => {
       if (isReturnStatement(n) && n.expression !== undefined)

@@ -6,9 +6,15 @@ import { emitGlslModule } from '../backends/glsl.js';
 import { emitModule } from '../backends/wgsl.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
-import { bodyHasEffectfulCall, fnWrites, writeFacts, type FnWrites } from './effects.js';
+import {
+  bodyHasEffectfulCall,
+  changesSomething,
+  fnWrites,
+  writeFacts,
+  type FnWrites,
+} from './effects.js';
 import { familyIndices, type IndexCounter } from './fresh-names.js';
-import { bodyCost, settledFn } from './inline-small-cost.js';
+import { bodyCost, settledFn, whatSettlingSees } from './inline-small-cost.js';
 import { inlineFacts } from './inline-small-facts.js';
 import {
   SMALL_BODY_COST,
@@ -76,7 +82,7 @@ function planFrom(
   if (isEntry(f) || f.opaque === true || f.kernel === true || f.ret.kind === 'void')
     return undefined;
   if (f.params.some((p) => p.mode === 'inout')) return undefined;
-  if ((writes.get(f.name)?.size ?? 0) > 0 || sensitive.has(f.name)) return undefined;
+  if (changesSomething(f.name, writes) || sensitive.has(f.name)) return undefined;
   if (bodyHasEffectfulCall(f.body, writes) || bodyHasRaw(f.body)) return undefined;
   if (!isStraightLine(f) || sitesOf(funcs, f.name) === 0 || sitesOf([f], f.name) > 0)
     return undefined;
@@ -243,7 +249,8 @@ describe('inlineSmall with facts kept per function object', () => {
     });
 
   it('gives fnWrites the same sets in the same order from kept facts', () => {
-    const listed = (w: FnWrites) => [...w].map(([name, set]) => [name, [...set]]);
+    const listed = (w: FnWrites) =>
+      [...w].map(([name, { outside, params }]) => [name, [...outside], [...params]]);
     const kept = new WeakMap<FuncDecl, ReturnType<typeof writeFacts>>();
     const factsOf = (f: FuncDecl) => {
       if (!kept.has(f)) kept.set(f, writeFacts(f));
@@ -410,6 +417,21 @@ function f(x: f32): f32 { const a = state; const b = g(x); return a + b; }${entr
     expect(settled).toEqual([pure, writing, pure].map((m) => settledFn(f, { ...m })));
     expect(settled[1]).not.toEqual(settled[0]);
     expect(settled[2]).toBe(settled[0]!);
+  });
+
+  it('has another key where a function that it calls logs', () => {
+    const seen = ['', 'console.log(x); '].map((log) =>
+      whatSettlingSees(
+        ['g'],
+        moduleOf(
+          `function g(x: f32): f32 { ${log}return x * 2; }${entry(
+            `return { color: vec4(g(uv.x), 0, 0, 1) };`,
+          )}`,
+        ),
+        new Set(),
+      ),
+    );
+    expect(seen[1]).not.toBe(seen[0]);
   });
 
   it('is settled again in another module that holds the same function objects', () => {

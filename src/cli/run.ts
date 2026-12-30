@@ -26,6 +26,8 @@ import {
   isShaderModulePath,
 } from '../compiler/ts/host-face.js';
 import { parseArgs } from './parse-args.js';
+import { refusedResultsCall, resultsFiles } from './results/call.js';
+import { results } from './results/results.js';
 
 /** What the command needs from its host. Paths are absolute, joined with `/`. */
 export interface CliHost {
@@ -105,8 +107,12 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr('typeshade: --driver belongs to typeshade explain.\n');
     return 2;
   }
-  if (args.against !== undefined && args.command !== 'explain') {
-    host.stderr('typeshade: --against belongs to typeshade explain.\n');
+  if (args.against !== undefined && args.command !== 'explain' && args.command !== 'results') {
+    host.stderr('typeshade: --against belongs to typeshade explain and typeshade results.\n');
+    return 2;
+  }
+  if (args.inputs !== undefined && args.command !== 'results') {
+    host.stderr('typeshade: --inputs belongs to typeshade results.\n');
     return 2;
   }
   if (args.command === 'init') {
@@ -149,14 +155,29 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       return 2;
     }
   }
-  if (!['check', 'explain', 'sync', 'migrate'].includes(args.command)) {
+  if (args.command === 'results') {
+    const refused = refusedResultsCall(args);
+    if (refused !== undefined) {
+      host.stderr(`typeshade results: ${refused}\n`);
+      return 2;
+    }
+  }
+  if (!['check', 'explain', 'results', 'sync', 'migrate'].includes(args.command)) {
     host.stderr(`typeshade: unknown command ${JSON.stringify(args.command)}.\n\n${USAGE}`);
     return 2;
   }
 
-  const earlier = args.against === undefined ? undefined : readEarlierReport(host, args.against);
+  const earlier =
+    args.against === undefined || args.command !== 'explain'
+      ? undefined
+      : readEarlierReport(host, args.against);
   if (typeof earlier === 'string') {
     host.stderr(`typeshade explain: --against: ${earlier}\n`);
+    return 2;
+  }
+  const request = args.command === 'results' ? resultsFiles(args, host) : {};
+  if (typeof request === 'string') {
+    host.stderr(`typeshade results: ${request}\n`);
     return 2;
   }
   const driver = args.driver === undefined ? undefined : openDriver(host, host.system);
@@ -196,6 +217,12 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       typeshade: info.version,
       driver,
       earlier,
+    });
+  if (args.command === 'results')
+    return results(unique, host, {
+      format: args.format === 'json' ? 'json' : 'text',
+      typeshade: info.version,
+      ...request,
     });
   if (args.command === 'sync') return sync(unique, host, args.check);
   if (args.command === 'migrate') return migrate(unique, host, args.check);

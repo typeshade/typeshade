@@ -9,6 +9,12 @@ export type LoopRefusal =
   | { readonly rule: 'R1'; readonly why: 'while'; readonly at?: SourceSpan | undefined }
   | { readonly rule: 'R1'; readonly why: 'step'; readonly at?: SourceSpan | undefined }
   | { readonly rule: 'R2'; readonly why: 'return' | 'break'; readonly at?: SourceSpan | undefined }
+  | {
+      readonly rule: 'R2';
+      readonly why: 'search';
+      readonly method: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `name` is written and read by another iteration. */
   | {
       readonly rule: 'R3';

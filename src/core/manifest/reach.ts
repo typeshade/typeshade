@@ -2,7 +2,7 @@ import { wgslBackend } from '../backends/wgsl.js';
 import { loweredWithPlugins } from '../emit.js';
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { fnReads, fnWrites } from '../passes/effects.js';
+import { fnEffectsOf, fnReads, fnWrites } from '../passes/effects.js';
 
 export function calleesOf(f: FuncDecl, declared: ReadonlySet<string>): Set<string> {
   const out = new Set<string>();
@@ -46,7 +46,7 @@ export function reachOf(m: ModuleDecl): (root: string) => BindingReach {
     const written = new Set<string>();
     for (const g of closureOf(root, callees)) {
       for (const n of reads.get(g) ?? []) touched.add(n);
-      for (const n of writes.get(g) ?? []) {
+      for (const n of fnEffectsOf(g, writes).outside) {
         touched.add(n);
         written.add(n);
       }
