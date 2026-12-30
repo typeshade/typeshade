@@ -31,6 +31,8 @@ export interface Child {
   readonly live?: boolean;
   readonly keptObject?: boolean;
   readonly givenBack?: OnePlace;
+  readonly heldUntil?: Expr | 'the call';
+  readonly isLiveUnless?: Expr;
 }
 
 export const isTheSameLater = (e: Expr): boolean =>
@@ -124,7 +126,7 @@ const rootOf = (e: Expr): string | undefined =>
       ? e.name
       : undefined;
 
-function isOfTheCaller(object: Expr, fn: Fn): boolean {
+export function isOfTheCaller(object: Expr, fn: Fn): boolean {
   const root = rootOf(object);
   const params = new Set(fn.self.params.map((p) => p.name));
   return fn.self.body.some(
@@ -137,7 +139,7 @@ function isOfTheCaller(object: Expr, fn: Fn): boolean {
   );
 }
 
-function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
+export function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
   const callee = fn.byName.get(call.fn);
   if (callee?.ret === undefined || !isReference(callee.ret)) return false;
   const { name } = callee.params[i]!;
@@ -180,6 +182,12 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
 const heldIn = (e: Expr): Expr =>
   e.op === 'construct' && optionalInner(e.type) !== undefined ? heldIn(e.args[0]!) : e;
 
+export function settledForm(expr: Expr, run: readonly Expr[], fn: Fn): Child | undefined {
+  if (objectsIn(expr, fn, true).settled) return { expr, place: true };
+  const givenBack = onePlaceGivenBy(expr, fn, (step) => isSteadyStep(step, [expr, ...run], fn));
+  return givenBack && { expr, givenBack };
+}
+
 export function objectBefore(
   expr: Expr,
   later: readonly Expr[],
@@ -196,12 +204,15 @@ export function objectBefore(
   }
   const { places, settled, fromCall } = objectsIn(expr, fn, runs);
   const waiting = runs ? waitingStatements(fn) : new Map();
-  const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
+  const ownFates = settled ? [] : places.map((o) => fn.objects.fateOf(o, [expr], fn.self, waiting));
+  const fates = runs
+    ? places.map((o, i) =>
+        ownFates[i] === 'surely replaced' ? 'kept' : fn.objects.fateOf(o, later, fn.self, waiting),
+      )
+    : [];
   const written = fates.some((fate) => fate.startsWith('changed'));
   const replaced = fates.some((fate) => fate.endsWith('replaced'));
-  const isLeft =
-    !settled &&
-    places.some((o) => fn.objects.fateOf(o, [expr], fn.self, waiting).endsWith('replaced'));
+  const isLeft = ownFates.some((fate) => fate.endsWith('replaced'));
   const run = [expr, ...later];
   const givenBack =
     written && !replaced && !settled && !isLeft
@@ -214,12 +225,13 @@ export function objectBefore(
   return { expr, place: settled && !replaced };
 }
 
-export function argumentsOf(call: Call, fn: Fn): Child[] {
-  return call.args.map((expr, i) => {
-    const later = call.args.slice(i + 1);
-    if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
-    if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
-    if (!fn.byName.has(call.fn)) return { expr };
-    return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
-  });
+export function argumentAt(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
+  const expr = call.args[i]!;
+  if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
+  if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
+  if (!fn.byName.has(call.fn)) return { expr };
+  return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
 }
+
+export const partBefore = (call: Call, part: Expr, later: readonly Expr[], fn: Fn): Child =>
+  objectBefore(part, later, fn, (reason) => refuseLostObject(call, fn, reason));

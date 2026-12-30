@@ -158,3 +158,43 @@ describe('an object beside the defaults of a call', () => {
     takesAsTypeScript(source, 't', [3], want);
   });
 });
+
+describe('the defaults of a call that passes an object', () => {
+  const MODEL = `"use typeshade";
+interface N { x: f32; y: f32; }
+let gn: N = { x: 1., y: 2. };
+let g: f32 = 0.;
+function mm(k: f32): f32 | undefined { return k > 0. ? k : undefined; }
+function sg(v: f32): f32 { g = g * 10. + v; return g; }
+function wn(v: f32): f32 { gn.x = gn.x + v; return v; }
+function rp(v: f32): f32 { gn = { x: v, y: v }; return v; }
+function same(o: N): N { return o; }
+function pick(k: f32, a: N, b: N): N { return k > 0. ? a : b; }
+function rw(o: N, a: f32 = g, b: f32 = 1.): f32 { return o.x + a * 10. + b * 100.; }
+function wr(a: f32 = wn(3.), o: N, b: f32 = rp(7.)): f32 { return o.x + a * 10. + b * 100.; }
+function rn(a: f32 = rp(7.), b: f32 = wn(3.), o: N): f32 { return o.x + a * 10. + b * 100.; }
+class M { k: f32 = 2.; m(a: f32 = g, b: f32 = 1.): f32 { return this.k + a * 10. + b * 100.; } }
+`;
+  it.each([
+    ['are read after a later argument', 'return rw(gn, o, sg(2.));', 221, 211],
+    ['are read after it beside undefined', 'return rw(gn, undefined, sg(2.));', 221, 221],
+    ['are read after it in a method', 'return new M().m(o, sg(2.));', 222, 212],
+    ['write the object, then replace it', 'return wr(o, gn, o);', 734, 111],
+    ['do so for an object that a call gives back', 'return wr(o, same(gn), o);', 734, 111],
+    ['do so for a chosen object', 'return wr(o, x > 0. ? gn : t, o);', 734, 111],
+    ['do so where a function chooses it', 'return wr(o, pick(1., gn, t), o);', 734, 111],
+    ['do so beside undefined', 'return wr(undefined, gn, undefined);', 734, 734],
+    ['replace the object, then write the new one', 'return rn(o, u, gn);', 371, 314],
+    ['do so where a function chooses it', 'return rn(o, u, pick(1., gn, t));', 371, 314],
+    ['do so for an object that a call gives back', 'return rn(o, u, same(gn));', 371, 314],
+  ] as const)('%s', (_, body, absent, present) => {
+    const source = `${MODEL}export function t(x: f32): f32 { gn = { x: 1., y: 2. }; g = 0.; const t: N = { x: 50., y: 60. }; const o = mm(x - 5.); const u = mm(-1.); ${body} }\n`;
+    for (const [x, want] of [
+      [3, absent],
+      [6, present],
+    ] as const) {
+      expect(typescriptValue(source, 't', [x])).toBe(want);
+      takesAsTypeScript(source, 't', [x], want);
+    }
+  });
+});

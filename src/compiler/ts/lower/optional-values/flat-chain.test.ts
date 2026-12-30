@@ -252,14 +252,9 @@ describe('a default of a union parameter', () => {
       'an object union, mirrored',
       'const o = mE(x).o; return h(o, cnt); } function h(n: C | D | undefined = mkc(8.), q: f32 = 0.): f32 { return so(n) + q;',
     ],
-  ])('is refused where it would run early: %s', (_, body) => {
-    const halves = bothHalves(`${DEFAULTED}export function f(x: f32): f32 { ${body} }\n`);
-    const early = expect.stringMatching(
-      /^typeshade TS8099: .*would be read before that argument runs/,
-    );
-    expect(halves.compiler).toEqual([early]);
-    expect(halves.editor).toEqual([early]);
-  });
+  ])('runs after the later arguments of a call that takes an object: %s', (_, body) =>
+    runsAsWritten(body),
+  );
 });
 
 describe('a later argument that the default cannot change', () => {
@@ -295,16 +290,11 @@ describe('a later argument that the default cannot change', () => {
   it.each([
     ['a getter that writes a module variable', 'cnt'],
     ['a getter that calls a function that writes', 'bump(1.)'],
-  ])('is not %s', (_, write) => {
+  ])('runs before the default where it is %s', (_, write) => {
     const getter = write === 'cnt' ? G : G.replace('cnt += 1.;', 'bump(1.);');
-    const halves = bothHalves(
-      `${DEFAULTED}${getter}\nfunction p(c: C, n: f32 | bool = cnt, k: f32 = 1.): f32 { return num(n) + 100. * k; }\nexport function f(x: f32): f32 { const g = new G(); const r = mE(x).r; return p(new C(), r, g.gz); }\n`,
+    runsAsWritten(
+      `const g = new G(); const r = mE(x).r; return p(new C(), r, g.gz); }\n${getter}\nfunction p(c: C, n: f32 | bool = cnt, k: f32 = 1.): f32 { return num(n) + 100. * k;`,
     );
-    const early = expect.stringMatching(
-      /^typeshade TS8099: .*would be read before that argument runs/,
-    );
-    expect(halves.compiler).toEqual([early]);
-    expect(halves.editor).toEqual([early]);
   });
 });
 
@@ -349,13 +339,10 @@ describe('what a later argument changes is asked of the lowered program', () => 
     for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
   });
 
-  const early = expect.stringMatching(
-    /^typeshade TS8099: .*would be read before that argument runs/,
-  );
-  const refuses = (source: string): void => {
-    const halves = bothHalves(source);
-    expect(halves.compiler).toEqual([early]);
-    expect(halves.editor).toEqual([early]);
+  const agrees = (source: string): void => {
+    bothTake(source);
+    const f = compileModule(compile(source).module!).fns['f']!;
+    for (const x of [0.5, 2]) expect(f(x)).toBe(typescriptValue(source, 'f', [x]) as number);
   };
 
   it.each([
@@ -370,20 +357,20 @@ describe('what a later argument changes is asked of the lowered program', () => 
       G('const t = new T();', 'class T { a: f32 = 0.; constructor() { cnt += 1.; } }'),
     ],
     ['a module function constant', G('tick();', 'const tick = (): void => { cnt += 1.; };')],
-  ])('refuses a getter that writes through %s', (_, getter) => {
-    for (const body of [value, literal]) refuses(sourceOf(take(getter), body));
+  ])('runs a getter first that writes through %s', (_, getter) => {
+    for (const body of [value, literal]) agrees(sourceOf(take(getter), body));
   });
 
-  it('refuses a getter that writes the list of the default through another name', () => {
+  it('runs a getter first that writes the list of the default through another name', () => {
     const getter = take(G('const a = arr; a[0] += 1.;'), 'arr[0]');
-    for (const body of [value, literal]) refuses(sourceOf(getter, body));
+    for (const body of [value, literal]) agrees(sourceOf(getter, body));
   });
 
   it.each([
     ['a module variable', 'return s(new C2(), undefined, cnt);'],
     ['a call of a function', 'return s(new C2(), undefined, pure(cnt));'],
-  ])('refuses a default that writes before %s is read', (_, body) => {
-    refuses(sourceOf(take(G(''), 'bump(5.)'), body));
+  ])('runs a default that writes after %s is read', (_, body) => {
+    agrees(sourceOf(take(G(''), 'bump(5.)'), body));
   });
 
   it.each([
@@ -410,13 +397,10 @@ describe('a module object as a later argument', () => {
     expect(f(1)).toBe(typescriptValue(source('wr'), 'f', [1]) as number);
   });
 
-  it('is refused where the default replaces it', () => {
-    const halves = bothHalves(source('rep'));
-    const early = expect.stringMatching(
-      /^typeshade TS8099: .*would be read before that argument runs/,
-    );
-    expect(halves.compiler).toEqual([early]);
-    expect(halves.editor).toEqual([early]);
+  it('is the object from before where the default replaces it', () => {
+    bothTake(source('rep'));
+    const f = compileModule(compile(source('rep')).module!).fns['f']!;
+    expect(f(1)).toBe(typescriptValue(source('rep'), 'f', [1]) as number);
   });
 });
 

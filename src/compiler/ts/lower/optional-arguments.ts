@@ -38,11 +38,9 @@ import { readsOnce } from './optional-values/operands.js';
 import { absentTagOf, unionAbsence, unionMembers, unionT, isUnion } from '../union/registry.js';
 import { tagsLeft } from '../union/read.js';
 import { underAssertions } from '../narrowing/absent-sources.js';
-import { isPlainValue } from '../sequence/late-defaults.js';
 import { definedPart } from '../union/widen.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
-import { holdsOp, refuseEarlyRead } from './early-default.js';
 import {
   absentRefusalOf,
   declaresParamDefault,
@@ -149,16 +147,17 @@ export interface Filling {
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
-const CALL_OPS: ReadonlySet<Expr['op']> = new Set(['call']);
+function holdsACall(x: Expr): boolean {
+  let found = false;
+  eachExpr(x, (e) => {
+    if (e.op === 'call') found = true;
+  });
+  return found;
+}
 
 function refuse(at: Filling, message: string): null {
   pushDiag(at.diagnostics, at.sourceFile, at.arg, message, TS_CODES.UNSUPPORTED);
   return null;
-}
-
-function staysInItsPlace(at: Filling): boolean {
-  const { params } = at.decl;
-  return isUnion(params[at.index]!.type) && !params.every((p) => isPlainValue(p.type));
 }
 
 export function writtenDefault(
@@ -170,7 +169,6 @@ export function writtenDefault(
   if (absentLiteral(at.arg) !== 1 || !takesDefault(at.decl, at.index)) return undefined;
   const filled = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (filled === undefined) return undefined;
-  refuseEarlyRead(at, filled);
   if (owner !== undefined) noteFilled(filled, owner, node);
   return forNoArgument(defaultInScope(at.decl, at.index, at.scope)!);
 }
@@ -195,14 +193,12 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
   });
   const read = defaultInScope(at.decl, at.index, at.scope)!;
   const isName = isIdentifier(at.arg) || value.op === 'param';
-  const isOrderedLater = union === undefined ? isName : !staysInItsPlace(at);
-  if (!isOrderedLater) refuseEarlyRead(at, fallback);
   if (isName || readsOnce(value)) return afterTheArguments(picked(value, read));
   if (union !== undefined && at.scope.canHoist()) {
     const held = at.scope.hoistTemp('_opt', value, at.arg);
     return afterTheArguments(picked(held, read));
   }
-  if (holdsOp(fallback, CALL_OPS)) {
+  if (holdsACall(fallback)) {
     const written = at.arg.getText(at.sourceFile);
     return refuse(
       at,
