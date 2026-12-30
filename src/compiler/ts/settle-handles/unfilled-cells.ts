@@ -14,7 +14,8 @@ export function unfilledCells(m: ModuleDecl): ReadonlySet<string> {
   const cells = (m.vars ?? []).filter((v) => holdsHandle(v.type, holders)).map((v) => v.name);
   const unfilled = new Set(cells);
   const visit = (s: Stmt): void => {
-    if (s.s === 'assign' && s.target.op === 'index') unfilled.delete(rootNameOf(s.target) ?? '');
+    if (s.s === 'assign' && holdsHandle(s.target.type, holders))
+      unfilled.delete(rootNameOf(s.target) ?? '');
     eachStmtExpr(s, () => undefined, visit);
   };
   for (const f of m.funcs) f.body.forEach(visit);

@@ -2,10 +2,14 @@ import type { Expr, FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import { freeName, namesIn } from '../function-values/cells/index-names.js';
-import { MANY, type HandleName, type Root } from '../lower/canonical-handles/flow.js';
+import {
+  MANY,
+  type HandleName,
+  type ModuleHolder,
+  type Root,
+} from '../lower/canonical-handles/flow.js';
 import type { Steps } from '../lower/canonical-handles/parts.js';
 import { type Argument, HandleRoots } from '../lower/canonical-handles/resolve.js';
-import type { ModuleHolder } from '../lower/canonical-handles/flow.js';
 import type { ModuleHolders } from './module-holders.js';
 import type { ValueTypes } from './value-types.js';
 

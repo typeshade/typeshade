@@ -93,6 +93,31 @@ describe('the object is written after the function value captures it', () => {
   });
 });
 
+describe('a list that holds the object is written, beside another function value of its type', () => {
+  const LIST = 'const l = [new V(tex, 1.)]; const o = new F((x: f32): f32 => l[0].go(x));';
+  it.each([
+    [
+      'that captures nothing',
+      `${LIST} const p = new F((x: f32): f32 => x * 100.); l[0].k = 4.; out[0] = o.f(2.); out[1] = p.f(2.);`,
+    ],
+    [
+      'that is chosen at run time',
+      'const l = [new V(tex, 1.)]; const g = (x: f32): f32 => l[0].go(x); const h = (x: f32): f32 => x; ' +
+        `${CHOSEN} l[0].k = 4.; out[0] = q(1.);`,
+    ],
+    [
+      'and the list is replaced',
+      `let l = [new V(tex, 1.)]; const o = new F((x: f32): f32 => l[0].go(x)); const p = new F((x: f32): f32 => x * 100.); l = [new V(tex, 3.)]; out[0] = o.f(3.); out[1] = p.f(1.);`,
+    ],
+    [
+      'that gives nothing',
+      `const l = [new V(tex, 1.)]; const o = new G((x: f32): void => { out[0] = l[0].go(x); }); const p = new G((x: f32): void => { out[1] = x; }); l[0].k = 4.; o.f(2.); p.f(3.);`,
+    ],
+  ])('%s', (_, body) => {
+    agrees(body, '\nclass G { constructor(readonly f: (x: f32) => void) {} }');
+  });
+});
+
 describe('a function that no entry reaches writes an object that a function value captures', () => {
   const WRITTEN =
     'const l = new V(tex2, 1.); const o = new F((x: f32): f32 => l.go(x)); l.k = 2.; out[1] = ap(o.f);';
