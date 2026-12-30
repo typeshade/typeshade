@@ -17,7 +17,7 @@ import { authoredParamName } from '../lower/authored-param-name.js';
 import { declarationOf } from '../lower/closures.js';
 import { defaultInScope } from '../lower/default-readers.js';
 import { isLiteralNode } from '../lower/hoist-order.js';
-import { mayBeUndefined } from '../lower/optional-arguments.js';
+import { mayBeAbsent, mayBeUndefined } from '../lower/optional-arguments.js';
 import { defaultNodeOf } from '../lower/param-defaults.js';
 import { skipParens } from '../narrowing/paths.js';
 import {
@@ -31,7 +31,12 @@ import {
   presentOf,
   valueOf,
 } from '../optional.js';
-import { defaultReplacesUndefined, isHeld, takesUndefined } from '../lower/undefined-argument.js';
+import {
+  defaultReplacesUndefined,
+  isHeld,
+  takesNull,
+  takesUndefined,
+} from '../lower/undefined-argument.js';
 import { absentUnion } from '../union/coerce.js';
 import { absentTagOf, isUnion } from '../union/registry.js';
 
@@ -143,6 +148,19 @@ export function takingAbsent(p: FuncDecl['params'][number]): FuncDecl['params'][
   return optionalAbsence(p.type) === 2 ? { ...p, type: optionalT(inner, 3) } : p;
 }
 
+function mayPass(
+  kind: 'undefined' | 'null',
+  node: Node,
+  i: number,
+  scope: LoweringScope,
+  sourceFile: SourceFile,
+): boolean {
+  const written = isCallExpression(node) ? node.arguments : undefined;
+  if (written?.some(isSpreadElement) === true) return true;
+  const argument = written?.[i - 1];
+  return argument !== undefined && mayBeAbsent(argument, sourceFile, scope, kind);
+}
+
 export function givenOrDefault(
   target: FuncDecl,
   i: number,
@@ -158,6 +176,9 @@ export function givenOrDefault(
   const isSame = typeKey(want) === typeKey(given.type);
   if (isSame && !defaultReplacesUndefined(target, i)) return argument;
   const inner = optionalInner(given.type);
+  const passesNull = takesNull(given.type) || (inner !== undefined && takesNull(inner));
+  if (passesNull && !takesNull(want) && mayPass('null', node, i, scope, sourceFile))
+    return { unlike: takesAnother(target.params[i]!) };
   const params = [{ name: 'given', type: given.type }];
   const left = defaultInScope(target, i, scope, params);
   const keeps = isOptional(want) || takesUndefined(want);
@@ -181,7 +202,8 @@ export function givenOrDefault(
     return there;
   }
   const absent = absentValues(want, scope);
-  const fallback = left ?? absent.undefined ?? (needs === undefined ? undefined : absent.null);
+  const isNullOnly = needs !== undefined && !mayPass('undefined', node, i, scope, sourceFile);
+  const fallback = left ?? absent.undefined ?? (isNullOnly ? absent.null : undefined);
   if (fallback === undefined) return { unlike: ANOTHER_DEFAULT };
   const arms: { cond: Expr; body: Stmt[] }[] = [
     { cond: isHeld(inner, held), body: [{ s: 'return', expr: there }] },

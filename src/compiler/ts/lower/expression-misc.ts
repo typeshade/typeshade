@@ -53,7 +53,7 @@ import {
   noteFilled,
   optionalForDefault,
   reachesDefault,
-  refusesDefaultedPlace,
+  referenceForDefault,
   type Filling,
   refusesAbsent,
   upcastArgument,
@@ -195,8 +195,8 @@ export function lowerUserCall(
       const at = leading.length + i;
       const param = decl.params[at];
       if (param?.mode === 'inout') {
-        const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
-        if (!place || refusesDefaultedPlace(filling(arg, at))) return undefined;
+        const place = referenceForDefault(filling(arg, at), param);
+        if (!place) return undefined;
         args.push(place);
         continue;
       }

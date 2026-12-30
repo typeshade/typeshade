@@ -2,6 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
+import { standsForNoArgument } from './moved.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { unionMembers } from '../union/registry.js';
 import { optionalInner } from '../optional.js';
@@ -206,9 +207,14 @@ export function objectBefore(
   return { expr, place: settled && !replaced };
 }
 
+const isOwnObject = (e: Expr): boolean =>
+  standsForNoArgument(e) && (e.op === 'construct' || e.op === 'call');
+
 export function argumentsOf(call: Call, fn: Fn): Child[] {
   return call.args.map((expr, i) => {
     const later = call.args.slice(i + 1);
+    const isInout = fn.byName.get(call.fn)?.params[i]?.mode === 'inout';
+    if (isInout && isOwnObject(expr)) return { expr, keptObject: true };
     if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn)) return { expr };

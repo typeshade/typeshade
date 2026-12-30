@@ -1,6 +1,6 @@
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { mapChildren } from '../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { optionalInner } from '../optional.js';
 import { unionMembers } from '../union/registry.js';
 import type { Child } from './arguments.js';
@@ -44,13 +44,43 @@ export function isPlainValue(t: ShaderType): boolean {
   return (unionMembers(held) ?? [held]).every((m) => PLAIN.has(m.kind));
 }
 
-export const hasLateDefault = (children: readonly Child[]): boolean =>
-  children.every(({ expr }) => isPlainValue(expr.type)) &&
+function objectsRead(e: Expr, fn: Fn): ReadonlySet<string> {
+  const names = new Set<string>();
+  const seen = new Set<FuncDecl>();
+  const inExpr = (x: Expr, own: ReadonlySet<string>): void =>
+    eachExpr(x, (c) => {
+      const isStored = (c.op === 'varref' || c.op === 'param') && !isPlainValue(c.type);
+      if (isStored && !own.has(c.name)) names.add(c.name);
+      const callee = c.op === 'call' ? (c.declRef ?? fn.byName.get(c.fn)) : undefined;
+      if (callee === undefined || seen.has(callee)) return;
+      seen.add(callee);
+      const made = new Set<string>();
+      const inStmt = (s: Stmt): void => {
+        if (s.s === 'var' || s.s === 'let') made.add(s.name);
+        eachStmtExpr(s, (inner) => inExpr(inner, made), inStmt);
+      };
+      callee.body.forEach(inStmt);
+    });
+  inExpr(e, new Set());
+  return names;
+}
+
+const isUntouched = (children: readonly Child[], fn: Fn): boolean => {
+  const written = writtenByDefaults(children, fn);
+  return children.every(
+    ({ expr }) =>
+      isPlainValue(expr.type) ||
+      standsForNoArgument(expr) ||
+      [...objectsRead(expr, fn)].every((name) => !written.has(name)),
+  );
+};
+
+export const hasLateDefault = (children: readonly Child[], fn: Fn): boolean =>
   children.some(({ expr }, i) => {
     const next = children[i + 1]?.expr;
     if (!standsForNoArgument(expr)) return lateOf(expr) !== undefined;
     return next !== undefined && !standsForNoArgument(next);
-  });
+  }) && isUntouched(children, fn);
 
 export const givenOf = (children: readonly Child[]): Child[] =>
   children.flatMap((c) =>

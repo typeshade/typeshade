@@ -49,7 +49,7 @@ const seqObject = (e: Expr, out: Stmt[], fn: Fn): Expr =>
   readsAnOldObject(e, fn) ? seqExpr(e, out, false, fn) : seqPlace(e, out, fn, NONE);
 
 function seqArguments(children: readonly Child[], out: Stmt[], fn: Fn): Expr[] {
-  if (!hasLateDefault(children)) return seqList(children, out, fn);
+  if (!hasLateDefault(children, fn)) return seqList(children, out, fn);
   const taken = seqList(givenOf(children), out, fn, writtenByDefaults(children, fn));
   return seqList(withDefaults(children, taken), out, fn);
 }

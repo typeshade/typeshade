@@ -152,6 +152,15 @@ describe('a method picked by the object takes its own default for undefined (#35
     gives(program(declared('a: f32 | undefined = 5.'), '', value(call)), same === 202 ? 202 : 505);
   });
 
+  it('returns the whole optional from the chosen default', () => {
+    const source = program(
+      declared('a: f32 | undefined = 1.'),
+      declared('a: f32 | undefined = 7.'),
+      value('m(p)'),
+    );
+    expect(bothTake(source).result.wgsl).not.toContain('(*given).value');
+  });
+
   it('with a flat union', () => {
     const body = 'return a === undefined ? 9. : typeof a === "number" ? a : 8.;';
     const source = program(

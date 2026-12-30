@@ -8,6 +8,9 @@ import { defaultNodeOf } from './param-defaults.js';
 export const takesUndefined = (type: ShaderType): boolean =>
   ((optionalAbsence(type) ?? 0) & 1) !== 0 || absentTagOf(type, 'undefined') !== undefined;
 
+export const takesNull = (type: ShaderType): boolean =>
+  ((optionalAbsence(type) ?? 0) & 2) !== 0 || absentTagOf(type, 'null') !== undefined;
+
 export function defaultReplacesUndefined(decl: FuncDecl, index: number): boolean {
   const type = decl.params[index]?.type;
   const node = defaultNodeOf(decl, index);

@@ -2178,7 +2178,12 @@ vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
 A call that writes `undefined`, or passes an optional value that is absent, for a parameter with a
-default takes the default, as TypeScript does, and the argument is evaluated once.
+default takes the default, as TypeScript does, and the argument is evaluated once. Some calls cannot
+be given the default yet, and are `TS8099`: one whose possibly absent argument is a place that the
+function writes, so declare the parameter without the default and give the absent case an object
+inside the function; one through a base class that passes `null` to a method that takes no `null`, or
+`undefined` to one that takes only `null`; and one where the default would be read before a later
+argument that changes it, in a loop's test or beside an object that the default writes.
 
 A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
 function and a constructor. It is lowered
@@ -2188,8 +2193,9 @@ declared later or one with a default of its own. An integer default takes its pa
 the way a written argument does, so `b: i32 = 3` emits `3` and not `3.0`.
 
 A default of a local function is lowered in the module's scope too. It cannot read a local of the
-enclosing function or another local function yet (not supported yet). The function compiles where every
-call passes that argument. A call that omits it is refused once, at the default, with `TS8099`: `The
+enclosing function or another local function yet (not supported yet). A call that passes a value
+of a type with no `undefined` compiles. A call that passes a value that may be `undefined` is `TS8099`.
+A call that omits it is refused once, at the default, with `TS8099`: `The
 default for "b" of "f" is "k", and a default of a local function is read in the module's scope, where it
 cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
 omits "b".`

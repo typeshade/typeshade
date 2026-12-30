@@ -79,24 +79,40 @@ function bareObject(body: readonly Stmt[]): string | undefined {
 
 const ANY_OBJECT = '';
 
+function objectsMadeIn(callee: FuncDecl): ReadonlySet<string> {
+  const names = new Set<string>();
+  const inStmt = (s: Stmt): void => {
+    if (s.s === 'var' && !isPlainValue(s.type)) names.add(s.name);
+    if (s.s === 'let' && !isPlainValue(s.expr.type)) names.add(s.name);
+    eachStmtExpr(s, () => undefined, inStmt);
+  };
+  callee.body.forEach(inStmt);
+  return names;
+}
+
 function placesOf(e: Expr, funcs: readonly FuncDecl[]): ReadonlySet<string> {
   const places = new Set<string>();
   const seen = new Set<FuncDecl>();
-  const inExpr = (x: Expr): void =>
+  const inExpr = (x: Expr, own: ReadonlySet<string>): void =>
     eachExpr(x, (c) => {
-      if (c.op === 'varref' || c.op === 'param')
+      if ((c.op === 'varref' || c.op === 'param') && !own.has(c.name))
         places.add(isPlainValue(c.type) ? c.name : ANY_OBJECT);
       if (c.op !== 'call') return;
       const callee = c.declRef ?? funcs.find((f) => f.name === c.fn);
       if (callee === undefined || seen.has(callee)) return;
       seen.add(callee);
-      for (const s of callee.body) inStmt(s);
+      const made = objectsMadeIn(callee);
+      for (const s of callee.body) inStmt(s, made);
     });
-  const inStmt = (s: Stmt): void => {
-    if (s.s === 'assign') inExpr(s.target);
-    eachStmtExpr(s, inExpr, inStmt);
+  const inStmt = (s: Stmt, own: ReadonlySet<string>): void => {
+    if (s.s === 'assign') inExpr(s.target, own);
+    eachStmtExpr(
+      s,
+      (x) => inExpr(x, own),
+      (inner) => inStmt(inner, own),
+    );
   };
-  inExpr(e);
+  inExpr(e, new Set());
   return places;
 }
 

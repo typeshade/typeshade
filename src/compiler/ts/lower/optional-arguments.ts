@@ -41,9 +41,15 @@ import { isPlainValue } from '../sequence/late-defaults.js';
 import { definedPart } from '../union/widen.js';
 import { pushDiag } from './push-diag.js';
 import { authoredParamName } from './authored-param-name.js';
+import { lowerReferenceArgument } from './references.js';
 import { defaultInScope } from './default-readers.js';
 import { holdsOp, refuseEarlyRead } from './early-default.js';
-import { defaultReplacesUndefined, isHeld, isNotUndefined } from './undefined-argument.js';
+import {
+  defaultReplacesUndefined,
+  isHeld,
+  isNotUndefined,
+  takesUndefined,
+} from './undefined-argument.js';
 import {
   absentRefusalOf,
   declaresParamDefault,
@@ -91,25 +97,35 @@ function peekedType(
   return scope.withHoisting(true, () => peek(arg, sourceFile, scope))?.type;
 }
 
-export function mayBeUndefined(
+export function mayBeAbsent(
   arg: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
+  kind: 'undefined' | 'null',
 ): boolean {
   const written = underAssertions(arg);
+  const bit = kind === 'undefined' ? 1 : 2;
   const literal = absentLiteral(written);
-  if (literal !== undefined) return literal === 1;
+  if (literal !== undefined) return literal === bit;
   if (isConditionalExpression(written))
     return (
-      mayBeUndefined(written.whenTrue, sourceFile, scope) ||
-      mayBeUndefined(written.whenFalse, sourceFile, scope)
+      mayBeAbsent(written.whenTrue, sourceFile, scope, kind) ||
+      mayBeAbsent(written.whenFalse, sourceFile, scope, kind)
     );
-  const own = peekedType(written, sourceFile, scope);
+  const own =
+    peekedType(written, sourceFile, scope) ??
+    (isIdentifier(written) ? scope.resolve(written.text)?.type : undefined);
   if (own === undefined) return true;
-  if (!isUnion(own)) return ((optionalAbsence(own) ?? 0) & 1) !== 0;
-  const tag = absentTagOf(own, 'undefined');
+  if (!isUnion(own)) return ((optionalAbsence(own) ?? 0) & bit) !== 0;
+  const tag = absentTagOf(own, kind);
   return tag !== undefined && ((tagsLeft(own, written, scope) ?? ~0) & (1 << tag)) !== 0;
 }
+
+export const mayBeUndefined = (
+  arg: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean => mayBeAbsent(arg, sourceFile, scope, 'undefined');
 
 export function optionalForDefault(
   arg: Expression,
@@ -137,11 +153,7 @@ export const reachesDefault = (value: Expr, at: Filling): boolean => {
   if (!takesDefault(at.decl, at.index)) return false;
   const want = at.decl.params[at.index]!.type;
   if (isOptional(want))
-    return (
-      typeKey(value.type) === typeKey(want) &&
-      knownPresence(value) !== true &&
-      mayBeUndefined(at.arg, at.sourceFile, at.scope)
-    );
+    return typeKey(value.type) === typeKey(want) && mayBeUndefined(at.arg, at.sourceFile, at.scope);
   const inner = optionalInner(value.type);
   return inner === undefined
     ? definedPart(value.type, want, at.arg, at.scope) !== undefined &&
@@ -196,27 +208,39 @@ export function noteFilled(filled: Expr, owner: FuncDecl, node: Node): void {
 function refuseUnreadDefault(at: Filling): null | undefined {
   const node = unsupportedDefaultOf(at.decl, at.index);
   if (node === undefined) return undefined;
-  const written = at.arg.getText(at.sourceFile);
-  const read = node.getText(at.sourceFile);
   return refuse(
     at,
-    `"${written}" may be undefined, and the default of "${authoredParamName(at.decl.params[at.index]!)}" of ` +
-      `"${at.shown}" reads a local of the enclosing function, which a default of a local function ` +
-      `cannot do yet. Write "${written} ?? ${read}".`,
+    `"${at.arg.getText(at.sourceFile)}" may be undefined, and the default of ` +
+      `"${authoredParamName(at.decl.params[at.index]!)}" of "${at.shown}" reads a local of the ` +
+      'enclosing function, which a default of a local function cannot do yet. Pass a value that ' +
+      'is never undefined: choose it into a "let" before the call.',
   );
 }
 
-export function refusesDefaultedPlace(at: Filling): boolean {
+export function referenceForDefault(
+  at: Filling,
+  param: FuncDecl['params'][number],
+): Expr | undefined {
+  if (absentLiteral(at.arg) === 1 && refusesDefaultedPlace(at)) return undefined;
+  const { arg, shown, sourceFile, scope, diagnostics } = at;
+  const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
+  return place === undefined || refusesDefaultedPlace(at) ? undefined : place;
+}
+
+function refusesDefaultedPlace(at: Filling): boolean {
   if (!isOptional(at.decl.params[at.index]!.type) || !takesDefault(at.decl, at.index)) return false;
   if (!mayBeUndefined(at.arg, at.sourceFile, at.scope)) return false;
   const written = at.arg.getText(at.sourceFile);
   const { type } = at.decl.params[at.index]!;
   const name = authoredParamName(at.decl.params[at.index]!);
-  const remedy = isIdentifier(at.arg)
-    ? `Test it first, "if (${written} !== undefined)", and call "${at.shown}" without it in the ` +
-      'other branch.'
-    : `Declare "${name}" as "${authorTypeText(optionalInner(type)!)}", without the default, and ` +
-      `test "${written}" before the call.`;
+  const isLast = at.later.length === 0;
+  const isLiteral = absentLiteral(underAssertions(at.arg)) === 1;
+  const remedy = !isLiteral
+    ? `Declare "${name}" as "${authorTypeText(type)}" without the default, and give the absent ` +
+      `case a new object inside "${at.shown}".`
+    : isLast
+      ? `Call "${at.shown}" without it.`
+      : 'Pass a new object that a "let" holds.';
   refuse(
     at,
     `"${written}" may be undefined, and "${at.shown}" writes the object of "${name}", which takes ` +
@@ -255,7 +279,8 @@ function chosenInside(value: Expr, at: Filling): Expr | undefined {
 export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefined {
   const want = at.decl.params[at.index]!.type;
   const fallback = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
-  if (fallback === undefined) return isOptional(want) ? refuseUnreadDefault(at) : undefined;
+  if (fallback === undefined)
+    return takesUndefined(want) || isOptional(want) ? refuseUnreadDefault(at) : undefined;
   const isKept = isOptional(want);
   const union = isKept ? undefined : definedPart(value.type, want, at.arg, at.scope);
   const picked = (v: Expr, d: Expr): Expr => ({
@@ -286,8 +311,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
         `is not a name. Take it in a const first, "const v = ${written};", and pass "v".`,
     );
   }
-  const operation = isKept ? 'default' : 'or';
-  return afterTheArguments(optionalHelper(operation, [value, read], ([v, d]) => picked(v!, d!)));
+  return afterTheArguments(optionalHelper('or', [value, read], ([v, d]) => picked(v!, d!)));
 }
 
 export function upcastArgument(
