@@ -29,6 +29,14 @@ it.each([
     `class W { r(v: f32): f32 { return v; } } class X { r(v: f32): f32 { g = new Q(); g.k = 50.; return v; } } function run<W extends X>(m: W, v: f32): f32 { return m.r(v); }`,
     'const s = g; run(new X(), 1.); return s.k;',
   ],
+  [
+    `class P { k: f32 = 1.; set = (v: f32): P => { this.k = v; return this; }; swap = (v: f32): P => { p = new P(); return this; }; } let p: P;`,
+    'p = new P(); p.set(1.).set(2.).set(3.); return p.k;',
+  ],
+  [
+    `class P { k: f32 = 1.; set = (v: f32): P => { this.k = v; return this; }; swap = (v: f32): P => { p = new P(); return this; }; } let p: P;`,
+    'p = new P(); const s = p; p.set(2.).set(3.).set(4.); return s.k * 10. + p.k;',
+  ],
 ])('gives what TypeScript gives with %s in %s', (declared, body) => {
   const source = program(declared, body);
   takesAsTypeScript(source, 'f', [1], typescriptValue(source, 'f', [1]));

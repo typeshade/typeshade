@@ -14,13 +14,11 @@ import type {
 } from 'typescript/ast';
 import {
   findAncestor,
-  isArrowFunction,
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
   isClassLikeDeclaration,
   isConstructorDeclaration,
-  isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
   isLiteralTypeNode,
@@ -49,8 +47,8 @@ import {
   type Owner,
 } from './class-lines.js';
 import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
-import { bare, namesATypeParameter } from './places.js';
-import { returnsThis } from '../class-names/method-shape.js';
+import { namesATypeParameter } from './places.js';
+import { functionHeldBy, returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
 import { membersNamed } from '../source-types/members.js';
@@ -105,9 +103,9 @@ export function memberType(x: Expression, reader: Reader): SourceType | undefine
     return types.length === 1 ? types[0] : undefined;
   }
   if (!isCallExpression(x) || !isPropertyAccessExpression(x.expression)) return undefined;
-  const [method, another] = membersRead(x.expression, reader);
-  if (method === undefined || another !== undefined || !isMethodDeclaration(method))
-    return undefined;
+  const [member, another] = membersRead(x.expression, reader);
+  const method = member === undefined || another !== undefined ? undefined : methodOf(member);
+  if (method === undefined) return undefined;
   if (method.type !== undefined && method.type.kind !== SyntaxKind.ThisType) return method.type;
   return returnsThis(method.body) ? reader.typeOf(x.expression.expression) : undefined;
 }
@@ -203,12 +201,13 @@ export const mayRun = (
   reader: Reader,
 ): readonly Running[] => mayReach(receiver, name, kind, reader).running;
 
-const isMadeAMethod = (m: Node): boolean => {
-  if (!isPropertyDeclaration(m) || m.type !== undefined || isStatic(m)) return false;
-  if (m.initializer === undefined) return false;
-  const held = bare(m.initializer);
-  return isArrowFunction(held) || isFunctionExpression(held);
-};
+function methodOf(m: Node): MethodDeclaration | ReturnType<typeof functionHeldBy> {
+  if (isMethodDeclaration(m)) return m;
+  const isFixed = isPropertyDeclaration(m) && m.type === undefined && !isStatic(m);
+  return isFixed ? functionHeldBy(m) : undefined;
+}
+
+const isMadeAMethod = (m: Node): boolean => isPropertyDeclaration(m) && methodOf(m) !== undefined;
 
 const isBodyless = (m: Node): boolean =>
   (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
