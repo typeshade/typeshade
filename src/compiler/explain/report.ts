@@ -67,6 +67,12 @@ export const DRIVER_SEVERAL_VERTICES =
 export const DRIVER_VERTEX_ALONE = `${DRIVER_NOT_YET}a @vertex entry with no @fragment entry in its file`;
 export const DRIVER_COMPUTE = `${DRIVER_NOT_YET}the WebGL2 pass program of a @compute entry`;
 
+export interface HostRecord {
+  readonly file: string;
+  readonly functions: readonly string[];
+  readonly values: readonly string[];
+}
+
 export type DriverRecord =
   | { readonly notReported: string }
   | {
@@ -74,6 +80,7 @@ export type DriverRecord =
       readonly browser: string | null;
       readonly renderer: string;
       readonly linkedWith: string;
+      readonly host?: HostRecord;
       readonly linkMilliseconds: number;
       readonly instructionSlots: number | null;
       readonly notReported?: string;

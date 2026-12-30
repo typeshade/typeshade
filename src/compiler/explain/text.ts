@@ -6,6 +6,7 @@ import {
   type DriverRecord,
   type EntryRecord,
   type FileRecord,
+  type HostRecord,
   type NotReported,
   type TargetRecord,
 } from './report.js';
@@ -52,6 +53,18 @@ function targetLine(title: string, t: TargetRecord): readonly string[] {
 
 const DRIVER_LABEL = 31;
 
+function hostFileLines(host: HostRecord | undefined): readonly string[] {
+  if (host === undefined) return [];
+  return (
+    [
+      ['functions', host.functions],
+      ['values', host.values],
+    ] as const
+  )
+    .filter(([, names]) => names.length > 0)
+    .map(([what, names]) => `    host ${what} from ${host.file}: ${names.join(', ')}`);
+}
+
 function driverRecordLines(record: DriverRecord): readonly string[] {
   if (!('linkMilliseconds' in record)) {
     const why = record.notReported;
@@ -65,6 +78,7 @@ function driverRecordLines(record: DriverRecord): readonly string[] {
   const where = `${record.browser ?? 'Edge'}, ${deviceOf(record.renderer)}, Direct3D 11`;
   return [
     `  driver compiler: FXC, linked with ${record.linkedWith}`,
+    ...hostFileLines(record.host),
     number('link time on this machine', seconds, where),
     record.instructionSlots === null
       ? `    ${'instruction slots'.padEnd(DRIVER_LABEL)}not read: ${record.notReported!}`

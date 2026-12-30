@@ -28,6 +28,8 @@ import {
 import { parseArgs } from './parse-args.js';
 import { refusedResultsCall, resultsFiles } from './results/call.js';
 import { results } from './results/results.js';
+import { refusedHostCall } from './host/call.js';
+import { openHost } from './host/host-file.js';
 
 /** What the command needs from its host. Paths are absolute, joined with `/`. */
 export interface CliHost {
@@ -69,6 +71,7 @@ function walk(
   host: CliHost,
   dir: string,
   out: string[],
+  skip: string | undefined,
   inherited: readonly IgnoreRule[] = inheritedRules(host, dir),
 ): void {
   const own = host.readFile(`${dir}/.gitignore`);
@@ -78,8 +81,13 @@ function walk(
     const kind = host.kind(path);
     if (kind === 'directory') {
       if (!SKIPPED_DIRECTORIES.has(name) && !isIgnored(rules, path, true))
-        walk(host, path, out, rules);
-    } else if (kind === 'file' && name.endsWith(SHADE_SUFFIX) && !isIgnored(rules, path, false))
+        walk(host, path, out, skip, rules);
+    } else if (
+      kind === 'file' &&
+      name.endsWith(SHADE_SUFFIX) &&
+      !isIgnored(rules, path, false) &&
+      (skip === undefined || (host.realPath(path) ?? path) !== skip)
+    )
       out.push(path);
   }
 }
@@ -109,6 +117,11 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   }
   if (args.against !== undefined && args.command !== 'explain' && args.command !== 'results') {
     host.stderr('typeshade: --against belongs to typeshade explain and typeshade results.\n');
+    return 2;
+  }
+  const refusedHost = refusedHostCall(args);
+  if (refusedHost !== undefined) {
+    host.stderr(`${refusedHost}\n`);
     return 2;
   }
   if (args.inputs !== undefined && args.command !== 'results') {
@@ -175,7 +188,8 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr(`typeshade explain: --against: ${earlier}\n`);
     return 2;
   }
-  const request = args.command === 'results' ? resultsFiles(args, host) : {};
+  const request: ReturnType<typeof resultsFiles> =
+    args.command === 'results' ? resultsFiles(args, host) : {};
   if (typeof request === 'string') {
     host.stderr(`typeshade results: ${request}\n`);
     return 2;
@@ -186,6 +200,14 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     return 2;
   }
 
+  const given = request.saved?.host ?? args.host;
+  const hostFile = given === undefined ? undefined : openHost(host, given, request.saved?.name);
+  if (typeof hostFile === 'string') {
+    host.stderr(`typeshade ${args.command}: ${hostFile}\n`);
+    return 2;
+  }
+  const skip = hostFile && (host.realPath(hostFile.path) ?? hostFile.path);
+
   const files: string[] = [];
   for (const given of args.paths.length > 0 ? args.paths : ['.']) {
     const path = resolvePath(host.cwd, given);
@@ -195,7 +217,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       return 2;
     }
     if (kind === 'file') files.push(path);
-    else walk(host, path, files);
+    else walk(host, path, files, skip);
   }
   const unique = [...new Set(files)];
   if (unique.length === 0) {
@@ -217,12 +239,14 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       typeshade: info.version,
       driver,
       earlier,
+      host: hostFile,
     });
   if (args.command === 'results')
     return results(unique, host, {
       format: args.format === 'json' ? 'json' : 'text',
       typeshade: info.version,
       ...request,
+      host: hostFile,
     });
   if (args.command === 'sync') return sync(unique, host, args.check);
   if (args.command === 'migrate') return migrate(unique, host, args.check);

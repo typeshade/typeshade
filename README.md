@@ -328,6 +328,22 @@ A result is the return value, a `discard`, each stored texel, and what each writ
 
 `--inputs inputs.json` gives your own values: `{"bindings": {...}, "invocations": {...}, "args": {...}}`, by the name of a binding, an entry and a helper function. What is left out keeps its trial value. The saved file holds them, so `--against` takes no `--inputs`. A function whose saved inputs no longer fit after the edit is not compared. The exit status is 0 when the comparison ran, also when results differ, 1 when a file has an error and 2 for a call that the command does not take.
 
+A shader that calls a function of the host (`declare function`, or reads an `extern<T>`) is not checked until you give the body. `--host` names one `"use typeshade"` file that does (change 0231):
+
+```ts
+"use typeshade";
+export function hostProject(position: vec2): vec4 {
+  return vec4(position * 0.01, 0, 1);
+}
+```
+
+```sh
+npx typeshade results --host host.shade.ts --format json line.shade.ts > before.json
+npx typeshade results --against before.json line.shade.ts
+```
+
+The file imports nothing and holds functions, constants and types only. An exported function gives the body of the declared function of the same name and types, and an exported constant gives the value of an `extern<T>`. A definition that does not fit stops the command with status 2. The saved results hold the text of the file, so `--against` uses that text, takes no `--host` and says when the file on disk changed. No row and no branch of the file is reported. A directory search leaves it out. **The results hold for the bodies you give**, not for the code of the host.
+
 ### What FXC makes of a shader
 
 WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and one program can take most of a minute to link. `--driver fxc` asks FXC about each `@fragment` entry (change 0224):
@@ -335,6 +351,8 @@ WebGL2 on Windows compiles a shader with FXC, Microsoft's shader compiler, and o
 ```sh
 npx typeshade explain --driver fxc src/scene.shade.ts
 ```
+
+`--host host.shade.ts` links the bodies that the file gives, before each stage that calls them, with each value of the host as a uniform. The report names them; its counts are of your shader alone. `--host` needs `--driver fxc` here.
 
 An example of the lines that the option adds:
 

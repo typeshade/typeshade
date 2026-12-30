@@ -111,6 +111,7 @@ OD-6).
 
 ### Added
 
+- **`--host` gives the body of a host function to `typeshade results` and `typeshade explain --driver fxc`** (change 0231). One `"use typeshade"` file exports a function for each `declare function` and a constant for each `extern<T>`. `results` runs the bodies on the CPU, saves the text of the file and runs `--against` with that text. `explain --driver fxc` puts their GLSL before each stage that calls them and counts the shader alone. Without `--host`, the only change is the reason that `results` gives for a function that it does not check: it names the function or the value of the host.
 - **The MCP server has a tool `explain`: a coding agent asks what a shader costs** (change 0225). `explain { "file": "clouds.shade.ts" }`, or `source` with a text, gives the report of `typeshade explain`: for each entry, how often each loop and function runs at most in one run, the characters and the texture reads. It lists every function, where the command shows 12. Before, the skill sent an agent to the shell for it.
 - **`typeshade explain --driver fxc`: what FXC makes of a shader** (change 0224). On Windows with Microsoft Edge, the report gives each `@fragment` entry the link time of its program on this machine, through Direct3D 11, and the instruction slots that `d3dcompiler_47.dll` counts, with the versions of both tools. The JSON record of a fragment entry gains `driver`. On another system, or without Edge, the command exits with 2. The report without `--driver` does not change.
 
