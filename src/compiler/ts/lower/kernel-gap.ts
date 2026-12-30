@@ -1,41 +1,13 @@
-import type { Expr } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
-export interface MethodInPart {
-  readonly call: Expr & { op: 'call' };
-  readonly effect: string | undefined;
-}
-
-export type KernelInlineGap = { readonly at?: SourceSpan | undefined } & (
-  | { readonly fn: string; readonly why: 'return' | 'header' }
-  | { readonly fn: string; readonly why: 'part'; readonly part: MethodInPart }
-);
-
-function startOf(type: ShaderType): string {
-  if (type.kind !== 'scalar') return 'start';
-  if (type.scalar === 'bool') return 'false';
-  if (type.scalar === 'f32') return '0.';
-  return type.scalar === 'i32' || type.scalar === 'u32' ? '0' : 'start';
-}
-
-function advice({ call }: MethodInPart): string {
-  const method = (call.declRef && KERNEL_LOOPS.get(call.declRef)) ?? 'reduce';
-  return `Write the expression as statements in the order in which it runs: each part before the method in a const, each choice around a part as an "if", and the method inside its "if", as in "const a = next(); let r = ${startOf(call.type)}; if (c) { r = xs.${method}(...); }".`;
-}
-
-function partSentence(array: string, part: MethodInPart): string {
-  const { effect } = part;
-  const where = effect === undefined ? ', after a part that writes what its function reads,' : ',';
-  const why = effect === undefined ? '' : ` where its function has an effect: it ${effect}`;
-  return `A method on ${array} is in a part of an expression that may not run${where} which is not supported yet${why}. ${advice(part)}`;
+export interface KernelInlineGap {
+  readonly fn: string;
+  readonly why: 'return' | 'header';
+  readonly at?: SourceSpan | undefined;
 }
 
 export function gapSentence(gap: KernelInlineGap, array: string, written: string): string {
   switch (gap.why) {
-    case 'part':
-      return partSentence(array, gap.part);
     case 'return':
       return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
     case 'header':

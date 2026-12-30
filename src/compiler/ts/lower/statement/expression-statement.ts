@@ -35,6 +35,7 @@ import { pushDiag } from '../push-diag.js';
 import { lowerHeldCallStatement } from '../../function-values/value.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
+import { runForEffect } from './effect-only.js';
 import { assignOp, lowerAssignOp } from './compound-assign.js';
 import { bitwiseAssignOp, lowerBitwiseAssignOp } from './bitwise-assign.js';
 import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './assign.js';
@@ -68,9 +69,8 @@ export function lowerVoidArrowBody(
       expr.operatorToken.kind <= SyntaxKind.LastAssignment);
   if (!statement) {
     const value = lowerExpression(expr, sourceFile, scope, diagnostics);
-    if (value === undefined || !scope.runsCode(value)) return [];
-    const name = scope.defineTemp('_unused', value.type);
-    return [withSpan({ s: 'let', name, expr: value }, sourceFile, body)];
+    if (value === undefined) return [];
+    return runForEffect(value, scope).map((s) => withSpan(s, sourceFile, body));
   }
   const out: Stmt[] = [];
   if (isCallExpression(expr) && expr.expression.kind !== SyntaxKind.SuperKeyword) {

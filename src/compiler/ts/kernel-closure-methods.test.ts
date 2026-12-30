@@ -1,6 +1,5 @@
 // Verifies: Rule 8.17
 import { describe, expect, it } from 'bun:test';
-import { mayNotRun } from '../../testing/may-not-run.js';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import {
   agrees,
@@ -86,22 +85,8 @@ describe('an array method on a captured array in a closure of a kernel function 
   const sum = 'xs.reduce((a, x) => { n += 1.; return a + x; }, 0.)';
 
   it.each([
-    ['a conditional', `const r = i > 1 ? ${sum} : 0.;`],
-    ['the right of an &&', `const r = i > 1 && ${sum} > 0. ? 1. : 0.;`],
-  ])('refuses a callback that writes a local that %s decides', (_name, body) => {
-    bothRefuse(
-      program(kernel(`const g = (): f32 => { let n = 0.; ${body} return n + r; }; out[i] = g();`)),
-      'TS8099',
-      mayNotRun('an array that a local function captures', 'writes "n"'),
-    );
-    bothRefuse(
-      program(kernel(`let n = 0.; ${body} out[i] = n + r;`)),
-      'TS8099',
-      mayNotRun('an array of "f"', 'writes "n"'),
-    );
-  });
-
-  it.each([
+    ['the sum after a conditional', `const r = i > 1 ? ${sum} : 0.;`],
+    ['the sum after the right of an &&', `const r = i > 1 && ${sum} > 0. ? 1. : 0.;`],
     ['an operand before it', `const r = n + ${sum};`],
     ['a compound assignment', `let r = 0.; n += ${sum};`],
     ['an index of the target', `let q = [0., 0.]; q[i32(n) % 2] = ${sum}; const r = q[0];`],

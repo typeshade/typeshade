@@ -1,5 +1,4 @@
 import { isSwizzle, fieldLanes } from '../../../core/ir/lanes.js';
-import { shownName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isChosenHandle } from './canonical-handles/mark.js';
@@ -24,15 +23,6 @@ const OF_MODULE = 'module ';
 const VARIABLE = 'variable ';
 const ANYWHERE: Place = { root: ANY, steps: [] };
 const HOST: Place = { root: OF_MODULE + HOST_STATE, steps: [] };
-
-export function effectOf(writes: readonly Place[]): string | undefined {
-  const root = writes[0]?.root;
-  if (root === undefined) return undefined;
-  if (root === HOST.root)
-    return 'logs, calls the host, orders memory, discards or has a cast that can fail';
-  if (root === ANY) return 'writes memory that only the run knows';
-  return `writes "${shownName(root.replace(OF_MODULE, '').replace(VARIABLE, ''))}"`;
-}
 
 export interface Accesses {
   readonly reads: Place[];

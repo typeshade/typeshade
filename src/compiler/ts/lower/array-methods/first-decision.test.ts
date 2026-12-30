@@ -1,11 +1,10 @@
 // Verifies: Rule 7.9, Rule 8.18, Rule 8.22
-import { mayNotRun, SEEN_BY_THE_HOST } from '../../../../testing/may-not-run.js';
 import { describe, expect, it } from 'bun:test';
 import { CpuTexture } from '../../../../core/cpu-texture.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { lowerKernel, lowerKernelGl } from '../../../../core/passes/kernel-lower.js';
 import { proveKernels } from '../../../../core/passes/parallel-loop.js';
-import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
 import {
   agrees,
   cpuArrays,
@@ -25,11 +24,6 @@ const kernel = (body: string, before = ''): string =>
 
 const NEXT = 'let c = 1.; const next = (d: f32): f32 => { c += d; return c; };';
 const END = 'out[i] = r + c * 100.;';
-
-const MAY_NOT_RUN = mayNotRun('an array of "f"', 'writes "c"', {
-  method: 'some',
-  start: 'false',
-});
 
 describe('a predicate that writes, on an array of a kernel function (issue #3404)', () => {
   it.each([
@@ -137,11 +131,10 @@ describe('a predicate that writes, on an array of a kernel function (issue #3404
     expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
   });
 
-  it('refuses the method where a condition may skip it, as before', () => {
-    bothRefuse(
-      program(kernel(`${NEXT} const r = i > 0 && xs.some((x) => next(x) > 4.) ? 1. : 2.; ${END}`)),
-      'TS8099',
-      MAY_NOT_RUN,
+  it('runs the method only where the condition does not skip it, on every tier', () => {
+    agrees(
+      kernel(`${NEXT} const r = i > 0 && xs.some((x) => next(x) > 4.) ? 1. : 2.; ${END}`),
+      args,
     );
   });
 });
@@ -176,16 +169,16 @@ function up(n: i32): f32 { return down(n - 1); }
     expect(cpuArrays(result.module, two)[0]).toEqual([2218, 6]);
   });
 
-  it('refuses a method whose function writes through a call cycle where it may not run', () => {
-    bothRefuse(
-      over(
-        'out[0] = xs.reduce((a, x) => a + down(0), 0.) + (xs[0] > 9. ? xs.reduce((a, x) => a + up(1), 0.) : 0.);',
-        undefined,
-        cycle,
-      ),
-      'TS8099',
-      mayNotRun('an array of "f"', 'writes "g"'),
+  it.each([9, 0])('runs such a method only where the condition is met, above %s', (least) => {
+    const source = over(
+      `g = 0.; out[0] = xs.reduce((a, x) => a + down(0), 0.) + (xs[0] > ${String(least)}. ? xs.reduce((a, x) => a + up(1), 0.) : 0.); out[1] = g;`,
+      undefined,
+      cycle,
     );
+    const two = [zeros(2), elements] as unknown as Arrays;
+    const { result, compiler } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    expect(cpuArrays(result.module, two)).toEqual(typescriptArrays(source, two));
   });
 
   const T = 't: texture_storage_2d<"r32float", "read_write">';
@@ -246,7 +239,6 @@ function up(n: i32): f32 { return down(n - 1); }
   it.each([
     ['stores a texel', `const p = (k: u32): f32 => { ${put} return 1.; };`, ''],
     ['logs', 'const p = (k: u32): f32 => { console.log(k); return 1.; };', ''],
-    ['orders memory', 'const p = (k: u32): f32 => { storageBarrier(); return 1.; };', ''],
     ['discards', 'const p = (k: u32): f32 => { if (k > 9) { discard; } return 1.; };', ''],
     [
       'calls the host',
@@ -258,16 +250,14 @@ function up(n: i32): f32 { return down(n - 1); }
       'const p = (k: u32): f32 => { const a = make(k); return (a as D).w; };',
       'class A { v: f32 = 1.; }\nclass D extends A { w: f32 = 5.; }\nclass E extends A { z: f32 = 6.; }\nfunction make(k: u32): A { if (k > 2) { return new E(); } return new D(); }\n',
     ],
-  ])('refuses a method whose function %s where it may not run', (effect, helper, before) => {
-    bothRefuse(
-      over(
-        `${helper} const r = xs[0] > 9. ? xs.reduce((a, x, j) => a + p(u32(j)), 0.) : 0.;`,
-        params,
-        before,
-      ),
-      'TS8099',
-      mayNotRun('an array of "f"', effect === 'stores a texel' ? 'writes "t"' : SEEN_BY_THE_HOST),
-    );
+  ])('keeps a method whose function %s in its arm', (_effect, helper, before) => {
+    const sum = 'xs.reduce((a, x, j) => a + p(u32(j)), 0.)';
+    const source = over(`${helper} const r = xs[0] > 9. ? ${sum} : 0.;`, params, before);
+    const { module } = bothHalves(source).result;
+    const f = module.funcs.find(({ name }) => name === 'f')!;
+    expect(f.body.filter((s) => s.s === 'for')).toEqual([]);
+    const branches = f.body.flatMap((s) => (s.s === 'if' ? [s.arms[0]!.body] : []));
+    expect(branches.map((body) => body.filter((s) => s.s === 'for').length)).toEqual([1]);
   });
 
   it('logs for no element after the one that decides', () => {
@@ -347,7 +337,7 @@ describe('the sentence of a loop that stops at the element that decides', () => 
     const source = over(
       'let c = 1.; const b = xs.some((x) => { c += 1.; return x > 2.; }); out[0] = c;',
     );
-    const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
+    const { module } = bothHalves(source).result;
     const f = module.funcs.find((x) => x.name === 'f')!;
     const proof = proveKernels(module).find((p) => p.fn === 'f')!;
     expect(proof.loops.map((v) => !v.ok && v.refusal)).toMatchObject([

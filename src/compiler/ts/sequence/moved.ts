@@ -15,6 +15,7 @@ const AHEAD = '__beforeChoice';
 const WALKS = '__walks';
 const METHOD = '__walkedByMethod';
 const LATE = '__runsLate';
+const IN_ARM = '__runsInItsArm';
 
 const MARKS = [
   INTO,
@@ -30,6 +31,7 @@ const MARKS = [
   WALKS,
   METHOD,
   LATE,
+  IN_ARM,
   COPIED,
 ] as const;
 
@@ -54,6 +56,7 @@ interface Marks {
   [WALKS]?: Expr;
   [METHOD]?: MethodWalk;
   [LATE]?: LateKind;
+  [IN_ARM]?: true;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -78,6 +81,7 @@ export const listWalkedBy = (loop: Stmt): Expr | undefined => marks(loop)[WALKS]
 export const methodWalking = (loop: Stmt): MethodWalk | undefined => marks(loop)[METHOD];
 export const isLateDefault = (e: Expr): boolean => marks(e)[LATE] !== undefined;
 export const standsForNoArgument = (e: Expr): boolean => marks(e)[LATE] === 'for no argument';
+export const staysInItsArm = (s: Stmt): boolean => marks(s)[IN_ARM] === true;
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -94,6 +98,11 @@ export function inTheUnitNamed(unit: string, statements: readonly Stmt[]): Stmt[
 
 export function heldForOrder(statement: Stmt): Stmt {
   marks(statement)[HELD] = true;
+  return statement;
+}
+
+export function runningInItsArm(statement: Stmt): Stmt {
+  marks(statement)[IN_ARM] = true;
   return statement;
 }
 

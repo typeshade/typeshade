@@ -18,7 +18,7 @@ import { indexParts } from './old-objects.js';
 import { readsAnOldObject } from './old-reads.js';
 import { runsFirst } from './moved.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
-import { pendingIn, writesAfterEach } from './pending.js';
+import { pendingIn, runsAhead, runsInArm, writesAfterEach } from './pending.js';
 import {
   NONE,
   hasOwnEffect,
@@ -137,7 +137,7 @@ export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string
     return same(args, p.args) ? p : { ...p, args };
   }
   if (p.op === 'select') {
-    const conditional = [p.ifTrue, p.ifFalse].flatMap((arm) => pendingIn(arm, fn));
+    const conditional = [p.ifTrue, p.ifFalse].flatMap((arm) => runsAhead(arm, fn));
     const asked = heldAcross(seqExpr(p.cond, out, false, fn), conditional, out, fn);
     const inArm = (arm: Expr): ArmPlace => {
       const ahead: Stmt[] = [];
@@ -238,8 +238,8 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
     }
     case 'logical': {
-      const a = heldAcross(seqExpr(e.a, out, false, fn), pendingIn(e.b, fn), out, fn);
-      if (!hasEffect(e.b, fn)) return a === e.a ? e : { ...e, a };
+      const a = heldAcross(seqExpr(e.a, out, false, fn), runsAhead(e.b, fn), out, fn);
+      if (!runsInArm(e.b, fn)) return a === e.a ? e : { ...e, a };
       const name = fresh(fn);
       out.push({ s: 'var', name, type: e.type, init: a });
       const t: Expr = { op: 'varref', type: e.type, name };
@@ -263,9 +263,9 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
           : { ...e, cond: cond!, ifTrue: ifTrue!, ifFalse: ifFalse! };
       }
       const asked = seqExpr(e.cond, out, false, fn);
-      const arms = [...pendingIn(e.ifTrue, fn), ...pendingIn(e.ifFalse, fn)];
+      const arms = [...runsAhead(e.ifTrue, fn), ...runsAhead(e.ifFalse, fn)];
       const cond = heldAcross(asked, arms, out, fn);
-      if (!hasEffect(e.ifTrue, fn) && !hasEffect(e.ifFalse, fn)) {
+      if (!runsInArm(e.ifTrue, fn) && !runsInArm(e.ifFalse, fn)) {
         return cond === e.cond ? e : { ...e, cond };
       }
       const name = fresh(fn);
@@ -286,7 +286,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
     }
     case 'matchExpr': {
       const read = seqExpr(e.scrutinee, out, false, fn);
-      const arms = [...e.cases.map(([, v]) => v), e.default].flatMap((v) => pendingIn(v, fn));
+      const arms = [...e.cases.map(([, v]) => v), e.default].flatMap((v) => runsAhead(v, fn));
       const scrutinee = heldAcross(read, arms, out, fn);
       if (runsInAnArm(e, fn)) return chosenInto({ ...e, scrutinee }, out, fn);
       return scrutinee === e.scrutinee ? e : { ...e, scrutinee };

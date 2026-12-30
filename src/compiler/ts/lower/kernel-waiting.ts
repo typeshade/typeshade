@@ -1,10 +1,17 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
-import { inTheUnitNamed, movedInto, movedTempOf, unitOf } from '../sequence/moved.js';
+import {
+  inTheUnitNamed,
+  movedInto,
+  movedTempOf,
+  runningInItsArm,
+  unitOf,
+} from '../sequence/moved.js';
 
 export function asWaitingLoop(
   name: string,
   loop: readonly Stmt[],
   result: Expr,
+  isInArm: boolean,
 ): { readonly statements: readonly Stmt[]; readonly value: Expr } {
   if (loop.some((s) => movedTempOf(s) !== undefined || unitOf(s) !== undefined))
     throw new Error(`The loop of "${name}" holds a statement that waits for another one.`);
@@ -14,7 +21,9 @@ export function asWaitingLoop(
     ...loop,
     { s: 'assign', target: value, expr: result },
   ];
-  return { statements: run.map((s) => movedInto(name, { ...s })), value };
+  const waiting = run.map((s) => movedInto(name, { ...s }));
+  if (isInArm) waiting.forEach(runningInItsArm);
+  return { statements: waiting, value };
 }
 
 export function inTheUnit(owner: Stmt, statements: readonly Stmt[]): Stmt[] {

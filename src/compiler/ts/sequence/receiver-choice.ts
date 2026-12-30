@@ -12,7 +12,8 @@ import {
   readOnReceiver,
 } from './moved.js';
 import { withBodies } from '../../../core/passes/hoist-in-place/step-in-body.js';
-import { hasEffect, stmtHasEffect, type Fn } from './writes.js';
+import { runsInArm } from './pending.js';
+import { stmtHasEffect, type Fn } from './writes.js';
 
 type Construct = Extract<Expr, { op: 'construct' }>;
 
@@ -21,7 +22,7 @@ const PRESENT: Expr = { op: 'lit', type: boolT, value: true };
 export function choiceFor(e: Construct, fn: Fn): Expr | undefined {
   const absent = absentOfReceiver(e);
   const [member, flag] = e.args;
-  if (absent === undefined || !hasEffect(member!, fn)) return undefined;
+  if (absent === undefined || !runsInArm(member!, fn)) return undefined;
   const { type } = e;
   const there: Expr = { op: 'construct', type, args: [member!, PRESENT] };
   const choice: Expr = { op: 'select', type, cond: flag!, ifTrue: there, ifFalse: absent };

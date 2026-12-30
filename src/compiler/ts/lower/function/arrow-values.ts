@@ -14,12 +14,12 @@ import { LoweringScope } from '../../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
-import { logicalTypeKey as typeKey } from '../../optional.js';
 import { type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { withSpan } from '../../span.js';
 import { noteCallerDecided, readsUndecided } from '../../use-inference.js';
 import { lowerVoidArrowBody } from '../statement/expression-statement.js';
 import { skipParens } from '../function/return-checks.js';
+import { givesNothing, runForEffect } from '../statement/effect-only.js';
 import { callsVoidFunction } from '../calls-void-function.js';
 import { noteFirstResultOrigin } from '../../chosen-f32/origin.js';
 import { untypedOrigin } from '../../chosen-f32/declared.js';
@@ -54,8 +54,9 @@ export function inferredArrowValue(
   }
   (stub as { ret: ShaderType }).ret = lowered.type;
   noteFirstResultOrigin(stub, untypedOrigin(lowered, expr, scope));
-  if (typeKey(lowered.type) === 'void') {
-    return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
+  if (givesNothing(lowered.type)) {
+    (stub as { ret: ShaderType }).ret = voidT;
+    return runForEffect(lowered, scope).map((s) => withSpan(s, sourceFile, expr));
   }
   return [withSpan({ s: 'return', expr: lowered }, sourceFile, expr)];
 }
