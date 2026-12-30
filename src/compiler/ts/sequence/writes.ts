@@ -85,8 +85,7 @@ export const hasWrite = (e: Expr, fn: Fn): boolean =>
 export const hasEffect = (e: Expr, fn: Fn): boolean =>
   holdsACall(e, fn.effectCache, (x) => hasOwnEffect(x, fn));
 
-export function isOutOfOrder(e: Expr, fn: Fn): boolean {
-  if (hasWrite(e, fn)) return true;
+export function ordersAnEffect(e: Expr, fn: Fn): boolean {
   if (!hasEffect(e, fn)) return false;
   let found = false;
   eachExpr(e, (x) => {
@@ -94,6 +93,8 @@ export function isOutOfOrder(e: Expr, fn: Fn): boolean {
   });
   return found;
 }
+
+const isOutOfOrder = (e: Expr, fn: Fn): boolean => hasWrite(e, fn) || ordersAnEffect(e, fn);
 
 export const namesAStore = (names: ReadonlySet<string>): boolean =>
   [...names].some((n) => n !== DISCARD_EFFECT);

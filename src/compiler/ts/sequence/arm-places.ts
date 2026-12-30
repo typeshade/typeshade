@@ -10,15 +10,19 @@ export interface ArmPlace {
 
 function withIndexesHeld({ ahead, place }: ArmPlace, declared: Stmt[], fn: Fn): Expr {
   if (ahead.length === 0) return place;
-  const hold = (e: Expr): Expr => {
-    if (e.op !== 'index') return mapChildren(e, hold);
-    const base = hold(e.base);
-    if (e.idx.op === 'lit') return { ...e, base };
-    const { type } = e.idx;
+  const held = (e: Expr, value: number | boolean): Expr => {
+    if (e.op === 'lit') return e;
+    const { type } = e;
     const name = fresh(fn);
-    declared.push({ s: 'var', name, type, init: { op: 'lit', type, value: 0 } });
-    ahead.push({ s: 'assign', target: { op: 'varref', type, name }, expr: e.idx });
-    return { ...e, base, idx: { op: 'varref', type, name } };
+    declared.push({ s: 'var', name, type, init: { op: 'lit', type, value } });
+    ahead.push({ s: 'assign', target: { op: 'varref', type, name }, expr: e });
+    return { op: 'varref', type, name };
+  };
+  const hold = (e: Expr): Expr => {
+    if (e.op === 'select')
+      return { ...e, cond: held(e.cond, false), ifTrue: hold(e.ifTrue), ifFalse: hold(e.ifFalse) };
+    if (e.op !== 'index') return mapChildren(e, hold);
+    return { ...e, base: hold(e.base), idx: held(e.idx, 0) };
   };
   return hold(place);
 }

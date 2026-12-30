@@ -53,7 +53,8 @@ const objectInSlot = (slot: Expr, fn: Fn, asksCalls: boolean): Objects =>
 function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) {
-    if (valuesOfTemp(e, fn) === undefined) return { places: [e], settled: true };
+    if (valuesOfTemp(e, fn) === undefined)
+      return { places: [e], settled: !readsAnOldObject(e, fn) };
     return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   }
   if (isConstant(e)) return { places: [], settled: true };

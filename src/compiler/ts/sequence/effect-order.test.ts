@@ -17,6 +17,8 @@ function more(a: f32, w: f32 = ol(9.), z: f32 = 1.): f32 { return a + w * z; }
 function wide(a: f32, w: f32 = ol(8.)): f32 { return a - w; }
 function ends(a: f32, w: f32 = ol(3.)): f32 { return a * w; }
 function iu(v: f32): u32 { console.log(v); return u32(v); }
+interface Q { l: array<O, 2>; }
+function rep(q: Q, v: f32): u32 { q.l = [{ v: 50., w: 5. }, { v: 60., w: 6. }]; return u32(v); }
 function mk(z: f32): W { if (z > 0.) { return { e: new E() }; } return {}; }`;
 
 const agrees = (body: string): void => {
@@ -85,6 +87,15 @@ describe('an index that only logs', () => {
     [
       'runs in the arms of a choice inside a choice',
       `out[0] = sum(y.v > 0. ? (y.w > 5. ? ${ONE} : ${TWO}) : ${ONE}, wx(l[1], ol(7.)));`,
+    ],
+    [
+      'runs in no arm, and the inner condition runs only for its arm',
+      `out[0] = sum(ol(1.) > 0. ? (ol(2.) > 5. ? l[0] : l[1]) : y, wx(y, ol(7.)));`,
+    ],
+    [
+      'gives the list that it replaces as it was',
+      `const q: Q = { l: [{ v: 1., w: 1. }, { v: 2., w: 2. }] };
+       out[0] = sum(y.v > 0. ? q.l[rep(q, 1.)] : y, 1.); out[1] = q.l[0].v;`,
     ],
     [
       'runs beside a write in another operand',

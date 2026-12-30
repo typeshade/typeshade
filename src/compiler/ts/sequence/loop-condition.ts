@@ -4,12 +4,12 @@ import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { HOST_STATE } from '../../../core/passes/effects.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
-import { isOutOfOrder, stores, writesOf, type Call, type Fn } from './writes.js';
+import { ordersAnEffect, stores, writesOf, type Call, type Fn } from './writes.js';
 
 type For = Extract<Stmt, { s: 'for' }>;
 
 export function testedInOrder(s: For, fn: Fn): For {
-  if (!stores(s.cond, fn) && !isOutOfOrder(s.cond, fn)) return s;
+  if (!stores(s.cond, fn) && !ordersAnEffect(s.cond, fn)) return s;
   const { counted: _, ...open } = s;
   const leave: Stmt = {
     s: 'if',
