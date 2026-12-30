@@ -5,7 +5,6 @@ import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/optimize.js';
 import { lowerKernel } from '../../../core/passes/kernel-lower.js';
 import { proveKernels } from '../../../core/passes/parallel-loop.js';
-import { mayNotRun } from '../../../testing/may-not-run.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const entry = (body: string, before = ''): string => `"use typeshade";
@@ -154,14 +153,15 @@ describe('a store through a second name is seen by each reader, as in JavaScript
       expect([level, ...run(kernel(body), level)]).toEqual([level, ...want]);
   });
 
-  it('refuses a method that stores through a second name where it may not run', () => {
-    bothRefuse(
-      kernel(
-        `out[0] = xs[0] > 9. ? xs.reduce((a, x) => { const q = t; textureStore(q, ${AT}, vec4(7.)); return a + x; }, 0.) : 1.;`,
-      ),
-      'TS8099',
-      mayNotRun('an array of "f"', 'writes "t"'),
-    );
+  it.each([
+    ['does not run', 9, false],
+    ['runs', 0, true],
+  ])('stores through a second name in a part that %s', (_name, least, stores) => {
+    const sum = `xs.reduce((a, x) => { const q = t; textureStore(q, ${AT}, vec4(7.)); return a + x; }, 0.)`;
+    const inArm = kernel(`out[0] = xs[0] > ${String(least)}. ? ${sum} : 1.;`);
+    const inIf = kernel(`out[0] = 1.; if (xs[0] > ${String(least)}.) { out[0] = ${sum}; }`);
+    expect(run(inArm, 'O2')).toEqual(run(inIf, 'O2'));
+    expect(run(inArm, 'O2').includes(7)).toBe(stores);
   });
 });
 

@@ -1,8 +1,8 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { targetRoot } from '../../../core/passes/effects.js';
-import { holdsUnit, movedTempOf, runsFirst, unitOf } from './moved.js';
-import { effectsIn, runsOutOfOrder, stmtWriteNames, type Fn } from './writes.js';
+import { holdsUnit, movedTempOf, runsFirst, staysInItsArm, unitOf } from './moved.js';
+import { effectsIn, hasEffect, runsOutOfOrder, stmtWriteNames, type Fn } from './writes.js';
 import { holdsLateStep } from './late-step.js';
 
 export interface Moved {
@@ -101,6 +101,15 @@ function pendingInStmt(s: Stmt, fn: Fn): string[] {
   if (fn.pending.size === 0) return [];
   return [...namesOfStmt(s)].filter((n) => fn.pending.has(n));
 }
+
+const runsInItsArm = (name: string, fn: Fn): boolean =>
+  staysInItsArm(fn.pending.get(name)!.statements[0]!);
+
+export const runsAhead = (arm: Expr, fn: Fn): string[] =>
+  pendingIn(arm, fn).filter((name) => !runsInItsArm(name, fn));
+
+export const runsInArm = (arm: Expr, fn: Fn): boolean =>
+  hasEffect(arm, fn) || pendingIn(arm, fn).some((name) => runsInItsArm(name, fn));
 
 export const pendingInAll = (body: readonly Stmt[], fn: Fn): string[] =>
   body.flatMap((s) => pendingInStmt(s, fn));

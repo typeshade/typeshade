@@ -1,10 +1,9 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
-import { movedTempOf } from '../sequence/moved.js';
+import { absentOfReceiver, movedTempOf } from '../sequence/moved.js';
 import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
   type Accesses,
-  effectOf,
   isName,
   type KernelAccess,
   mayHold,
@@ -16,12 +15,11 @@ import {
   readToPass,
   type Place,
 } from './kernel-access.js';
-import type { MethodInPart } from './kernel-gap.js';
 
 type Call = Expr & { op: 'call' };
 
 export interface LoopOrder {
-  readonly refused: readonly MethodInPart[];
+  readonly inArms: ReadonlySet<Expr>;
   readonly waits: boolean;
 }
 
@@ -35,6 +33,8 @@ function choiceOf(e: Expr): { readonly first: Expr; readonly arms: readonly Expr
   if (e.op === 'logical') return { first: e.a, arms: [e.b] };
   if (e.op === 'matchExpr')
     return { first: e.scrutinee, arms: [...e.cases.map(([, value]) => value), e.default] };
+  if (e.op === 'construct' && absentOfReceiver(e) !== undefined)
+    return { first: e.args[1]!, arms: [e.args[0]!] };
   return undefined;
 }
 
@@ -43,19 +43,16 @@ export function orderOfLoops(
   loops: (e: Expr) => FuncDecl | undefined,
   access: KernelAccess,
 ): LoopOrder {
-  const refused: MethodInPart[] = [];
+  const inArms = new Set<Expr>();
   const objects: Place[] = [];
   let waits = false;
   let staying = noAccesses();
   const settle = (e: Call, isInArm: boolean): void => {
+    if (isInArm) inArms.add(e);
     const { reads, writes } = access.of(e);
     const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
     const replaces = objects.some((o) => writes.some((w) => mayHold(w, o)));
-    if (isInArm && (passes || writes.length > 0)) {
-      refused.push({ call: e, effect: effectOf(writes) });
-      return;
-    }
-    waits ||= passes || replaces;
+    waits ||= passes || replaces || (isInArm && writes.length > 0);
   };
   const name = (e: Expr): void => {
     const object = placeOf(e);
@@ -129,7 +126,7 @@ export function orderOfLoops(
       (e) => visit(e, false),
       () => {},
     );
-  return { refused, waits };
+  return { inArms, waits };
 }
 
 export function clash(unit: readonly Stmt[], access: KernelAccess): boolean {

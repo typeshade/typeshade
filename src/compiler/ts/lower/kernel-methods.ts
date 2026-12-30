@@ -148,8 +148,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
   const order = callsIn(s, callbacks)
     ? orderOfLoops(s, (x) => inlined(x, callbacks), c.access)
     : undefined;
-  for (const part of order?.refused ?? [])
-    c.gaps.push({ fn: part.call.fn, why: 'part', part, at: part.call.span });
   const waits = order !== undefined && (clashes || order.waits);
   const rewrite = (e: Expr): Expr => {
     const x = mapInOrder(e, rewrite);
@@ -158,7 +156,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: 
     const w = written(x as Expr & { op: 'call' }, fn, callbacks, c);
     if (w === undefined) return x;
     if (waits && w.result !== undefined) {
-      const waiting = asWaitingLoop(c.fresh('_m'), w.before, w.result);
+      const waiting = asWaitingLoop(c.fresh('_m'), w.before, w.result, order.inArms.has(e));
       before.push(...waiting.statements);
       return waiting.value;
     }

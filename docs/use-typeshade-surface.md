@@ -11408,12 +11408,9 @@ leaves `c` at 5, and `findLastIndex` reads from the end. An effect is a write ou
 variable, a field, an element, a texel or an atomic), a call of `console`, a call of a host
 function, or a checked `as` cast that can fail, in the function itself or in a function it calls.
 Such a loop runs on the CPU with `TS8070`. Inside a loop that runs on the GPU, it runs whole in each
-invocation. A method whose function has an effect is refused with `TS8099` where the expression may
-not run it, `c ? xs.reduce(…) : 0.`. The text names the effect and a form that is accepted and gives
-the value of TypeScript:
-`A method on an array of "f" is in a part of an expression that may not run, which is not supported yet where its function has an effect: it writes "n". Write the expression as statements in the order in which it runs: each part before the method in a const, each choice around a part as an "if", and the method inside its "if", as in "const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".`
-A part before the method, as `next()` in `next() + (c ? xs.reduce(…) : 0.)`, goes into its `const` where
-it runs: in `c ? next() + (d ? xs.reduce(…) : 2.) : 0.` that is inside the `if` of `c`.
+invocation. Where the expression may not run the method, as in `c ? xs.reduce(…) : 0.`,
+`c && xs.some(…)` or the condition of an `else if`, a method whose function has an effect runs only
+where TypeScript runs it, after the parts of the expression before it.
 
 **A push.** A loop appends to an array parameter with `out.push(v)` (change 0078), as a
 statement, any number of times in an iteration and in any branch, with `v` of the array's
