@@ -79,25 +79,13 @@ export class C { s: f32 = G; r: f32; constructor(G: f32) { this.r = G; } }`);
   });
 });
 
-describe('the host reads a module variable that gave way to a parameter as it is written', () => {
-  const KERNEL = `function w(v: f32): void { q(v + G); }
-function q(v: f32): void {}
-export function k(a: array<f32>, out: array<f32>, G: f32): void {
+it('the reason that a kernel runs on the CPU only names a static field, not the name it gave way to', () => {
+  const { view, code } = face(`class Voice { static count: f32 = 7.; }
+function w(v: f32): void { Voice.count += v; }
+export function k(a: array<f32>, out: array<f32>, Voice_count: f32): void {
   a.forEach(w);
-  for (let i: u32 = 0; i < a.length; i++) { out[i] = a[i] + G; }
-}`;
-
-  it('in the reason that a kernel runs on the CPU only', () => {
-    const { view, code } = face(`let G = 7.;\n${KERNEL}`);
-    expect(code).toContain('var<private> G_module: f32 = 7.0;');
-    expect(view).toContain('it reaches "G", which the call does not pass');
-  });
-
-  it('and an exported one is refused as a module variable', () => {
-    const { exports } = face(`export let G = 7.;\n${KERNEL}`);
-    expect(exports.find((e) => e.name === 'G')).toMatchObject({
-      kind: 'never',
-      reason: expect.stringContaining('it is a module variable'),
-    });
-  });
+  for (let i: u32 = 0; i < a.length; i++) { out[i] = a[i] + Voice_count; }
+}`);
+  expect(code).toContain('var<private> Voice_count_module: f32 = 7.0;');
+  expect(view).toContain('it reaches "Voice_count", which the call does not pass');
 });

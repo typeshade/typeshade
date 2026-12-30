@@ -1,4 +1,3 @@
-import { moduleVarSourceName } from '../../compiler/ts/module-var-names.js';
 import type { Node, SourceFile, Statement } from 'typescript/ast';
 import {
   isFunctionDeclaration,
@@ -85,7 +84,7 @@ export function unlinkedSymbolAt(
       ...one,
       sourceFile,
       start: def.start,
-      moduleVar: declaring.analysis.vars.some((v) => moduleVarSourceName(v) === symbol.name),
+      moduleVar: declaring.analysis.vars.some((v) => v.name === symbol.name),
       program: declaring,
       binding: undefined,
     };

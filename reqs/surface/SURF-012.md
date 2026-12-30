@@ -4,7 +4,7 @@ derived: false
 level: 12
 links:
 - RULE-0102: t6OvP1FlcnvK4mIZKbcPULikBSKQ5LJ59oSe_GWWSio=
-- RULE-0302: tGqimABmuHqWm_wwuQ0_LkSOKK2iwRfaJd_FgqbzJAI=
+- RULE-0302: k84mQFzQhf2tG0LsF2HaSFx6m0wd8bkSt5L813QAbeM=
 - RULE-0506: a-7xItL9q4WlvXVNkqR6QCYOzAXeemTGxtBvVVycldA=
 - RULE-0603: J_n593J3tPyFhXSjJ9s-r_PyD9rp_vjYsDmXDfgNdvw=
 - RULE-0904: 2w0QO53cJBBglUfIN8MZC3AylL7AqD2jGmRrc-NpjEQ=

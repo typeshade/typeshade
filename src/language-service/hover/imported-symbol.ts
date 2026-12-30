@@ -1,4 +1,3 @@
-import { moduleVarSourceName } from '../../compiler/ts/module-var-names.js';
 import type { SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import { linkedCompileOf } from '../../compiler/ts/source-file.js';
@@ -37,7 +36,7 @@ function importedSymbolAt(
       ...one,
       sourceFile,
       start: def.start,
-      moduleVar: analysis.vars.some((v) => moduleVarSourceName(v) === symbol.name),
+      moduleVar: analysis.vars.some((v) => v.name === symbol.name),
       program,
       binding:
         symbol.kind === 'binding'

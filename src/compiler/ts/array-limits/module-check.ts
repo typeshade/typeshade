@@ -4,7 +4,6 @@ import { eachStmtExpr } from '../../../core/ir/visit.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan, makeSpanDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { moduleVarSourceName } from '../module-var-names.js';
 import type { DeclaredSymbol } from '../symbols.js';
 import { countSentence, firstOverBytes, firstOverCount, structBytesSentence } from './limits.js';
 import { Sizer, type Structs } from './sizer.js';
@@ -54,8 +53,7 @@ export function arrayLimitDiagnostics(
   }
   for (const b of m.bindings)
     checkPosition(b.type, symbolOf(b.name, 'binding'), b.space === 'uniform');
-  for (const v of m.vars ?? [])
-    checkPosition(v.type, symbolOf(moduleVarSourceName(v), 'binding'), true);
+  for (const v of m.vars ?? []) checkPosition(v.type, symbolOf(v.name, 'binding'), true);
   for (const c of m.consts) checkPosition(c.type, symbolOf(c.name, 'const'), true);
   for (const f of m.funcs) if (f.kernel !== true) checkFunction(f, checkPosition);
   return out;

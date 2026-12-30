@@ -10,13 +10,6 @@ import { declaredNameOf } from './syntax/declared-name.js';
 
 export const moduleVarSourceName = (decl: ModuleVarDecl): string => shownNameOf(decl);
 
-export function renamedModuleVar(decl: ModuleVarDecl, taken: Set<string>): ModuleVarDecl {
-  let name = `${decl.name}_module`;
-  for (let n = 1; taken.has(name); n++) name = `${decl.name}_module_${String(n)}`;
-  taken.add(name);
-  return renamedDecl(decl, name);
-}
-
 export function separateModuleVars(
   sourceFile: SourceFile,
   vars: readonly ModuleVarDecl[],
@@ -46,6 +39,9 @@ export function separateModuleVars(
   visit(sourceFile);
   return vars.map((decl) => {
     if (!statics.has(decl.name) || !parameters.has(decl.name)) return decl;
-    return renamedModuleVar(decl, taken);
+    let name = `${decl.name}_module`;
+    for (let n = 1; taken.has(name); n++) name = `${decl.name}_module_${String(n)}`;
+    taken.add(name);
+    return renamedDecl(decl, name);
   });
 }
