@@ -224,7 +224,7 @@ describe('a write that reaches the object of an argument', () => {
     expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
   });
 
-  it('is seen where the nested call writes first and the write is over at the replacement', () => {
+  it('reads the object from before where the default of a nested call only replaces it', () => {
     const source = at('return ro(gn, plain(undefined, 4.));');
     expect(typescriptValue(source, 't', [3])).toBe(4201);
     takesAsTypeScript(source, 't', [3], 4201);
