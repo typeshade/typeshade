@@ -6,7 +6,7 @@ import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf, type Expr, type FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText, type LoweringScope } from '../context.js';
+import { type LoweringScope } from '../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import {
   functionContextOf,
@@ -39,6 +39,7 @@ import {
 } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer } from './optional-values.js';
+import { argumentMismatch, isOfClassBelow } from './expression-misc/argument-mismatch.js';
 import { handedShapeOf } from './expression-misc/handed-shape.js';
 import { takingAll, takesAnObject } from './expression-misc/taking-all.js';
 import {
@@ -72,6 +73,7 @@ export function lowerUserCall(
     readonly lowered?: readonly Expr[];
     readonly written?: readonly Expression[];
     readonly shape?: ElasticShape;
+    readonly takesDerived?: boolean;
   } = {},
 ): Expr | undefined {
   const leading = opts.leading ?? [];
@@ -269,17 +271,12 @@ export function lowerUserCall(
     if (refusesAbsent(decl, i, args[i]!, argNode, sourceFile, diagnostics)) return undefined;
     if (typeKey(args[i]!.type) !== typeKey(decl.params[i]!.type)) {
       const got = args[i]!.type;
-      const note = scope.inheritanceNote(want, got);
-      const nth = `Argument ${i + 1 - leading.length} of "${shown}"`;
+      if (opts.takesDerived === true && isOfClassBelow(want, got, scope)) continue;
       pushDiag(
         diagnostics,
         sourceFile,
         node,
-        note === '' && want.kind === 'struct' && got.kind === 'struct'
-          ? `${nth} is ${authorTypeText(got)}, and "${shown}" takes ${authorTypeText(want)}. ` +
-              `A struct is its own type whatever its fields, so pass a value of type ` +
-              `${authorTypeText(want)}.`
-          : `${nth} type mismatch.${note}`,
+        argumentMismatch(want, got, i + 1 - leading.length, shown, scope),
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;

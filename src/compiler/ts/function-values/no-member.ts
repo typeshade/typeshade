@@ -1,16 +1,17 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import type { Expression, SourceFile } from 'typescript/ast';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import { voidT, type ShaderType } from '../../../core/ir/types.js';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import type { ElasticShape } from '../lower/omitted-arguments.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 import { authorTypeText } from '../written-context.js';
 
-const EMPTY = 'no_function';
+const MADE = 'no_function';
 
 function hasZero(type: ShaderType, structs: StructLookup): boolean {
   switch (type.kind) {
@@ -41,7 +42,8 @@ export function takesTheArguments(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const mark = scope.hoistMark();
-  const call = lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, shape });
+  const opts = { shown, shape, takesDerived: true };
+  const call = lowerUserCall(node, decl, sourceFile, scope, diagnostics, opts);
   scope.takeHoisted(mark);
   return call !== undefined;
 }
@@ -54,12 +56,13 @@ export function resultOfNoMember(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const structs: StructLookup = (name) => scope.structByName(name);
-  if (type.kind === 'void') {
-    const build = (name: string): FuncDecl => ({ name, params: [], ret: voidT, body: [] });
-    const empty = scope.buildFunction(EMPTY, EMPTY, EMPTY, [], build);
-    return empty && { op: 'call', type, fn: empty.name, args: [], declRef: empty };
+  if (type.kind === 'void' || hasZero(type, structs)) {
+    const body: Stmt[] =
+      type.kind === 'void' ? [] : [{ s: 'return', expr: zeroOfInner(type, structs) }];
+    const build = (name: string): FuncDecl => ({ name, params: [], ret: type, body });
+    const made = scope.buildFunction(`${MADE}:${typeKey(type)}`, MADE, MADE, [], build);
+    return made && { op: 'call', type, fn: made.name, args: [], declRef: made };
   }
-  if (hasZero(type, structs)) return zeroOfInner(type, structs);
   const message =
     `"${node.getText(sourceFile)}" calls a function value, and no function of this program has its ` +
     `type. The call would give ${authorTypeText(type)}, and no value of that type can stand for ` +

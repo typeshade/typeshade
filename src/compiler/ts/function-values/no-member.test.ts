@@ -34,7 +34,24 @@ const BODIES: readonly (readonly [string, string])[] = [
   ['a statement on a chosen holder', 'const h = p.k > 0. ? b.f : b.f; h(p);'],
   ['a returned call', 'return b.f(p);'],
   ['the body of an arrow function', 'const h = (): void => b.f(p); h();'],
+  ['the head of a loop', 'for (let i = 0; i < 3; b.f(p)) { i++; }'],
   ['a statement of a loop', 'for (let i = 0; i < 3; i++) { b.f(p); }'],
+];
+
+const HELD: readonly (readonly [string, string, string])[] = [
+  ['a variable', 'const h: () => U = g;', 'h()'],
+  ['a field', 'const b: B = { f: g };', 'b.f()'],
+  [
+    'a parameter that holds an arrow function',
+    "const b: B = { f: () => ({ kind: 'b', y: 1. }) };",
+    'through(b)',
+  ],
+];
+
+const READS: readonly (readonly [string, string])[] = [
+  ['===', "return r.kind === 'a' ? 1. : 2.;"],
+  ['a narrowed field', "if (r.kind === 'b') { return r.y; } return r.x + 5.;"],
+  ['!==', "if (r.kind !== 'b') { return 3.; } return 4.;"],
 ];
 
 const NO_VALUE: readonly (readonly [string, string])[] = [
@@ -68,6 +85,47 @@ function u(b: B): f32 { return (b.f(next()))${use}; }
       `${DECLARED}type V = (p: P) => void;
 interface B { f: V }
 function u(b: B, p: P): void { ${body} }
+`,
+    );
+  });
+
+  it.each(READS)('leaves the member of a union open in %s', (_, read) => {
+    agreesWithTypeScript(
+      'return 1.;',
+      `${DECLARED}interface B { f: () => U }
+function u(b: B): f32 { const r = b.f(); ${read} }
+`,
+    );
+  });
+
+  it.each(
+    HELD.flatMap(([holder, held, call]) =>
+      READS.map(([how, read]) => [holder, how, held, call, read] as const),
+    ),
+  )(
+    'does not decide the member of a union that %s gives, read with %s',
+    (_, __, held, call, read) => {
+      agreesWithTypeScript(
+        `${held} const r = ${call}; ${read}`,
+        `${DECLARED}interface B { f: () => U }
+function g(): U { return { kind: 'b', y: 1. }; }
+function through(b: B): U { const r = b.f(); return r; }
+`,
+      );
+    },
+  );
+
+  it('takes an object of a class below as the object of the base', () => {
+    agreesWithTypeScript(
+      'return 1.;',
+      `class A {
+  r: f32 = 1.;
+  w: (q: A) => f32;
+  constructor(w: (q: A) => f32) { this.w = w; }
+  t(): f32 { return this.w(this); }
+}
+class D extends A { v: f32 = 1.; }
+function u(d: D): f32 { return d.t(); }
 `,
     );
   });
@@ -112,4 +170,17 @@ export function f(): f32 { return 1.; }`,
       );
     },
   );
+
+  it('refuses an object of the base where the type takes one of a class below', () => {
+    bothRefuse(
+      `"use typeshade";
+class A { r: f32 = 1.; }
+class D extends A { v: f32 = 1.; }
+interface B { f: (d: D) => f32 }
+function u(b: B, a: A): f32 { return b.f(a); }
+export function f(): f32 { return 1.; }`,
+      'TS8003',
+      'Argument 1 of "b.f" type mismatch. "D" extends "A", and a "A" has none of the fields "D" adds.',
+    );
+  });
 });

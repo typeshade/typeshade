@@ -6,7 +6,7 @@ import type { CallExpression, Expression, Node, SourceFile } from 'typescript/as
 import { isCallExpression } from 'typescript/ast/is';
 import { asOneUnit, readAtCall, runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { typeKey, u32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
@@ -331,7 +331,10 @@ export function lowerHeldCallStatement(
     found.drop();
     return undefined;
   }
-  if (calls.length !== 1) return { stmt: heldSwitch(held, calls)[0] };
+  if (calls.length === 0) {
+    return statement(resultOfNoMember(node, voidT, sourceFile, scope, diagnostics));
+  }
+  if (calls.length > 1) return { stmt: heldSwitch(held, calls)[0] };
   const call = afterCallee(calls[0]!.call, held, scope);
   recordLoweredExpression(sourceFile, node, call);
   return { stmt: { s: 'call', expr: call } };
