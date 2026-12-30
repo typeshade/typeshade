@@ -186,7 +186,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
           const arg = e.args[i];
           if (decl.params[i]?.mode !== 'inout' || arg === undefined) continue;
           if (arg.op === 'varref' || arg.op === 'param') {
-            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) yield* setLValue(arg, v, env, ctx);
+            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) setName(arg.name, v, env, ctx);
           } else if (!Object.is(places[i]?.get(), v)) places[i]?.set(v);
         }
         return value;
@@ -306,15 +306,8 @@ const journaled =
   (table: NameTable, name: string, value: CpuValue): void =>
     setSlot(table, name, value, ctx, table !== ctx.privates);
 
-function* setLValue(
-  target: Expr,
-  value: CpuValue,
-  env: Map<string, CpuValue>,
-  ctx: StepCtx,
-): Step<void> {
-  if (target.op !== 'varref' && target.op !== 'param') (yield* refOf(target, env, ctx)).set(value);
-  else writeName(target.name, value, env, ctx.vars, ctx.bindings, journaled(ctx), ctx.privates);
-}
+const setName = (name: string, value: CpuValue, env: Map<string, CpuValue>, ctx: StepCtx): void =>
+  writeName(name, value, env, ctx.vars, ctx.bindings, journaled(ctx), ctx.privates);
 
 function placeOf(name: string, env: Map<string, CpuValue>, ctx: StepCtx): Place {
   return namePlace(
@@ -420,8 +413,12 @@ export function* execBody(
       }
       case 'assign': {
         const before = ctx.stubHits;
+        const { target } = s;
+        const isName = target.op === 'varref' || target.op === 'param';
+        const place = isName ? undefined : yield* refOf(target, env, ctx);
         const value = bindValue(yield* evalExpr(s.expr, env, ctx), s.expr.type);
-        yield* setLValue(s.target, value, env, ctx);
+        if (isName) setName(target.name, value, env, ctx);
+        else place!.set(value);
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }
