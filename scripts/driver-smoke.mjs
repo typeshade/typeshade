@@ -63,6 +63,33 @@ async function sayWhyNotCounted(temp) {
   }
 }
 
+// Chromium signs in to Windows once with a blank password for each new profile, and Windows counts
+// each failure towards a lockout of the account (#3548).
+function failedSignIns() {
+  const shell = join(
+    process.env.SystemRoot,
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
+  const script = '([ADSI]"WinNT://$env:COMPUTERNAME/$env:USERNAME,user").BadPasswordAttempts.Value';
+  const run = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, PSModulePath: undefined },
+    encoding: 'utf8',
+    timeout: 120_000,
+  });
+  const count = Number.parseInt(run.stdout, 10);
+  assert.ok(Number.isInteger(count), `no count of failed sign-ins: ${run.stdout} ${run.stderr}`);
+  return count;
+}
+
+async function startEdgeAlone(profile) {
+  const { edgeArgs } = await compiled('edge.js');
+  const edge = join(process.env['ProgramFiles(x86)'], 'Microsoft/Edge/Application/msedge.exe');
+  spawnSync(edge, edgeArgs(profile, 'about:blank'), { timeout: 120_000 });
+}
+
 const work = mkdtempSync(join(root, 'driver smoke 한글 '));
 const pids = join(work, 'pids.json');
 try {
@@ -84,7 +111,15 @@ try {
     assert.equal(run.status, 0);
     return run.stdout;
   };
+  const before = failedSignIns();
   explain();
+  const after = failedSignIns();
+  await startEdgeAlone(join(work, 'profile'));
+  console.log(
+    `failed sign-ins: ${before} before, ${after} after the command, ` +
+      `${failedSignIns()} after Edge with an empty profile`,
+  );
+  assert.equal(after, before, 'the command added a failed sign-in to Windows');
   const rows = JSON.parse(explain('--format', 'json')).files.map((f) => f.entries[0].driver);
   assert.equal(rows.length, 2);
   if (rows.some((row) => row.instructionSlots === null)) await sayWhyNotCounted(temp);

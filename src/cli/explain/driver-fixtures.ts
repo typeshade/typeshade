@@ -44,6 +44,7 @@ export function standIn(
   const err: string[] = [];
   const runs: RunRequest[] = [];
   const pages: string[] = [];
+  const seeds: (string | undefined)[] = [];
   let folders = 0;
   const under = (path: string): readonly string[] =>
     [...files.keys()].filter((f) => f.startsWith(`${path}/`));
@@ -57,6 +58,7 @@ export function standIn(
       if (answers.noTemporary === true) throw new Error('ENOSPC: no space left on device');
       return `/temp/${String(++folders)}`;
     },
+    makeFolder: () => {},
     removeFolder(path) {
       if (answers.remove === 'leaves') return;
       if (answers.remove === 'throws') throw new Error('busy');
@@ -78,7 +80,8 @@ export function standIn(
         .find((a) => a.startsWith('--user-data-dir='))!
         .slice(16)
         .replace(/\\/g, '/');
-      if (answers.profileUnused !== true) files.set(`${profile}/Local State`, '');
+      seeds.push(files.get(`${profile}/Local State`));
+      if (answers.profileUnused !== true) files.set(`${profile}/Default/Preferences`, '');
       pages.push(files.get(request.args.at(-1)!.slice('file://'.length))!);
       return {
         outcome: answers.edge ?? 'ok',
@@ -115,6 +118,7 @@ export function standIn(
     err: err.join(''),
     runs,
     pages,
+    seeds,
     temporary: under('/temp'),
     written: (name: string) => files.get(name),
   };

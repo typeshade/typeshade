@@ -84,6 +84,15 @@ export const edgeArgs = (profile: string, url: string): readonly string[] => [
   url,
 ];
 
+export const LOCAL_STATE = 'Local State';
+
+export const NO_SIGN_IN_PROBE = JSON.stringify({
+  password_manager: {
+    os_password_blank: false,
+    os_password_last_changed: '9223372036854775807',
+  },
+});
+
 export const isDirect3D11 = (renderer: string): boolean => /Direct3D11|D3D11/.test(renderer);
 
 export const profileOf = (renderer: string): string => /ps_\d_\d/.exec(renderer)?.[0] ?? 'ps_5_0';

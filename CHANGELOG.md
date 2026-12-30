@@ -743,6 +743,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`typeshade explain --driver fxc` no longer adds a failed sign-in to Windows** (#3548, item 1). Edge tries a sign-in with a blank password for each new profile, and the command gives it a new profile for each entry. With a lockout policy, a few files in a row could lock the account of the user. The profile now says that the sign-in was already tried.
 - **A name that the compiler makes gives way to a name that you wrote, in more places** (#3226, #3525, #2701, #3108; `Change: none, Rule 3.2`).
   - On WebGL2 compute, a uniform, module variable, constant, function or override named `o`, `idx`, `local`, `lidx`, `wl`, `wid`, `lid`, `vi`, `root`, `word`, `bits`, `p0`, `k0`, `i0` or like another local of the pass program now runs. Before, WebGL2 refused the shader, or the program gave wrong values.
   - On WebGL2 compute, a parameter or a local named like a bare uniform is no longer read as the uniform.
