@@ -537,3 +537,25 @@ function a_(x: f32): f32 { return x * 2.; }
     expect(result.glsl!.fragment).toContain('a_1');
   });
 });
+
+describe('the match lowering takes no name that the plan emits (#3108)', () => {
+  it('lowers a match beside a function and an entry parameter that are both named _mr_', () => {
+    const { result } = bothTake(`"use typeshade";
+class U { k: f32; }
+declare const u: uniform<U>;
+function A(x: f32): f32 { return x * 2.; }
+function C(x: f32): f32 { return x + 3.; }
+function E(x: f32): f32 { return dpdx(x); }
+function G(x: f32): f32 { return x; }
+@fragment export function fs(_mr_: location<0, vec2>): location<0, vec4> {
+  const h = _mr_.x > 0.5 ? A : C;
+  const d = u.k > 0.5 ? E : G;
+  let n = _mr_.x; if (u.k > 3.) { n = 2.; }
+  n = h(d(n));
+  return vec4(n);
+}
+function _mr_(zq: f32): f32 { return zq; }
+`);
+    expect(result.wgsl).toContain('_mr_1');
+  });
+});

@@ -91,7 +91,7 @@ export function argsFieldNames(
   scalars: readonly string[],
   proof: KernelProof,
   stores: boolean,
-  words: readonly { readonly field: string }[],
+  pushed: number,
 ): ReadonlyMap<string, string> {
   const loops = proof.loops.flatMap((v, j) => (v.ok ? [{ v, j }] : []));
   const parts = loops.some(
@@ -102,7 +102,7 @@ export function argsFieldNames(
     '_n',
     ...(parts ? ['_in', '_out'] : []),
     ...loops.flatMap(({ v, j }) => (stores && v.reductions.length > 0 ? [`_at${String(j)}`] : [])),
-    ...words.map((w) => w.field),
+    ...Array.from({ length: pushed }, (_, k) => `_off${String(k)}`),
   ]);
   const own = ownNames([...made, ...scalars]);
   return new Map(scalars.filter((name) => made.has(name)).map((name) => [name, own(name)]));

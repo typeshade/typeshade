@@ -11,7 +11,6 @@ import { namesInModule } from '../fresh-names.js';
 import { sealHostSymbols } from '../host-lowering.js';
 import { hostSpelling } from '../../host-spelling.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-import { isHandle } from './textures.js';
 import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
@@ -81,11 +80,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
     }
     return out;
   };
-  const bindings = fresh(
-    m.bindings
-      .filter((b) => b.owner !== 'host' && (isHandle(b.type) || b.space === 'uniform'))
-      .map((b) => b.name),
-  );
+  const bindings = fresh(m.bindings.filter((b) => b.owner !== 'host').map((b) => b.name));
   const renames: TargetSpellings = {
     ...authored,
     funcs: fresh(m.funcs.filter((f) => stageOf(f) === undefined).map((f) => f.name)),

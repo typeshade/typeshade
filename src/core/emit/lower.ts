@@ -64,13 +64,15 @@ function lowerFrom(
   validate(m);
   assertCaps(be, m);
   assertBuiltins(be, m);
+  const varred = autoVars(m);
+  if (renameFor !== undefined) reservePlanned(varred, authored, renameFor);
   const pre = inheritSpellings(
     lowerEmptyStructs(
       selectComposite(
         fp64.lower(
           level === undefined || level === 'O2'
-            ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(autoVars(m)))))
-            : lowerModule(autoVars(m)),
+            ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(varred))))
+            : lowerModule(varred),
           fp64Flavor ? { flavor: fp64Flavor } : undefined,
         ),
       ),

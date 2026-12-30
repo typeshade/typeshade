@@ -222,7 +222,7 @@ export function lowerKernel(
     kernelReservedWgsl,
   );
   const scalarNames = scalars.map((p) => p.name);
-  const scalarFields = argsFieldNames(scalarNames, proof, stores.length > 0, words);
+  const scalarFields = argsFieldNames(scalarNames, proof, stores.length > 0, pushers.size);
   const plans: KernelLoopPlan[] = [];
   const entries: FuncDecl[] = [];
   const variantOf = new Map<FuncDecl, FuncDecl>();
