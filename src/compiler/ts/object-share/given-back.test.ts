@@ -159,7 +159,6 @@ export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q
     it.each([
       ['g', 'const s = g.me(renew()); g.k += 1.; return s.k;'],
       ['g', 'const s = g.me(1.).me(renew()); g.k += 1.; return s.k;'],
-      ['g', 'let s = g.me(renew()).me(1.); return g.k;'],
       [
         'l',
         'let l = new Q(); const r = (): f32 => { l = new Q(); l.k = 9.; return 1.; }; const s = first(l, r()); return s.k;',
@@ -172,6 +171,8 @@ export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q
     it.each([
       'const s = g.me(renew()); return s.k;',
       'let s = g.me(renew()); return s.k;',
+      'let s = g.me(renew()).me(1.); return g.k;',
+      'const s = g.me(renew()).me(1.); return s.k;',
       'const s = first(g, renew()); return s.k;',
       'const s = p.me(renew()); p.k = 8.; return s.k;',
       'let l = new Q(); const r = (): f32 => { l = new Q(); l.k = 9.; return 1.; }; const s = second(r(), l); return s.k;',
