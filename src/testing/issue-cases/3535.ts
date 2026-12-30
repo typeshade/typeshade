@@ -23,7 +23,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 17,
-      now: { throws: "undefined is not an object (evaluating 'e.op')" },
     },
   },
 } satisfies IssueCase;
