@@ -8,6 +8,7 @@ import {
 } from '../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { inlinedScopesOf, scopedNamesOf, setScopedNames } from '../../core/ir/scoped-names.js';
+import { renamedDecl, shownNameOf } from '../../core/ir/shown-name.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { namesIn } from './function-values/cells/index-names.js';
@@ -64,7 +65,9 @@ function rewrite(f: FuncDecl, spelled: Spelling): void {
     return { ...t, counted: { ...t.counted, name: named(t.counted.name) } };
   };
   Object.assign(f, {
-    params: f.params.map((p) => ({ ...p, name: named(p.name) })),
+    params: f.params.map((p) =>
+      shownNameOf(p) === p.name ? { ...p, name: named(p.name) } : renamedDecl(p, named(p.name)),
+    ),
     body: f.body.map(stmt),
   });
 }

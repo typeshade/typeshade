@@ -1,12 +1,7 @@
-const AUTHORED = Symbol('typeshade.authoredParameter');
+import { shownNameOf } from '../../../core/ir/shown-name.js';
 
-interface Param {
-  readonly name: string;
-  readonly [AUTHORED]?: string;
-}
+export const authoredParamName = shownNameOf;
 
-export const authoredParamName = (param: Param): string => param[AUTHORED] ?? param.name;
-
-export function renameParam(param: Param, name: string): void {
-  Object.assign(param, { [AUTHORED]: authoredParamName(param), name });
+export function renameParam(param: { readonly name: string }, name: string): void {
+  Object.assign(param, { shownName: shownNameOf(param), name });
 }

@@ -1,5 +1,6 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { moduleVarSourceName } from '../../compiler/ts/module-var-names.js';
 import type { Identifier, Node } from 'typescript/ast';
 import { getTouchingPropertyName } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -111,7 +112,7 @@ export function getHover(
     (imported === undefined ? undefined : { ...imported.symbol, name: (node as Identifier).text });
   const moduleVar =
     declared !== undefined
-      ? analysis.vars.some((v) => v.name === declared.name)
+      ? analysis.vars.some((v) => moduleVarSourceName(v) === declared.name)
       : imported?.moduleVar === true;
   const isReference = declared?.kind === 'param' && isReferenceParam(sourceFile, declared);
   const program = imported?.program ?? self;

@@ -79,3 +79,35 @@ export function t(vi: u32, x: f32): f32 {
     expect(halves.hover('g) + x')).toBe(fence('(getter) C.g: u32'));
   });
 });
+
+describe('the hover of an imported variable that gave way to a parameter of a kernel', () => {
+  const VARIABLE = `"use typeshade";
+export let G = 7.;
+function m(p: f32, v: f32): f32 { return p + v + G; }
+export function k(a: array<f32>, out: array<f32>, G: f32): void { out[0] = a.reduce(m, G); }
+`;
+  const hoverIn = (reader: string): string | undefined => {
+    const service = createTypeshadeLanguageService();
+    service.openDocument(LIB, VARIABLE);
+    service.openDocument(MAIN, reader);
+    return service.getHover(MAIN, service.positionAt(MAIN, reader.lastIndexOf('G')))?.contents;
+  };
+
+  it('is a let in a file that exports the kernel too', () => {
+    expect(
+      hoverIn(`"use typeshade";
+export { k } from "./lib.shade.ts";
+import { G } from "./lib.shade.ts";
+export function read(x: f32): f32 { return x + G; }
+`),
+    ).toBe(fence('let G: f32'));
+  });
+
+  it('is a let in a file that only imports it', () => {
+    expect(
+      hoverIn(`"use typeshade";
+import { G } from "./lib.shade.ts";
+`),
+    ).toBe(fence('let G: f32'));
+  });
+});

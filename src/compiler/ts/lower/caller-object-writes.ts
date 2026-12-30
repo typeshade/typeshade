@@ -48,18 +48,19 @@ export function refuseLostObjectWrites(
       const hosts = f.kernel === true;
       if (!isObjectType(p.type) || (hosts ? false : p.mode === 'inout' || f.stage !== undefined))
         continue;
-      const id = parameterNamed(node, authoredParamName(p))?.declared?.name;
-      const authored = id && isIdentifier(id) ? writtenName(id) : authoredParamName(p);
+      const name = authoredParamName(p);
+      const source = parameterNamed(node, name);
+      const id = source?.declared?.name;
+      const authored = id && isIdentifier(id) ? writtenName(id) : name;
       const local = scopedNamesOf(f)?.find((n) => n.param && n.source === authored)?.ir;
       const writes = reached(f, [p.name, local ?? p.name]);
       if (writes.length === 0) continue;
-      const source = parameterNamed(node, authoredParamName(p));
       const whole = source === undefined ? undefined : reassignment(source, writes, sourceFile);
       if (whole !== undefined) {
         diagnostics.push(whole);
         continue;
       }
-      const shown = p.name === SELF ? 'this' : authoredParamName(p);
+      const shown = p.name === SELF ? 'this' : name;
       const message = hosts
         ? `Cannot write through parameter "${shown}" of a kernel function: ${KERNEL}`
         : `Cannot write through parameter "${shown}": ${COPY}`;

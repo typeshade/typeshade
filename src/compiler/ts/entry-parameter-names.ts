@@ -1,11 +1,12 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import type { SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isParameterDeclaration } from 'typescript/ast/is';
 import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { isRuntimeArray } from '../../core/passes/kernel-lower-ir.js';
 import { TS_CODES } from './codes.js';
-import { diagnosticAtSpan, type TsCompilerDiagnostic } from './diagnostic.js';
+import { diagnosticAtSpan, makeDiagnostic, type TsCompilerDiagnostic } from './diagnostic.js';
 import { namesIn } from './function-values/cells/index-names.js';
 import { kernelSourceNames } from './kernel-loops.js';
 import { renamedModuleVar } from './module-var-names.js';
@@ -40,11 +41,42 @@ const hiddenBindingSentence = (name: string, entry: string): string =>
   `The parameter "${name}" of "${entry}" has the name of a binding that code written into ` +
   `"${entry}" reads, and the host reads both names, which is not supported yet: rename the parameter.`;
 
+function parameterNode(sourceFile: SourceFile, f: FuncDecl, name: string): Node | undefined {
+  const span = sourceSpanOf(f);
+  if (span === undefined) return undefined;
+  const find = (node: Node): Node | undefined => {
+    if (node.end <= span.start || node.pos >= span.start + span.length) return undefined;
+    if (isParameterDeclaration(node) && node.name.getText(sourceFile) === name) return node;
+    return node.forEachChild(find);
+  };
+  return find(sourceFile);
+}
+
+function refusalAt(
+  sourceFile: SourceFile,
+  f: FuncDecl,
+  name: string,
+  message: string,
+): TsCompilerDiagnostic {
+  const at = parameterNode(sourceFile, f, name);
+  return at === undefined
+    ? diagnosticAtSpan(sourceFile, sourceSpanOf(f), undefined, message, TS_CODES.UNSUPPORTED)
+    : makeDiagnostic(sourceFile, at, message, TS_CODES.UNSUPPORTED);
+}
+
+interface Declared {
+  readonly funcs: readonly FuncDecl[];
+  readonly vars: readonly ModuleVarDecl[];
+  readonly bindings: readonly BindingDecl[];
+}
+
+export const namesOf = (...lists: (readonly { readonly name: string }[])[]): string[] =>
+  lists.flatMap((list) => list.map((d) => d.name));
+
 export function giveWayToEntryParameters(
   sourceFile: SourceFile,
-  funcs: readonly FuncDecl[],
-  vars: readonly ModuleVarDecl[],
-  bindings: readonly BindingDecl[],
+  { funcs, vars, bindings }: Declared,
+  names: readonly string[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
   const hidden = new Set<string>();
@@ -53,12 +85,10 @@ export function giveWayToEntryParameters(
       hidden.add(name);
       if (!bindings.some((b) => b.name === name)) continue;
       const message = hiddenBindingSentence(name, f.name);
-      diagnostics.push(
-        diagnosticAtSpan(sourceFile, sourceSpanOf(f), undefined, message, TS_CODES.UNSUPPORTED),
-      );
+      diagnostics.push(refusalAt(sourceFile, f, name, message));
     }
   if (!vars.some((v) => hidden.has(v.name))) return [...vars];
-  const taken = new Set([...vars, ...bindings].map((d) => d.name));
+  const taken = new Set([...names, ...namesOf(vars)]);
   for (const f of funcs) for (const name of [f.name, ...namesIn(f)]) taken.add(name);
   const out = vars.map((v) => (hidden.has(v.name) ? renamedModuleVar(v, taken) : v));
   const renamed = new Map(

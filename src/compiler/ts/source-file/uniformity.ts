@@ -124,6 +124,7 @@ function unreachedReason(
   r: DerivativeRewriteReason,
   via: UniformityViolation['via'],
   isCaptureStore: (name: string) => boolean,
+  written: (name: string) => string,
 ): string {
   const isChoice = HOIST_PAST[via] === 'the choice';
   switch (r.kind) {
@@ -133,10 +134,10 @@ function unreachedReason(
           'its operand reads a captured variable, which the compiler keeps in a module variable ' +
           'that the program writes'
         );
-      return `its operand reads "${r.name}", which the ${isChoice ? 'program' : 'branch'} writes`;
+      return `its operand reads "${written(r.name)}", which the ${isChoice ? 'program' : 'branch'} writes`;
     case 'host-write':
       return (
-        `its operand reads "${r.name}", which a function the host supplies can write, and ` +
+        `its operand reads "${written(r.name)}", which a function the host supplies can write, and ` +
         `such a call runs in between`
       );
     case 'atomic':
@@ -170,8 +171,9 @@ export function unreachedMessage(
   v: UniformityViolation,
   reason: DerivativeRewriteReason,
   isCaptureStore: (name: string) => boolean,
+  written: (name: string) => string,
 ): string {
-  const because = unreachedReason(reason, v.via, isCaptureStore);
+  const because = unreachedReason(reason, v.via, isCaptureStore, written);
   const site = UNIFORMITY_SITES[v.via];
   const past = HOIST_PAST[v.via];
   const reached = `${v.callee}() is reached ${site.reached} ${v.cause}, which WGSL's derivative_uniformity rule refuses: `;

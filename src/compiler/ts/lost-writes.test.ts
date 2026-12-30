@@ -2024,3 +2024,29 @@ ${entryReads('K.out + K.gain + out(1.) * gain')}`);
     expect(lostIn(source).map(isGeneral)).toEqual([true, true]);
   });
 });
+
+describe('TS8082 where a parameter has the name of a module variable', () => {
+  it('names a static field as written when a parameter has its emitted name', () => {
+    warnsBoth(
+      program(`class Voice { static count: f32 = 3.; }
+export function set(v: f32): void { Voice.count = v; }
+@fragment export function fs(Voice_count: location<0, f32>): vec4 { return vec4(Voice.count + Voice_count); }`),
+      [message('Voice.count', 'set', 'uniform<f32>', 'a static field')],
+      ['Voice.count = v'],
+    );
+  });
+
+  it('reads a lowered function through its IR when its parameter took another name', () => {
+    warnsBoth(
+      program(`let G = 7.;
+let S = 0.;
+function w(v: f32): f32 { S = v; return v; }
+function d(x: f32 = G): f32 { return x; }
+function h(G: f32): f32 { const g = w; return d() + G; }
+export function u<T>(t: T): f32 { return h(1.) + S; }
+@fragment export function fs(x: location<0, f32>): vec4 { return vec4(S + G + h(x)); }`),
+      [message('S', 'w', 'uniform<f32>')],
+      ['S = v'],
+    );
+  });
+});

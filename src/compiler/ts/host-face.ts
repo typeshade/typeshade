@@ -55,6 +55,7 @@ import { viewText, type Naming, type ViewTypes } from './host-view.js';
 import { structNames } from './host-view/struct-names.js';
 import { classFace } from './host-face/class-face.js';
 import { authoredParamName } from './lower/authored-param-name.js';
+import { moduleVarSourceName } from './module-var-names.js';
 import { constantNameOf } from './joined-names/constants.js';
 import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
@@ -136,7 +137,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     (m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
   );
   const overrideNames = new Set((m.overrides ?? []).map((o) => o.name));
-  const privateNames = new Set((m.vars ?? []).map((v) => v.name));
+  const privateNames = new Set((m.vars ?? []).map(moduleVarSourceName));
   const constsByName = new Map<string, ConstDecl>(m.consts.map((c) => [c.name, c]));
 
   const reachProblem = (fn: string): string | undefined => {
@@ -262,7 +263,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const typesOf: ViewTypes = {
     naming,
     binding: bindingType,
-    param: (fn, name) => byName.get(fn)?.params.find((p) => authoredParamName(p) === name)?.type,
+    param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
   const face = {
     diagnostics: [

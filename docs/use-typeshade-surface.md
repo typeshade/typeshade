@@ -9391,7 +9391,7 @@ an entry parameter does. Otherwise `in float sqrt;` hides the function where the
 its function calls takes a fresh spelling for the same reason.
 A helper parameter takes one too where its function holds code that reads a module variable or a
 binding of its name, such as a field initializer in a constructor: `G_1` beside `G`. A parameter of
-a kernel function keeps its name, and the module variable becomes `G_module`. The host names both
+an entry or a kernel function keeps its name, and the module variable becomes `G_module`. The host names both
 the parameter and a binding, so that pair is `TS8099`: rename the parameter.
 So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`, `_idiv`).
 A kernel local of such a name, `typeshade_frag_pos` too, keeps the WebGL2 tier.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -180,5 +181,31 @@ describe('module variables and parameters occupy distinct IR slots (#1009)', () 
         loop.reads.find((r) => r.name === 't')!,
       )?.text,
     ).toBe('t[i + Voice_count + Voice.count]');
+  });
+
+  it('names the variable without the marker of the rename in a refusal of a texture read', () => {
+    const refusal =
+      `textureSample() is reached under "Voice_count" (a module variable, which each invocation ` +
+      `owns), which WGSL's derivative_uniformity rule refuses: the implicit level of detail is a ` +
+      'difference between neighbouring invocations, and one that did not run has no value to ' +
+      'difference against. The compiler could not compute the gradients before the branch: its ' +
+      'operand reads "Voice_count", which the branch writes. Move the call above the branch and ' +
+      'select from its result, or call textureSampleLevel or textureSampleGrad with the level or ' +
+      'the gradients you want.';
+    bothRefuse(
+      `"use typeshade";
+declare const t: texture_2d<f32>;
+declare const s: sampler;
+class Voice { static count: f32 = 3.; }
+@fragment export function fs(Voice_count: location<0, f32>): vec4 {
+  if (Voice.count > Voice_count) {
+    Voice.count += 1.;
+    return textureSample(t, s, vec2(Voice.count));
+  }
+  return vec4(0.);
+}`,
+      'TS8052',
+      refusal,
+    );
   });
 });

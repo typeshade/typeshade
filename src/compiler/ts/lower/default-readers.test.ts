@@ -278,4 +278,13 @@ export function t(x: f32): f32 { B = 5; return d(x); }
     expect(result.module.funcs.map((f) => f.name)).toEqual(['d', 't']);
     expect(emitModule(result.module)).not.toContain('d_default_v');
   });
+
+  it('names the function that reads a hidden default for the parameter as written', () => {
+    const { result } = bothTake(`"use typeshade";
+let A: f32 = 1;
+let B: f32 = 5;
+function d(A: f32 = B): f32 { return A; }
+export function k(o: array<f32>, B: f32): void { o[0] = d() + B + A; }`);
+    expect(result.module.funcs.map((f) => f.name)).toContain('d_default_A');
+  });
 });
