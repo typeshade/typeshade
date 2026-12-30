@@ -131,7 +131,7 @@ import type { EntryTierFit } from './host-compute/tier-fit.js';
 /** A parameter of a kernel function, as the generated module writes it. */
 export type KernelParam =
   /** A value, passed by value as a helper's parameter is (Rule 8.21). */
-  | { readonly name: string; readonly k: 'value'; readonly type: HostType }
+  | { readonly name: string; readonly k: 'value'; readonly type: HostType; readonly field?: string }
   /** An array with no size: the caller's storage (Rule 8.23). `s` is its TypeShade type.
    *  `pushed` marks an array a loop pushes onto, which the call also takes with a held length,
    *  `{ array, length, offset? }` (change 0094); absent for any other array. */
@@ -343,7 +343,6 @@ export interface KernelFace {
   /** What the WebGPU tier dispatches; absent when the function runs on the CPU. */
   readonly gpu?: {
     readonly wgsl: string;
-    readonly noWebgpu?: string;
     readonly errors?: KernelErrors;
     /** The WGSL under the `'integer'` flavor of the emulated double, present when the module
      *  emulates `f64` (change 0073): a call of an owner whose flavor is `'integer'` dispatches
@@ -1270,8 +1269,6 @@ export async function tierFit(
   if (tier === 'webgpu') {
     if (k.gpu === undefined || ranges === undefined)
       return { why: `it runs on the CPU, ${k.noGpu ?? 'unknown'}` };
-    if (k.gpu.noWebgpu !== undefined)
-      return { why: `it does not run on WebGPU, ${k.gpu.noWebgpu}` };
     // A texture of the CPU tier's memory binds on no GPU tier (change 0077).
     const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuMemory(hosts[i]));
     if (cpuOnly !== undefined)
@@ -2036,7 +2033,7 @@ async function onDevice(
       // its entry from the counts the range entry wrote, a trip count of 0 dispatching nothing.
       const uniform: Record<string, unknown> = { _start: 0, _n: 0, _in: 0, _out: 0, ...ats };
       k.params.forEach((p, i) => {
-        if (p.k === 'value') uniform[p.name] = values[i];
+        if (p.k === 'value') uniform[p.field ?? p.name] = values[i];
       });
       const bound_: Record<string, unknown> = { [g.args.name]: uniform };
       k.params.forEach((p, i) => {
@@ -2077,7 +2074,7 @@ async function onDevice(
     }
     const uniform: Record<string, unknown> = { _start: start, _n: n, _in: 0, _out: 0, ...ats };
     k.params.forEach((p, i) => {
-      if (p.k === 'value') uniform[p.name] = values[i];
+      if (p.k === 'value') uniform[p.field ?? p.name] = values[i];
     });
     const bound_: Record<string, unknown> = { [g.args.name]: uniform };
     k.params.forEach((p, i) => {
@@ -2139,7 +2136,7 @@ async function onDevice(
     // The stores, one invocation after the loops, in the same submission in a plan (change 0094).
     const uniform: Record<string, unknown> = { _start: 0, _n: 0, _in: 0, _out: 0, ...ats };
     k.params.forEach((p, i) => {
-      if (p.k === 'value') uniform[p.name] = values[i];
+      if (p.k === 'value') uniform[p.field ?? p.name] = values[i];
     });
     const bound_: Record<string, unknown> = { [g.args.name]: uniform };
     k.params.forEach((p, i) => {

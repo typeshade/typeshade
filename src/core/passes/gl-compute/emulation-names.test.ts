@@ -177,3 +177,33 @@ function _phx(y: f32): f32 { ${loop} }
     expect(program.vertex).not.toMatch(/\b_phLoad\(1\.0\)/u);
   });
 });
+
+describe('a storage binding named like an emulation name keeps its values (#3226)', () => {
+  const program = (from: string, to: string): string => `"use typeshade";
+declare const ${from}: storage<array<u32>>;
+declare const ${to}: storage<array<u32>, "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  let acc = 0;
+  for (let i = 0; i < 3; i++) { acc += ${from}[gid.x] + u32(i); }
+  ${to}[gid.x] = acc + u32(${from}.length) + ${to}[gid.x];
+}
+`;
+  const built = (from: string, to: string) =>
+    buildGlCompute(bothTake(program(from, to)).result.module, 'main');
+
+  it.each(['_phx_t0', '_phv0_acc', '_phx_pc', '_phx_loop', '_PhCtl'])(
+    '%s: the pass program is the one of any other name, and the record keeps this one',
+    (name) => {
+      for (const [from, to] of [
+        [name, 'dst'],
+        ['src', name],
+      ] as const) {
+        const program = built(from, to);
+        const plain = built('src', 'dst');
+        const lengths = (glsl: string) => glsl.replace(/_phx_len_\w+/g, '_phx_len_');
+        expect(lengths(program.vertex)).toBe(lengths(plain.vertex));
+        expect(program.roots.map((r) => r.name).sort()).toEqual([from, to].sort());
+      }
+    },
+  );
+});
