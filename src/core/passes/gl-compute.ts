@@ -1,7 +1,7 @@
 import { canonicalLanes } from './canonical-lanes.js';
 import { laneAt } from '../ir/lanes.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
-import { f32T, i32T, u32T, vec2iT, vec3uT, vec4fT, vec4uT, type ShaderType } from '../ir/types.js';
+import { f32T, i32T, u32T, vec2iT, vec4fT, vec4uT, type ShaderType } from '../ir/types.js';
 import { CAS_RESULT_STRUCTS, workgroupShapeOf } from '../ir/index.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { emitGlslStages } from '../backends/glsl.js';
@@ -36,6 +36,7 @@ import { programUniforms, uniformBlockNames } from './gl-compute/uniform-blocks.
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
 import { CTL, ctlT, ctlStruct, ctl, lens } from './gl-compute/control-block.js';
+import { passLocals } from './gl-compute/pass-locals.js';
 import { clearEmulationNames, restoreAuthoredNames } from './gl-compute/emulation-names.js';
 export { Lanes } from './gl-compute/lanes.js';
 export {
@@ -126,63 +127,9 @@ export function buildGlCompute(
     body: decl.body,
   };
 
-  const idx = ref('idx', u32T);
-  const local = ref('local', u32T);
+  const pass = passLocals(pm, size);
+  const { idx, local, lidx, wl } = pass;
   const LH = layout.layerRows;
-  const lidx = ref('lidx', u32T);
-  const wl = ref('wl', u32T);
-  const nwg = (k: number): Expr => ctl('nwg', k);
-  const v3 = (a: Expr, b: Expr, c: Expr): Expr => ({
-    op: 'construct',
-    type: vec3uT,
-    args: [a, b, c],
-  });
-  const wid = v3(
-    bin('%', wl, nwg(0)),
-    bin('%', bin('/', wl, nwg(0)), nwg(1)),
-    bin('/', wl, bin('*', nwg(0), nwg(1))),
-  );
-  const lid = v3(
-    bin('%', lidx, lit(size[0])),
-    bin('%', bin('/', lidx, lit(size[0])), lit(size[1])),
-    bin('/', lidx, lit(size[0] * size[1])),
-  );
-  const builtin = (name: string | undefined): Expr => {
-    switch (name) {
-      case 'local_invocation_index':
-        return lidx;
-      case 'local_invocation_id':
-        return ref('lid', vec3uT);
-      case 'workgroup_id':
-        return ref('wid', vec3uT);
-      case 'num_workgroups':
-        return v3(nwg(0), nwg(1), nwg(2));
-      case 'subgroup_invocation_id':
-        return lit(0);
-      case 'subgroup_size':
-        return lit(1);
-      case 'subgroup_id':
-        return lidx;
-      case 'num_subgroups':
-        return lit(size[0] * size[1] * size[2]);
-      case 'global_invocation_id':
-        return {
-          op: 'binop',
-          type: vec3uT,
-          bop: '+',
-          a: {
-            op: 'binop',
-            type: vec3uT,
-            bop: '*',
-            a: ref('wid', vec3uT),
-            b: v3(lit(size[0]), lit(size[1]), lit(size[2])),
-          },
-          b: ref('lid', vec3uT),
-        };
-      default:
-        throw new GlComputeError(`a compute entry parameter with no builtin (${name ?? 'none'})`);
-    }
-  };
   const restoreTexels = Math.ceil(valuesAt / 4);
   const recTexel = (t: number): Expr => ref(`_phx_rt${String(t)}`, vec4uT);
   const fetchRec: Stmt[] = Array.from({ length: restoreTexels }, (_, t) => ({
@@ -268,7 +215,7 @@ export function buildGlCompute(
     defaultBody: [],
   };
   const outT: ShaderType = { kind: 'array', elem: u32T, size: slices * sliceTexels * 4 };
-  const O = ref('o', outT);
+  const O = ref(pass.out, outT);
   const put = (k: number, e: Expr): Stmt => assign(index(O, lit(k), u32T), e);
   const save: Stmt[] = privates.flatMap((v) =>
     lanes.words(v.type, ref(v.name, v.type)).map((w, k) => put(at.get(v.name)! + k, w)),
@@ -315,24 +262,24 @@ export function buildGlCompute(
   });
   const main: FuncDecl = {
     name: '_phx_pass',
-    params: [{ name: 'vi', type: u32T, builtin: 'vertex_index' }],
+    params: [{ name: pass.vertex, type: u32T, builtin: 'vertex_index' }],
     ret: { kind: 'struct', name: OUT },
     attrs: ['@vertex'],
     stage: 'vertex',
     body: [
-      { s: 'var', name: 'o', type: outT },
-      { s: 'let', name: 'idx', expr: ref('vi', u32T) },
-      { s: 'let', name: 'local', expr: bin('-', idx, chunkBase) },
+      { s: 'var', name: pass.out, type: outT },
+      { s: 'let', name: idx.name, expr: ref(pass.vertex, u32T) },
+      { s: 'let', name: local.name, expr: bin('-', idx, chunkBase) },
       {
         s: 'if',
         arms: [
           {
             cond: cmp('<', idx, count),
             body: [
-              { s: 'let', name: 'lidx', expr: bin('%', idx, lit(perGroup)) },
-              { s: 'let', name: 'wl', expr: bin('/', idx, lit(perGroup)) },
-              { s: 'let', name: 'wid', expr: wid },
-              { s: 'let', name: 'lid', expr: lid },
+              { s: 'let', name: lidx.name, expr: bin('%', idx, lit(perGroup)) },
+              { s: 'let', name: wl.name, expr: bin('/', idx, lit(perGroup)) },
+              { s: 'let', name: pass.wid.name, expr: pass.widValue },
+              { s: 'let', name: pass.lid.name, expr: pass.lidValue },
               assign(ref(WG, u32T), wl),
               assign(ref(LN, u32T), lit(0)),
               begin,
@@ -349,7 +296,7 @@ export function buildGlCompute(
                         expr: call(
                           '_phx_run',
                           { kind: 'void' },
-                          decl.params.map((p) => builtin(p.builtin)),
+                          decl.params.map((p) => pass.builtin(p.builtin)),
                         ),
                       },
                     ],
@@ -406,6 +353,7 @@ export function buildGlCompute(
         ref(WG, u32T),
         (r, word) => fetch(memTex[r]!, word),
         lens,
+        pass.own,
       ),
       main,
     ],

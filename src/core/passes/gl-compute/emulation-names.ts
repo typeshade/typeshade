@@ -11,11 +11,11 @@ import { namesInModule } from '../fresh-names.js';
 import { sealHostSymbols } from '../host-lowering.js';
 import { hostSpelling } from '../../host-spelling.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-import { isHandle } from './textures.js';
 import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { mapExpr } from '../opt/ir-transform.js';
+import { deepMap } from './legalize.js';
 import { clearOfEmulation, takesEmulationName } from './emulation-prefix.js';
 
 function bindNamedCalls(m: ModuleDecl, renamed: ReadonlyMap<string, string>): ModuleDecl {
@@ -27,6 +27,30 @@ function bindNamedCalls(m: ModuleDecl, renamed: ReadonlyMap<string, string>): Mo
       : e;
   const visit = (s: Stmt): Stmt => mapStmtExpr(s, (e) => mapExpr(e, bind), visit);
   return { ...m, funcs: m.funcs.map((f) => ({ ...f, body: f.body.map(visit) })) };
+}
+
+const NAMED = new Set<unknown>(['varref', 'param']);
+const DECLARED = new Set<unknown>(['let', 'var']);
+
+function clearFunctionNames(
+  m: ModuleDecl,
+  fresh: (names: Iterable<string>) => Map<string, string>,
+) {
+  const funcs = m.funcs.map((f) => {
+    const own = f.params.map((p) => p.name);
+    deepMap(f.body, (o) => {
+      if (DECLARED.has(o['s'])) own.push(o['name'] as string);
+      return o;
+    });
+    const renamed = fresh(own);
+    if (renamed.size === 0) return f;
+    const to = (name: string): string => renamed.get(name) ?? name;
+    const body = deepMap(f.body, (o) =>
+      DECLARED.has(o['s']) || NAMED.has(o['op']) ? { ...o, name: to(o['name'] as string) } : o,
+    ) as Stmt[];
+    return { ...f, params: f.params.map((p) => ({ ...p, name: to(p.name) })), body };
+  });
+  return funcs.every((f, i) => f === m.funcs[i]) ? m : { ...m, funcs };
 }
 
 export interface ClearedModule {
@@ -56,11 +80,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
     }
     return out;
   };
-  const bindings = fresh(
-    m.bindings
-      .filter((b) => b.owner !== 'host' && (isHandle(b.type) || b.space === 'uniform'))
-      .map((b) => b.name),
-  );
+  const bindings = fresh(m.bindings.filter((b) => b.owner !== 'host').map((b) => b.name));
   const renames: TargetSpellings = {
     ...authored,
     funcs: fresh(m.funcs.filter((f) => stageOf(f) === undefined).map((f) => f.name)),
@@ -77,7 +97,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const module = spellsNothing(renames)
     ? m
     : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl', 'some names');
-  return { module: sealHostSymbols(module, 'glsl'), authoredBindings };
+  return { module: sealHostSymbols(clearFunctionNames(module, fresh), 'glsl'), authoredBindings };
 }
 
 export function restoreAuthoredNames(

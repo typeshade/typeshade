@@ -3,7 +3,7 @@ import type { EntryBinding, HandleBinding } from '../../../core/host-entry.js';
 import type { KernelFace, KernelLoop, KernelParam } from '../../../core/host-kernel.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { kernelParams } from './kernel-params.js';
+import { kernelParams, withArgsFields } from './kernel-params.js';
 import { lowerKernelFor, planFlags } from './made.js';
 import { layoutOf } from '../../../core/manifest.js';
 import { projectKernelInputs } from '../../../core/passes/kernel-project.js';
@@ -293,6 +293,7 @@ export function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
     name,
     face: {
       ...face,
+      params: withArgsFields(params, plan.scalarFields),
       ...('noWebgl2' in gl ? { noWebgl2: gl.noWebgl2 } : { gl }),
       ...(c.fuse !== undefined &&
       !textured &&

@@ -21,6 +21,7 @@ export {
   declaredNames,
   argsRefusal,
   KERNEL_WRITER_NAMES,
+  argsFieldNames,
   kernelReservedWgsl,
   moduleScopeNames,
   spellArrayBindings,
@@ -48,8 +49,13 @@ export type {
   LoopCtx,
 } from './kernel-lower-ir/types.js';
 
+type Rewritten = Pick<
+  LoopCtx,
+  'scalars' | 'arrays' | 'scalarFields' | 'bindingNames' | 'words' | 'argsStruct' | 'argsBinding'
+>;
+
 export function entryRewrite(
-  c: LoopCtx,
+  c: Rewritten,
   field: (name: string, type: ShaderType) => Expr = argsOf(c),
 ): (e: Expr) => Expr {
   const scalarSet = new Set(c.scalars);
@@ -109,7 +115,9 @@ function tripStart(c: LoopCtx): Expr {
     : { op: 'call', type: t, fn: typeKey(t), args: [w] };
 }
 
-export function argsOf(c: LoopCtx): (name: string, type: ShaderType) => Expr {
+export function argsOf(
+  c: Pick<LoopCtx, 'argsStruct' | 'argsBinding'>,
+): (name: string, type: ShaderType) => Expr {
   const args: Expr = {
     op: 'varref',
     type: { kind: 'struct', name: c.argsStruct },
