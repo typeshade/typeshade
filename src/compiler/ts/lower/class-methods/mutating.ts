@@ -20,6 +20,8 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
+import { placeReplacedInChain } from '../../object-share/replaced-by-index.js';
+import { TS_CODES } from '../../codes.js';
 import { checkPlaceWritable } from '../statement/writable.js';
 import {
   copiesByArguments,
@@ -190,6 +192,20 @@ export function mutatingReceiver(
       inner?.type.kind === 'struct'
         ? memberFunctionOf(inner.type.name, bare.expression.name.text, 'method', scope)
         : undefined;
+    const replaced = link?.cf.returnsThis && placeReplacedInChain(bare, sourceFile);
+    if (replaced) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        `"${shown}" changes the object that "${bare.getText(sourceFile)}" gives back, and that ` +
+          `call puts another object in "${replaced.getText(sourceFile)}". That is not supported yet ` +
+          `(change 0142, stage 2). Put the other object there in a statement of its own, before ` +
+          `or after this one.`,
+        TS_CODES.UNSUPPORTED,
+      );
+      return undefined;
+    }
     if (link?.cf.returnsThis === true) {
       pushDiag(
         diagnostics,

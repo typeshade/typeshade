@@ -4729,7 +4729,10 @@ the whole of a statement, of a declaration's initializer or of a `return`, each 
 runs as a statement of its own, in source order, on the object the chain starts from, and the
 last runs in the statement, on that object too. The object is found once, before the first call,
 as TypeScript finds it: `slots[cursor].claim(1.).tag(2.)` reads `cursor` into a `let` first, so
-`tag` tags the slot `claim` claimed even when `claim` moves `cursor`. A chain that starts at `new`
+`tag` tags the slot `claim` claimed even when `claim` moves `cursor`. Where a call of the chain may
+put another object in the place, as in `g.claim(renew()).id`, the chain reads the object from
+before. A later call that writes that object, `g.claim(renew()).tag(2.)`, is `TS8099`, not
+supported yet (§70, rule 5). A chain that starts at `new`
 puts what `new` built in a temporary, `_chain`, and that temporary is the object the chain changes.
 
 ```ts

@@ -224,12 +224,10 @@ export function sharedObjects(
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (isCallExpression(from) || !objectLike(from)) return;
+    if (isCallExpression(from) || !objectLike(from) || isHeldApart(n)) return;
     if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const name = n.name.getText(sourceFile);
-    for (const r of replacedWhileNamed(n, from, body, reader, objectLike)) {
-      const { node } = r;
-      if (isHeldApart(n) && !r.isInItsChain) continue;
+    for (const { node } of replacedWhileNamed(n, from, body, reader, objectLike)) {
       if (out.some((o) => o.node === node)) continue;
       out.push({
         node,
