@@ -27,7 +27,9 @@ import { applicationHolding } from '../class-names/static-chain.js';
 import { buildsCallerClass } from '../class-names/static-this.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { ClassFunction } from './class-methods/model.js';
-import { methodFnName, registry, collided } from './class-methods/model.js';
+import { registry, collided } from './class-methods/model.js';
+import { accessorFnName, methodFnName } from '../joined-names.js';
+import { emittedMemberName } from '../class-names/member-names.js';
 import { pushDiag } from './class-methods/push-diag.js';
 import { ancestorsOf } from './class-methods/super-refs.js';
 import type { ClassBody } from './class-methods/collected-types.js';
@@ -80,7 +82,7 @@ export function collectClassFunctions(
   for (const struct of structs) {
     const body = struct.members?.ctor?.body;
     if (body === undefined || !callsSuper(body)) continue;
-    const target = superCtorOf(struct, byName);
+    const target = superCtorOf(sourceFile, struct, byName);
     if (target !== undefined) superTargets.add(target.fn);
   }
   const reported = new Set<string>();
@@ -88,7 +90,7 @@ export function collectClassFunctions(
   const effectiveOf = new Map(
     structs.map((s) => [
       s.decl.name,
-      effectiveMembers(s, byName, basesOf.get(s.decl.name)!.specialized),
+      effectiveMembers(sourceFile, s, byName, basesOf.get(s.decl.name)!.specialized),
     ]),
   );
   const bodiesOf = (struct: CollectedStruct): readonly ClassBody[] => {
@@ -112,7 +114,14 @@ export function collectClassFunctions(
       const lost = new Set(
         [struct, ...ancestorsOf(name, byName)].flatMap((s) => [...(s.withheldFunctions ?? [])]),
       );
-      for (const suffix of lost) refused?.add(methodFnName(name, suffix));
+      for (const suffix of lost) {
+        const [half, member] = suffix.split(' ') as [string, string?];
+        refused?.add(
+          member === undefined
+            ? methodFnName(sourceFile, name, half)
+            : accessorFnName(sourceFile, name, half as 'get' | 'set', member),
+        );
+      }
       for (const c of effective.collisions) {
         const key = `${c.at.pos}:${c.message}`;
         if (reported.has(key)) continue;
@@ -279,7 +288,7 @@ export function collectClassFunctions(
         registry.set(stub, cf);
         if (
           effective.collisions.some((c) => c.fnName === stub.name) ||
-          lost.has(stub.name.slice(name.length + 1))
+          lost.has((half === undefined ? '' : `${half} `) + emittedMemberName(member))
         ) {
           collided.add(stub);
         }

@@ -10,7 +10,7 @@ import { optionalInner } from '../optional/registry.js';
 import { notOf } from '../optional/values.js';
 import { fullMask, typeofClassOf, type TypeofClass } from './classes.js';
 import { absentTagOf, unionAbsence, unionMembers, unionTagCount } from './registry.js';
-import { tagIn } from './test.js';
+import { tagIn } from './key-test.js';
 
 const isLoose = (operator: SyntaxKind): boolean =>
   operator === SyntaxKind.EqualsEqualsToken || operator === SyntaxKind.ExclamationEqualsToken;

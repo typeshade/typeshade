@@ -40,6 +40,7 @@ git merge --no-edit <head>
 bun scripts/run-tests.ts scripts/file-size-policy.test.ts scripts/comment-policy.test.ts \
   scripts/test-groups.test.ts scripts/code-shape/layer-policy.test.ts src/bundle-ceiling-policy.test.ts
 bun check -p tsconfig.json
+bun scripts/run-tests.ts src/testing/issue-cases.test.ts   # when a file of src/ changed
 bun scripts/run-tests.ts <the test files that the pull request adds or changes>
 bun run gate:boundary                        # when a file of src/ changed
 cd - && git worktree remove --force ../wt-merge
@@ -47,6 +48,7 @@ cd - && git worktree remove --force ../wt-merge
 
 1. Run the block.
 2. If a command fails, do not merge. Tell the session that owns the pull request, with the output.
+3. If `issue-cases.test.ts` says that an issue gives the wanted result now, the pull request takes `main` and removes `now` from that file. Then its checks run again.
 
 ## Checks for one kind of pull request
 

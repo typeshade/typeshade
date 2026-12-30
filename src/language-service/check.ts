@@ -1,5 +1,5 @@
 import { isAbstractDivisionRefusal } from '../compiler/ts/abstract-const.js';
-import { compile } from '../compiler/ts/compile.js';
+import { compile, type CompileResult } from '../compiler/ts/compile.js';
 import { asksForAnEmitChoice, relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { entriesWithNoGlsl } from './check/entry-glsl.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
@@ -142,11 +142,16 @@ export function checkOpenDocument(
   return checkOpen(service, doc, options);
 }
 
+interface CheckListeners {
+  readonly elsewhere?: (d: TsCompilerDiagnostic) => void;
+  readonly compiledAs?: ((uri: string, result: CompileResult) => void) | undefined;
+}
+
 function checkOpen(
   service: TypeshadeLanguageService,
   doc: CheckDocument,
   options: Pick<CheckOptions, 'deprecations'>,
-  elsewhere?: (d: TsCompilerDiagnostic) => void,
+  { elsewhere, compiledAs }: CheckListeners = {},
 ): CheckDiagnostic[] {
   const found = service
     .getDiagnostics(doc.uri)
@@ -157,6 +162,7 @@ function checkOpen(
     ...importHooksOf(service),
     ...(options.deprecations === true ? { deprecations: true } : {}),
   });
+  compiledAs?.(doc.uri, compiled);
   const refused: CheckDiagnostic[] = [];
   for (const d of compiled.diagnostics) {
     if (isAbstractDivisionRefusal(d) && relatedSitesOf(d).length > 0) elsewhere?.(d);
@@ -203,6 +209,7 @@ export function checkDocumentsIn(
   service: TypeshadeLanguageService,
   docs: readonly CheckDocument[],
   options: CheckOptions = {},
+  compiledAs?: CheckListeners['compiledAs'],
 ): CheckReport {
   const diagnostics: CheckDiagnostic[] = [];
   const queue = [...docs];
@@ -214,7 +221,9 @@ export function checkDocumentsIn(
   for (let i = 0; i < queue.length; i++) {
     const doc = queue[i]!;
     service.openDocument(doc.uri, doc.text);
-    diagnostics.push(...checkOpen(service, doc, options, (d) => elsewhere.push(d)));
+    diagnostics.push(
+      ...checkOpen(service, doc, options, { elsewhere: (d) => elsewhere.push(d), compiledAs }),
+    );
     service.closeDocument(doc.uri);
     for (const imported of importedDocuments(doc, options.readDocument)) {
       if (queued.has(imported.uri)) continue;
@@ -246,6 +255,18 @@ export function checkDocumentsIn(
     errors: diagnostics.filter((d) => d.severity === 'error').length,
     warnings: diagnostics.filter((d) => d.severity === 'warning').length,
   };
+}
+
+export function checkAndCompile(
+  service: TypeshadeLanguageService,
+  doc: CheckDocument,
+  options: CheckOptions = {},
+): { readonly report: CheckReport; readonly compiled: CompileResult } {
+  let compiled: CompileResult | undefined;
+  const report = checkDocumentsIn(service, [doc], options, (uri, result) => {
+    if (uri === doc.uri) compiled = result;
+  });
+  return { report, compiled: compiled! };
 }
 
 function importedDocuments(

@@ -16,7 +16,6 @@ export function t(x: f32): f32 {
 `,
       call: { fn: 't', args: [3] },
       want: 13,
-      now: { value: [21] },
     },
   },
 } satisfies IssueCase;

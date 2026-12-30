@@ -1,5 +1,11 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { ConciseBody, Node, PropertyDeclaration } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  ConciseBody,
+  FunctionExpression,
+  Node,
+  PropertyDeclaration,
+} from 'typescript/ast';
 import {
   isArrowFunction,
   isBlock,
@@ -9,7 +15,7 @@ import {
   isReturnStatement,
 } from 'typescript/ast/is';
 import { writtenUnder } from '../syntax/written-under.js';
-import { isStoredField } from '../structs/stored-fields.js';
+import { isStoredField } from '../structs/stored-field-set.js';
 import { isStaticMember } from './member-modifiers.js';
 
 export function returnsThis(body: ConciseBody | undefined): boolean {
@@ -37,8 +43,13 @@ export function returnsThis(body: ConciseBody | undefined): boolean {
   return found > 0 && !other;
 }
 
-export const holdsFunction = (member: PropertyDeclaration): boolean => {
-  if (isStoredField(member) || member.initializer === undefined) return false;
+export function functionHeldBy(
+  member: PropertyDeclaration,
+): ArrowFunction | FunctionExpression | undefined {
+  if (isStoredField(member) || member.initializer === undefined) return undefined;
   const held = isStaticMember(member) ? writtenUnder(member.initializer) : member.initializer;
-  return isArrowFunction(held) || isFunctionExpression(held);
-};
+  return isArrowFunction(held) || isFunctionExpression(held) ? held : undefined;
+}
+
+export const holdsFunction = (member: PropertyDeclaration): boolean =>
+  functionHeldBy(member) !== undefined;

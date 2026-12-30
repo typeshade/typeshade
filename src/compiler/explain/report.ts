@@ -6,6 +6,7 @@ import type {
   ModuleCost,
   TargetReport,
 } from '../../core/explain/explain.js';
+import type { OperationCount, Operations } from '../../core/explain/operations.js';
 import type { LoopForm } from '../../core/explain/loop-forms.js';
 import { placeOf } from '../../core/explain/origins.js';
 import type { FuncDecl } from '../../core/ir/index.js';
@@ -20,6 +21,7 @@ export interface LoopRow extends Place {
   readonly form: LoopForm;
   readonly copies: number;
   readonly why: string | null;
+  readonly operationsInOneTurn: Operations | null;
 }
 
 export interface FunctionRow extends Place {
@@ -32,6 +34,7 @@ export interface FunctionRow extends Place {
   readonly emittedFunctions: number;
   readonly inRecursion: boolean;
   readonly callSitesInlined: number;
+  readonly operations: Operations;
 }
 
 export interface TextureReadsRow {
@@ -47,6 +50,8 @@ export interface TargetTable {
   readonly textureReads: TextureReadsRow;
   readonly loops: readonly LoopRow[];
   readonly functions: readonly FunctionRow[];
+  readonly operations: Operations;
+  readonly noSourceLineOperations: Operations;
 }
 
 export type TargetRecord =
@@ -83,6 +88,7 @@ export interface EntryRecord extends Place {
   readonly wgsl: TargetRecord;
   readonly glsl: TargetRecord;
   readonly driver?: DriverRecord;
+  readonly writtenOperations: Operations;
 }
 
 export interface NotReported extends Place {
@@ -124,6 +130,15 @@ export function fileRecord(
     if (!ids.has(owner)) ids.set(owner, ids.size + 1);
     return ids.get(owner)!;
   };
+  const count = ({ value, countedOnce, unknown }: OperationCount): OperationCount => ({
+    value,
+    countedOnce: countedOnce.map(at),
+    unknown: unknown.map(at),
+  });
+  const operations = (o: Operations): Operations => ({
+    mathCalls: count(o.mathCalls),
+    arithmetic: count(o.arithmetic),
+  });
   const loopRow = (l: LoopCost): LoopRow => ({
     ...at(l.at[0]!),
     alsoAt: l.at.slice(1).map(at),
@@ -134,6 +149,7 @@ export function fileRecord(
     form: l.form,
     copies: l.copies,
     why: l.why.length === 0 ? null : l.why.join('; '),
+    operationsInOneTurn: l.operationsInOneTurn === null ? null : operations(l.operationsInOneTurn),
   });
   const functionRow = (f: FunctionCost): FunctionRow => ({
     id: idOf(f.owner),
@@ -145,6 +161,7 @@ export function fileRecord(
     emittedFunctions: f.emittedFunctions,
     inRecursion: f.inRecursion,
     callSitesInlined: f.callSitesInlined,
+    operations: operations(f.operations),
   });
   const target = (t: TargetReport): TargetRecord =>
     'loops' in t
@@ -159,6 +176,8 @@ export function fileRecord(
           },
           loops: t.loops.map(loopRow),
           functions: t.functions.map(functionRow),
+          operations: operations(t.operations),
+          noSourceLineOperations: operations(t.noSourceLineOperations),
         }
       : t;
   const notYet: NotReported[] = [];
@@ -182,6 +201,7 @@ export function fileRecord(
       wgsl,
       glsl,
       ...(row?.driver === undefined ? {} : { driver: row.driver }),
+      writtenOperations: operations(e.writtenOperations),
     };
   });
   return {

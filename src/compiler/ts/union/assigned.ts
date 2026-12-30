@@ -4,7 +4,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,
   Expression,
-  Identifier,
   Node,
   Statement,
   VariableDeclaration,
@@ -22,7 +21,8 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
-import { skip } from './condition.js';
+import type { Changes } from './changes.js';
+import { pathKey, skip } from './condition.js';
 import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
 import { nodeRunTable } from '../source-file/run-state.js';
@@ -44,7 +44,14 @@ function declaredIn(list: readonly Statement[], name: string): VariableDeclarati
   return undefined;
 }
 
-export function assignedMaskAt(node: Expression, name: string, read?: ReadAt): number | undefined {
+export function assignedMaskAt(
+  node: Expression,
+  name: string,
+  changes: Changes,
+  read?: ReadAt,
+): number | undefined {
+  const writes = (nodes: readonly Node[]): boolean =>
+    writesKey(nodes, name, undefined, read) || changes(nodes);
   const regions: Node[] = [];
   let child: Node = node;
   let up: Node | undefined = node.parent;
@@ -60,7 +67,7 @@ export function assignedMaskAt(node: Expression, name: string, read?: ReadAt): n
     const before = list.slice(0, list.indexOf(within as Statement));
     const nearest = lastIndexWhere(
       before,
-      (st) => declaredIn([st], name) !== undefined || writesKey([st], name, undefined, read),
+      (st) => declaredIn([st], name) !== undefined || writes([st]),
     );
     if (nearest < 0) {
       if (declaredIn(list, name) !== undefined) return undefined;
@@ -71,9 +78,18 @@ export function assignedMaskAt(node: Expression, name: string, read?: ReadAt): n
     const site = decl ?? simpleAssignmentTo(stopper, name);
     const tag = site === undefined ? undefined : ASSIGNED_TAGS.get(site);
     if (tag === undefined) return undefined;
-    return writesKey([within, ...regions], name, undefined, read) ? undefined : 1 << tag;
+    return writes([within, ...regions]) ? undefined : 1 << tag;
   }
   return undefined;
+}
+
+export function maskAfter(arm: Statement, key: string, changes: Changes): number | undefined {
+  const list = isBlock(arm) ? arm.statements : [arm];
+  if (declaredIn(list, key.split('.')[0]!) !== undefined) return undefined;
+  const last = list[lastIndexWhere(list, (st) => changes([st]))];
+  const site = last === undefined ? undefined : simpleAssignmentTo(last, key);
+  const tag = site === undefined ? undefined : ASSIGNED_TAGS.get(site);
+  return tag === undefined ? undefined : 1 << tag;
 }
 
 function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean): number {
@@ -81,13 +97,12 @@ function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean): num
   return -1;
 }
 
-export function simpleAssignmentTo(stmt: Statement, name: string): BinaryExpression | undefined {
+export function simpleAssignmentTo(stmt: Statement, key: string): BinaryExpression | undefined {
   if (!isExpressionStatement(stmt)) return undefined;
   const e = skip(stmt.expression);
   return isBinaryExpression(e) &&
     e.operatorToken.kind === SyntaxKind.EqualsToken &&
-    isIdentifier(skip(e.left)) &&
-    (skip(e.left) as Identifier).text === name
+    pathKey(e.left) === key
     ? e
     : undefined;
 }

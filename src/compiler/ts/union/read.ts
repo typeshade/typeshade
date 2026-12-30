@@ -6,6 +6,7 @@ import {
   isBinaryExpression,
   isIdentifier,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isTypeOfExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -16,23 +17,36 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
-import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
-import { fullMask } from './classes.js';
-import { mayWriteUnseen } from './unseen-writes.js';
+import { changesBefore } from './changes.js';
 import { singleTag, tagMaskAt } from './flow.js';
-import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
-import { unnarrowedUnionSentence } from './sentence.js';
+import {
+  absentTagOf,
+  unionAbsence,
+  unionMembers,
+  unionSlotName,
+  unionTagCount,
+} from './registry.js';
+import { absentUnionSentence, unnarrowedUnionSentence } from './sentence.js';
+import { keysOf } from '../key-types.js';
+import type { Reading } from './held.js';
 import type { Spelling } from './test-spelling.js';
+import { heldKeysOf } from '../structs/narrowed-keys.js';
+import { fieldKeysOf } from './field-keys.js';
 
-export const readingOf = (union: ShaderType, scope: LoweringScope) => ({
+export const readingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
   members: unionMembers(union)!,
   count: unionTagCount(union),
   undefinedTag: absentTagOf(union, 'undefined'),
   nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
+  keysOfField: (struct: string, field: string) => fieldKeysOf(struct, field, scope, heldKeysOf),
+});
+
+export const storedReadingOf = (union: ShaderType, scope: LoweringScope): Reading => ({
+  ...readingOf(union, scope),
   keysOfField: (struct: string, field: string) =>
-    keysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)?.type),
+    fieldKeysOf(struct, field, scope, (stored) => keysOf(stored?.type)),
 });
 
 export const spellingOf = (scope: LoweringScope): Spelling => ({
@@ -40,7 +54,7 @@ export const spellingOf = (scope: LoweringScope): Spelling => ({
     scope.classOrigins().some((c) => c.decl.name === name && c.spelling === 'class'),
   discriminant: (name) => {
     for (const f of scope.structByName(name)?.fields ?? []) {
-      const keys = keysOf(f.type);
+      const keys = heldKeysOf(f);
       if (keys?.length === 1) return { name: f.name, key: keys[0]! };
     }
     return undefined;
@@ -68,11 +82,7 @@ export function tagsLeft(
   if (unionMembers(union) === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
   const key = pathKey(x);
   if (key === undefined) return undefined;
-  const reading = readingOf(union, scope);
-  const mask = tagMaskAt(x, key, reading);
-  return mask === fullMask(reading.count) || singleTag(mask) !== undefined
-    ? mask
-    : tagMaskAt(x, key, reading, (regions) => mayWriteUnseen(x, key, regions));
+  return tagMaskAt(x, key, readingOf(union, scope), changesBefore(x, x.getSourceFile()));
 }
 
 export const wholeUnion = (target: Expr): Expr =>
@@ -117,6 +127,22 @@ export function settleUnionRead(
     TS_CODES.TYPE_MISMATCH,
   );
   return undefined;
+}
+
+export function refuseAbsentTest(
+  value: Expr,
+  operand: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const access = operand.parent;
+  if (isPropertyAccessExpression(access) && access.questionDotToken !== undefined) return false;
+  const mayBeAbsent = unionMembers(value.type) !== undefined && unionAbsence(value.type) !== 0;
+  if (!mayBeAbsent || tagsLeft(value.type, operand, scope) !== undefined) return false;
+  const sentence = absentUnionSentence(operand, value.type, sourceFile);
+  pushDiag(diagnostics, sourceFile, operand, sentence, TS_CODES.TYPE_MISMATCH);
+  return true;
 }
 
 export function refuseUnionUse(

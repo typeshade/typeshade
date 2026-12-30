@@ -140,7 +140,7 @@ export function linesThrough(
   });
 }
 
-const isStatic = (member: Node): boolean =>
+export const isStatic = (member: Node): boolean =>
   isClassElement(member) && isStaticMember(member as ClassElement);
 
 export function nearest(

@@ -12,17 +12,17 @@ design and the decisions are in
 
 ## Tools
 
-| Tool         | What it answers                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | The errors and warnings in a shader, a list of them, or every shader under a directory, plus anything the WGSL or GLSL emitter refuses. Also takes source text.      |
-| `compile`    | The emitted WGSL, the GLSL ES 3.00 vertex and fragment programs, the reflection (bind groups, uniform layouts, entry points) or the determinism report.              |
-| `explain`    | How often each loop and function of a shader runs at most in one run, who calls it, the characters it adds to the WGSL and the GLSL, and the texture reads. No time. |
-| `hover`      | The compiler's type for the name at a position, and its documentation.                                                                                               |
-| `definition` | Where the name at a position is declared.                                                                                                                            |
-| `references` | Every use of the name at a position, across the workspace's shaders.                                                                                                 |
-| `outline`    | A shader's structs, resources with their `@group` and `@binding`, functions and entry points.                                                                        |
-| `docs`       | A type, builtin, attribute or `builtin<"id">` id with every overload signature; a name from another shading language is corrected (`lerp` → `mix`).                  |
-| `run`        | One function run on the CPU at f32, with arguments, builtin inputs and uniform values, optionally stopping at lines to report every local.                           |
+| Tool         | What it answers                                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | The errors and warnings in a shader, a list of them, or every shader under a directory, plus anything the WGSL or GLSL emitter refuses. Also takes source text.                                     |
+| `compile`    | The emitted WGSL, the GLSL ES 3.00 vertex and fragment programs, the reflection (bind groups, uniform layouts, entry points) or the determinism report.                                             |
+| `explain`    | How often each loop and function of a shader runs at most in one run, who calls it, its math calls and arithmetic, the characters it adds to the WGSL and the GLSL, and the texture reads. No time. |
+| `hover`      | The compiler's type for the name at a position, and its documentation.                                                                                                                              |
+| `definition` | Where the name at a position is declared.                                                                                                                                                           |
+| `references` | Every use of the name at a position, across the workspace's shaders.                                                                                                                                |
+| `outline`    | A shader's structs, resources with their `@group` and `@binding`, functions and entry points.                                                                                                       |
+| `docs`       | A type, builtin, attribute or `builtin<"id">` id with every overload signature; a name from another shading language is corrected (`lerp` → `mix`).                                                 |
+| `run`        | One function run on the CPU at f32, with arguments, builtin inputs and uniform values, optionally stopping at lines to report every local.                                                          |
 
 Every tool only reads. Positions are one-based lines, with either a column or the symbol's own
 text (`{ "line": 13, "symbol": "tint" }`). The ambient declarations are also served as the

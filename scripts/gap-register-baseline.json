@@ -228,9 +228,9 @@
     "editor": ["typeshade TS8019"]
   },
   "G-42": {
-    "status": "open",
+    "status": "closed",
     "compiler": [],
-    "editor": ["typescript 2322", "typescript 2362"]
+    "editor": []
   },
   "B-1": {
     "status": "open",

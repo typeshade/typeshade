@@ -45,7 +45,7 @@ import { inferredModuleValue } from './module-vars/inferred-value.js';
 import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
 import { declaredCallIn } from './module-names.js';
-import { staticConstName } from './static-const-name.js';
+import { constantNameOf, showWrittenConstants } from './joined-names/constants.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
@@ -160,8 +160,8 @@ export function collectModuleVars(
       if (holdsFunction(member) || shadowedStaticFields(cls).has(member)) continue;
       const written = writtenMemberName(member.name);
       if (written === undefined || !writtenStatics.has(`${owner}.${written}`)) continue;
-      if (refusedWrittenHolder(member, owner, scope, diagnostics)) continue;
-      const name = staticConstName(owner, emittedMemberName(written));
+      if (refusedWrittenHolder(member, cls, owner, scope, diagnostics)) continue;
+      const name = constantNameOf(cls, emittedMemberName(written));
       scope.setStaticClass(emitted);
       const one = lowerPlain(member, name, sourceFile, scope, diagnostics);
       scope.setStaticClass(undefined);
@@ -271,7 +271,7 @@ export function collectModuleVars(
       });
     }
   }
-  return out;
+  return showWrittenConstants(sourceFile, diagnostics, out);
 }
 
 function lowerWrapped(
