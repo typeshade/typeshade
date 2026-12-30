@@ -31,7 +31,10 @@ export function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   if ('none' in result) return never(name, `its result: ${result.none}`);
   const face: KernelFace = { name, fn: f.name, params, result };
   const proof = proveKernels(m).find((p) => p.fn === f.name);
-  const plan = proof === undefined ? { noGpu: 'it was not proved' } : lowerKernelFor(f, m, proof);
+  const plan =
+    proof === undefined
+      ? { noGpu: 'it was not proved' }
+      : lowerKernelFor(f, m, proof, { hostNames: c.hostNames });
   if ('noGpu' in plan)
     return { kind: 'kernel', name, face: { ...face, noGpu: plan.noGpu }, ranges: [] };
   let wgsl: string;

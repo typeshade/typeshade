@@ -9490,6 +9490,24 @@ fresh name, and the host fills it. A module-scope name or kernel parameter named
 The WebGL2 host sets that uniform by name. A local, a helper parameter, an entry parameter or an entry struct field of that name keeps it. GLSL ES 3.00 spells every entry
 `main`.
 
+**A kernel call's own names give way.** The WGSL and the GLSL of a kernel function declare names that
+the compiler makes from the function's name: `f_args`, `f_Args`, `f_loop0`, `f_loop0_t`, `f_len0`,
+`f_trips`, `f_loop0_push` and others. Where the module, a struct field, a host symbol, or a parameter or local of
+any of its functions has one of them, the compiler's name takes a fresh spelling, `f_args_`, and the author's
+name is kept (Rule 3.2). So does a made name that WGSL or GLSL cannot spell, as for a kernel named
+`scale$`. The host fills each buffer by the name the call's record holds, so the function runs on the
+same tiers.
+
+```ts
+"use typeshade";
+
+const scale_args: f32 = 2.; // kept; the call's uniform is `scale_args_`
+
+export function scale(xs: array<f32>, out: array<f32>) {
+  for (let i: u32 = 0; i < xs.length; i++) { out[i] = xs[i] * scale_args; }
+}
+```
+
 All three spellings of a struct are read — a `class`, an `interface` and a `type` alias are one
 struct to the emitters, so they are one struct here.
 

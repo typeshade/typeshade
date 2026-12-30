@@ -1,6 +1,7 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
+import { moduleUsesF64 } from '../fp64-lower/usage.js';
 import { WGSL_RESERVED } from '../../reserved-words.js';
 import { ownNames } from '../fresh-names.js';
 import type { KernelProof } from '../parallel-loop.js';
@@ -14,17 +15,7 @@ export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set([
   ...'_start _n _dispatch'.split(' '),
 ]);
 
-export function argsRefusal(
-  taken: ReadonlySet<string>,
-  argsStruct: string,
-  argsBinding: string,
-): string | undefined {
-  if (taken.has(argsStruct) || taken.has(argsBinding))
-    return `the module already declares "${argsBinding}", the name the call's uniform takes`;
-  return undefined;
-}
-
-export const kernelReservedWgsl = (name: string): boolean =>
+const kernelReservedWgsl = (name: string): boolean =>
   WGSL_RESERVED.has(name) || KERNEL_WRITER_NAMES.has(name);
 
 export function moduleScopeNames(m: ModuleDecl): Set<string> {
@@ -65,6 +56,16 @@ export function declaredNames(m: ModuleDecl): Set<string> {
   }
   return names;
 }
+
+export const emulationNamesOf = (m: ModuleDecl): ((name: string) => boolean) => {
+  const emulated = moduleUsesF64(m);
+  return (name) => emulated && (name === '_fp64' || name === '_fp64_g');
+};
+
+export const kernelReservedIn = (m: ModuleDecl): ((name: string) => boolean) => {
+  const guarded = moduleUsesF64(m);
+  return (name) => kernelReservedWgsl(name) || (guarded && name === '_fp64');
+};
 
 export function spellArrayBindings(
   params: readonly string[],

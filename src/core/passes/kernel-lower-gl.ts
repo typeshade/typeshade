@@ -23,6 +23,8 @@ import {
   type LoopCtx,
 } from './kernel-lower-ir.js';
 import { deviceRangeLoops, storeAfterLoops } from './kernel-stores.js';
+import { kernelNames } from './kernel-lower-ir/kernel-names.js';
+import { emulationNamesOf } from './kernel-lower-ir/names.js';
 import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
 import { scalarUniforms, type KernelGlUniform } from './kernel-lower-gl/scalar-uniforms.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -81,14 +83,19 @@ export function lowerKernelGl(
   const arrays = f.params.filter((p) => isRuntimeArray(p.type));
   // Rule 3.4: the WebGL2 program names each array's sampler, so a GLSL reserved word gets a
   // fresh spelling here, and the host keeps the authored name.
+  const emulation = emulationNamesOf(m);
   const glNames = spellArrayBindings(
     arrays.map((p) => p.name),
     declaredNames(m),
     (name) =>
-      isGlslReserved(name) || KERNEL_WRITER_NAMES.has(name) || GLSL_WRITER_GLOBALS.has(name),
+      isGlslReserved(name) ||
+      KERNEL_WRITER_NAMES.has(name) ||
+      GLSL_WRITER_GLOBALS.has(name) ||
+      emulation(name),
   );
-  const argsStruct = `${f.name}_GlArgs`;
-  const argsBinding = `${f.name}_glargs`;
+  const made = kernelNames(m, 'glsl');
+  const argsStruct = made(`${f.name}_GlArgs`);
+  const argsBinding = made(`${f.name}_glargs`);
   const held = scalarUniforms(scalars, m, glNames.values(), argsBinding);
   if ('noWebgl2' in held) return held;
   const device = deviceRangeLoops(f);
@@ -153,6 +160,7 @@ export function lowerKernelGl(
       arrays: arrays.map((p) => p.name),
       argsBinding,
       argsStruct,
+      names: made,
       scatter: new Set(),
       // The program keeps its early return (change 0096, decision D3): no lane is masked.
       skip: false,
@@ -267,7 +275,7 @@ export function lowerKernelGl(
       ...iterationOf(c, undefined, []).map(toTexel),
     ] satisfies Stmt[];
     const entry: FuncDecl = {
-      name: `${f.name}_gl${loopNo - 1}`,
+      name: made(`${f.name}_gl${loopNo - 1}`),
       params: [{ name: '_gid', type: vec3uT, builtin: 'global_invocation_id' }],
       ret: { kind: 'void' },
       body,

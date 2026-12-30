@@ -3,6 +3,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { u32T } from '../../ir/types.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { combineOf as writeCombine, type LoopReduction } from '../parallel-loop.js';
+import type { KernelName } from './kernel-names.js';
 import { boolT, liveRef } from './refs.js';
 import { mapBlock } from './walk.js';
 
@@ -11,20 +12,23 @@ export interface DeferredScatter {
   readonly op: LoopReduction['op'];
   readonly array: Expr;
   readonly elem: ShaderType;
+  readonly local: (what: string) => string;
 }
 
 export const scatterRef = (d: DeferredScatter, what: 'w' | 'k' | 'v' | 'p'): Expr => ({
   op: 'varref',
   type: what === 'w' || what === 'p' ? boolT : what === 'k' ? u32T : d.elem,
-  name: `_sg${what}${d.i}`,
+  name: d.local(what),
 });
 
 export function deferScatters(
   sts: readonly Stmt[],
   scatter: ReadonlySet<string>,
   deferred: DeferredScatter[],
+  names: KernelName,
 ): Stmt[] {
   return mapBlock(sts, (st): Stmt[] | undefined => {
+    const i = deferred.length;
     if (st.s !== 'assign' && st.s !== 'assignOp') return undefined;
     const t = st.target;
     if (t.op !== 'index' || t.base.op !== 'param' || !scatter.has(t.base.name)) return undefined;
@@ -32,7 +36,8 @@ export function deferScatters(
     if (combine === undefined) return undefined;
     const at = atomicArray(t.base.type);
     const d: DeferredScatter = {
-      i: deferred.length,
+      i,
+      local: (what) => names(`_sg${what}${i}`),
       op: combine.op,
       array: { ...t.base, type: at },
       elem: { kind: 'scalar', scalar: (at as { elem: { elem: 'u32' | 'i32' } }).elem.elem },

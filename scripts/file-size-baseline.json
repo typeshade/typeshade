@@ -27,7 +27,7 @@
   "src/core/oracle.ts": 736,
   "src/core/passes/gl-compute.ts": 431,
   "src/core/passes/grad-reverse.ts": 1422,
-  "src/core/passes/kernel-lower.ts": 737,
+  "src/core/passes/kernel-lower.ts": 723,
   "src/core/passes/memory-words.ts": 545,
   "src/core/passes/phase-split.ts": 884,
   "src/core/resident.ts": 1231,

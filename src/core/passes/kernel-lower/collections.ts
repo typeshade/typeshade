@@ -3,7 +3,6 @@ import type { ShaderType } from '../../ir/types.js';
 import { u32T } from '../../ir/types.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import {
-  declaredNames,
   type ForStmt,
   type KernelCollection,
   type KernelLookup,
@@ -11,6 +10,7 @@ import {
   type KernelPlan,
 } from '../kernel-lower-ir.js';
 import { proveKernels } from '../parallel-loop.js';
+import { kernelNames } from '../kernel-lower-ir/kernel-names.js';
 import { addsPerRun } from './push-counts.js';
 import { collectionClosures } from './collection-closures.js';
 import { collectionReadGap, isLookup, readsCollection } from './collection-reads.js';
@@ -20,11 +20,12 @@ export function lowerCollections(
   f: FuncDecl,
   m: ModuleDecl,
   lower: KernelLowering,
+  hostNames?: ReadonlySet<string>,
 ): KernelPlan | { readonly noGpu: string } {
   const gap = collectionReadGap(f);
   if (gap !== undefined) return { noGpu: gap };
   const loops = f.body.filter((st): st is ForStmt => st.s === 'for');
-  const taken = declaredNames(m);
+  const made = kernelNames(m, 'wgsl');
   const structs: StructDecl[] = [];
   const params: FuncDecl['params'][number][] = [];
   const collections: KernelCollection[] = [];
@@ -45,18 +46,12 @@ export function lowerCollections(
         noGpu: `loop ${adding.find((a) => a >= reading[0]!)! + 1} adds to ${what}, which loop ${reading[0]! + 1} reads before it, and the call uploads a collection once`,
       };
     if (reading.length > 0) {
-      const fresh = (base: string): string => {
-        let name = base;
-        while (taken.has(name)) name = `_${name}`;
-        taken.add(name);
-        return name;
-      };
-      const keys = fresh(`_${p.name}_keys`);
+      const keys = made(`_${p.name}_keys`);
       params.push({ name: keys, type: { kind: 'array', elem: u32T } });
-      const values = t.value !== undefined ? fresh(`_${p.name}_values`) : undefined;
+      const values = t.value !== undefined ? made(`_${p.name}_values`) : undefined;
       if (values !== undefined)
         params.push({ name: values, type: { kind: 'array', elem: t.value! } });
-      const find = findFunction(fresh(`${f.name}_${p.name}_find`), keys, t.key);
+      const find = findFunction(made(`${f.name}_${p.name}_find`), keys, t.key);
       helpers.push(find);
       lookups.push({
         param: p.name,
@@ -78,15 +73,11 @@ export function lowerCollections(
       return {
         noGpu: `loop ${j + 1} adds to ${what} inside a nested loop, whose trips the call does not count`,
       };
-    let records = `_${p.name}_records`;
-    while (taken.has(records)) records = `_${records}`;
-    taken.add(records);
+    const records = made(`_${p.name}_records`);
     const keyT: ShaderType = { kind: 'scalar', scalar: t.key };
     let elem: ShaderType = keyT;
     if (t.value !== undefined) {
-      let name = `${f.name}_${p.name}_Entry`;
-      while (taken.has(name)) name = `_${name}`;
-      taken.add(name);
+      const name = made(`${f.name}_${p.name}_Entry`);
       structs.push({
         name,
         fields: [
@@ -147,15 +138,11 @@ export function lowerCollections(
       idx: at,
     };
   };
+  let copies = 0;
   const closures = collectionClosures(
     m,
     (y, collection) => (isLookup(y) ? lookupOf(y, collection, 'varref') : undefined),
-    (base) => {
-      let name = base;
-      while (taken.has(name)) name = `${name}_`;
-      taken.add(name);
-      return name;
-    },
+    (base) => made(base, `copy ${copies++}`),
   );
   const rewrite = (e: Expr): Expr => {
     const y = mapChildren(e, rewrite);
@@ -181,6 +168,7 @@ export function lowerCollections(
   if (proof2.loops.some((l) => !l.ok)) return { noGpu: 'a loop of it runs on the CPU (TS8070)' };
   const plan = lower(lowered, m2, proof2, {
     reservedNames: new Set(f.params.map((p) => p.name)),
+    hostNames,
   });
   if ('noGpu' in plan) return plan;
   const own = (fn: FuncDecl): FuncDecl => ({

@@ -36,7 +36,8 @@ export function pushEntries(
   iteration: number;
 } {
   const base = `${c.f.name}_loop${c.j}`;
-  const binding = `${base}_push`;
+  const made = (suffix: string): string => c.names(`${base}${suffix}`);
+  const binding = made('_push');
   const field = argsOf(c);
   const lit = (n: number): Expr => ({ op: 'lit', type: u32T, value: n });
   const minU = (a: Expr, b: Expr): Expr => ({ op: 'call', type: u32T, fn: 'min', args: [a, b] });
@@ -84,7 +85,7 @@ export function pushEntries(
       ? { op: 'param', type: u32T, name: '_k' }
       : mapChildren(e, asParam);
   const helper: FuncDecl = {
-    name: `${base}_count`,
+    name: made('_count'),
     params: [{ name: '_k', type: u32T }],
     ret: u32T,
     body: counting.map((st) => mapStmt(st, asParam)),
@@ -115,13 +116,13 @@ export function pushEntries(
         },
       ];
   const countEntry = computeEntry(
-    `${base}_counts`,
+    made('_counts'),
     [...laneScaffold(c.wg, n), ...counts],
     false,
     c.wg,
   );
 
-  const wgName = `${base}_scan_runs`;
+  const wgName = made('_scan_runs');
   const runs: ShaderType = { kind: 'array', elem: u32T, size: KERNEL_TREE };
   const run = (at: Expr): Expr => ({
     op: 'index',
@@ -152,7 +153,7 @@ export function pushEntries(
     body,
   });
   const scanEntry = computeEntry(
-    `${base}_scan`,
+    made('_scan'),
     [
       {
         s: 'let',
@@ -260,7 +261,7 @@ export function pushEntries(
     [{ s: 'var', name: '_p', type: u32T, init: slot(kcRef) }],
     { k: kcRef, mask: liveRef, skip: c.skip },
   );
-  const storeEntry = computeEntry(base, [...scaffold, ...storing], false, c.wg);
+  const storeEntry = computeEntry(made(''), [...scaffold, ...storing], false, c.wg);
   return {
     funcs: [helper, countEntry, scanEntry, storeEntry],
     workgroup: { name: wgName, space: 'workgroup', type: runs },

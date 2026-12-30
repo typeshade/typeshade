@@ -1,6 +1,7 @@
 import type { FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import type { KernelProof, LoopReduction } from '../parallel-loop.js';
+import type { KernelName } from './kernel-names.js';
 
 export type ForStmt = Stmt & { s: 'for' };
 
@@ -83,6 +84,7 @@ export interface LowerOptions {
   readonly held?: boolean | undefined;
   readonly exactTotal?: boolean | undefined;
   readonly reservedNames?: ReadonlySet<string> | undefined;
+  readonly hostNames?: ReadonlySet<string> | undefined;
 }
 
 export type KernelLowering = (
@@ -105,6 +107,7 @@ export interface LoopCtx {
   readonly arrays: readonly string[];
   readonly argsBinding: string;
   readonly argsStruct: string;
+  readonly names: KernelName;
   readonly scatter: ReadonlySet<string>;
   readonly bindingNames: ReadonlyMap<string, string>;
   readonly scalarFields?: ReadonlyMap<string, string>;
