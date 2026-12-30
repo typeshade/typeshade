@@ -12,6 +12,7 @@ import {
   onePlaceGivenBy,
   type OnePlace,
 } from './given-back.js';
+import { hasLateDefault } from './late-defaults.js';
 import { isSteadyStep } from './given-steps.js';
 import { isReadAtCall } from './moved.js';
 import {
@@ -88,6 +89,8 @@ const readsBefore =
   `object, take the later argument in a const on a line of its own first. To read the object ` +
   `as it was, pass a copy of it.`;
 
+const defaultIsLater = ` A default that the call takes counts as a later argument: write its value in a const, and pass that.`;
+
 const readsLeft =
   `an index that finds it may put another one in its place, and a later argument may write into ` +
   `it. The function then reads the object from before, with what was written into it, which is ` +
@@ -112,7 +115,10 @@ const writesUnsure =
 function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
-  const message = `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` + reason;
+  const message =
+    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and ` +
+    reason +
+    (hasLateDefault(call.args) ? defaultIsLater : '');
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(

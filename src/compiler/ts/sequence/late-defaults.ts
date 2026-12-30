@@ -1,8 +1,5 @@
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { mapChildren } from '../../../core/ir/visit.js';
-import { optionalInner } from '../optional.js';
-import { unionMembers } from '../union/registry.js';
 import type { Child } from './arguments.js';
 import { isLateDefault, standsForNoArgument } from './moved.js';
 import { pendingIn, writesOfPending } from './pending.js';
@@ -49,13 +46,6 @@ export const defaultOf = (e: Expr): Expr | undefined =>
 
 export const givenPartOf = (e: Expr): Expr | undefined =>
   standsForNoArgument(e) ? undefined : (lateOf(e)?.given ?? e);
-
-const PLAIN: ReadonlySet<ShaderType['kind']> = new Set(['scalar', 'f64', 'vec', 'vec64']);
-
-export function isPlainValue(t: ShaderType): boolean {
-  const held = optionalInner(t) ?? t;
-  return (unionMembers(held) ?? [held]).every((m) => PLAIN.has(m.kind));
-}
 
 export const hasLateDefault = (args: readonly Expr[]): boolean =>
   args.some((expr, i) => {
