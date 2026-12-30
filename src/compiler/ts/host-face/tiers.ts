@@ -44,8 +44,6 @@ export function cpuOnlyReason(e: FaceExport | HostExport): string | undefined {
   if (e.kind !== 'kernel') return undefined;
   const { face } = e;
   if (face.gpu === undefined) return `it runs on the CPU, ${face.noGpu ?? 'unknown'}`;
-  if (face.gpu.noWebgpu !== undefined && face.gl === undefined)
-    return `it does not run on WebGPU, ${face.gpu.noWebgpu}, and ${face.noWebgl2 ?? 'it does not run on WebGL2'}`;
   return undefined;
 }
 

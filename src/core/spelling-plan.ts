@@ -14,6 +14,7 @@
 // Implements: Rule 3.2, Rule 3.3, Rule 3.4 (docs/language-design.md; traced in reqs/).
 
 import type { ModuleDecl, ShaderType } from './ir/index.js';
+import { reserveNames } from './ir/declared-names.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { namesReadBy } from './spelling-const-reads.js';
@@ -357,6 +358,10 @@ export function spellingsOf(m: ModuleDecl): SpellingPlan {
 export function inheritSpellings<T extends ModuleDecl>(child: T, parent: ModuleDecl): T {
   if (child !== parent) plans.set(child, spellingsOf(parent));
   return child;
+}
+
+export function reservePlanned(m: ModuleDecl, authored: ModuleDecl, t: SpellTarget): void {
+  reserveNames(m, plannedNames(spellingsOf(authored)[t]));
 }
 
 /** Refuses a host-owned name the target cannot spell (Proposal 0070, Q3). The host names these,

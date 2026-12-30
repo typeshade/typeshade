@@ -3,6 +3,7 @@ import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { stageOf } from '../ir/index.js';
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
+import { freshSpelling } from './variable-names.js';
 import { collectLocals } from './opt/expr-utils.js';
 
 function structNamesOf(type: ShaderType, out: Set<string>): void {
@@ -29,7 +30,7 @@ export function looseFieldNames(m: ModuleDecl): string[] {
 
 const moduleScopes = new WeakMap<ModuleDecl, ReadonlySet<string>>();
 
-function moduleScopeNames(m: ModuleDecl): ReadonlySet<string> {
+export function namesAtModuleScope(m: ModuleDecl): ReadonlySet<string> {
   let names = moduleScopes.get(m);
   if (names === undefined) {
     names = new Set([...moduleDeclaredNames(m), ...looseFieldNames(m)]);
@@ -39,7 +40,7 @@ function moduleScopeNames(m: ModuleDecl): ReadonlySet<string> {
 }
 
 export function namesVisibleIn(m: ModuleDecl, f: FuncDecl): Set<string> {
-  const names = new Set(moduleScopeNames(m));
+  const names = new Set(namesAtModuleScope(m));
   for (const p of f.params) names.add(p.name);
   for (const field of entryFieldNames(m, f)) names.add(field);
   collectLocals(f.body, names);
@@ -47,9 +48,24 @@ export function namesVisibleIn(m: ModuleDecl, f: FuncDecl): Set<string> {
 }
 
 export function namesInModule(m: ModuleDecl): Set<string> {
-  const names = new Set(moduleScopeNames(m));
+  const names = new Set(namesAtModuleScope(m));
   for (const f of m.funcs) for (const name of namesVisibleIn(m, f)) names.add(name);
   return names;
+}
+
+export function ownNames(taken: Iterable<string>): (wanted: string) => string {
+  const used = new Set(taken);
+  return (wanted) => {
+    const name = used.has(wanted)
+      ? freshSpelling(
+          wanted,
+          (c) => used.has(c),
+          () => false,
+        )
+      : wanted;
+    used.add(name);
+    return name;
+  };
 }
 
 export function indexPast(prefix: string, names: ReadonlySet<string>): number {

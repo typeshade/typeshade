@@ -3,7 +3,11 @@ import { boolT, i32T, u32T, vec2iT, vec4uT, type ShaderType } from '../../ir/typ
 import type { GlComputeLayout } from './constants.js';
 
 export const lit = (v: number, t: ShaderType = u32T): Expr => ({ op: 'lit', type: t, value: v });
-export const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
+export const ref = (name: string, type: ShaderType): Expr & { op: 'varref' } => ({
+  op: 'varref',
+  type,
+  name,
+});
 export const bin = (
   bop: '+' | '-' | '*' | '/' | '%' | '<<' | '|' | '&',
   a: Expr,

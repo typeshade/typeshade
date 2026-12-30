@@ -12,7 +12,8 @@ import { selectComposite } from '../passes/select-composite.js';
 import { specializeAndInline } from '../passes/specialize-and-inline.js';
 import { storageLoadReuse } from '../passes/storage-load-reuse.js';
 import { validate } from '../passes/validate.js';
-import { inheritSpellings } from '../spelling-plan.js';
+import { inheritSpellings, reservePlanned } from '../spelling-plan.js';
+import { renameTargetOf } from '../passes/predeclared-names.js';
 
 export type StageSink = (stage: string, ms: number) => void;
 
@@ -44,6 +45,8 @@ export function lowerTimed(
   step('assertCaps', () => assertCaps(be, m));
   step('assertBuiltins', () => assertBuiltins(be, m));
   const av = step('autoVars', () => autoVars(m));
+  const target = renameTargetOf(be.id);
+  if (target !== undefined) reservePlanned(av, authored, target);
   const lm = step('lowerModule', () => lowerModule(av));
   const specialized = step('specializeCalls', () =>
     level === undefined || level === 'O2' ? specializeAndInline(lm) : lm,
@@ -63,6 +66,7 @@ export function lowerTimed(
   const lowered = step('preOptimize', () =>
     be.preOptimize === undefined ? pre : be.preOptimize(pre),
   );
+  if (target !== undefined) reservePlanned(lowered, authored, target);
   const optimized = step('optimize', () =>
     level === undefined || level === 'O2' ? be.optimize(lowered) : optimizeAt(lowered, level),
   );
