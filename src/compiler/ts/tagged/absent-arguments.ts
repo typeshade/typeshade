@@ -8,8 +8,8 @@ import {
   isPrefixUnaryExpression,
   isSpreadElement,
 } from 'typescript/ast/is';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import { boolT, type ShaderType } from '../../../core/ir/types.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
@@ -21,14 +21,18 @@ import { mayBeUndefined } from '../lower/optional-arguments.js';
 import { defaultNodeOf } from '../lower/param-defaults.js';
 import { skipParens } from '../narrowing/paths.js';
 import {
+  absentOf,
   isOptional,
   logicalTypeKey as typeKey,
   mayBeOptional,
+  optionalAbsence,
   optionalInner,
   optionalT,
-  presentFlagOf,
+  presentOf,
   valueOf,
 } from '../optional.js';
+import { defaultReplacesUndefined, isHeld, takesUndefined } from '../lower/undefined-argument.js';
+import { absentUnion } from '../union/coerce.js';
 import { absentTagOf, isUnion } from '../union/registry.js';
 
 export const ANOTHER_DEFAULT = 'gives an argument another default';
@@ -133,8 +137,11 @@ export function argumentsLeftOut(
 export const canTakeAbsent = ({ type, mode }: FuncDecl['params'][number]): boolean =>
   mode !== 'inout' && (isOptional(type) || mayBeOptional(type));
 
-export const takingAbsent = (p: FuncDecl['params'][number]): FuncDecl['params'][number] =>
-  isOptional(p.type) ? p : { ...p, type: optionalT(p.type) };
+export function takingAbsent(p: FuncDecl['params'][number]): FuncDecl['params'][number] {
+  const inner = optionalInner(p.type);
+  if (inner === undefined) return { ...p, type: optionalT(p.type) };
+  return optionalAbsence(p.type) === 2 ? { ...p, type: optionalT(inner, 3) } : p;
+}
 
 export function givenOrDefault(
   target: FuncDecl,
@@ -148,19 +155,42 @@ export function givenOrDefault(
   const argument: Expr = { op: 'param', name: given.name, type: given.type };
   const { type: want } = target.params[i]!;
   const name = authoredParamName(target.params[i]!);
-  if (typeKey(want) === typeKey(given.type)) return argument;
+  const isSame = typeKey(want) === typeKey(given.type);
+  if (isSame && !defaultReplacesUndefined(target, i)) return argument;
   const inner = optionalInner(given.type);
   const params = [{ name: 'given', type: given.type }];
   const left = defaultInScope(target, i, scope, params);
-  if (inner === undefined || (left === undefined && needs === undefined))
+  const keeps = isOptional(want) || takesUndefined(want);
+  if (inner === undefined || (left === undefined && needs === undefined && !keeps))
     return { unlike: ANOTHER_DEFAULT };
-  const value: Expr = left === undefined ? argument : { op: 'param', ...params[0]! };
-  const there = readonlyClassUpcast(valueOf(value, inner), want, node, scope, sourceFile, 'any');
-  if (typeKey(there.type) !== typeKey(want)) return { unlike: takesAnother(target.params[i]!) };
-  if (left === undefined) {
+  const held: Expr = { op: 'param', ...params[0]! };
+  const value = left === undefined && !keeps ? argument : held;
+  const upcast = readonlyClassUpcast(
+    valueOf(value, inner),
+    optionalInner(want) ?? want,
+    node,
+    scope,
+    sourceFile,
+    'any',
+  );
+  const there = isOptional(want) ? presentOf(want, upcast) : upcast;
+  if (typeKey(upcast.type) !== typeKey(optionalInner(want) ?? want))
+    return { unlike: takesAnother(target.params[i]!) };
+  if (left === undefined && !keeps) {
     needs!(i);
     return there;
   }
+  const absent = absentValues(want, scope);
+  const fallback = left ?? absent.undefined ?? (needs === undefined ? undefined : absent.null);
+  if (fallback === undefined) return { unlike: ANOTHER_DEFAULT };
+  const arms: { cond: Expr; body: Stmt[] }[] = [
+    { cond: isHeld(inner, held), body: [{ s: 'return', expr: there }] },
+  ];
+  if (optionalAbsence(given.type) === 3 && absent.null !== undefined)
+    arms.push({
+      cond: { op: 'member', type: boolT, base: held, field: 'isNull' },
+      body: [{ s: 'return', expr: absent.null }],
+    });
   const filled = scope.buildFunction(
     `given-or-default:${target.name}:${i}:${typeKey(given.type)}`,
     `${target.name}_given_${name}`,
@@ -171,15 +201,30 @@ export function givenOrDefault(
       params,
       ret: want,
       body: [
-        {
-          s: 'if',
-          arms: [{ cond: presentFlagOf(value), body: [{ s: 'return', expr: there }] }],
-        },
-        { s: 'return', expr: left },
+        { s: 'if', arms },
+        { s: 'return', expr: fallback },
       ],
     }),
   );
   return filled === undefined
     ? { unlike: ANOTHER_DEFAULT }
     : { op: 'call', type: want, fn: filled.name, args: [argument], declRef: filled };
+}
+
+function absentValues(
+  want: ShaderType,
+  scope: LoweringScope,
+): { readonly undefined?: Expr | undefined; readonly null?: Expr | undefined } {
+  const structs = (n: string) => scope.structByName(n);
+  const inner = optionalInner(want);
+  if (inner === undefined)
+    return {
+      undefined: absentUnion(want, 'undefined', structs),
+      null: absentUnion(want, 'null', structs),
+    };
+  const absence = optionalAbsence(want)!;
+  return {
+    undefined: absence & 1 ? absentOf(want, inner, structs, 1) : undefined,
+    null: absence & 2 ? absentOf(want, inner, structs, 2) : undefined,
+  };
 }

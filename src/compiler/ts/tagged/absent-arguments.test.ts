@@ -136,6 +136,43 @@ function below(): R { return new R(3.); }`;
   });
 });
 
+describe('a method picked by the object takes its own default for undefined (#3516)', () => {
+  const read = 'return a ?? 2.;';
+  const value = (call: string) => `return pick(x).${call} * 100. + pick(1.).${call};`;
+  const declared = (parameter: string, body = read) => `m(${parameter}): f32 { ${body} }`;
+
+  it.each([
+    ['left out', 'm()', 701, 501],
+    ['a written undefined', 'm(undefined)', 701, 501],
+    ['a name that is absent', 'm(o)', 701, 501],
+    ['a name that is there', 'm(p)', 202, 202],
+  ])('%s', (_, call, other, same) => {
+    const base = declared('a: f32 | undefined = 1.');
+    gives(program(base, declared('a: f32 | undefined = 7.'), value(call)), other);
+    gives(program(declared('a: f32 | undefined = 5.'), '', value(call)), same === 202 ? 202 : 505);
+  });
+
+  it('with a flat union', () => {
+    const body = 'return a === undefined ? 9. : typeof a === "number" ? a : 8.;';
+    const source = program(
+      declared('a: f32 | bool | undefined = 2.', body),
+      declared('a: f32 | bool | undefined = true', body),
+      'const u: f32 | bool | undefined = undefined; return pick(x).m(u) * 100. + pick(1.).m(u);',
+    );
+    gives(source, 802);
+  });
+
+  it('keeps a null that another default does not replace, and fills an argument left out', () => {
+    const body = 'return a === null ? 3. : a;';
+    const source = program(
+      declared('a: f32 | null = 1.', body),
+      declared('a: f32 | null = 7.', body),
+      'return pick(x).m() + pick(x).m(null) * 10. + pick(1.).m() * 100.;',
+    );
+    gives(source, 137);
+  });
+});
+
 describe('a parameter with the name of a module variable takes its own default (Rule 3.2, #3388)', () => {
   const reads = 'function d(q: f32 = G): f32 { return q; }\n';
   const body = (parameter: string, value: string): string =>
