@@ -4,11 +4,12 @@ import {
   type Expr,
   type FuncDecl,
   type ModuleDecl,
+  type ModuleVarDecl,
   type Stmt,
   type StructDecl,
 } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { reachFrom } from '../../../core/passes/stage-bindings.js';
+import { reachFrom, type EntryReach } from '../../../core/passes/stage-bindings.js';
 import { freeName } from '../function-values/cells/index-names.js';
 import type { CollectedStruct } from '../struct-model.js';
 
@@ -23,12 +24,37 @@ export interface Adoption {
   readonly reserved: Set<string>;
 }
 
-function usedOutside(m: ModuleDecl, plain: ModuleDecl): ReadonlySet<string> {
+function usedOutside(m: ModuleDecl, plain: ModuleDecl): EntryReach {
   const settled = new Set(plain.funcs.map((f) => f.name));
   return reachFrom(
     m,
     m.funcs.filter((f) => !settled.has(f.name)),
-  ).fns;
+  );
+}
+
+interface SettledVariables {
+  readonly vars: ModuleVarDecl[];
+  readonly renamed: ReadonlyMap<string, string>;
+}
+
+function settledVariables(
+  m: ModuleDecl,
+  plain: ModuleDecl,
+  isUsedOutside: (name: string) => boolean,
+  reserved: Set<string>,
+): SettledVariables {
+  const left = new Map((plain.vars ?? []).map((v) => [v.name, v]));
+  const renamed = new Map<string, string>();
+  const vars = (m.vars ?? []).flatMap((v) => {
+    const own = left.get(v.name);
+    if (own?.type === v.type) return [v];
+    if (!isUsedOutside(v.name)) return own === undefined ? [] : [own];
+    if (own === undefined) return [v];
+    const name = freeName(v.name, reserved);
+    renamed.set(v.name, name);
+    return [v, { ...own, name }];
+  });
+  return { vars, renamed };
 }
 
 function structsNamedBy(
@@ -58,9 +84,10 @@ export function adopt(
   { funcs, structs }: AuthoredModule,
   plain: ModuleDecl,
   { of: m, replaced, reserved }: Adoption,
-): void {
+): ModuleVarDecl[] {
   const authored = new Map(m.funcs.map((f) => [f.name, f]));
-  const outside = usedOutside(m, plain);
+  const { fns: outside, refs } = usedOutside(m, plain);
+  const { vars, renamed } = settledVariables(m, plain, (name) => refs.vars.has(name), reserved);
   const settled = new Map<string, FuncDecl>();
   for (const f of plain.funcs) {
     const known = authored.get(f.name);
@@ -75,6 +102,8 @@ export function adopt(
   }
   const expr = (e: Expr): Expr => {
     const inner = mapChildren(e, expr);
+    if (inner.op === 'varref' && renamed.has(inner.name))
+      return { ...inner, name: renamed.get(inner.name)! };
     const callee = inner.op === 'call' ? settled.get(inner.fn) : undefined;
     return callee === undefined ? inner : ({ ...inner, fn: callee.name, declRef: callee } as Expr);
   };
@@ -89,4 +118,5 @@ export function adopt(
   for (const decl of made)
     if (used.has(decl.name))
       structs.push({ decl: compilerStruct(decl), packing: 'wgsl', spelling: 'interface' });
+  return vars;
 }

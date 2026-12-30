@@ -5,7 +5,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { zeroOfInner } from '../optional/values.js';
-import { holdsItself } from './captured.js';
+import { holdsItself } from './held-types.js';
 import { newCell } from './cells/registry.js';
 import { memberOrigin, noteMember } from './identity/members.js';
 import {

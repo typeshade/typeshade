@@ -1,6 +1,11 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
 import type { SourceFile } from 'typescript/ast';
-import { stageOf, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
+import {
+  stageOf,
+  type FuncDecl,
+  type ModuleDecl,
+  type ModuleVarDecl,
+} from '../../core/ir/nodes.js';
 import { structsWithHandles } from '../../core/passes/caller-memory.js';
 import { namesInModule } from '../../core/passes/fresh-names.js';
 import { keepsHandle } from '../../core/passes/held-handles.js';
@@ -13,6 +18,7 @@ import { refuseHeldHandles } from './lower/chosen-handles.js';
 import { adopt, type AuthoredModule } from './settle-handles/adopt.js';
 import type { Names } from './settle-handles/value-types.js';
 import { splitHolders } from './settle-handles/split.js';
+import { unfilledCells, withoutUnmadeFunctions } from './settle-handles/unfilled-cells.js';
 
 const MOST_ROUNDS = 8;
 
@@ -28,6 +34,15 @@ const reachedFromEntries = (m: ModuleDecl): ModuleDecl => ({
     m.funcs.filter((f) => stageOf(f) !== undefined),
   ),
 });
+
+function reachedInARun(m: ModuleDecl, entries: readonly FuncDecl[]): ModuleDecl {
+  let reached: ModuleDecl = { ...m, funcs: reachedFrom(m, entries) };
+  for (let before = -1; before < unfilledCells(reached).size;) {
+    before = unfilledCells(reached).size;
+    reached = reachedFromEntries(withoutUnmadeFunctions(reached));
+  }
+  return reached;
+}
 
 function holdingFunctions(m: ModuleDecl): FuncDecl[] {
   const holders = structsWithHandles(m.structs);
@@ -59,14 +74,15 @@ export function settleHandles(
   m: ModuleDecl,
   module: AuthoredModule,
   diagnostics: TsCompilerDiagnostic[],
-): void {
-  if (diagnostics.some((d) => d.category === 'error')) return;
+): ModuleVarDecl[] {
+  const vars = [...(m.vars ?? [])];
+  if (diagnostics.some((d) => d.category === 'error')) return vars;
   const reaching = functionsReaching(m, holdingFunctions(m));
   const entries = reaching.filter((f) => stageOf(f) !== undefined);
-  if (entries.length === 0) return;
+  if (entries.length === 0) return vars;
   const reserved = new Set([...namesInModule(m), ...renamedOf(sourceFile).values()]);
   const names: Names = { reserved, valueStructs: new Map() };
-  const split = splitHolders({ ...m, funcs: reachedFrom(m, entries) }, names);
+  const split = splitHolders(reachedInARun(m, entries), names);
   const plain = withoutHandleValues(split, names);
   const kept = functionsReaching(plain, holdingFunctions(plain));
   const keeping = new Set(kept.map((f) => f.name));
@@ -75,5 +91,6 @@ export function settleHandles(
     const reached = reachedFrom(m, [entry]);
     refuseHeldHandles(sourceFile, m, { entries: [entry], reached, split }, diagnostics);
   }
-  if (refused.length === 0) adopt(module, plain, { of: m, replaced: new Set(reaching), reserved });
+  if (refused.length > 0) return vars;
+  return adopt(module, plain, { of: m, replaced: new Set(reaching), reserved });
 }

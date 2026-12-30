@@ -1,7 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionLike, isIterationStatement, isParameterDeclaration } from 'typescript/ast/is';
-import type { Expr, FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import {
   THIS_CAPTURE,
@@ -18,8 +18,7 @@ import { capturedName, captureArguments } from '../lower/local-functions/capture
 import { functionAround } from '../lower/closures.js';
 import { isOuterThis } from '../lower/this-owner.js';
 import { writesOf, writtenAfter } from '../object-classes/captures.js';
-import { isFunctionValue } from './registry.js';
-import { heldSlotTypes, type CaptureSlot } from './state.js';
+import type { CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName } from './cells/index-names.js';
 import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
@@ -34,6 +33,7 @@ import {
   writtenInLoop,
 } from './shared-capture.js';
 import { isValueType } from '../object-type.js';
+import { holdsItself, holdsResource } from './held-types.js';
 
 export interface HeldCapture {
   readonly name: string;
@@ -136,6 +136,14 @@ export function heldCaptureValues(
       refuseHeldCapture(problem, shown, node, sourceFile, diagnostics);
       return undefined;
     }
+    const isCopied =
+      !changed &&
+      !isIndexed(sourceFile, scope.owner()!.name, irNameOf(own)) &&
+      holdsResource(own.type, sourceFile, (n) => scope.structByName(n));
+    if (isCopied) {
+      shared.set(i, { binding: own, changed });
+      continue;
+    }
     celled.set(i, own);
     if (!isCelled(sourceFile, key as Node)) {
       wantCell(sourceFile, key as Node);
@@ -212,25 +220,4 @@ export function refuseHeldCapture(
   );
   markValueRefusals([refusal]);
   diagnostics.push(refusal);
-}
-
-export function holdsItself(
-  captured: readonly Expr[],
-  target: string,
-  sourceFile: SourceFile,
-  structByName: (name: string) => StructDecl | undefined,
-): boolean {
-  const seen = new Set<string>();
-  const holds = (t: ShaderType): boolean => {
-    if (t.kind === 'array') return holds(t.elem);
-    if (t.kind !== 'struct') return false;
-    if (t.name === target) return true;
-    if (seen.has(t.name)) return false;
-    seen.add(t.name);
-    const inner = isFunctionValue(t)
-      ? heldSlotTypes(sourceFile, t.name)
-      : (structByName(t.name)?.fields.map((f) => f.type) ?? []);
-    return inner.some(holds);
-  };
-  return captured.some((c) => holds(c.type));
 }

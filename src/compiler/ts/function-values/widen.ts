@@ -22,7 +22,8 @@ import {
   valueOf,
 } from '../optional.js';
 import { settleUnionRead } from '../union/read.js';
-import { holdsItself, type HeldCaptures } from './captured.js';
+import type { HeldCaptures } from './captured.js';
+import { holdsItself } from './held-types.js';
 import { adapts, dropsOnly, sameButForKeys, staysOneFunction } from './adapts.js';
 import { declaredOmittable } from './declared-omittable.js';
 import { inOtherStruct } from './other-struct.js';

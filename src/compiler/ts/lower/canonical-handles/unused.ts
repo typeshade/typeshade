@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { mapBlock } from '../../../../core/passes/kernel-lower-ir/walk.js';
+import { cellOwnerName } from '../../function-values/cells/index-names.js';
 import { placeOf } from './resolve.js';
 
 interface Gift {
@@ -25,10 +26,11 @@ export function withoutUnusedHolders(
   const usedBy = new Map<string, string[]>();
   const readBy = (e: Expr, to: string | undefined): void =>
     eachExpr(e, (x) => {
-      if (x.op !== 'varref' || !isHolder(x.name)) return;
-      if (to === undefined) used.add(x.name);
-      else if (usedBy.has(to)) usedBy.get(to)!.push(x.name);
-      else usedBy.set(to, [x.name]);
+      const holder = x.op === 'varref' ? cellOwnerName(x.name) : '';
+      if (!isHolder(holder)) return;
+      if (to === undefined) used.add(holder);
+      else if (usedBy.has(to)) usedBy.get(to)!.push(holder);
+      else usedBy.set(to, [holder]);
     });
   const keepHeader = (s: Stmt): void => {
     const gift = giftOf(s, isHolder);

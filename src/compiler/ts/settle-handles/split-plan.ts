@@ -2,9 +2,15 @@ import type { Expr, FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
 import { freeName, namesIn } from '../function-values/cells/index-names.js';
-import { MANY, type HandleName, type Root } from '../lower/canonical-handles/flow.js';
+import {
+  MANY,
+  type HandleName,
+  type ModuleHolder,
+  type Root,
+} from '../lower/canonical-handles/flow.js';
 import type { Steps } from '../lower/canonical-handles/parts.js';
 import { type Argument, HandleRoots } from '../lower/canonical-handles/resolve.js';
+import type { ModuleHolders } from './module-holders.js';
 import type { ValueTypes } from './value-types.js';
 
 const MOST_PARTS_OF_A_PARAMETER = 16;
@@ -29,6 +35,7 @@ export class SplitPlan {
     readonly types: ValueTypes,
     private readonly whole: ReadonlySet<string>,
     private readonly reserved: ReadonlySet<string>,
+    readonly holders: ModuleHolders,
   ) {
     this.byName = new Map(m.funcs.map((f) => [f.name, f]));
   }
@@ -38,7 +45,7 @@ export class SplitPlan {
   }
 
   keepWhole(f: FuncDecl, what: string): void {
-    this.asked.add(`${f.name} ${what}`);
+    this.asked.add(this.ownerOf(f, what));
   }
 
   wholeNext(): ReadonlySet<string> {
@@ -46,7 +53,11 @@ export class SplitPlan {
   }
 
   private isWhole(f: FuncDecl, what: string): boolean {
-    return this.whole.has(`${f.name} ${what}`);
+    return this.whole.has(this.ownerOf(f, what));
+  }
+
+  private ownerOf(f: FuncDecl, what: string): string {
+    return this.holders.has(what) ? what : `${f.name} ${what}`;
   }
 
   keepParamWhole(f: FuncDecl, p: Param): void {
@@ -69,6 +80,7 @@ export class SplitPlan {
         },
         keepsParts: (callee, p) => this.handleParamsOf(callee, p) !== undefined,
         argumentOf: (callee, name) => this.argumentOf(callee, name),
+        moduleHolders: this.holders,
       });
       this.roots.set(f, found);
     }
@@ -104,12 +116,22 @@ export class SplitPlan {
     if (e.op !== 'param' && e.op !== 'varref') return false;
     if (this.splitParamOf(f, e) !== undefined) return true;
     if (e.op === 'param' || this.isWhole(f, e.name)) return false;
+    const holder = this.holders.get(e.name);
+    if (holder !== undefined) return this.isHolderSplit(e.name, holder);
     const roots = this.rootsIn(f);
     if (roots === undefined || !roots.isLocal(e.name)) return false;
     if (isMemoryName(e.type)) return roots.rootOf(e) !== undefined;
     return (
       this.types.countsEveryPart(e.type) &&
       this.types.partsOf(e.type).every((part) => roots.rootOf(e, part) !== undefined)
+    );
+  }
+
+  isHolderSplit(name: string, { type, rootOf }: ModuleHolder): boolean {
+    return (
+      !this.whole.has(name) &&
+      this.types.countsEveryPart(type) &&
+      this.types.partsOf(type).every((part) => rootOf(part) !== MANY)
     );
   }
 
@@ -139,7 +161,7 @@ export class SplitPlan {
     return this.rootsIn(f)?.resultOf(part) ?? MANY;
   }
 
-  private argumentOf(f: FuncDecl, name: string): Argument | undefined {
+  argumentOf(f: FuncDecl, name: string): Argument | undefined {
     for (const [index, p] of f.params.entries()) {
       const found = this.handleParamsOf(f, p)?.find((h) => h.name === name);
       if (found !== undefined) return { index, part: found.part };
