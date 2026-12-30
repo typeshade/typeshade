@@ -12,12 +12,21 @@ import { peek } from '../lower/peek.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
-import { labelMask, pathKey, skip, switchScrutinee } from './condition.js';
-import { readingOf } from './read.js';
+import { labelsHeld, skip, switchScrutinee } from './condition.js';
+import { either, heldTest } from './key-test.js';
+import { refuseAbsentTest, refuseUnionUse, storedReadingOf } from './read.js';
 import { unionMembers } from './registry.js';
+import { noteGetterTest } from './getter-tests.js';
+import { isTestable, type Held } from './held.js';
+
+interface Label {
+  readonly held: Held;
+  readonly text: string;
+}
 
 interface Group {
   readonly tags: number[];
+  readonly labels: Label[];
   readonly body: readonly Statement[];
 }
 
@@ -32,12 +41,18 @@ export function lowerUnionSwitch(
   const peeked = peek(scrutinee.operand, sourceFile, scope);
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
-  const key = pathKey(scrutinee.operand);
-  if (value === undefined || key === undefined) return undefined;
+  if (value === undefined) return undefined;
+  if (
+    scrutinee.kind === 'field' &&
+    refuseAbsentTest(value, scrutinee.operand, sourceFile, scope, diagnostics)
+  )
+    return undefined;
+  const reading = storedReadingOf(value.type, scope);
   const settled = once(value, scrutinee.operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
-  const reading = readingOf(value.type, scope);
   const taken = new Set<number>();
+  let byKey = false;
+  let labels: Label[] = [];
   const groups: Group[] = [];
   let pending: number[] = [];
   let defaultBody: readonly Statement[] | undefined;
@@ -76,17 +91,41 @@ export function lowerUnionSwitch(
       );
       continue;
     }
-    const mask = labelMask(scrutinee, label.text, reading);
-    const fresh = tagsOf(mask, reading.count).filter((t) => !taken.has(t));
+    const held = labelsHeld(scrutinee, [label.text], reading);
+    byKey ||= held.may !== held.sure;
+    labels.push({ held, text: label.text });
+    const fresh = tagsOf(held.may, reading.count).filter((t) => !taken.has(t));
     for (const t of fresh) taken.add(t);
     pending.push(...fresh);
     if (clause.statements.length === 0) continue;
-    groups.push({ tags: pending, body: clause.statements });
+    groups.push({ tags: pending, labels, body: clause.statements });
     pending = [];
+    labels = [];
   }
-  if (pending.length > 0) groups.push({ tags: pending, body: [] });
+  if (labels.length > 0) groups.push({ tags: pending, labels, body: [] });
+  const name = scrutinee.kind === 'field' ? scrutinee.name : '';
+  const written = groups.flatMap((g) => g.labels.map((l) => l.text));
+  if (!isTestable(name, written, reading)) {
+    refuseUnionUse(value, scrutinee.operand, sourceFile, scope, diagnostics);
+    return undefined;
+  }
+  if (scrutinee.kind === 'field') noteGetterTest(value, name, scrutinee.operand, sourceFile, scope);
   if (refused) return undefined;
-  const tag: Expr = { op: 'member', type: u32T, base: settled, field: 'tag' };
+  const indexLit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
+  const scrut: Expr = byKey
+    ? groups.reduceRight<Expr>(
+        (rest, g, index) => ({
+          op: 'select',
+          type: u32T,
+          cond: either(
+            g.labels.map((l) => heldTest(settled, l.held, { name, value: l.text }, false, scope)),
+          ),
+          ifTrue: indexLit(index),
+          ifFalse: rest,
+        }),
+        indexLit(groups.length),
+      )
+    : { op: 'member', type: u32T, base: settled, field: 'tag' };
   const lowerBody = (statements: readonly Statement[]): Stmt[] => {
     const body = scope.lower.statements(statements, sourceFile, scope, diagnostics);
     if (body.length > 0 && body[body.length - 1]!.s === 'break') body.pop();
@@ -97,10 +136,11 @@ export function lowerUnionSwitch(
   try {
     return {
       s: 'switch',
-      scrut: tag,
+      scrut,
       cases: groups
-        .filter((g) => g.tags.length > 0)
-        .map((g) => ({ values: g.tags, body: lowerBody(g.body) })),
+        .map((g, index) => ({ values: byKey ? [index] : g.tags, body: g.body }))
+        .filter((g) => g.values.length > 0)
+        .map((g) => ({ values: g.values, body: lowerBody(g.body) })),
       defaultBody: defaultBody === undefined ? undefined : lowerBody(defaultBody),
     };
   } finally {
