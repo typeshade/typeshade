@@ -14,6 +14,7 @@ import { externFnsOf } from '../ir/host-functions.js';
 import { inheritReads } from './effects/reads.js';
 import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
 import { recordCallsReadAnew, readsAnew } from './effects/read-anew.js';
+import { callLogs, recordFunctionsThatLog } from './effects/logs.js';
 
 export { HOST_STATE } from './host-calls.js';
 export { callReadsAny, fnReads, type FnReads } from './effects/reads.js';
@@ -226,6 +227,7 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   const bindings = { ...named, names: named.names.filter((n) => n.isBinding) };
   for (const w of own.values()) addOtherNames(w.outside, bindings);
   recordCallsReadAnew(writes, facts, EFFECTFUL_INTRINSICS);
+  recordFunctionsThatLog(writes, facts);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
     ...m.bindings.filter(isReadWrite).map((b) => b.name),
@@ -277,10 +279,16 @@ export function fnStores(name: string, writes: FnWrites): boolean {
 }
 
 export const callHasEffect = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || changesSomething(x.fn, writes) || readsAnew(x.fn, writes);
+  EFFECTFUL_INTRINSICS.has(x.fn) ||
+  changesSomething(x.fn, writes) ||
+  readsAnew(x.fn, writes) ||
+  callLogs(x, writes);
 
 const callStores = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
   EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes) || readsAnew(x.fn, writes);
+
+const callKeepsItsPlace = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
+  callStores(x, writes) || callLogs(x, writes);
 
 type CallTest = (x: Expr & { op: 'call' }, writes: FnWrites) => boolean;
 
@@ -316,6 +324,9 @@ export const bodyHasEffectfulCall = (body: readonly Stmt[], writes: FnWrites): b
 
 export const exprHasStoringCall = (e: Expr, writes: FnWrites): boolean =>
   exprHasCall(e, writes, callStores);
+
+export const exprHasCallInOrder = (e: Expr, writes: FnWrites): boolean =>
+  exprHasCall(e, writes, callKeepsItsPlace);
 
 export const bodyHasStoringCall = (body: readonly Stmt[], writes: FnWrites): boolean =>
   bodyHasCall(body, writes, callStores);

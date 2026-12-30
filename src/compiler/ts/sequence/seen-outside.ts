@@ -1,4 +1,5 @@
 import { CHECK_FN } from '../../../core/check-message.js';
+import { isConsoleCall } from '../../../core/ir/console-calls.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { SYNC_INTRINSICS } from '../../../core/passes/effects.js';
@@ -7,8 +8,8 @@ type Call = Extract<Expr, { op: 'call' }>;
 
 export const isSeenOutside = (call: Call): boolean =>
   call.host === true ||
-  (call.declRef === undefined &&
-    (call.fn === CHECK_FN || SYNC_INTRINSICS.has(call.fn) || call.fn.startsWith('console.')));
+  isConsoleCall(call) ||
+  (call.declRef === undefined && (call.fn === CHECK_FN || SYNC_INTRINSICS.has(call.fn)));
 
 export function functionsSeenOutside(byName: ReadonlyMap<string, FuncDecl>): ReadonlySet<string> {
   const seen = new Set<string>();

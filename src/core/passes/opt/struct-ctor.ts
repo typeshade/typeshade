@@ -33,7 +33,7 @@
 //   • a `raw` body, whose text can touch the local invisibly, as in every other pass.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl, StructDecl } from '../../ir/index.js';
-import { exprHasEffect, exprHasStoringCall, fnWrites, type FnWrites } from '../effects.js';
+import { exprHasEffect, exprHasCallInOrder, fnWrites, type FnWrites } from '../effects.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
 import { mapExpr } from './ir-transform.js';
 
@@ -144,7 +144,7 @@ function collapseFn(
   if (!decl.fields.every((sf) => byField.has(sf.name))) return f;
   // Field order is not assignment order, and a call that writes keeps the order it was
   // written in (see the header).
-  if ([...byField.values()].some((e) => exprHasStoringCall(e, writes))) return f;
+  if ([...byField.values()].some((e) => exprHasCallInOrder(e, writes))) return f;
 
   // The declaration must be an uninitialised `var` of that struct, and nothing outside
   // the run may mention the local — a single read would make this a real variable.
@@ -250,14 +250,14 @@ function foldRun(
       const fld = directField(t.target, name);
       if (fld === undefined || byField.has(fld) || !decl.fields.some((sf) => sf.name === fld))
         break;
-      if (exprMentions(t.expr, name) || exprHasStoringCall(t.expr, writes)) break;
+      if (exprMentions(t.expr, name) || exprHasCallInOrder(t.expr, writes)) break;
       byField.set(fld, t.expr);
       between.push(...pending);
       pending = [];
       end = j;
     } else if (t.s === 'let' || t.s === 'var') {
       const init = t.s === 'let' ? t.expr : t.init;
-      if (init !== undefined && (exprMentions(init, name) || exprHasStoringCall(init, writes)))
+      if (init !== undefined && (exprMentions(init, name) || exprHasCallInOrder(init, writes)))
         break;
       pending.push(t);
     } else break;

@@ -13,6 +13,7 @@ const FOUND = '((x) => { g += x; return g > 2.; })';
 const STORES = 'xs.reduce((s, x) => s + wr(a, 0, x), 0.)';
 
 const afterEffect = { isAfterEffect: true };
+const insideArm = { isAfterEffect: true, isWithinArm: true };
 
 describe('the form that the refusal of a method in a part that may not run advises', () => {
   it.each([
@@ -55,8 +56,8 @@ describe('the form that the refusal of a method in a part that may not run advis
     [
       'a some after a part that writes',
       `out[0] = next() > 9. || (n > 2 && xs.some${FOUND}) ? 5. : g;`,
-      mayNotRun(ARRAY, 'writes "g"', { ...afterEffect, method: 'some', start: 'false' }),
-      `const p = next(); let r = false; if (n > 2) { r = xs.some${FOUND}; } out[0] = p > 9. || r ? 5. : g;`,
+      mayNotRun(ARRAY, 'writes "g"', { ...insideArm, method: 'some', start: 'false' }),
+      `const p = next(); let r = p > 9.; if (!r) { if (n > 2) { r = xs.some${FOUND}; } } out[0] = r ? 5. : g;`,
     ],
     [
       'an every alone',
@@ -69,6 +70,36 @@ describe('the form that the refusal of a method in a part that may not run advis
       `out[0] = next() + f32(n > 2 ? xs.findIndex${FOUND} : 0);`,
       mayNotRun(ARRAY, 'writes "g"', { ...afterEffect, method: 'findIndex', start: '0' }),
       `const p = next(); let r = 0; if (n > 2) { r = xs.findIndex${FOUND}; } out[0] = p + f32(r);`,
+    ],
+    [
+      'a reduce after a store in the same outer arm',
+      `out[0] = n > 2 ? wr(a, 0, 8.) + (n > 3 ? ${STORES} : 2.) : 0.;`,
+      mayNotRun(ARRAY, 'writes "a"', insideArm),
+      `let q = 0.; if (n > 2) { const p = wr(a, 0, 8.); let r = 2.; if (n > 3) { r = ${STORES}; } q = p + r; } out[0] = q;`,
+    ],
+    [
+      'a reduce that reads what a store in the outer arm that does not run writes',
+      `out[0] = n > 5 ? wr(a, 0, 8.) + (n > 2 ? xs.reduce((s, x) => s + rd(a, 0) * x, 0.) : 2.) : 0.;`,
+      readsAfterWrite(ARRAY, { isWithinArm: true }),
+      `let q = 0.; if (n > 5) { const p = wr(a, 0, 8.); let r = 2.; if (n > 2) { r = xs.reduce((s, x) => s + rd(a, 0) * x, 0.); } q = p + r; } out[0] = q;`,
+    ],
+    [
+      'a reduce after a store in its own arm',
+      `out[0] = n > 2 ? wr(a, 0, 8.) + ${STORES} : 0.;`,
+      mayNotRun(ARRAY, 'writes "a"', insideArm),
+      `let q = 0.; if (n > 2) { const p = wr(a, 0, 8.); q = p + ${STORES}; } out[0] = q;`,
+    ],
+    [
+      'a reduce in an arm of an arm',
+      `out[0] = n > 5 ? (n > 2 ? ${SUM} : 1.) : 0.;`,
+      mayNotRun(ARRAY, 'writes "g"', { isWithinArm: true }),
+      `let q = 0.; if (n > 5) { let r = 1.; if (n > 2) { r = ${SUM}; } q = r; } out[0] = q;`,
+    ],
+    [
+      'a some after a part that writes in an arm of an "&&"',
+      `out[0] = n > 5 && (next() > 0. && xs.some${FOUND}) ? 5. : g;`,
+      mayNotRun(ARRAY, 'writes "g"', { ...insideArm, method: 'some', start: 'false' }),
+      `let r = false; if (n > 5) { const p = next(); if (p > 0.) { r = xs.some${FOUND}; } } out[0] = r ? 5. : g;`,
     ],
   ])('compiles and gives the value of TypeScript for %s', (_form, refused, sentence, advised) => {
     bothRefuse(textureKernel(refused, HELPERS), 'TS8099', sentence);

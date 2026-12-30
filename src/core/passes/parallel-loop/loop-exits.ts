@@ -1,3 +1,4 @@
+import { isConsoleCall } from '../../ir/console-calls.js';
 import type { Stmt } from '../../ir/nodes.js';
 import type { SourceSpan } from '../../ir/span.js';
 import { searchLeftBy } from '../../ir/search-exit.js';
@@ -86,7 +87,7 @@ export function callEffects(body: readonly Stmt[], c: Ctx): LoopRefusal | undefi
           found = { rule: 'R6', why: 'host', name: x.fn, at };
           return;
         }
-        if (x.fn.startsWith('console.')) {
+        if (isConsoleCall(x)) {
           found = { rule: 'R6', why: 'console', name: x.fn, at };
           return;
         }

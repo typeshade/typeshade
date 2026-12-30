@@ -5,6 +5,7 @@ import { argumentsOf, type Child } from './arguments.js';
 import { hasLateDefault, withDefaults, givenOf, writtenByDefaults } from './late-defaults.js';
 import { indexParts } from './old-objects.js';
 import { readsAnOldObject } from './old-reads.js';
+import { runsFirst } from './moved.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
 import {
@@ -76,6 +77,7 @@ export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string
   }
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
+    runMoved(runsFirst(e), out, fn);
     if (e.op === 'member') collect(e.base);
     else if (e.op === 'index') {
       collect(e.base);

@@ -44,6 +44,7 @@ export function main(out: array<f32>, a: ${RW}, b: ${RW}, xs: array<f32>, n: u32
 interface State {
   readonly out: readonly number[];
   readonly texels: readonly (readonly number[])[];
+  readonly logs: readonly unknown[];
 }
 
 const INPUT = [0.5, 3, -1];
@@ -51,12 +52,14 @@ const INPUT = [0.5, 3, -1];
 function inJavaScript(source: string, name: string, isSame: boolean): State {
   const texels = TEXELS.map((row) => [...row]);
   const out = [0, 0];
+  const logs: unknown[] = [];
   const shims = {
     ...Object.fromEntries(NAMES.map((name, i) => [name, texels[i]])),
     out,
     vec2u: (i: number) => i,
     array: (...xs: unknown[]) => xs,
     vec4: (v: number) => v,
+    console: { log: (v: unknown) => logs.push(v) },
     textureLoad: (t: number[], i: number) => ({ x: t[i] }),
     textureStore: (t: number[], i: number, v: number) => {
       t[i] = v;
@@ -66,7 +69,7 @@ function inJavaScript(source: string, name: string, isSame: boolean): State {
   typescriptModule(source.replace(/@compute\([^)]*\)/g, ''), shims)[name]!(
     ...(source.includes('declare const') ? [] : [out, a, b, [...INPUT], 3]),
   );
-  return { out, texels };
+  return { out, texels, logs };
 }
 
 function onTheCpu(
@@ -81,7 +84,8 @@ function onTheCpu(
     return t;
   });
   const out = [0, 0];
-  const program = engine(m);
+  const logs: unknown[] = [];
+  const program = engine(m, { consoleSink: ({ args }) => logs.push(...args) });
   const isEntry = m.bindings.length > 0;
   if (isEntry) {
     NAMES.forEach((binding, i) => program.setBinding(binding, textures[i] as never));
@@ -89,7 +93,11 @@ function onTheCpu(
   }
   const [a, b] = [textures[0], textures[isSame ? 0 : 1]];
   program.fns[name]!(...((isEntry ? [] : [out, a, b, [...INPUT], 3]) as never[]));
-  return { out, texels: textures.map((t) => [0, 1].map((i) => t.load([i, 0])[0]!)) };
+  return {
+    out,
+    texels: textures.map((t) => [0, 1].map((i) => t.load([i, 0])[0]!)),
+    logs,
+  };
 }
 
 const HANDLE_VALUE =

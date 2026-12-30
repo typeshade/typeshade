@@ -98,13 +98,19 @@ export function writesOfUnseen(e: Expr, fn: Fn): ReadonlySet<string> {
   return out;
 }
 
+export function runsSeenCode(e: Expr, fn: Fn): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    if (x.op === 'call' && (isSeenOutside(x) || fn.seen.has(x.fn))) found = true;
+  });
+  return found;
+}
+
 export function stmtWriteNames(s: Stmt, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachStmtExpr(s, (e) => {
     for (const n of writesIn(e, fn)) out.add(n);
-    eachExpr(e, (x) => {
-      if (x.op === 'call' && (isSeenOutside(x) || fn.seen.has(x.fn))) out.add(HOST_STATE);
-    });
+    if (runsSeenCode(e, fn)) out.add(HOST_STATE);
   });
   return out;
 }

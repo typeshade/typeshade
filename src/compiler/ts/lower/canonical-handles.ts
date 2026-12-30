@@ -3,6 +3,7 @@ import { chosenHandle } from './canonical-handles/mark.js';
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { isMemoryName } from '../../../core/passes/caller-memory.js';
+import { MovedReads } from '../sequence/moved-reads.js';
 import { bodyHasRaw } from '../../../core/passes/opt/expr-utils/statements.js';
 import { MANY, type Root } from './canonical-handles/flow.js';
 import { HandleTypes, type Steps } from './canonical-handles/parts.js';
@@ -49,6 +50,7 @@ class CanonicalHandles {
     const roots = this.rootsIn(f);
     if (roots === undefined || !hasHandleValue(f, this.types)) return;
     const names = new Map<string, string>();
+    const moved = new MovedReads(f.body);
     const read = (e: Expr): Expr => {
       if (!isMemoryName(e.type)) return mapChildren(e, read);
       const isLocal = e.op === 'varref' && roots.isLocal(e.name);
@@ -57,9 +59,11 @@ class CanonicalHandles {
       if (isLocal) {
         if (root === undefined) return chosenHandle(e);
         names.set(e.name, root.name);
-        return { ...e, op: root.op, name: root.name } as Expr;
+        return moved.keptBy({ ...e, op: root.op, name: root.name } as Expr, e);
       }
-      return root !== undefined && this.isQuiet(e) ? root : mapChildren(e, read);
+      return root !== undefined && this.isQuiet(e)
+        ? moved.keptBy({ op: root.op, type: root.type, name: root.name } as Expr, e)
+        : mapChildren(e, read);
     };
     const place = (e: Expr): Expr => {
       if (e.op === 'member') return { ...e, base: place(e.base) };

@@ -1,4 +1,5 @@
 import type { Expr, ModuleDecl, Stmt } from '../../../ir/index.js';
+import { isConsoleCall } from '../../../ir/console-calls.js';
 import { eachExpr, eachStmtExpr } from '../../../ir/visit.js';
 import {
   BARRIER_INTRINSICS,
@@ -20,7 +21,7 @@ export function everyCallIsSafe(e: Expr, safeModuleFn: (name: string) => boolean
   let ok = true;
   eachExpr(e, (x) => {
     if (!ok || x.op !== 'call') return;
-    if (x.fn.startsWith('console.')) ok = false;
+    if (isConsoleCall(x)) ok = false;
     else if (safeModuleFn(x.fn)) return;
     else if (
       x.declRef !== undefined ||

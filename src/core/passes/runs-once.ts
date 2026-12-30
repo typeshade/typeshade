@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl } from '../ir/nodes.js';
 import { eachExpr } from '../ir/visit.js';
+import { isConsoleCall } from '../ir/console-calls.js';
 import { isCheckCall } from '../check-message.js';
 import { EFFECTFUL_INTRINSICS, writeFacts } from './effects.js';
 
@@ -8,7 +9,7 @@ type Call = Expr & { op: 'call' };
 const hasOwnEffect = (x: Call): boolean =>
   x.host === true ||
   isCheckCall(x) ||
-  x.fn.startsWith('console.') ||
+  isConsoleCall(x) ||
   (EFFECTFUL_INTRINSICS.has(x.fn) && x.fn !== 'pushCount');
 
 export function mustRunOnce(e: Expr, funcs: readonly FuncDecl[] = []): boolean {

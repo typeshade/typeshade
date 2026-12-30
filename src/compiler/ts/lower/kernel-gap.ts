@@ -7,6 +7,7 @@ export interface MethodInPart {
   readonly call: Expr & { op: 'call' };
   readonly effect: string | undefined;
   readonly isAfterEffect: boolean;
+  readonly isWithinArm: boolean;
 }
 
 export type KernelInlineGap = { readonly at?: SourceSpan | undefined } & (
@@ -21,15 +22,26 @@ function startOf(type: ShaderType): string {
   return type.scalar === 'i32' || type.scalar === 'u32' ? '0' : 'start';
 }
 
-function partSentence(array: string, { call, effect, isAfterEffect }: MethodInPart): string {
-  const method = call.declRef && KERNEL_LOOPS.get(call.declRef);
-  const form = `let r = ${startOf(call.type)}; if (c) { r = xs.${method ?? 'reduce'}(...); }`;
+function advice({ call, isAfterEffect, isWithinArm }: MethodInPart): string {
+  const start = `let r = ${startOf(call.type)};`;
+  const run = `r = xs.${(call.declRef && KERNEL_LOOPS.get(call.declRef)) ?? 'reduce'}(...);`;
+  const inIf = 'and call the method inside an "if", as in';
+  if (isWithinArm) {
+    const ifs = 'Write each choice around it as an "if", from the outside in,';
+    return isAfterEffect
+      ? `${ifs} with the parts before it in a const each where they run, ${inIf} "${start} if (c) { const a = next(); if (d) { ${run} } }".`
+      : `${ifs} ${inIf} "${start} if (c) { if (d) { ${run} } }".`;
+  }
+  return isAfterEffect
+    ? `Take the parts before it in a const each, ${inIf} "const a = next(); ${start} if (c) { ${run} }".`
+    : `Declare a variable for its value first, ${inIf} "${start} if (c) { ${run} }".`;
+}
+
+function partSentence(array: string, part: MethodInPart): string {
+  const { effect } = part;
   const where = effect === undefined ? ', after a part that writes what its function reads,' : ',';
   const why = effect === undefined ? '' : ` where its function has an effect: it ${effect}`;
-  const [first, example] = isAfterEffect
-    ? ['Take the parts before it in a const each', `const a = next(); ${form}`]
-    : ['Declare a variable for its value first', form];
-  return `A method on ${array} is in a part of an expression that may not run${where} which is not supported yet${why}. ${first}, and call the method inside an "if", as in "${example}".`;
+  return `A method on ${array} is in a part of an expression that may not run${where} which is not supported yet${why}. ${advice(part)}`;
 }
 
 export function gapSentence(gap: KernelInlineGap, array: string, written: string): string {

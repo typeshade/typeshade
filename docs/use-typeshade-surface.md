@@ -11376,6 +11376,10 @@ the value of TypeScript:
 Where a part before the method has an effect, or reads what the method writes, as in
 `next() + (c ? xs.reduce(…) : 0.)`, the text asks for that part first:
 `… Take the parts before it in a const each, and call the method inside an "if", as in "const a = next(); let r = 0.; if (c) { r = xs.reduce(...); }".`
+Where the method stands in an arm of another arm, or the part before it stands in an arm too, as in
+`c ? next() + (d ? xs.reduce(…) : 2.) : 0.`, a `const` before the statement would run `next()` where
+TypeScript does not. The text asks for each choice as an `if`:
+`… Write each choice around it as an "if", from the outside in, with the parts before it in a const each where they run, and call the method inside an "if", as in "let r = 0.; if (c) { const a = next(); if (d) { r = xs.reduce(...); } }".`
 
 **A push.** A loop appends to an array parameter with `out.push(v)` (change 0078), as a
 statement, any number of times in an iteration and in any branch, with `v` of the array's
