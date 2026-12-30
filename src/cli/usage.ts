@@ -67,9 +67,11 @@ the Chromium of Playwright). It starts Windows PowerShell once for the version o
 the browser and once for each count. With a new profile, a Chromium would try a
 sign-in to Windows with an empty password, and Windows counts each failure. The
 command writes into the profile that this was done, so no sign-in is tried. One
-launch links the programs of all files. The limit is 5 minutes for a launch and 5
-for each count, and an entry with no result gets a launch of its own. Nothing is
-drawn or downloaded, and the shader stays on this machine.
+launch links the programs of all files, one after the other. It starts no new link
+after 1 minute, and the next launch takes the programs that are left. The limit is
+5 minutes for a launch and 5 for each count. When a launch fails, each entry with no
+result gets a launch of its own. Nothing is drawn or downloaded, and the shader
+stays on this machine.
 
 A fragment entry is linked with the first vertex entry of its file that writes the
 inputs that it reads, and the report names it. The count of a vertex entry belongs

@@ -94,6 +94,7 @@ describe('a program that the command starts', () => {
       const driver = openDriver(host, system) as Driver;
       const row: LinkedRow = {
         entry: 'fs',
+        shown: '"fs"',
         stage: 'fragment',
         program: { vertex: '', fragment: '' },
         link: { linkedWith: 'a vertex shader' },

@@ -53,7 +53,7 @@ export interface Browser {
 const EDGE_PRODUCT = /^Microsoft Edge\b/;
 
 function productIn(said: string): string | undefined {
-  const base64 = /^name: ([A-Za-z0-9+/=]+)\s*$/m.exec(said)?.[1];
+  const base64 = /^name: ([A-Za-z0-9+/=]+)[ \t]*\r?\n/m.exec(said)?.[1];
   if (base64 === undefined) return undefined;
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const name = new TextDecoder().decode(bytes).trim();
@@ -64,11 +64,11 @@ export function browserAt(host: CliHost, system: SystemHost, path: string): Brow
   const ran = system.run(
     powershell(system, VERSION_SCRIPT, { TYPESHADE_BROWSER: path }, VERSION_LIMIT_MS),
   );
-  const said = ran.outcome === 'ok' ? ran.stdout : '';
+  const said = ran.stdout;
   const product = productIn(said);
   const file = visible(fileOf(path));
   const name = product ?? (file === EDGE_FILE ? 'Edge' : file);
-  const written = /^version: (\S+)\s*$/m.exec(said)?.[1] ?? '';
+  const written = /^version: (\S+)[ \t]*\r?\n/m.exec(said)?.[1] ?? '';
   if (VERSION_FOLDER.test(written)) return { name, shown: `${name} ${written}`, folder: written };
   const folder = host
     .list(applicationOf(path))

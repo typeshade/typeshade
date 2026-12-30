@@ -19,12 +19,14 @@ const NUMBER: Readonly<Record<Element, string>> = {
   u32: 'uint',
   bool: 'float',
 };
-const ZERO: Readonly<Record<Element, string>> = { f32: '0.0', i32: '0', u32: '0u', bool: '0.0' };
 
 const lanesOf = (n: number): string[] =>
   Array.from({ length: n }, (_, lane) => `.${laneLetter(lane)}`);
 
-function shapeOf(type: ShaderType): { readonly element: Element; readonly parts: string[] } {
+function shapeOf(type: ShaderType): {
+  readonly element: Element;
+  readonly parts: string[];
+} {
   if (type.kind === 'scalar') return { element: type.scalar, parts: [''] };
   if (type.kind === 'vec') return { element: type.elem, parts: lanesOf(type.n) };
   if (type.kind === 'mat' && type.elem === 'f32')
@@ -46,12 +48,13 @@ function componentsOf(name: string, type: ShaderType, into: Element): readonly s
   );
 }
 
-function resultOf(uniform: string, ret: ShaderType, terms: readonly string[]): string {
-  if (terms.length === 0) return uniform;
+const weighed = (terms: readonly string[], weight: string): string =>
+  terms.reduce((all, term, i) => `${i === 1 ? all : `(${all})`} * ${weight} + ${term}`);
+
+function resultOf(uniform: string, ret: ShaderType, all: string): string {
   const { element } = shapeOf(ret);
-  const sum = terms.join(' + ');
-  if (element !== 'bool') return `${uniform} + (${sum})`;
-  const some = `${sum} != ${ZERO.bool}`;
+  if (element !== 'bool') return `${uniform} + (${all})`;
+  const some = `${all} != 0.0`;
   return ret.kind === 'vec'
     ? `equal(${uniform}, ${glslType(ret)}(${some}))`
     : `${uniform} == (${some})`;
@@ -67,9 +70,12 @@ function definitionOf(x: ExternDecl, made: string): string {
   const { element } = shapeOf(ret);
   const terms = params.flatMap((p) => componentsOf(p.name, p.type, element));
   const result = glslType(ret);
+  const weight = `${made}_k`;
+  const given = terms.length === 0 ? made : resultOf(made, ret, weighed(terms, weight));
   return (
     `uniform ${result} ${made};\n` +
-    `${result} ${name}(${taken}) { return ${resultOf(made, ret, terms)}; }\n`
+    (terms.length > 1 ? `uniform ${NUMBER[element]} ${weight};\n` : '') +
+    `${result} ${name}(${taken}) { return ${given}; }\n`
   );
 }
 

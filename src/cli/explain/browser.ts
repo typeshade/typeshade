@@ -81,11 +81,11 @@ export function openBrowser(
           `FXC did not run: ${name} drew with "${first.renderer}", which is not Direct3D 11. ` +
           'Run the command in a desktop session of Windows',
       };
-    const whole = answers.filter((a) => !a.lost && isDirect3D11(a.renderer));
-    return whole.length === answers.length
+    const bad = answers.findIndex((a) => a.lost || !isDirect3D11(a.renderer));
+    return bad === -1
       ? { answers }
       : {
-          answers: answers.slice(0, whole.length),
+          answers: answers.slice(0, bad),
           lost: `${name}'s graphics process stopped during the link`,
         };
   };

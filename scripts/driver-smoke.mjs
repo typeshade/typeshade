@@ -50,8 +50,42 @@ const FILES = {
   'vertex-loop.shade.ts': vertexShader('', vertexWork, 'vec4(c, 1.)'),
   'host-plain.shade.ts': vertexShader(HOST_PROJECT, '', 'hostProject(c)'),
   'host-loop.shade.ts': vertexShader(HOST_PROJECT, vertexWork, 'hostProject(c)'),
+  'host-opposite-plain.shade.ts': vertexShader(HOST_PAIR, '', 'hostPair(c.x, -c.x)'),
   'host-opposite.shade.ts': vertexShader(HOST_PAIR, vertexWork, 'hostPair(c.x, -c.x)'),
+  'host-remainder-plain.shade.ts': vertexShader(HOST_PAIR, '', 'hostPair(c.x, 1. - c.x)'),
   'host-remainder.shade.ts': vertexShader(HOST_PAIR, vertexWork, 'hostPair(c.x, 1. - c.x)'),
+  'pair.shade.ts': `"use typeshade";
+interface Varyings {
+  position: builtin<"position">;
+  uv: location<0, vec2>;
+  id: location<1, u32>;
+}
+@vertex
+export function vs(corner: location<0, vec2>, i: builtin<"instance_index">): Varyings {
+  return { position: vec4(corner, 0., 1.), uv: sin(corner), id: i };
+}
+@fragment
+export function fs(v: Varyings): vec4 {
+  return vec4(cos(v.uv), f32(v.id), 1.);
+}
+`,
+  'alone.shade.ts': `"use typeshade";
+interface Varyings {
+  position: builtin<"position">;
+  plain: location<0, vec2>;
+  centre: location<1, vec3, { interpolate: ["perspective", "center"] }>;
+  sample: location<2, vec2, { interpolate: ["perspective", "centroid"] }>;
+  still: location<3, f32, { interpolate: "flat" }>;
+  id: location<4, u32>;
+}
+@vertex
+export function vs(corner: location<0, vec2>, i: builtin<"instance_index">): Varyings {
+  let c = vec3(corner, 1.);
+  return {
+    position: vec4(c, 1.), plain: sin(corner), centre: cos(c), sample: exp(corner), still: sqrt(c.x), id: i,
+  };
+}
+`,
   'refused.shade.ts': `"use typeshade";
 ${TEXTURES.map((i) => `declare const t${i}: texture_2d<f32>;`).join('\n')}
 @fragment
@@ -184,10 +218,11 @@ try {
   };
   const json = (...given) => {
     const { out, launches } = explain('--format', 'json', ...given);
-    const entries = JSON.parse(out).files.map((f) => f.entries[0].driver);
-    for (const [i, driver] of entries.entries())
-      console.log(`READ ${given.at(i - entries.length)}: ${JSON.stringify(driver)}`);
-    return { entries, launches };
+    const files = JSON.parse(out).files.map((f) => f.entries.map((e) => e.driver));
+    for (const [i, drivers] of files.entries())
+      for (const driver of drivers)
+        console.log(`READ ${given.at(i - files.length)}: ${JSON.stringify(driver)}`);
+    return { files, entries: files.map(([first]) => first), launches };
   };
   const checkNumbers = (row, profile) => {
     assert.match(row.renderer ?? '', /Direct3D11|D3D11/, JSON.stringify(row));
@@ -209,11 +244,13 @@ try {
   });
 
   const names = Object.keys(FILES);
-  const { entries, launches } = json(...names);
+  const { files, entries, launches } = json(...names);
   const rowOf = (name) => entries[names.indexOf(name)];
   const slots = Object.fromEntries(names.map((n) => [n, rowOf(n).instructionSlots ?? null]));
   console.log('SLOTS', JSON.stringify(slots));
-  await check('one launch for seven files', () => assert.equal(launches.length, 1));
+  await check(`one launch for ${names.length} files`, () =>
+    assert.deepEqual(launches, [`: starting Edge once for ${names.length} programs`]),
+  );
   for (const name of names.filter((n) => n !== 'refused.shade.ts'))
     await check(`the numbers of ${name}`, () => checkNumbers(rowOf(name), 'vs'));
   await check('a loop in a vertex entry has more slots', () =>
@@ -225,11 +262,26 @@ try {
       { name: 'hostProject', kind: 'function' },
     ]);
   });
-  for (const name of ['host-opposite.shade.ts', 'host-remainder.shade.ts'])
-    console.log(
-      `the work for the arguments of ${name} is ` +
-        `${slots[name] > slots['host-plain.shade.ts'] ? 'in' : 'NOT in'} the count`,
+  // FXC removed the loop of both under a plain sum of the arguments (change 0232, rule 17).
+  for (const name of ['host-opposite', 'host-remainder'])
+    await check(`the arguments of ${name} do not cancel`, () =>
+      assert.ok(
+        slots[`${name}.shade.ts`] > slots[`${name}-plain.shade.ts`],
+        JSON.stringify([slots[`${name}.shade.ts`], slots[`${name}-plain.shade.ts`]]),
+      ),
     );
+  await check('a vertex and a fragment entry with varyings', () => {
+    const [vs, fs] = files[names.indexOf('pair.shade.ts')];
+    checkNumbers(vs, 'vs');
+    checkNumbers(fs, 'ps');
+    assert.equal(vs.linkedWith, 'the fragment entry "fs"');
+    assert.equal(fs.linkedWith, 'the vertex entry "vs"');
+  });
+  await check('a vertex entry alone, with outputs of several interpolations', () => {
+    const alone = rowOf('alone.shade.ts');
+    assert.equal(alone.linkedWith, 'a fragment shader that reads each output');
+    assert.ok(alone.instructionSlots > slots['vertex-plain.shade.ts'], JSON.stringify(alone));
+  });
   await check('a refused link gives its log', () => {
     const refused = rowOf('refused.shade.ts');
     assert.match(refused.notReported, /^the (link was refused|fragment shader did not compile)/);

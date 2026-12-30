@@ -13,6 +13,7 @@ export const LIMIT_MS = 5 * 60_000;
 
 export interface LinkedRow {
   readonly entry: string;
+  readonly shown: string;
   readonly stage: keyof Shaders;
   readonly program: Shaders;
   readonly link: DriverLink;
@@ -61,7 +62,7 @@ function programsOf(rows: readonly LinkedRow[]): readonly Program[] {
 }
 
 const nameOf = ({ rows }: Program): string =>
-  (rows.find((r) => r.stage === 'fragment') ?? rows[0]!).entry;
+  (rows.find((r) => r.stage === 'fragment') ?? rows[0]!).shown;
 
 function measureAll(
   host: CliHost,
@@ -81,13 +82,13 @@ function measureAll(
       const row = program.rows.find((r) => r.stage === stage);
       return row === undefined || outcome.link.hlsl[stage] === null
         ? []
-        : [{ program, stage, entry: row.entry, link: outcome.link }];
+        : [{ program, stage, shown: row.shown, link: outcome.link }];
     });
   });
   const counts = new Map<Program, Partial<Record<keyof Shaders, Count>>>();
-  jobs.forEach(({ program, stage, entry, link }, i) => {
+  jobs.forEach(({ program, stage, shown, link }, i) => {
     host.stderr(
-      `typeshade explain: counting the instructions of "${entry}" ` +
+      `typeshade explain: counting the instructions of ${shown} ` +
         `(${String(i + 1)} of ${String(jobs.length)})\n`,
     );
     const request = {

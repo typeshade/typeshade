@@ -9,7 +9,7 @@ function plan(programs: string, launches: readonly Launch[]) {
   const starts: string[] = [];
   const found = linkAll(
     [...programs],
-    (p) => p,
+    (p) => `"${p}"`,
     ({ programs: some, how }) => {
       starts.push(`${some.join('')}: ${how}`);
       return launches[starts.length - 1] ?? answered(some.length);

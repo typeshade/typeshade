@@ -1,52 +1,82 @@
-import { glslInterpolation } from '../../core/backends/glsl/entry-builtins.js';
 import { entryIo, type IoField } from '../../core/ir/entry-io.js';
-import { typeKey, type FuncDecl, type ModuleDecl, type ShaderType } from '../../core/ir/index.js';
+import { typeKey, type FuncDecl, type ModuleDecl } from '../../core/ir/index.js';
+import {
+  canonicalInterpolation,
+  emittedInterpolation,
+} from '../../core/passes/varying-interpolate.js';
 
-const isInteger = (t: ShaderType): boolean =>
-  (t.kind === 'scalar' && t.scalar !== 'f32') || (t.kind === 'vec' && t.elem !== 'f32');
+const interpolationOf = (field: IoField): string =>
+  canonicalInterpolation(emittedInterpolation(field));
 
-function interpolationOf(field: IoField): string {
-  try {
-    return glslInterpolation(field.interpolate, isInteger(field.type));
-  } catch {
-    return field.interpolate!;
-  }
-}
+const samePlace = (a: IoField, b: IoField): boolean =>
+  a.name === b.name && a.location === b.location && typeKey(a.type) === typeKey(b.type);
 
 const same = (a: IoField, b: IoField): boolean =>
-  a.name === b.name &&
-  a.location === b.location &&
-  typeKey(a.type) === typeKey(b.type) &&
-  interpolationOf(a) === interpolationOf(b);
+  samePlace(a, b) && interpolationOf(a) === interpolationOf(b);
 
-export function readsInput(fragment: string, name: string): boolean {
-  const word = String.raw`(?<![\w.])${name}\b`;
-  if (!new RegExp(String.raw`^(?:\w+ )*in \w+ ${name};$`, 'm').test(fragment)) return true;
-  return [...fragment.matchAll(new RegExp(word, 'g'))].length > 1;
+const placeOf = (field: IoField): string => `"${field.name}" (location ${String(field.location)})`;
+
+const DECLARED_INPUT = /^(?:\w+ )*in \w+ (\w+);$/gm;
+
+function readsInput(fragment: string, index: number, inputs: number): boolean {
+  const declared = [...fragment.matchAll(DECLARED_INPUT)].map(([, name]) => name!);
+  if (declared.length !== inputs) return true;
+  const word = new RegExp(String.raw`(?<![\w.])${declared[index]!}\b`, 'g');
+  return [...fragment.matchAll(word)].length > 1;
 }
 
 export interface Pairs {
   inputsOf(fragment: FuncDecl): readonly IoField[];
+  outputsOf(vertex: FuncDecl): readonly IoField[];
   fits(vertex: FuncDecl, fragment: FuncDecl): boolean;
+  readBy(fragment: FuncDecl): readonly string[];
+  otherInterpolation(vertex: FuncDecl, fragment: FuncDecl): readonly string[] | undefined;
 }
 
 export function pairsOf(module: ModuleDecl, textOf: (fragment: FuncDecl) => string): Pairs {
   const structs = new Map(module.structs.map((s) => [s.name, s]));
   const authored = (fields: readonly IoField[]) => fields.filter((f) => f.builtin === undefined);
-  const texts = new Map<string, string>();
-  const reads = (fragment: FuncDecl, name: string): boolean => {
-    if (!texts.has(fragment.name)) texts.set(fragment.name, textOf(fragment));
-    return readsInput(texts.get(fragment.name)!, name);
-  };
   const inputsOf = (fragment: FuncDecl) => authored(entryIo(fragment, structs).inputs);
+  const outputsOf = (vertex: FuncDecl) => authored(entryIo(vertex, structs).outputs);
+  const read = new Map<string, readonly IoField[]>();
+  const readInputs = (fragment: FuncDecl): readonly IoField[] => {
+    const known = read.get(fragment.name);
+    if (known !== undefined) return known;
+    const text = textOf(fragment);
+    const inputs = inputsOf(fragment);
+    const found = inputs.filter((_, i) => readsInput(text, i, inputs.length));
+    read.set(fragment.name, found);
+    return found;
+  };
+  const fitsBy = (
+    vertex: FuncDecl,
+    fragment: FuncDecl,
+    agree: (output: IoField, input: IoField) => boolean,
+  ): boolean => {
+    const written = outputsOf(vertex);
+    return inputsOf(fragment).every(
+      (input) =>
+        written.some((output) => agree(output, input)) ||
+        (written.every((output) => output.name !== input.name) &&
+          !readInputs(fragment).some((f) => f.name === input.name)),
+    );
+  };
   return {
     inputsOf,
-    fits(vertex, fragment) {
-      const written = authored(entryIo(vertex, structs).outputs);
-      return inputsOf(fragment).every(
-        (input) =>
-          written.some((output) => same(output, input)) ||
-          (written.every((output) => output.name !== input.name) && !reads(fragment, input.name)),
+    outputsOf,
+    fits: (vertex, fragment) => fitsBy(vertex, fragment, same),
+    readBy: (fragment) => readInputs(fragment).map(placeOf),
+    otherInterpolation(vertex, fragment) {
+      if (!fitsBy(vertex, fragment, samePlace)) return undefined;
+      const inputs = inputsOf(fragment);
+      return outputsOf(vertex).flatMap((output) =>
+        inputs
+          .filter((input) => samePlace(output, input) && !same(output, input))
+          .map(
+            (input) =>
+              `${placeOf(input)} leaves with "${interpolationOf(output)}" and enters with ` +
+              `"${interpolationOf(input)}"`,
+          ),
       );
     },
   };

@@ -14,14 +14,15 @@ const of = (declared: string, use: string) => {
 };
 
 describe('the stand-in of a host symbol (change 0232, rules 17 to 19)', () => {
-  it('adds every component of every argument to a uniform of the type of the result', () => {
+  it('weighs every component of every argument with powers of a uniform that FXC does not know', () => {
     expect(
       of(
-        'declare function h(a: vec2, b: bool, c: i32, d: mat2x3): vec4;',
-        'return h(p.xy, p.x > 1., i32(p.y), mat2x3(p.x, 0., 0., 0., 0., 0.));',
+        'declare function h(a: vec2, b: bool, c: i32, d: mat2): vec4;',
+        'return h(p.xy, p.x > 1., i32(p.y), mat2(p.x, 0., 0., 0.));',
       ).text,
     ).toBe(`uniform vec4 s0;
-vec4 h(vec2 s0_0, bool s0_1, int s0_2, mat2x3 s0_3) { return s0 + (s0_0.x + s0_0.y + float(s0_1) + float(s0_2) + s0_3[0].x + s0_3[0].y + s0_3[0].z + s0_3[1].x + s0_3[1].y + s0_3[1].z); }
+uniform float s0_k;
+vec4 h(vec2 s0_0, bool s0_1, int s0_2, mat2 s0_3) { return s0 + (((((((s0_0.x * s0_k + s0_0.y) * s0_k + float(s0_1)) * s0_k + float(s0_2)) * s0_k + s0_3[0].x) * s0_k + s0_3[0].y) * s0_k + s0_3[1].x) * s0_k + s0_3[1].y); }
 `);
   });
 
@@ -31,7 +32,9 @@ vec4 h(vec2 s0_0, bool s0_1, int s0_2, mat2x3 s0_3) { return s0 + (s0_0.x + s0_0
         'declare function h(a: f32, b: bool, c: u32): vec2u;',
         'return vec4(vec2(h(p.x, p.x > 1., u32(p.y))), 0., 1.);',
       ).text,
-    ).toContain('return s0 + (uint(s0_0) + uint(s0_1) + s0_2);');
+    ).toContain(
+      'uniform uint s0_k;\nuvec2 h(float s0_0, bool s0_1, uint s0_2) { return s0 + ((uint(s0_0) * s0_k + uint(s0_1)) * s0_k + s0_2); }',
+    );
   });
 
   it('compares the two for a bool', () => {
@@ -41,6 +44,15 @@ vec4 h(vec2 s0_0, bool s0_1, int s0_2, mat2x3 s0_3) { return s0 + (s0_0.x + s0_0
     expect(
       of('declare function h(a: f32): vec2b;', 'return h(p.x).x ? p : vec4(0.);').text,
     ).toContain('return equal(s0, bvec2(s0_0 != 0.0));');
+  });
+
+  it('weighs the arguments of a bool in float', () => {
+    expect(
+      of('declare function h(a: f32, b: i32): bool;', 'return h(p.x, i32(p.y)) ? p : vec4(0.);')
+        .text,
+    ).toContain(
+      'uniform bool s0;\nuniform float s0_k;\nbool h(float s0_0, int s0_1) { return s0 == (s0_0 * s0_k + float(s0_1) != 0.0); }',
+    );
   });
 
   it('gives the uniform alone without an argument, and nothing for void', () => {

@@ -7,6 +7,7 @@ import {
   type DriverRow,
 } from '../../compiler/explain/report.js';
 import { fragmentNamed, vertexNamed } from '../../compiler/explain/text-driver.js';
+import { visible } from '../../compiler/explain/visible.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { emitGlslStages } from '../../core/backends/glsl.js';
 import type { EntryCost } from '../../core/explain/explain.js';
@@ -51,6 +52,7 @@ export function driverPlan(
   entries: readonly EntryCost[],
   nameOf: NameOf,
   given?: LinkedHost,
+  file?: string,
 ): ReadonlyMap<EntryCost, PlannedRow> {
   const declared = new Map(module.funcs.map((f) => [f.name, f]));
   const declOf = (e: EntryCost): FuncDecl => declared.get(e.decl.name)!;
@@ -70,7 +72,10 @@ export function driverPlan(
     const own = emitted(module, pair);
     const shaders = {
       vertex: vertex === undefined ? FULLSCREEN_VERTEX_GLSL : own.vertex,
-      fragment: fragment === undefined ? outputReader(own.vertex) : own.fragment,
+      fragment:
+        fragment === undefined
+          ? outputReader(own.vertex, pairs.outputsOf(pair.vertex!).length)
+          : own.fragment,
     };
     return linkedProgram(
       shaders,
@@ -91,6 +96,7 @@ export function driverPlan(
       };
       return {
         entry: nameOf(entry.decl),
+        shown: `"${nameOf(entry.decl)}"${file === undefined ? '' : ` of ${visible(file)}`}`,
         stage: entry.stage as 'vertex' | 'fragment',
         program,
         link,
@@ -123,18 +129,27 @@ export function driverPlan(
     }
   };
 
+  const whyNoneFits = (entry: EntryCost): string => {
+    for (const vertex of vertices) {
+      const other = pairs.otherInterpolation(declOf(vertex), declOf(entry));
+      if (other !== undefined)
+        return (
+          `the @vertex entry "${nameOf(vertex.decl)}" writes each input that this entry reads, ` +
+          `but with another interpolation: ${other.join(', ')}`
+        );
+    }
+    return (
+      'no @vertex entry of the file writes each input that this entry reads, with the same ' +
+      `location, type and name: ${pairs.readBy(declOf(entry)).join(', ')}`
+    );
+  };
+
   const planFragment = (entry: EntryCost): PlannedRow => {
     if ('refused' in entry.glsl) return refusal(`${GLSL_REFUSED}: ${entry.glsl.refused}`);
-    const vertex = vertices.find((v) => fits(v, entry));
-    if (vertex === undefined && vertices.length > 0) {
-      const inputs = pairs
-        .inputsOf(declOf(entry))
-        .map((x) => `"${x.name}" (location ${String(x.location)})`);
-      return refusal(
-        'no @vertex entry of the file writes each input that this entry reads, with the same ' +
-          `location, type and name: ${inputs.join(', ')}`,
-      );
-    }
+    const fitting = vertices.filter((v) => fits(v, entry));
+    if (fitting.length === 0 && vertices.length > 0) return refusal(whyNoneFits(entry));
+    const held = fitting.filter((v) => !('refused' in v.glsl));
+    const vertex = held[0] ?? fitting[0];
     const linked = attempt(vertex, entry);
     if ('driver' in linked) return linked;
     if (vertex !== undefined && !rows.has(vertex)) rows.set(vertex, { link: linked.vertex! });

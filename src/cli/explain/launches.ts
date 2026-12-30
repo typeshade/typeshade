@@ -51,7 +51,7 @@ export function linkAll<P>(
 
   for (const [i, program] of alone.entries()) {
     if (found.has(program)) continue;
-    const { ran, left } = run([program], `again for "${nameOf(program)}" alone`);
+    const { ran, left } = run([program], `again for ${nameOf(program)} alone`);
     if ('never' in ran) {
       give(
         alone.filter((p) => !found.has(p)),

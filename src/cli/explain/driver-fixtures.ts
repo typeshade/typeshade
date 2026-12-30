@@ -20,10 +20,12 @@ export interface OneLaunch {
   readonly answered?: number;
   readonly lostAt?: number;
   readonly renderer?: string;
+  readonly rendererAt?: Readonly<Record<number, string>>;
 }
 
 export interface Answers {
   readonly platform?: string;
+  readonly cwd?: string;
   readonly noEdge?: boolean;
   readonly renderer?: string;
   readonly logs?: Logs;
@@ -33,6 +35,7 @@ export interface Answers {
   readonly profileUnused?: boolean;
   readonly translated?: string;
   readonly version?: string;
+  readonly versionOutcome?: RunResult['outcome'];
   readonly product?: string;
   readonly remove?: 'throws' | 'leaves';
   readonly noTemporary?: boolean;
@@ -43,8 +46,15 @@ export interface Linked {
   readonly fragment: string;
 }
 
-const TRANSLATED =
-  'x\n// COMPILER INPUT HLSL BEGIN\nfloat4 main() : SV_TARGET { return 0; }\n// COMPILER INPUT HLSL END\n';
+const translatedOf = (program: number, stage: string): string =>
+  `x\n// COMPILER INPUT HLSL BEGIN\n// ${stage} ${String(program)}\n// COMPILER INPUT HLSL END\n`;
+
+const FIRST_SLOTS = { vertex: 620, fragment: 14900 } as const;
+
+function slotsOf(hlsl: string): number {
+  const said = /\/\/ (vertex|fragment) (\d+)/.exec(hlsl);
+  return said === null ? 1 : FIRST_SLOTS[said[1] as 'vertex' | 'fragment'] + Number(said[2]);
+}
 
 const base64 = (text: string): string => Buffer.from(text).toString('base64');
 
@@ -57,7 +67,12 @@ export function programsIn(page: string): readonly Linked[] {
   return all.map(([vertex, fragment]) => ({ vertex: text(vertex), fragment: text(fragment) }));
 }
 
-function answerOf(answers: Answers, lost: boolean, renderer: string | undefined): object {
+function answerOf(
+  answers: Answers,
+  lost: boolean,
+  renderer: string | undefined,
+  index: number,
+): object {
   const { vertex = '', fragment = '', program = '' } = answers.logs ?? {};
   const linked = !lost && vertex + fragment + program === '';
   return {
@@ -65,11 +80,11 @@ function answerOf(answers: Answers, lost: boolean, renderer: string | undefined)
     compiled: [vertex === '', fragment === ''],
     linked,
     lost,
-    milliseconds: 41800.4,
+    milliseconds: 41800.4 + 1000 * index,
     logs: [vertex, fragment, program],
-    translated: linked
-      ? [answers.translated ?? TRANSLATED, answers.translated ?? TRANSLATED]
-      : ['', ''],
+    translated: ['vertex', 'fragment'].map((stage) =>
+      linked ? (answers.translated ?? translatedOf(index, stage)) : '',
+    ),
   };
 }
 
@@ -88,6 +103,12 @@ export function standIn(
   const pages: string[] = [];
   const seeds: (string | undefined)[] = [];
   const hlsl: string[] = [];
+  const seen: string[] = [];
+  const numberOf = (program: Linked): number => {
+    const key = JSON.stringify(program);
+    if (!seen.includes(key)) seen.push(key);
+    return seen.indexOf(key);
+  };
   let folders = 0;
   const under = (path: string): readonly string[] =>
     [...files.keys()].filter((f) => f.startsWith(`${path}/`));
@@ -113,14 +134,18 @@ export function standIn(
       if (request.args.includes(VERSION_SCRIPT)) {
         const version = answers.version ?? '159.0.4402.78';
         const product = base64(answers.product ?? 'Microsoft Edge');
-        return { outcome: 'ok', stdout: `version: ${version}\r\nname: ${product}\r\n` };
+        return {
+          outcome: answers.versionOutcome ?? 'ok',
+          stdout: `version: ${version}\r\nname: ${product}\r\n`,
+        };
       }
       if (request.args.includes(SLOTS_SCRIPT)) {
-        hlsl.push(files.get(request.env!['TYPESHADE_HLSL']!)!);
+        const text = files.get(request.env!['TYPESHADE_HLSL']!)!;
+        hlsl.push(text);
         return (
           answers.slots ?? {
             outcome: 'ok',
-            stdout: 'version: 10.0.28000.2270\r\n// Approximately 14900 instruction slots used\r\n',
+            stdout: `version: 10.0.28000.2270\r\n// Approximately ${String(slotsOf(text))} instruction slots used\r\n`,
           }
         );
       }
@@ -137,12 +162,19 @@ export function standIn(
       const outcome = said.outcome ?? answers.edge ?? 'ok';
       const results = programs
         .slice(0, said.lostAt === undefined ? said.answered : said.lostAt + 1)
-        .map((_, i) => answerOf(answers, i === said.lostAt, said.renderer));
+        .map((program, i) =>
+          answerOf(
+            answers,
+            i === said.lostAt,
+            said.rendererAt?.[i] ?? said.renderer,
+            numberOf(program),
+          ),
+        );
       return { outcome, stdout: outcome === 'ok' ? dom(results) : '' };
     },
   };
   const host: CliHost = {
-    cwd: '/p',
+    cwd: answers.cwd ?? '/p',
     readFile: (path) => files.get(path),
     writeFile: (path, text) => void files.set(path, text),
     kind: (path) => (files.has(path) ? 'file' : under(path).length > 0 ? 'directory' : undefined),

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import type { CliHost } from '../run.js';
+import { browserAt } from './edge.js';
+import type { SystemHost } from './system.js';
 import { EDGE, programsIn, standIn, type Answers } from './driver-fixtures.js';
 
 const entry = (name: string, value: string): string =>
@@ -64,6 +67,28 @@ describe('--browser (change 0232, rules 1 to 4)', () => {
     expect(ran.out).toContain('"browser": "chrome.exe"');
   });
 
+  it('keeps the version that PowerShell printed before it failed', () => {
+    const ran = run(['--browser', CHROME], { versionOutcome: 'failed' });
+    expect(ran.out).toContain('(Chromium 141.0.7390.37, NVIDIA');
+  });
+
+  it('takes no version of which the end is missing', () => {
+    const cut = {
+      env: {},
+      run: () => ({ outcome: 'limit', stdout: 'version: 141.0.7390.3' }),
+    };
+    const host = { list: () => [] } as unknown as CliHost;
+    expect(browserAt(host, cut as unknown as SystemHost, CHROME).shown).toBe('chrome.exe');
+  });
+
+  it('takes a path on a share of the network', () => {
+    const share = '//server/tools $x/chrome.exe';
+    const argv = [...ASK, '--browser', String.raw`\\server\tools $x\chrome.exe`, 'a.shade.ts'];
+    const files = { 'C:/p/a.shade.ts': entry('fs', 'p.x'), [share]: '' };
+    const ran = standIn(argv, files, { cwd: 'C:/p' });
+    expect([ran.status, browserRun(ran)?.file]).toEqual([0, share]);
+  });
+
   it('says that a program is not a Chromium, once, and names its path', () => {
     const ran = run(['--browser', CHROME], { edge: 'failed', profileUnused: true });
     expect(ran.status).toBe(0);
@@ -95,19 +120,56 @@ describe('one launch for the files of a call (change 0232, rules 5 to 8)', () =>
     const ran = all();
     expect(ran.pages).toHaveLength(1);
     expect(programsIn(ran.pages[0]!)).toHaveLength(2);
-    expect(ran.out.match(/instruction slots {14}14900/g)).toHaveLength(3);
     expect(ran.err).toBe(`typeshade explain: starting Edge once for 2 programs
-typeshade explain: counting the instructions of "a" (1 of 2)
-typeshade explain: counting the instructions of "b" (2 of 2)
+typeshade explain: counting the instructions of "a" of a.shade.ts (1 of 2)
+typeshade explain: counting the instructions of "b" of b.shade.ts (2 of 2)
 `);
+  });
+
+  const numbersIn = (out: string) =>
+    [...out.matchAll(/^(\w+), @|this machine +(\S+) s|slots +(\d+)/gm)].map(
+      (m) => m[1] ?? m[2] ?? m[3],
+    );
+
+  it('gives each entry the numbers of its own program', () => {
+    expect(programsIn(all().pages[0]!)[0]!.fragment).toContain('vec4(p.x)');
+    const numbers = ['a', '41.8', '14900', 'b', '42.8', '14901', 'c', '41.8', '14900'];
+    expect(numbersIn(all().out)).toEqual(numbers);
+    expect(numbersIn(all({ launch: (n) => (n === 1 ? { answered: 1 } : {}) }).out)).toEqual(
+      numbers,
+    );
+  });
+
+  it('keeps no answer after the first bad one, whatever came back later', () => {
+    const files = { ...FILES, '/p/c.shade.ts': entry('c', 'p.z') };
+    const ran = standIn([...ASK, 'a.shade.ts', 'b.shade.ts', 'c.shade.ts'], files, {
+      launch: (n) => (n === 1 ? { rendererAt: { 1: 'SwiftShader' } } : {}),
+    });
+    expect(ran.err.match(/starting.*/g)).toEqual([
+      'starting Edge once for 3 programs',
+      'starting Edge again for "b" of b.shade.ts alone',
+      'starting Edge again for "c" of c.shade.ts alone',
+    ]);
+    expect(ran.out).not.toContain('SwiftShader');
+    expect(numbersIn(ran.out)).toEqual([
+      'a',
+      '41.8',
+      '14900',
+      'b',
+      '42.8',
+      '14901',
+      'c',
+      '43.8',
+      '14902',
+    ]);
   });
 
   it('starts one browser for each entry only after a first launch with no result', () => {
     const ran = all({ launch: (n) => (n === 1 ? { outcome: 'limit' } : {}) });
     expect(ran.err.match(/starting.*/g)).toEqual([
       'starting Edge once for 2 programs',
-      'starting Edge again for "a" alone',
-      'starting Edge again for "b" alone',
+      'starting Edge again for "a" of a.shade.ts alone',
+      'starting Edge again for "b" of b.shade.ts alone',
     ]);
     const files = ran.runs.filter((r) => r.file === EDGE);
     expect(files.map((r) => r.limitMs)).toEqual([300_000, 300_000, 300_000]);

@@ -98,7 +98,7 @@ typeshade explain: counting the instructions of "fs" (2 of 2)
       `vs, @vertex, line 3
 
   driver compiler: FXC, linked with the fragment entry "fs"
-    instruction slots              14900   (d3dcompiler_47.dll 10.0.28000.2270, vs_5_0)
+    instruction slots              620   (d3dcompiler_47.dll 10.0.28000.2270, vs_5_0)
 
 `,
     );
@@ -150,7 +150,7 @@ typeshade explain: counting the instructions of "fs" (2 of 2)
         renderer: expect.stringContaining('RTX 2080') as unknown as string,
         linkedWith: 'the fragment entry "fs"',
         linkMilliseconds: 41800,
-        instructionSlots: 14900,
+        instructionSlots: 620,
       },
       {
         compiler: 'd3dcompiler_47.dll 10.0.28000.2270, ps_5_0',
@@ -160,6 +160,13 @@ typeshade explain: counting the instructions of "fs" (2 of 2)
         linkMilliseconds: 41800,
         instructionSlots: 14900,
       },
+    ]);
+  });
+
+  it('counts the HLSL of each stage, and not one of them twice', () => {
+    expect(run(SCENE).hlsl.map((text) => text.split('\n')[1])).toEqual([
+      '// vertex 0',
+      '// fragment 0',
     ]);
   });
 

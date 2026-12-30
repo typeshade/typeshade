@@ -41,6 +41,7 @@ export function explain(
     readonly cost: ModuleCost;
     readonly plan: ReadonlyMap<EntryCost, PlannedRow> | undefined;
   }[] = [];
+  const several = files.length > 1;
   const read = new Set<string>();
   const diagnostics: CheckDiagnostic[] = [];
   for (const path of files) {
@@ -66,7 +67,8 @@ export function explain(
     }
     const cost = explainModule(module, renderPart);
     const linked = match && { name: hostFile!.name, definitions: match.definitions };
-    const plan = driver && driverPlan(module, cost.entries, nameOf, linked);
+    const plan =
+      driver && driverPlan(module, cost.entries, nameOf, linked, several ? shown(path) : undefined);
     costs.push({ file: shown(path), cost, plan });
   }
   const measured = driver?.measure(

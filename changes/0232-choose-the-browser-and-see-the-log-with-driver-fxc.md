@@ -1,7 +1,7 @@
 ---
 id: '0232'
 title: 'An author chooses the browser of `--driver fxc`, sees the log of the driver, and gets the slots of a vertex entry'
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0232, `accepted`.                                                                                                                                                                    |
+| Identity and status           | Change 0232, `implemented`.                                                                                                                                                                 |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session for points 1 to 4 of issue #3548, which the owner opened. This row is not an approval.                                            |
 | Applicability / Effectivity   | `typeshade explain --driver fxc`, on Windows. No shader output changes. No release version is assigned.                                                                                     |
 | Review baseline               | `main` at `3ad9ba74`.                                                                                                                                                                       |
@@ -87,13 +87,13 @@ A shader that does not compile, here with the log of the issue:
 ### (d) The vertex entries
 
 13. The report gives the instruction slots of each `@vertex` entry, in the profile `vs_5_0`, or the one that the renderer names. `linkedWith` names the other half. The text gives the link time of a shared link once, at the fragment entry, and the JSON gives it at both. A vertex entry that several fragment entries took is counted once, with the first of them, and `linkedWith` names that one.
-14. A fragment entry is linked with the first vertex entry of the file that writes each input that it reads, with the same location, type and name. The report names it. When a file has vertex entries and none fits, the row says so. With no vertex entry in the file, the full-screen vertex shader stays. This replaces rule 6 of change 0224.
+14. A fragment entry is linked with the first vertex entry of the file that writes each input that it reads, with the same location, type, name and interpolation. The report names it. When a file has vertex entries and none fits, the row says so. With no vertex entry in the file, the full-screen vertex shader stays. This replaces rule 6 of change 0224.
 15. A vertex entry that no fragment entry took is linked with the first fragment entry that fits it. When none fits, or the file has none, the command links a fragment shader of its own that reads every output. With one that reads nothing, the driver could remove the work of the vertex shader. The report says `a fragment shader that reads each output`.
 16. The count belongs to the pair. An output that the fragment entry does not read can cost nothing. A draw can also make the driver compile the vertex shader again for the format of the buffers. The help says both.
 
 ### (e) Stand-ins for the host
 
-17. Each function of the host that the linked program reaches, and that `--host` (change 0231) does not define, gets a stand-in in the linked text. Its result comes from a uniform of the type of the result. The stand-in adds every component of every argument, each converted to the element type of the result (a `bool` as 0 or 1), to each component of the uniform. So FXC cannot know the result and cannot remove the work that computes the arguments. A `bool` result compares the two. For a `void` function the stand-in does nothing, and the report says that the work for its arguments can be missing.
+17. Each function of the host that the linked program reaches, and that `--host` (change 0231) does not define, gets a stand-in in the linked text. Its result comes from a uniform of the type of the result. The stand-in takes every component of every argument, each converted to the element type of the result (a `bool` as 0 or 1), and adds them to each component of the uniform in the form `(a * k + b) * k + c`, where `k` is one more uniform. A plain sum can cancel: FXC removed the loop behind `h(x, -x)`. So FXC cannot know the result and cannot remove the work that computes the arguments. A `bool` result compares the two. For a `void` function the stand-in does nothing, and the report says that the work for its arguments can be missing.
 18. A value of the host (`extern<T>`) becomes a uniform of its type.
 19. The report names each stand-in. The JSON lists them in `driver.standIns`. The slots hold the few operations of the stand-in. The count of a fragment entry does not hold those of a function that only the vertex entry calls.
 20. Nothing else of `explain` uses a stand-in. The emitted text and its counts do not change.
@@ -182,7 +182,28 @@ The limits of rules 6 and 11, the choice of the pair and the form of the stand-i
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing pull request, the results of the tests above and the run on a PC.
+Pull request #3553 implements the proposal. Its commits and its checks are the record of the delivered configuration.
+
+**Where each rule is.** Rules 1 to 4: `src/cli/explain/edge.ts` and `browser.ts`. Rules 5 to 8: `page.ts`, `launches.ts` and `driver.ts`. Rules 9 to 12: `driver.ts`, and `text-log.ts`, `visible.ts` and `text-driver.ts` of `src/compiler/explain/`. Rules 13 to 16: `driver-rows.ts`, `driver-pairs.ts` and `output-reader.ts`. Rules 17 to 19: `src/cli/host/stand-ins.ts`. Each has its test beside it.
+
+**Observed on Windows** in the job `package smoke (windows-latest, Node 24)`, run 52737066611 on `d4848e10`, 2026-12-30 (UTC): Edge 159.0.4402.55, Chrome 159.0.8154.59, Microsoft Basic Render Driver, `d3dcompiler_47.dll` 10.0.28000.2270.
+
+- A vertex entry has 6 slots, and 25 with a loop. ANGLE gives the HLSL of a vertex shader.
+- Chrome links and counts through `--browser`. No failed sign-in was added after any call.
+- One launch served seven files. The refused links gave their logs.
+- With the plain sum of the first text of rule 17, `hostPair(x, -x)` behind a loop had 8 slots, where 26 is a count with the loop. The rule is amended, and the job now fails when the loop is not in the count.
+
+**Review of the implementation**, 2026-12-30 (UTC), by an agent (Opus) that did not write the code. It found that the reader of vertex outputs left out `smooth` outputs, a valid pair that was refused, a vertex entry that blocked a later one, a sum that can cancel, and tests that did not see results given to the wrong program. All are fixed with tests. It found no way out of the page or the terminal, and it judged PowerShell by reading only.
+
+**Deviations.**
+
+- Rule 14: the interpolation must be the same too. Made part of the text above.
+- Rule 17: the form of the stand-in. Made part of the text above.
+- Rule 7: a launch that held one program is not repeated. Closed.
+- Rule 8: the progress lines name the file when a call has several. Closed.
+- Rule 10: the inserted text has the source number 1 in the log, and a line explains the places that start with `1:`. Closed.
+- `resolvePath` keeps a Windows share (`\\server\share`), so that `--browser` can name one. It serves every command. Closed.
+- The run on a PC did not take place before the merge. The Windows job shows the sign-ins with Edge and Chrome. Open: the link time of one page against separate launches, on a real GPU. The owner has the commands.
 
 ## What it owes downstream
 

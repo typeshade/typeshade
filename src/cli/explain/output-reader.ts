@@ -1,7 +1,7 @@
 import { laneLetter } from '../../core/ir/lanes.js';
 import { standInStem } from '../host/stand-ins.js';
 
-const OUTPUT = /^((?:flat |centroid )*)out (\w+) (\w+);$/gm;
+const OUTPUT = /^((?:flat |smooth |centroid )*)out (float|int|uint|[iu]?vec[234]) (\w+);$/gm;
 
 const partsOf = (type: string, name: string): readonly string[] => {
   const size = /^[iu]?vec([234])$/.exec(type)?.[1];
@@ -14,12 +14,14 @@ const partsOf = (type: string, name: string): readonly string[] => {
 
 export const READS_EACH_OUTPUT = 'a fragment shader that reads each output';
 
-export function outputReader(vertex: string): string {
+export function outputReader(vertex: string, count: number): string {
   const outputs = [...vertex.matchAll(OUTPUT)].map(([, how, type, name]) => ({
     how: how!,
     type: type!,
     name: name!,
   }));
+  if (outputs.length !== count)
+    throw new Error(`${String(count - outputs.length)} of its outputs cannot be read`);
   const parts = outputs.flatMap(({ type, name }) => partsOf(type, name));
   const color = standInStem(vertex);
   return `#version 300 es
