@@ -139,14 +139,16 @@ export function f(x: f32): f32 { const b = new B(); const c = new C(); return ${
 
 describe('a call that puts another object at the place of its receiver (rule 5)', () => {
   const replaced = (place: string): string =>
-    `"s" names "${place}", and this statement puts another object there while "s" is still used. ` +
-    'That is not supported yet (change 0142, stage 2). Read what you need from "s" before this ' +
-    'statement.';
+    `"s" names "${place}", and its own declaration puts another object there. That is not ` +
+    'supported yet (change 0142, stage 2). Put the other object there in a statement of its own, ' +
+    'before or after this one.';
   const program = (me: string, body: string): string => `"use typeshade";
 class Q { k: f32 = 1.; ${me} }
 class H { q: Q = new Q(); renew(): f32 { this.q = new Q(); this.q.k = 50.; return 5.; } }
 let g: Q;
 function renew(): f32 { g = new Q(); g.k = 50.; return 5.; }
+function first(q: Q, v: f32): Q { return q; }
+function second(v: f32, q: Q): Q { return q; }
 export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q(); ${body} }
 `;
 
@@ -157,6 +159,11 @@ export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q
     it.each([
       ['g', 'const s = g.me(renew()); g.k += 1.; return s.k;'],
       ['g', 'const s = g.me(1.).me(renew()); g.k += 1.; return s.k;'],
+      ['g', 'let s = g.me(renew()).me(1.); return g.k;'],
+      [
+        'l',
+        'let l = new Q(); const r = (): f32 => { l = new Q(); l.k = 9.; return 1.; }; const s = first(l, r()); return s.k;',
+      ],
       ['h.q', 'const s = h.q.me(h.renew()); h.q.k += 1.; return s.k;'],
     ])('refuses a name of %s in %s', (place, body) => {
       bothRefuse(program(me, body), 'TS8099', replaced(place));
@@ -165,7 +172,10 @@ export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q
     it.each([
       'const s = g.me(renew()); return s.k;',
       'let s = g.me(renew()); return s.k;',
+      'const s = first(g, renew()); return s.k;',
       'const s = p.me(renew()); p.k = 8.; return s.k;',
+      'let l = new Q(); const r = (): f32 => { l = new Q(); l.k = 9.; return 1.; }; const s = second(r(), l); return s.k;',
+      'let l = new Q(); const r = (): f32 => { l = new Q(); l.k = 9.; return 1.; }; const s = second(r(), l); l.k = 4.; return s.k;',
     ])('takes %s', (body) => {
       takes(program(me, body));
     });
