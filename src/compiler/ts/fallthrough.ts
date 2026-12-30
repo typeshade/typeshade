@@ -79,7 +79,7 @@ const labelOf = (s: Statement): string | undefined =>
 
 const isLoop = (n: Node): boolean => isIterationStatement(n, /* lookInLabeledStatements */ false);
 
-function breaksOut(body: Node, label: string | undefined): boolean {
+export function breaksOut(body: Node, label: string | undefined): boolean {
   const visit = (n: Node): boolean => {
     if (isBreakStatement(n)) {
       return n.label === undefined ? true : n.label.text === label;
@@ -96,7 +96,7 @@ function breaksOut(body: Node, label: string | undefined): boolean {
   return visit(body);
 }
 
-function continuesIn(body: Node, label: string | undefined): boolean {
+export function continuesIn(body: Node, label: string | undefined): boolean {
   const visit = (n: Node): boolean => {
     if (isContinueStatement(n)) {
       return n.label === undefined ? true : n.label.text === label;
