@@ -3,6 +3,7 @@ import type {
   ClassLikeDeclaration,
   ConstructorDeclaration,
   Expression,
+  Identifier,
 } from 'typescript/ast';
 import { isClassLikeDeclaration, isParenthesizedExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
@@ -12,6 +13,12 @@ import type { SuperCtor } from '../../context.js';
 import type { ClassMethod } from '../../struct-model.js';
 import { memberSiteOf } from '../../structs/field-function.js';
 
+export interface ParamProp {
+  readonly name: string;
+  readonly type: ShaderType;
+  readonly handed?: Identifier;
+}
+
 export interface Receiver {
   readonly type: ShaderType;
   readonly mode: 'param' | 'ctor' | 'inout';
@@ -19,10 +26,10 @@ export interface Receiver {
   readonly shown: string;
   readonly superCtor?: SuperCtor;
   readonly superMethods?: ReadonlyMap<string, string> | undefined;
-  readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
+  readonly paramProps?: readonly ParamProp[];
   readonly afterSuper?: {
     readonly mixed: readonly FieldInit[];
-    readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
+    readonly paramProps: readonly ParamProp[];
     readonly fieldInits: readonly FieldInit[];
   };
   readonly afterBody?: readonly FieldInit[];

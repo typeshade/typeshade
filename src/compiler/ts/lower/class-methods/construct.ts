@@ -26,7 +26,7 @@ import { refusalWithin } from '../../semantic.js';
 import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '../../type-map.js';
 import { storedTypeOf, storeKeys } from './inherited-keys.js';
 import { lowerCopyCall } from './mutating.js';
-import type { Receiver } from './model.js';
+import type { ParamProp, Receiver } from './model.js';
 import { classFunctionOf, unparen } from './model.js';
 import { ctorFnName } from '../../joined-names.js';
 import { paramIrName } from '../held-parameters.js';
@@ -89,7 +89,15 @@ export function ctorPrologue(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
+  parts.storeHanded();
   return [...parts.prologue, ...parts.afterSuper, ...parts.afterBody];
+}
+
+export interface CtorParts {
+  readonly prologue: Stmt[];
+  readonly afterSuper: Stmt[];
+  readonly afterBody: Stmt[];
+  readonly storeHanded: () => void;
 }
 
 export function ctorParts(
@@ -97,39 +105,66 @@ export function ctorParts(
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): { prologue: Stmt[]; afterSuper: Stmt[]; afterBody: Stmt[] } {
-  const prologue = ctorStart(receiver, scope, sourceFile, diagnostics);
-  if (receiver.mode === 'inout') return { prologue, afterSuper: [], afterBody: [] };
-  const after = receiver.afterSuper;
+): CtorParts {
+  const handed = new Map<Stmt, () => Stmt[]>();
+  const prologue = ctorStart(receiver, scope, sourceFile, diagnostics, handed);
+  const after = receiver.mode === 'inout' ? undefined : receiver.afterSuper;
+  const afterSuper =
+    after === undefined
+      ? []
+      : [
+          ...initAssigns(after.mixed, receiver.type, scope, sourceFile, diagnostics),
+          ...paramPropAssigns(
+            after.paramProps,
+            receiver.type,
+            scope,
+            sourceFile,
+            diagnostics,
+            handed,
+          ),
+          ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
+        ];
+  const last = receiver.mode === 'inout' ? [] : (receiver.afterBody ?? []);
   return {
     prologue,
-    afterSuper:
-      after === undefined
-        ? []
-        : [
-            ...initAssigns(after.mixed, receiver.type, scope, sourceFile, diagnostics),
-            ...paramPropAssigns(after.paramProps, receiver.type, scope),
-            ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-          ],
-    afterBody: initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
+    afterSuper,
+    afterBody: initAssigns(last, receiver.type, scope, sourceFile, diagnostics),
+    storeHanded: () => {
+      for (const list of [prologue, afterSuper])
+        list.splice(0, list.length, ...list.flatMap((s) => handed.get(s)?.() ?? [s]));
+    },
   };
 }
 
 function paramPropAssigns(
-  props: readonly { readonly name: string; readonly type: ShaderType }[],
+  props: readonly ParamProp[],
   type: ShaderType,
   scope: LoweringScope,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+  handedStores: Map<Stmt, () => Stmt[]>,
 ): Stmt[] {
   return props.flatMap((p) => {
     const stored = storedTypeOf(type, p, scope);
-    const name = paramIrName(p.name, scope, scope.owner());
     const place = (): Expr => ({
       op: 'member',
       type: stored,
       base: selfRef(type, scope),
       field: p.name,
     });
-    return storeKeys(place, { op: 'param', type: p.type, name }, p.type, stored);
+    const { handed } = p;
+    if (handed === undefined) {
+      const name = paramIrName(p.name, scope, scope.owner());
+      return storeKeys(place, { op: 'param', type: p.type, name }, p.type, stored);
+    }
+    const slot: Stmt = { s: 'return' };
+    handedStores.set(slot, () => {
+      const value = scope.withSite(handed, () =>
+        scope.lower.expression(handed, sourceFile, scope, diagnostics, p.type),
+      );
+      return value === undefined ? [] : storeKeys(place, value, p.type, stored);
+    });
+    return [slot];
   });
 }
 
@@ -192,6 +227,7 @@ function ctorStart(
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
+  handed: Map<Stmt, () => Stmt[]>,
 ): Stmt[] {
   const self = scope.define(
     { kind: 'local', name: 'this', type: receiver.type, mutable: true, irName: SELF },
@@ -211,7 +247,14 @@ function ctorStart(
   ];
   out.push(
     ...initAssigns(receiver.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-    ...paramPropAssigns(receiver.paramProps ?? [], receiver.type, scope),
+    ...paramPropAssigns(
+      receiver.paramProps ?? [],
+      receiver.type,
+      scope,
+      sourceFile,
+      diagnostics,
+      handed,
+    ),
     ...initAssigns(receiver.ownInits ?? [], receiver.type, scope, sourceFile, diagnostics),
   );
   return out;

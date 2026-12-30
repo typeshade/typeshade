@@ -10,7 +10,6 @@ export function h(x: f32): f32 { const v = new H(sq); return v.f(3.); }
 `,
       call: { fn: 'h', args: [5] },
       want: 9,
-      now: { value: [0] },
     },
   },
 } satisfies IssueCase;

@@ -105,7 +105,7 @@ import { thisOwnerOf } from './this-owner.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
-import { ctorParts } from './class-methods/construct.js';
+import { enterReceiver } from './function/enter-receiver.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse, type LocalFunctionLike } from './closures.js';
 import {
@@ -185,7 +185,6 @@ import { recordWrittenFunctions } from '../written-functions.js';
 import { functionScope, lowerParamDefaults, ownedScope } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
-import { defineParamReceiver } from './function/param-receiver.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -1645,19 +1644,8 @@ function fillFunctionBodyNow(
     scope.setInferredReturn(stub);
     scope.setReturnsAbsence(bodyReturnsAbsence(node.body));
   }
-  const prologue: Stmt[] = [];
-  const afterBody: Stmt[] = [];
-  if (receiver !== undefined) {
-    if (receiver.mode === 'param') {
-      defineParamReceiver(scope, receiver.type);
-    } else {
-      if (receiver.mode === 'ctor') scope.setSuperCtor(receiver.superCtor);
-      const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
-      prologue.push(...parts.prologue);
-      scope.setAfterSuper(parts.afterSuper);
-      afterBody.push(...parts.afterBody);
-    }
-  }
+  const entered = enterReceiver(receiver, scope, sourceFile, diagnostics);
+  const { prologue, afterBody } = entered;
   const declaredParams = parametersOf(stub, written ?? node.parameters);
   const offset = stub.params.length - declaredParams.length;
   const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
@@ -1666,6 +1654,7 @@ function fillFunctionBodyNow(
     for (const k of [THIS_CAPTURE, ...(receiverKeys ?? [])]) scope.bindDeclaration(k, self);
   const use = () => closureUse(node as LocalFunctionLike, declaresFunction);
   enterLocalFunctionScope(captures ?? [], scope, stub, use, sourceFile, diagnostics);
+  entered.storeHanded();
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
   const writtenName = writtenNameOf(node);
   const recordName = (): void => {
