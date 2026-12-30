@@ -1,7 +1,7 @@
 ---
 id: '0229'
 title: An author checks that an edit kept the results, with `typeshade results`
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0229, `accepted`.                                                                                                    |
+| Identity and status           | Change 0229, `implemented`.                                                                                                 |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session after the owner chose the work. This row is not an approval.      |
 | Applicability / Effectivity   | The command `typeshade`, for every function of a `"use typeshade"` file that a CPU can run. No release version is assigned. |
 | Review baseline               | `main` at `05583efb`.                                                                                                       |
@@ -222,6 +222,42 @@ The review asked if status 0 stands when results differ. The agent kept the rule
 The owner chose this step on 2026-12-29 (KST) and asked for the proposal on 2026-12-30 (KST): "추천대로 결과 확인 기능 제안서부터 써주세요". The agent showed the three examples, the limits and the two questions with their recommendations, and said that it then merges the proposal and implements it. The owner answered on 2026-12-30 (KST): "추천대로 진행해주세요". The answer covers the merge of this proposal and of an implementation that adds no other name (OD-14, change 4).
 
 The answer came before the review was finished. The review changed the layout of the examples: stand-ins are counted apart, and a place has its file. It changed no answered question.
+
+### Configuration and validation record
+
+**Where each rule is.** Rule 1: `src/compiler/results/functions.ts`, `file-results.ts` and `source.ts`. Rule 2: `src/core/results/trial.ts` and `builtin-inputs.ts`. Rule 3: `src/compiler/results/inputs.ts`, `author-inputs.ts` and `author-values.ts`. Rule 4: `src/cli/results/saved-results.ts`. Rule 5: `src/core/results/run-function.ts` and `leaves.ts`. Rule 6: `src/compiler/results/difference.ts` and `compare-run.ts`. Rule 7: `src/core/results/stand-ins.ts`. Rule 8: `src/core/results/marks.ts`. Rules 9 and 10: `src/compiler/results/compare.ts`, `changed-input.ts` and `pairs.ts`. Rule 11: `src/core/results/machine.ts`. Rules 12 and 13: `src/compiler/results/layout.ts` and `src/cli/results/results.ts`. Rule 14: `README.md` and the help.
+
+**Tests.** `src/cli/results/results.test.ts` holds the three kinds of edit as whole texts, `rules.test.ts` the rules, `edits.test.ts` the edits of the two reviews, and `same-bytes.test.ts` two processes. `src/compiler/results/examples.test.ts` compares each example with itself.
+
+**Measured on the forest engine**, on 2026-12-30 (UTC), Bun 1.5.0, a Linux container with 4 cores, times with the compile:
+
+| File            | Functions | Save   | Compare | Saved file |
+| --------------- | --------- | ------ | ------- | ---------- |
+| `post.shade.ts` | 39        | 5.1 s  | 5.3 s   | 0.48 MB    |
+| `air.shade.ts`  | 61        | 7.3 s  | 7.3 s   | 0.87 MB    |
+| `vis.shade.ts`  | 45        | 8.2 s  | 8.2 s   | 0.15 MB    |
+| `mesh.shade.ts` | 153       | 15.0 s | 16.1 s  | 0.90 MB    |
+
+The three edits of the examples give what the examples say: no difference, `toYCoCg` alone, and `valueNoise` and `eased` alone. The counts of runs and the percentages differ from the prototype, whose inputs were others (`toYCoCg`: 62 of 64, 68%). A read of another texture in `historyAt` differs in 64 of 64 runs.
+
+**Review of the implementation.** Two rounds by an agent (Opus) that did not write the code. The first round gave 16 findings, nine of them blocking: five times "the same" or silence where a result differed or was not compared, and four times a difference after an edit that changed nothing. All 16 are fixed, each with a test in `src/cli/results/edits.test.ts`. The second round confirmed them and gave six more, three of them blocking: a changed default of a parameter, the field initializers of a class that nothing uses, and an arrow in a class field that was listed twice. It also found three ways to change a saved file by hand that passed. All are fixed, each with a test there or in `examples.test.ts`. The agent that orchestrates the work then ran programs for the three blocking ones again; the reviewer did not read the last fixes.
+
+**Deviations and observations.**
+
+- The inputs, the runs and the marks are in `src/core/results/`, not in `src/compiler/results/`. They use `generateModuleJs` with a runtime of their own, so `src/core/cpu-codegen.ts` and `src/core/oracle.ts` do not change. Closed.
+- Rule 6: the percentage of one component of a vector is of the largest component of the same vector before, as in the prototype. A component near 0 would otherwise give a very large percentage for a rounding. Closed.
+- Rule 6: 0 against -0 reads `the sign of 0` and stands last. Closed.
+- Rule 10: a function that only writes a renamed binding, or whose saved inputs do not fit any more, is not compared either. Several functions of one name that nothing tells apart are named as not compared. Closed.
+- Rule 9: a run gives every argument, so a changed default of a parameter is named under `not checked` when no result differs. Closed.
+- Rule 10: a function is compared when an edit removed a read, or a read together with its declaration. Closed.
+- A new module variable that a function both reads and writes is not compared, and the reason says that its name or type changed. Open.
+- Rule 2: runs change, in blocks of six, between the initial values of the module variables and trial values, so that an edit of an initial value shows. Closed.
+- `src/compiler/ts/sequence/ordered-select.ts` remembers which selections the author wrote as `select()`, which has no branch. "What it touches" does not name it, nor `src/core/debug/`, where the names and the checks of arguments that the MCP server and the debugger used now live. Closed.
+- A field of a literal type, such as `kind: 'a'`, gets a trial number that is no member of the type. Open.
+- A generic function of an imported file that nothing calls has a line only when that file is given too. Open.
+- When one of two union members with the same fields is renamed, the report can show a difference. Open.
+- After a class is renamed, its methods are named as gone and as new. Open.
+- Windows and PowerShell did not run. Open.
 
 ## What it owes downstream
 
