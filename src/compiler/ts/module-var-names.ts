@@ -1,16 +1,14 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import { isClassDeclaration, isIdentifier, isParameterDeclaration } from 'typescript/ast/is';
 import type { ModuleVarDecl } from '../../core/ir/nodes.js';
+import { renamedDecl, shownNameOf } from '../../core/ir/shown-name.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { staticConstName } from './static-const-name.js';
 import { constantNamesWritten } from './joined-names/constants.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 
-const sourceNames = new WeakMap<ModuleVarDecl, string>();
-
-export const moduleVarSourceName = (decl: ModuleVarDecl): string =>
-  sourceNames.get(decl) ?? decl.name;
+export const moduleVarSourceName = (decl: ModuleVarDecl): string => shownNameOf(decl);
 
 export function separateModuleVars(
   sourceFile: SourceFile,
@@ -44,8 +42,6 @@ export function separateModuleVars(
     let name = `${decl.name}_module`;
     for (let n = 1; taken.has(name); n++) name = `${decl.name}_module_${String(n)}`;
     taken.add(name);
-    const renamed = { ...decl, name };
-    sourceNames.set(renamed, decl.name);
-    return renamed;
+    return renamedDecl(decl, name);
   });
 }

@@ -3,6 +3,9 @@ import { asCommonType } from '../function-values/common-type.js';
 import { isKeyBesideNumber } from '../key-flow.js';
 import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
+import { holdingAbsence } from '../union/absent-states.js';
+import { isUnion, unionAbsence } from '../union/registry.js';
+import { intoUnion } from '../union/widen.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { noteIntegerContext } from '../abstract-const.js';
@@ -11,8 +14,6 @@ import {
   absentLiteral,
   optionalInner,
   optionalAbsence,
-  optionalT,
-  type Absence,
   presentOf,
 } from '../optional.js';
 import type {
@@ -214,16 +215,22 @@ export function lowerSelect(
       ? undefined
       : capture(falseSetup, () => readArm(node.whenFalse, contextual));
   if (contextual === undefined) {
+    const stated = [ifTrue, ifFalse].find((v) => unionAbsence(v?.type) !== 0)?.type;
     const inner =
-      optionalInner(ifTrue?.type) ?? ifTrue?.type ?? optionalInner(ifFalse?.type) ?? ifFalse?.type;
+      stated ??
+      optionalInner(ifTrue?.type) ??
+      ifTrue?.type ??
+      optionalInner(ifFalse?.type) ??
+      ifFalse?.type;
     const mask =
-      (trueAbsent ?? optionalAbsence(ifTrue?.type) ?? 0) |
-      (falseAbsent ?? optionalAbsence(ifFalse?.type) ?? 0);
+      (trueAbsent ?? optionalAbsence(ifTrue?.type) ?? unionAbsence(ifTrue?.type)) |
+      (falseAbsent ?? optionalAbsence(ifFalse?.type) ?? unionAbsence(ifFalse?.type));
     if (inner !== undefined && mask !== 0) {
-      const target = optionalT(inner, mask as Absence);
+      const target = holdingAbsence(inner, mask);
       const fit = (v: Expr | undefined, arm: Expression): Expr | undefined => {
         if (v === undefined)
           return scope.lower.expression(arm, sourceFile, scope, diagnostics, target);
+        if (isUnion(target)) return intoUnion(v, target, arm, sourceFile, scope, diagnostics);
         if (optionalInner(v.type) !== undefined)
           return convertOptional(v, target, arm, sourceFile, scope, diagnostics);
         return typeKey(v.type) === typeKey(inner) ? presentOf(target, v) : v;

@@ -26,6 +26,7 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { setScopedNames, type ScopedName } from '../../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
+import { authoredParamName } from '../authored-param-name.js';
 import { spanOf } from '../../span.js';
 import { writtenName } from '../../written-context.js';
 
@@ -73,7 +74,16 @@ export function recordScopedNames(
   for (let outer = node.parent; outer !== undefined; outer = outer.parent)
     if (isFunctionLike(outer))
       for (const d of declaredBy(outer)) if (encloses(d.region, node)) add(d, true);
-  setScopedNames(stub, names);
+  setScopedNames(stub, [...names, ...copiedParams(stub, names)]);
+}
+
+function copiedParams(stub: FuncDecl, names: readonly ScopedName[]): ScopedName[] {
+  return stub.params.flatMap((p) => {
+    const authored = authoredParamName(p);
+    const copy = names.find((n) => n.param === true && n.source === authored);
+    if (authored === p.name || copy === undefined || copy.ir === p.name) return [];
+    return [{ ...copy, ir: p.name }];
+  });
 }
 
 const encloses = ({ from, to }: Region, node: Node): boolean =>

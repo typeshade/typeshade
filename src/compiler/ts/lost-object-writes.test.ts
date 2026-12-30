@@ -823,3 +823,27 @@ describe('a host call of a function that writes its object (#2814)', () => {
     );
   });
 });
+
+describe('a parameter that has the name of a module variable', () => {
+  const G_CELL = `"use typeshade";
+let G = 7.;
+class Cell { v: f32 = 0.; }
+export function f(x: f32): f32 { const d = new Cell(); h(d, 1); return d.v + x + G; }
+`;
+
+  it('is refused where a later write may still reach the object it named', () => {
+    bothRefuse(
+      `${G_CELL}function h(G: Cell, n: u32): void { if (n > 0) { G = new Cell(); } G.v = 5.; }`,
+      'TS8099',
+      later('G'),
+    );
+  });
+
+  it('is refused where it is assigned after a write', () => {
+    bothRefuse(
+      `${G_CELL}function h(G: Cell, n: u32): void { G.v = 1.; G = new Cell(); }`,
+      'TS8099',
+      after('G'),
+    );
+  });
+});

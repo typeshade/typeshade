@@ -90,11 +90,13 @@ export function lowerUnionNullish(
   if (unionAbsence(read.type) === 0) return 'not-a-union';
   const left = once(read, node.left, sourceFile, scope, diagnostics);
   if (left === undefined) return undefined;
-  const present = unionT(unionMembers(read.type)!);
+  const members = unionMembers(read.type)!;
+  const present = unionT(members);
+  const literal = absentLiteral(node.right) ?? 0;
   const keepsState =
-    absentLiteral(node.right) !== undefined ||
+    (literal !== 0 && (unionAbsence(read.type) & literal) === literal) ||
     (contextual !== undefined && typeKey(contextual) === typeKey(read.type));
-  const target = keepsState ? read.type : present;
+  const target = keepsState ? read.type : literal ? unionT(members, literal) : present;
   const mark = scope.hoistMark();
   const said = diagnostics.length;
   const lowered = scope.lower.expression(node.right, sourceFile, scope, diagnostics, target);
@@ -107,7 +109,7 @@ export function lowerUnionNullish(
     ? retargetIntLitCtx(retargetIntegerSelection(lowered, node.right, whole), node.right, whole)
     : lowered;
   const ofLeft = keepsState || typeKey(right.type) === typeKey(read.type);
-  const wanted = ofLeft ? read.type : present;
+  const wanted = ofLeft ? read.type : unionT(members, unionAbsence(right.type));
   const isPresent = ofLeft && typeKey(right.type) === typeKey(present);
   const tagged = isPresent ? once(right, node.right, sourceFile, scope, diagnostics) : right;
   const setup = scope.takeHoisted(mark);
@@ -117,6 +119,6 @@ export function lowerUnionNullish(
     refuse(present, right.type);
     return undefined;
   }
-  const held = ofLeft ? left : sameTagIn(left, present);
+  const held = ofLeft ? left : sameTagIn(left, wanted);
   return scope.selectWithSetup(node, isThere(left), held, other, [], setup);
 }

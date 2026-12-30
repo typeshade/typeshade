@@ -18,9 +18,15 @@ function gives(before: string, body: string, expected: number): string {
   return result.wgsl!;
 }
 
-const refuses = (before: string, body: string, why: string): unknown =>
+const refuses = (
+  before: string,
+  body: string,
+  why: string,
+  ...others: readonly string[]
+): unknown =>
   bothRefuse(fragmentProgram(body, `${before}\n`), 'TS8099', [
     `A method of an object literal reads "p", which changes or may change after the literal exists, so the method must hold that same variable or object, and ${why}. That is not supported yet (change 0166, deviation D-1). To read "p", pass it to the method as an argument, and write it outside the method.`,
+    ...others,
   ]);
 
 const P = 'interface P { k: f32 }\ninterface Q { p: P }\n';
@@ -375,6 +381,7 @@ describe('a form that cannot hold the caller object is refused (issue #2902)', (
       `${P}function ad(q: P, v: f32): f32 { return q.k * 10. + v; }\nfunction w(p: P): f32 { const o = { m(): P { return p; }, s(): f32 { p.k += 1.; return p.k; } }; return ad(o.m(), o.s()); }`,
       CALL,
       'the object of "p" is also stored, returned or given a second name',
+      '"ad(o.m(), o.s())" passes an object, and a later argument may write into it. Which object it is depends on the run, so the function reads a copy from before that write, which is not supported yet. To read what the later argument wrote, take that argument in a const on a line of its own first. To read the object as it was, pass a copy of it.',
     );
   });
   it('names the function value where both hold the variable', () => {

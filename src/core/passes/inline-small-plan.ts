@@ -4,7 +4,6 @@ import { eachBlockStmt as eachBodyStmt, eachBodyExpr } from './opt/sroa/blocks.j
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
 import { callHasEffect, type FnWrites } from './effects.js';
 import { freeNames, hidesAny } from './inline-capture.js';
-import { settledFn } from './inline-small-cost.js';
 import type { InlineFacts } from './inline-small-facts.js';
 
 export const SMALL_BODY_COST = 8;
@@ -152,7 +151,7 @@ export function settledPlan(
 ): Plan | undefined {
   if (facts.totals(m.funcs).get(plan.fn.name) === 1 || facts.cost(plan.fn) <= SMALL_BODY_COST)
     return plan;
-  const fn = settledFn(plan.fn, m);
+  const fn = facts.settled(plan.fn, m);
   const out =
     facts.cost(fn) <= SMALL_BODY_COST ? planOf(fn, m.funcs, facts, writes, sensitive) : undefined;
   return out;
