@@ -32,18 +32,12 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import {
-  conditionFacts,
-  labelMask,
-  pathKey,
-  skip,
-  switchScrutinee,
-  type Reading,
-} from './condition.js';
+import { conditionFacts, labelsHeld, pathKey, skip, switchScrutinee } from './condition.js';
 import { boundNames } from '../patterns/bound-names.js';
 import { fullMask } from './classes.js';
 import { assignedMaskAt, maskAfter } from './assigned.js';
 import type { Changes } from './changes.js';
+import type { Reading } from './held.js';
 import { writesKey } from './writes.js';
 
 export function terminates(s: Statement | undefined): boolean {
@@ -69,15 +63,16 @@ function clauseMask(
   if (scrutinee === undefined || pathKey(scrutinee.operand) !== key) return undefined;
   const all = fullMask(reading.count);
   const clauses = switched.caseBlock.clauses;
-  const labelled = (c: CaseOrDefaultClause): number => {
-    if (isDefaultClause(c)) return all;
-    const label = skip(c.expression);
-    return isStringLiteralLikeNode(label) ? labelMask(scrutinee, label.text, reading) : all;
+  const textOf = (c: CaseOrDefaultClause): string[] => {
+    const label = isCaseClause(c) ? skip(c.expression) : undefined;
+    return label !== undefined && isStringLiteralLikeNode(label) ? [label.text] : [];
   };
-  const own = (c: CaseOrDefaultClause): number =>
-    isDefaultClause(c)
-      ? clauses.reduce((rest, o) => (isCaseClause(o) ? rest & ~labelled(o) : rest), all)
-      : labelled(c);
+  const own = (c: CaseOrDefaultClause): number => {
+    if (isDefaultClause(c))
+      return all & ~labelsHeld(scrutinee, clauses.flatMap(textOf), reading).sure;
+    const label = textOf(c);
+    return label.length === 0 ? all : labelsHeld(scrutinee, label, reading).may;
+  };
   let at = clauses.indexOf(clause);
   let mask = own(clause);
   const regions: Node[] = [clause];

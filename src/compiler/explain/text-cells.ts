@@ -1,7 +1,7 @@
 import type { Place } from '../../core/explain/count.js';
 import type { OperationCount, Operations } from '../../core/explain/operations.js';
 import type { Column } from './table.js';
-import type { TargetTable } from './report.js';
+import type { LoopRow, TargetTable } from './report.js';
 
 const LINES_SHOWN = 8;
 
@@ -12,6 +12,9 @@ export const right = (title: string): Column => ({ title, align: 'right' });
 export const shownCount = (n: number | null): string => (n === null ? 'unknown' : String(n));
 export const plural = (n: number, word: string): string =>
   `${String(n)} ${word}${n === 1 ? '' : 's'}`;
+
+export const formOf = (l: LoopRow): string =>
+  l.form === 'loop' ? plural(l.copies, 'loop') : l.form.replaceAll('-', ' ');
 
 export const signed = ({ value, countedOnce }: OperationCount): string =>
   `${shownCount(value)}${value !== null && countedOnce.length > 0 ? '+' : ''}`;
