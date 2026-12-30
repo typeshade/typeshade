@@ -9,7 +9,6 @@ export function g(x: f32): f32 { const fs = [zz, zz]; const f32 = fs[0]; return 
 `,
       call: { fn: 'g', args: [1] },
       want: 2,
-      now: { compiler: [], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

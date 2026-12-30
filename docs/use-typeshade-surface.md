@@ -13665,8 +13665,10 @@ The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the c
 
 An object has the identity a JavaScript object has (Rule 8.8, change 0142). An object is a
 struct, an instance of a class or an array, with a size or with none. A number, a `bool`, a
-vector and a matrix are values, as a JavaScript primitive is. The author writes no qualifier:
-`@inout` and `@out` are removed. Rule 7.2 records the other differences from JavaScript, and
+vector and a matrix are values, as a JavaScript primitive is. So are a union and an optional whose
+members are all values (`boolean | f32`, `vec2 | undefined`, Rule 7.10) and a function value: each
+name of one holds a value of its own. A union with an object as a member, `f32 | P`, follows the
+rules of an object. The author writes no qualifier: `@inout` and `@out` are removed. Rule 7.2 records the other differences from JavaScript, and
 they stay.
 
 **A function that writes its object parameter changes the caller's object.** A function of the
@@ -14779,7 +14781,8 @@ tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-k
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and read
 by a narrowing test. A union named in a union gives its members, so with `type A = K | f32` the type
-`A | C` is `K | f32 | C`. A value of a union goes into a union that holds each of its members, and
+`A | C` is `K | f32 | C`. `const q = h.r` of a union of values keeps its value when `h.r` is written
+later, as a number does (§70). A value of a union goes into a union that holds each of its members, and
 one that a test left with some members goes into the union of those. Key types follow §75 there: the
 literals need the same ids in both. `A | undefined` goes into `K | f32 | undefined`, and the other
 direction needs a test for the absent state first. `typeof` gives the word that JavaScript gives:

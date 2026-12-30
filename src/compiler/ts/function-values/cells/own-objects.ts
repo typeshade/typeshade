@@ -3,7 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { optionalInner } from '../../optional/registry.js';
-import { isValueType } from '../captured.js';
+import { isValueType } from '../../object-type.js';
 import { isFunctionValue } from '../registry.js';
 import { calledFunction } from './called.js';
 import { isFresh, type Program } from './by-index.js';

@@ -60,15 +60,16 @@ describe('"??=" on a local that a function in the body captures (#3370)', () => 
 
   const program = (body: string): string => `${HEAD}${body}  return q ?? 1.;\n}\n`;
 
-  it('refuses the local as an argument of the function that writes it, as "=" does', () => {
-    for (const operator of ['??=', '='])
-      bothRefuse(
-        program(`  const f = (a: f32 | undefined): void => { q ${operator} a; };\n  f(q);\n`),
-        'TS8074',
-        'This call hands "q" to "t_f" twice, and "t_f" writes one of the two: one object under two ' +
-          'names inside "t_f", which is not supported yet (change 0142, stage 2). Pass two ' +
-          'variables, or give "t_f" one parameter for it.',
-      );
+  it.each([
+    ['??= of it', 'q ??= a; return a ?? 7.;', '', 71],
+    ['= of it', 'q = a; return a ?? 7.;', 'q = 2.;', 22],
+    ['a write before it is read', 'q = 5.; return a ?? 7.;', 'q = 2.;', 25],
+    ['a write of the absent state', 'q = undefined; return a ?? 7.;', 'q = 2.;', 21],
+  ])('gives the function that writes the local a value of its own: %s', (_, body, before, want) => {
+    gives(
+      `  ${before}\n  const f = (a: f32 | undefined): f32 => { ${body} };\n  n = f(q);\n`,
+      want,
+    );
   });
 
   it('refuses a recursive function that writes the local, as "=" does', () => {

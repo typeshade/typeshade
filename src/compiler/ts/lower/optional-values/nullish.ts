@@ -33,7 +33,7 @@ import {
   valueOf,
 } from '../../optional.js';
 import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
-import { isObjectType } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { peeking } from '../peek.js';

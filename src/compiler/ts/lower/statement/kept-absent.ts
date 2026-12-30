@@ -16,7 +16,7 @@ import { underAssertions } from '../../narrowing/absent-sources.js';
 import { skipParens } from '../../narrowing/paths.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
-import { isObjectType } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import { usesOfDeclared, wholeWrite } from '../../object-share/uses.js';
 import {
   logicalTypeKey as typeKey,

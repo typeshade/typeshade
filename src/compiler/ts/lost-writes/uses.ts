@@ -3,6 +3,7 @@ import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { atomicWriteRoot, fnWrites } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
+import { isObjectOrList } from '../object-type.js';
 
 interface Argument {
   readonly root: Expr;
@@ -31,8 +32,7 @@ export interface Uses {
 
 const parameterKey = (name: string): string => `param ${name}`;
 
-const isObject = ({ type }: FuncDecl['params'][number]): boolean =>
-  type.kind === 'struct' || type.kind === 'array';
+const isObject = ({ type }: FuncDecl['params'][number]): boolean => isObjectOrList(type);
 
 const rootOf = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? rootOf(e.base) : e);
 

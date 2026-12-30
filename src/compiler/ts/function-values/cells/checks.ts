@@ -5,7 +5,7 @@ import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { hostExportedDeclarations } from '../../host-exports.js';
-import { isValueType } from '../captured.js';
+import { isValueType } from '../../object-type.js';
 import { functionValueNames } from '../registry.js';
 import { functionValueMembers } from '../state.js';
 import { indexer, sharedElsewhere, writtenName, type Indexed, type Program } from './by-index.js';

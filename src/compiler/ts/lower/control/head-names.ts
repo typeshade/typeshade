@@ -9,6 +9,7 @@ import { declaresFunction } from '../local-functions/declares-function.js';
 import { peek } from '../peek.js';
 import { pushDiag } from '../push-diag.js';
 import { redeclaresVar } from '../statement/declaration-checks.js';
+import { isObjectOrList } from '../../object-type.js';
 
 export function onlyNamesItsValue(
   decl: VariableDeclaration,
@@ -17,8 +18,8 @@ export function onlyNamesItsValue(
 ): boolean {
   if (declaresFunction(decl) || mathDeclarationOf(decl, sourceFile) !== undefined) return true;
   if (decl.initializer === undefined) return false;
-  const kind = peek(decl.initializer, sourceFile, scope)?.type.kind;
-  return kind === 'struct' || kind === 'array';
+  const type = peek(decl.initializer, sourceFile, scope)?.type;
+  return type !== undefined && isObjectOrList(type);
 }
 
 export function refuseVarOfTheFunction(

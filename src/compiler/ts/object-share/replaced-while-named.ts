@@ -21,7 +21,7 @@ import { aliasedCall } from '../new-object.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { placesThroughChain } from './chain-names.js';
-import { mayHoldAUnion } from './holds-a-union.js';
+import { mayMixInAnObject } from './mixes-in-an-object.js';
 import { losesItsObject, mayBeInside, namedPlaces, THIS, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
@@ -77,7 +77,7 @@ export function replacedWhileNamed(
       isPlain ? placesOf(x) : placesOf(x).map((p) => ({ ...p, inPlace: true }));
     return writeTargets(t).some(
       (x) =>
-        !isItself(x) && losing(replaced(x)).length > 0 && (isPlain || mayHoldAUnion(x, reader)),
+        !isItself(x) && losing(replaced(x)).length > 0 && (isPlain || mayMixInAnObject(x, reader)),
     );
   };
   const isBefore = (at: Node): boolean =>
