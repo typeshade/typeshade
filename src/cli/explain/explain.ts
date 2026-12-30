@@ -69,13 +69,16 @@ export function explain(
     const plan = driver && driverPlan(module, cost.entries, nameOf, linked);
     costs.push({ file: shown(path), cost, plan });
   }
-  const links = costs.flatMap((c) => [...(c.plan?.values() ?? [])]).filter((r) => 'link' in r);
-  let asked = 0;
+  const measured = driver?.measure(
+    costs
+      .flatMap((c) => [...(c.plan?.values() ?? [])])
+      .flatMap((r) => ('link' in r ? [r.link] : [])),
+  );
   const records: FileRecord[] = costs.map(({ file, cost, plan }) =>
     fileRecord(file, cost, nameOf, shown, (entry) => {
       const row = plan?.get(entry);
       if (row === undefined || !('link' in row)) return row ?? {};
-      return { driver: driver!.measure(row.link, ++asked, links.length) };
+      return { driver: measured!.get(row.link)! };
     }),
   );
   const errors = diagnostics.filter((d) => d.severity === 'error').length;

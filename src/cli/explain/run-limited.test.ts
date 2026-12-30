@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'bun:test';
 import type { CliHost } from '../run.js';
-import { openDriver, type Driver } from './driver.js';
+import { openDriver, type Driver, type LinkedRow } from './driver.js';
 import type { RunRequest, SystemHost } from './system.js';
 import { removeInChild, runLimited } from './run-limited.js';
 
@@ -61,6 +61,10 @@ describe('a program that the command starts', () => {
     );
   });
 
+  it('does not start a program whose name no system can hold', () => {
+    expect(limited({ file: 'no\0program', args: [], limitMs: 60_000 }).outcome).toBe('not-started');
+  });
+
   it('is ended with its child at the limit, and the temporary folder is gone', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'typeshade watch 한글 '));
     const pids = join(scratch, 'pids.json');
@@ -88,14 +92,16 @@ describe('a program that the command starts', () => {
     } as unknown as CliHost;
     try {
       const driver = openDriver(host, system) as Driver;
-      expect(
-        driver.measure(
-          { entry: 'fs', vertex: '', fragment: '', linkedWith: '', fullScreenReads: [] },
-          1,
-          1,
-        ),
-      ).toEqual({
+      const row: LinkedRow = {
+        entry: 'fs',
+        stage: 'fragment',
+        program: { vertex: '', fragment: '' },
+        link: { linkedWith: 'a vertex shader' },
+        fullScreenReads: [],
+      };
+      expect(driver.measure([row]).get(row)).toEqual({
         notReported: 'the link passed the limit of 5 minutes, and Edge was stopped',
+        linkedWith: 'a vertex shader',
       });
       const started = JSON.parse(readFileSync(pids, 'utf8')) as number[];
       expect(started.map(alive)).toEqual([false, false]);

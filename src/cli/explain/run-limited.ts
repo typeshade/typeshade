@@ -10,7 +10,14 @@ const { spawn, spawnSync } = require('node:child_process');
 const { file, args, limitMs } = JSON.parse(process.env.TYPESHADE_RUN);
 delete process.env.TYPESHADE_RUN;
 const windows = process.platform === 'win32';
-const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'], detached: !windows, windowsHide: true });
+const start = () => {
+  try {
+    return spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'], detached: !windows, windowsHide: true });
+  } catch {
+    process.exit(${String(NOT_STARTED)});
+  }
+};
+const child = start();
 const chunks = [];
 let passed = false;
 let done = false;

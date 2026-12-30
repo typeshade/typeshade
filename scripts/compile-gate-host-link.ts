@@ -84,7 +84,62 @@ declare function hR(x: f32): f32;`,
   'hA(p.x)',
 );
 
-const PAIRS = [
+const NUMBERS: readonly (readonly [type: string, value: string, read: string])[] = [
+  ['f32', 'p.x', 'r'],
+  ['i32', 'i32(p.x)', 'f32(r)'],
+  ['u32', 'u32(p.x)', 'f32(r)'],
+  ['bool', 'p.x > 1.', '(r ? 1. : 0.)'],
+  ...[2, 3, 4].flatMap((n) => {
+    const each = (value: string): string => Array.from({ length: n }, () => value).join(', ');
+    return [
+      [`vec${n}`, `vec${n}(${each('p.x')})`, 'r.x'],
+      [`vec${n}i`, `vec${n}i(${each('i32(p.x)')})`, 'f32(r.x)'],
+      [`vec${n}u`, `vec${n}u(${each('u32(p.x)')})`, 'f32(r.x)'],
+      [`vec${n}b`, `vec${n}b(${each('p.x > 1.')})`, '(r.x ? 1. : 0.)'],
+    ] as const;
+  }),
+  ...[2, 3, 4].flatMap((columns) =>
+    [2, 3, 4].map((rows) => {
+      const values = Array.from({ length: columns * rows }, () => 'p.x').join(', ');
+      const type = `mat${columns}x${rows}`;
+      return [type, `${type}(${values})`, 'r[1].y'] as const;
+    }),
+  ),
+];
+
+const STAND_INS = NUMBERS.map(([type, , read]) => ({
+  name: `stand-in-${type}`,
+  host: undefined,
+  shader: `"use typeshade";
+declare function hostAll(${NUMBERS.map(([t], i) => `a${i}: ${t}`).join(', ')}): ${type};
+declare function hostNone(): ${type};
+declare function hostNothing(a: ${type}): void;
+declare const hostValue: extern<${type}>;
+function readOf(r: ${type}): f32 { return ${read}; }
+@fragment export function fs(p: builtin<"position">): location<0, vec4> {
+  const r = hostAll(${NUMBERS.map(([, value]) => value).join(', ')});
+  hostNothing(r);
+  return vec4(readOf(r), readOf(hostNone()), readOf(hostValue), 1.);
+}
+`,
+}));
+
+const SOME_GIVEN = {
+  name: 'some-given',
+  shader: SHADER.replace('hostGain), 1.)', 'hostGain) + hostTint(input.uv), 1.)').replace(
+    'declare const hostGain',
+    'declare function hostTint(uv: vec2): vec3;\ndeclare const hostGain',
+  ),
+  host: HOST,
+  vertex: 'vs',
+};
+
+const PAIRS: readonly {
+  readonly name: string;
+  readonly shader: string;
+  readonly host: string | undefined;
+  readonly vertex?: string;
+}[] = [
   { name: 'pair', shader: SHADER, host: HOST, vertex: 'vs' },
   { name: 'captures', shader: NAMES_SHADER, host: CAPTURES },
   { name: 'aliases', shader: NAMES_SHADER, host: ALIASES },
@@ -94,7 +149,11 @@ const PAIRS = [
     host: `"use typeshade";\nexport function hA(x: f32): f32 { ${DOUBLE} }\n`,
   },
   { name: 'unreached-recursion', shader: UNREACHED_SHADER, host: UNREACHED },
+  SOME_GIVEN,
+  ...STAND_INS,
 ];
+
+const NO_WGSL = 'const none = 0;';
 
 const FULL_SCREEN = `#version 300 es
 void main() {
@@ -104,6 +163,16 @@ void main() {
 
 function linked(pair: (typeof PAIRS)[number]): { wgsl: string; vertex: string; fragment: string } {
   const { shader, host: given } = pair;
+  const { module } = compile(shader, { fileName: 'a.shade.ts' });
+  const texts = {
+    vertex: pair.vertex === undefined ? FULL_SCREEN : emitGlslModule(module, 'vertex'),
+    fragment: emitGlslModule(module, 'fragment'),
+  };
+  const entries = { vertex: pair.vertex, fragment: 'fs' };
+  if (given === undefined) {
+    const { vertex, fragment } = linkedProgram(texts, module, entries, undefined);
+    return { wgsl: NO_WGSL, vertex: vertex.text, fragment: fragment.text };
+  }
   const files: Record<string, string> = { '/p/a.shade.ts': shader, '/p/host.shade.ts': given };
   const cli: CliHost = {
     cwd: '/p',
@@ -118,19 +187,13 @@ function linked(pair: (typeof PAIRS)[number]): { wgsl: string; vertex: string; f
   };
   const host = openHost(cli, 'host.shade.ts');
   if (typeof host === 'string') throw new Error(`compile-gate: ${host}`);
-  const { module } = compile(shader, { fileName: 'a.shade.ts' });
   const { definitions, problems } = host.match('/p/a.shade.ts', module);
   if (problems.length > 0) throw new Error(`compile-gate: ${problems[0]!}`);
-  const text = linkedProgram(
-    {
-      vertex: pair.vertex === undefined ? FULL_SCREEN : emitGlslModule(module, 'vertex'),
-      fragment: emitGlslModule(module, 'fragment'),
-    },
-    module,
-    { vertex: pair.vertex, fragment: 'fs' },
-    { name: host.name, definitions },
-  );
-  return { wgsl: emitModule(definitions.module), vertex: text.vertex, fragment: text.fragment };
+  const { vertex, fragment } = linkedProgram(texts, module, entries, {
+    name: host.name,
+    definitions,
+  });
+  return { wgsl: emitModule(definitions.module), vertex: vertex.text, fragment: fragment.text };
 }
 
 export function hostLinkJobs() {

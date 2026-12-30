@@ -8,23 +8,25 @@ import { stemApartFrom } from './rename-ir.js';
 import { apartNames, declaredNames, renameIn } from './rename-text.js';
 import { hostSlice } from './slice.js';
 
-export interface StageText {
+export interface HostText {
   readonly text: string;
   readonly functions: readonly string[];
   readonly values: readonly string[];
 }
 
 const HEADER = /^(?:#version|#extension|precision) /;
+const INSERTED = '1';
 const GUARD = /^uniform highp sampler2D _fp64;$/m;
 
 function insertedAfter(shader: string, lines: number, inserted: string): string {
   const all = shader.split('\n');
   const before = all.slice(0, lines).join('\n');
   const after = all.slice(lines).join('\n');
-  return `${before}\n${inserted}#line ${String(lines + 1)}\n${after}`;
+  return `${before}\n#line 1 ${INSERTED}\n${inserted}#line ${String(lines + 1)} 0\n${after}`;
 }
 
-function placed(shader: string, inserted: string): string {
+export function placed(shader: string, inserted: string): string {
+  if (inserted === '') return shader;
   const lines = shader.split('\n');
   const guard = lines.findIndex((line) => GUARD.test(line));
   if (guard >= 0 && GUARD.test(inserted))
@@ -55,16 +57,16 @@ function givenText(given: HostDefinitions, used: readonly string[], m: ModuleDec
   return { ...slice, text: renameIn(emitted.source, renamed) };
 }
 
-export function linkedStage(
+export function hostText(
   shader: string,
   m: ModuleDecl,
   entry: string,
-  given: HostDefinitions,
-): StageText {
+  given: HostDefinitions | undefined,
+): HostText {
   const used = hostSymbolsUsed(m, entry)
     .map(authoredOf)
-    .filter((n) => given.functions.has(n) || given.values.has(n));
-  if (used.length === 0) return { text: shader, functions: [], values: [] };
+    .filter((n) => given?.functions.has(n) || given?.values.has(n));
+  if (given === undefined || used.length === 0) return { text: '', functions: [], values: [] };
   const { text, functions, values } = givenText(given, used, m, shader);
-  return { text: placed(shader, text), functions, values };
+  return { text, functions, values };
 }

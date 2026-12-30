@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { standIn } from '../explain/driver-fixtures.js';
+import { programsIn, standIn } from '../explain/driver-fixtures.js';
 import { shader } from '../../testing/results-cli.js';
 import { LINE, HOST } from '../../testing/host-cli.js';
 
@@ -9,10 +9,10 @@ const explain = (files: Readonly<Record<string, string>>, ...more: readonly stri
     Object.fromEntries(Object.entries(files).map(([n, t]) => [`/p/${n}`, t])),
   );
 
-const linked = (page: string): readonly string[] =>
-  (JSON.parse(/const SOURCES = (\[.*?\]);/.exec(page)![1]!) as string[]).map((b) =>
-    Buffer.from(b, 'base64').toString(),
-  );
+const linked = (page: string): readonly string[] => {
+  const { vertex, fragment } = programsIn(page)[0]!;
+  return [vertex, fragment];
+};
 
 describe('the text that --driver fxc links with --host (change 0231, rule 11)', () => {
   const rich = {
@@ -47,6 +47,7 @@ export function unused(x: f32): f32 { return x; }
       "#version 300 es
       precision highp float;
       precision highp int;
+      #line 1 1
       const float host_STEPS = 4.0;
       uniform float hostGain;
       float host_half(float host_x) {
@@ -56,7 +57,7 @@ export function unused(x: f32): f32 { return x; }
       float hostLift(float host_x) {
         return (host_half(host_x) * hostGain);
       }
-      #line 4
+      #line 4 0
 
       layout(location = 0) in vec2 a_corner;
       out vec2 uv;
@@ -73,6 +74,7 @@ export function unused(x: f32): f32 { return x; }
       "#version 300 es
       precision highp float;
       precision highp int;
+      #line 1 1
       const float host_STEPS = 4.0;
       uniform float hostGain;
       float host_half(float host_x) {
@@ -82,7 +84,7 @@ export function unused(x: f32): f32 { return x; }
       vec3 hostShade(vec2 host_uv, int host_n) {
         return (vec3(host_uv, float((host_n / 2))) * host_half(fwidth(host_uv.x)));
       }
-      #line 4
+      #line 4 0
 
       in vec2 uv;
       layout(location = 0) out vec4 _ret;
@@ -95,11 +97,13 @@ export function unused(x: f32): f32 { return x; }
     `);
   });
 
-  it('names the host functions and values in the report and leaves the counts alone', () => {
+  it('names the host functions and values of each stage in the report and leaves the counts alone', () => {
     const run = explain(rich);
     const lines = run.out.split('\n').filter((l) => l.includes('from host.shade.ts'));
     expect(lines.map((l) => l.trim())).toEqual([
-      'host functions from host.shade.ts: hostLift, hostShade',
+      'host functions from host.shade.ts: hostLift',
+      'host values from host.shade.ts: hostGain',
+      'host functions from host.shade.ts: hostShade',
       'host values from host.shade.ts: hostGain',
     ]);
     const without = standIn(['explain', 'a.shade.ts'], { '/p/a.shade.ts': rich['a.shade.ts'] });
@@ -116,10 +120,11 @@ export function unused(x: f32): f32 { return x; }
       "#version 300 es
       precision highp float;
       precision highp int;
+      #line 1 1
       vec4 hostProject(vec2 host_position) {
         return vec4((host_position * 0.01), 0.0, 1.0);
       }
-      #line 4
+      #line 4 0
 
       layout(location = 0) in vec2 a_corner;
       out vec2 uv;
@@ -141,6 +146,44 @@ export function unused(x: f32): f32 { return x; }
     const run = explain({ 'a.shade.ts': a, 'host.shade.ts': rich['host.shade.ts'] });
     expect(linked(run.pages[0]!).join('')).not.toContain('#line');
     expect(run.out).not.toContain('from host.shade.ts');
+  });
+
+  it('takes a stand-in for each name that the host file does not define', () => {
+    const run = explain({
+      'a.shade.ts': rich['a.shade.ts'],
+      'host.shade.ts': shader(`export function hostShade(uv: vec2, standin0: i32): vec3 {
+  return vec3(uv, f32(standin0));
+}
+`),
+    });
+    expect(run.status).toBe(0);
+    const [vertex, fragment] = linked(run.pages[0]!);
+    expect(vertex!.split('#line 4 0')[0]).toMatchInlineSnapshot(`
+      "#version 300 es
+      precision highp float;
+      precision highp int;
+      #line 1 1
+      uniform float standin1;
+      float hostLift(float standin1_0) { return standin1 + (standin1_0); }
+      "
+    `);
+    expect(fragment!.split('#line 4 0')[0]).toMatchInlineSnapshot(`
+      "#version 300 es
+      precision highp float;
+      precision highp int;
+      #line 1 1
+      uniform float hostGain;
+      vec3 hostShade(vec2 host_uv, int host_standin0) {
+        return vec3(host_uv, float(host_standin0));
+      }
+      "
+    `);
+    const lines = run.out.split('\n').filter((l) => /host functions|host values|stand-ins/.test(l));
+    expect(lines).toEqual([
+      "    stand-ins for the host: hostLift. The slots hold the stand-in, not the host's code",
+      '    host functions from host.shade.ts: hostShade',
+      "    stand-ins for the host: hostGain. The slots hold the stand-in, not the host's code",
+    ]);
   });
 
   it('refuses a host file that calls itself', () => {

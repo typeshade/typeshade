@@ -205,9 +205,11 @@ file gives the bodies of the host's functions for these runs and for the link of
 (change 0231). It does not count
 conversions, constructors, reads, choices between two values, atomic and subgroup operations,
 barriers or the arguments of `console.*` calls that have no effect, and the count is no time. On Windows, `--driver fxc` adds what
-FXC makes of each fragment entry: the link time on that machine and an instruction count (change
-0224). The count measures generated code, and the report uses it as a measure only: it shows no
-generated text or name (principle 2). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
+FXC makes of each vertex and fragment entry: the link time on that machine and an instruction count
+(changes 0224 and 0232). The count measures generated code, and the report uses it as a measure
+only: it shows no generated text or name (principle 2). The one exception is a shader that the
+driver refuses. Its log is then the only explanation, so the report prints it and says whose names
+and lines it holds. The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
 runs and what crosses to the GPU, remain goals;
 the lower-level `grad(module, 'f', 'k')` already exists, including a scoped
 function-level reverse mode and `gradCheck`. This is not evidence of automatic

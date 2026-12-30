@@ -115,6 +115,10 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr('typeshade: --driver belongs to typeshade explain.\n');
     return 2;
   }
+  if (args.browser !== undefined && args.driver === undefined) {
+    host.stderr('typeshade: --browser belongs to typeshade explain --driver fxc.\n');
+    return 2;
+  }
   if (args.against !== undefined && args.command !== 'explain' && args.command !== 'results') {
     host.stderr('typeshade: --against belongs to typeshade explain and typeshade results.\n');
     return 2;
@@ -194,7 +198,8 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr(`typeshade results: ${request}\n`);
     return 2;
   }
-  const driver = args.driver === undefined ? undefined : openDriver(host, host.system);
+  const driver =
+    args.driver === undefined ? undefined : openDriver(host, host.system, args.browser);
   if (typeof driver === 'string') {
     host.stderr(`typeshade explain: ${driver}\n`);
     return 2;

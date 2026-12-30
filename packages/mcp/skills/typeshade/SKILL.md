@@ -54,7 +54,10 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    change it. With a shell, `npx typeshade explain <paths>` (package `@typeshade/cli`) prints the
    same report, with at most 17 functions for each entry. Save `npx typeshade explain --format json
 <paths> > before.json` before an edit, and `npx typeshade explain --against before.json <paths>`
-   prints only the numbers that the edit changed.
+   prints only the numbers that the edit changed. On Windows, `--driver fxc` adds the instruction
+   slots of FXC for each `@vertex` and `@fragment` entry, the link time, and the log of the driver
+   when it refuses a shader. It starts Microsoft Edge, or the Chromium of `--browser <path>`, with no
+   window. A function of the host gets a stand-in there, and its own code is not in the slots.
 6. **Before an optimisation**, save the results with
    `npx typeshade results --format json <paths> > before-results.json`. After it, run `npx typeshade results --against before-results.json <paths>`
    and tell the author each function that differs, each one that was not checked or not compared and

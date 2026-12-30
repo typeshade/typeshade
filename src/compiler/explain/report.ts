@@ -62,9 +62,6 @@ export type TargetRecord =
 
 export const GLSL_REFUSED = 'GLSL cannot hold this entry';
 export const DRIVER_NOT_YET = 'FXC for ';
-export const DRIVER_SEVERAL_VERTICES =
-  'a fragment entry in a file with more than one @vertex entry';
-export const DRIVER_VERTEX_ALONE = `${DRIVER_NOT_YET}a @vertex entry with no @fragment entry in its file`;
 export const DRIVER_COMPUTE = `${DRIVER_NOT_YET}the WebGL2 pass program of a @compute entry`;
 
 export interface HostRecord {
@@ -73,18 +70,32 @@ export interface HostRecord {
   readonly values: readonly string[];
 }
 
-export type DriverRecord =
-  | { readonly notReported: string }
-  | {
-      readonly compiler: string | null;
-      readonly browser: string | null;
-      readonly renderer: string;
-      readonly linkedWith: string;
-      readonly host?: HostRecord;
-      readonly linkMilliseconds: number;
-      readonly instructionSlots: number | null;
-      readonly notReported?: string;
-    };
+export interface StandIn {
+  readonly name: string;
+  readonly kind: 'function' | 'void function' | 'value';
+}
+
+export interface DriverLink {
+  readonly linkedWith: string;
+  readonly host?: HostRecord;
+  readonly standIns?: readonly StandIn[];
+}
+
+export interface DriverFailure extends Partial<DriverLink> {
+  readonly notReported: string;
+  readonly log?: string;
+}
+
+export interface DriverNumbers extends DriverLink {
+  readonly compiler: string | null;
+  readonly browser: string;
+  readonly renderer: string;
+  readonly linkMilliseconds: number;
+  readonly instructionSlots: number | null;
+  readonly notReported?: string;
+}
+
+export type DriverRecord = DriverFailure | DriverNumbers;
 
 export interface DriverRow {
   readonly driver?: DriverRecord;

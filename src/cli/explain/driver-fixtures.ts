@@ -9,27 +9,69 @@ export const NVIDIA =
 export const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const APPLICATION = EDGE.slice(0, EDGE.lastIndexOf('/'));
 
+export interface Logs {
+  readonly vertex?: string;
+  readonly fragment?: string;
+  readonly program?: string;
+}
+
+export interface OneLaunch {
+  readonly outcome?: RunResult['outcome'];
+  readonly answered?: number;
+  readonly lostAt?: number;
+  readonly renderer?: string;
+}
+
 export interface Answers {
   readonly platform?: string;
   readonly noEdge?: boolean;
   readonly renderer?: string;
-  readonly linked?: boolean;
+  readonly logs?: Logs;
+  readonly launch?: (launch: number, programs: readonly Linked[]) => OneLaunch;
   readonly edge?: RunResult['outcome'];
   readonly slots?: RunResult;
   readonly profileUnused?: boolean;
   readonly translated?: string;
-  readonly log?: string;
   readonly version?: string;
+  readonly product?: string;
   readonly remove?: 'throws' | 'leaves';
-  readonly emptyLog?: boolean;
   readonly noTemporary?: boolean;
+}
+
+export interface Linked {
+  readonly vertex: string;
+  readonly fragment: string;
 }
 
 const TRANSLATED =
   'x\n// COMPILER INPUT HLSL BEGIN\nfloat4 main() : SV_TARGET { return 0; }\n// COMPILER INPUT HLSL END\n';
 
-const dom = (result: object): string =>
-  `<html><body>TYPESHADE-RESULT:${btoa(JSON.stringify(result))}:END</body></html>`;
+const base64 = (text: string): string => Buffer.from(text).toString('base64');
+
+const dom = (results: readonly object[]): string =>
+  `<html><body>TYPESHADE-RESULT:${base64(JSON.stringify(results))}:END</body></html>`;
+
+export function programsIn(page: string): readonly Linked[] {
+  const all = JSON.parse(/const PROGRAMS = (\[.*?\]);\n/.exec(page)![1]!) as [string, string][];
+  const text = (b: string): string => Buffer.from(b, 'base64').toString();
+  return all.map(([vertex, fragment]) => ({ vertex: text(vertex), fragment: text(fragment) }));
+}
+
+function answerOf(answers: Answers, lost: boolean, renderer: string | undefined): object {
+  const { vertex = '', fragment = '', program = '' } = answers.logs ?? {};
+  const linked = !lost && vertex + fragment + program === '';
+  return {
+    renderer: renderer ?? answers.renderer ?? NVIDIA,
+    compiled: [vertex === '', fragment === ''],
+    linked,
+    lost,
+    milliseconds: 41800.4,
+    logs: [vertex, fragment, program],
+    translated: linked
+      ? [answers.translated ?? TRANSLATED, answers.translated ?? TRANSLATED]
+      : ['', ''],
+  };
+}
 
 export function standIn(
   argv: readonly string[],
@@ -45,6 +87,7 @@ export function standIn(
   const runs: RunRequest[] = [];
   const pages: string[] = [];
   const seeds: (string | undefined)[] = [];
+  const hlsl: string[] = [];
   let folders = 0;
   const under = (path: string): readonly string[] =>
     [...files.keys()].filter((f) => f.startsWith(`${path}/`));
@@ -67,36 +110,35 @@ export function standIn(
     fileUrl: (path) => `file://${path}`,
     run(request) {
       runs.push(request);
-      if (request.args.includes(VERSION_SCRIPT))
-        return { outcome: 'ok', stdout: answers.version ?? '159.0.4402.78\r\n' };
-      if (request.args.includes(SLOTS_SCRIPT))
+      if (request.args.includes(VERSION_SCRIPT)) {
+        const version = answers.version ?? '159.0.4402.78';
+        const product = base64(answers.product ?? 'Microsoft Edge');
+        return { outcome: 'ok', stdout: `version: ${version}\r\nname: ${product}\r\n` };
+      }
+      if (request.args.includes(SLOTS_SCRIPT)) {
+        hlsl.push(files.get(request.env!['TYPESHADE_HLSL']!)!);
         return (
           answers.slots ?? {
             outcome: 'ok',
             stdout: 'version: 10.0.28000.2270\r\n// Approximately 14900 instruction slots used\r\n',
           }
         );
+      }
       const profile = request.args
         .find((a) => a.startsWith('--user-data-dir='))!
         .slice(16)
         .replace(/\\/g, '/');
       seeds.push(files.get(`${profile}/Local State`));
       if (answers.profileUnused !== true) files.set(`${profile}/Default/Preferences`, '');
-      pages.push(files.get(request.args.at(-1)!.slice('file://'.length))!);
-      return {
-        outcome: answers.edge ?? 'ok',
-        stdout:
-          (answers.edge ?? 'ok') === 'ok'
-            ? dom({
-                renderer: answers.renderer ?? NVIDIA,
-                linked: answers.linked ?? true,
-                emptyLog: answers.emptyLog ?? answers.log === undefined,
-                milliseconds: 41800.4,
-                translated: answers.translated ?? TRANSLATED,
-                log: answers.log,
-              })
-            : '',
-      };
+      const page = files.get(request.args.at(-1)!.slice('file://'.length))!;
+      pages.push(page);
+      const programs = programsIn(page);
+      const said = answers.launch?.(pages.length, programs) ?? {};
+      const outcome = said.outcome ?? answers.edge ?? 'ok';
+      const results = programs
+        .slice(0, said.lostAt === undefined ? said.answered : said.lostAt + 1)
+        .map((_, i) => answerOf(answers, i === said.lostAt, said.renderer));
+      return { outcome, stdout: outcome === 'ok' ? dom(results) : '' };
     },
   };
   const host: CliHost = {
@@ -119,7 +161,7 @@ export function standIn(
     runs,
     pages,
     seeds,
+    hlsl,
     temporary: under('/temp'),
-    written: (name: string) => files.get(name),
   };
 }

@@ -1,121 +1,139 @@
 import type { CliHost } from '../run.js';
-import {
-  compilerDll,
-  edgeArgs,
-  edgeVersion,
-  findEdge,
-  isDirect3D11,
-  LOCAL_STATE,
-  NO_SIGN_IN_PROBE,
-  powershell,
-  profileOf,
-  type EdgeVersion,
-} from './edge.js';
-import { linkPage, readLink, type LinkResult } from './page.js';
-import { asAngleCompiles, readSlots, SLOTS_SCRIPT } from './slots.js';
-import type { RunResult, SystemHost } from './system.js';
-import type { DriverRecord, HostRecord } from '../../compiler/explain/report.js';
+import { resolvePath } from '../paths.js';
+import type { DriverLink, DriverRecord } from '../../compiler/explain/report.js';
+import { openBrowser, type OpenBrowser } from './browser.js';
+import { countSlots, unread, type Count } from './count.js';
+import { findEdge, profileOf } from './edge.js';
+import { linkAll, type Outcome } from './launches.js';
+import type { LinkResult, Shaders } from './page.js';
+import type { SystemHost } from './system.js';
+import { inTemporaryFolder } from './temporary.js';
 
 export const LIMIT_MS = 5 * 60_000;
 
-export interface LinkedPair {
+export interface LinkedRow {
   readonly entry: string;
-  readonly vertex: string;
-  readonly fragment: string;
-  readonly linkedWith: string;
+  readonly stage: keyof Shaders;
+  readonly program: Shaders;
+  readonly link: DriverLink;
   readonly fullScreenReads: readonly string[];
-  readonly host?: HostRecord;
 }
 
 export interface Driver {
-  measure(pair: LinkedPair, at: number, of: number): DriverRecord;
+  measure(rows: readonly LinkedRow[]): ReadonlyMap<LinkedRow, DriverRecord>;
 }
-
-const POLICY_NOTE =
-  'typeshade explain: Edge did not use the profile folder that the command made. ' +
-  'A policy of your company (UserDataDir) may set another one.\n';
-
-const asking = (entry: string, at: number, of: number): string =>
-  `typeshade explain: asking FXC about "${entry}" (${String(at)} of ${String(of)}); ` +
-  'a large shader can take minutes\n';
 
 const SYSTEMS: Readonly<Record<string, string>> = { darwin: 'macOS', linux: 'Linux' };
 
-const NOT_REMOVED = (folder: string): string =>
-  `typeshade explain: could not remove the temporary folder ${folder}. Delete it by hand.\n`;
-
-function noLink(edge: string, ran: RunResult): string {
-  if (ran.outcome === 'limit')
-    return 'the link passed the limit of 5 minutes, and Edge was stopped';
-  if (ran.outcome === 'not-started') return `Edge could not be started from ${edge}`;
-  return 'Edge gave no result. Run the command again, or check that Edge can run with --headless';
+interface Refused {
+  readonly notReported: string;
+  readonly log: string;
 }
 
-function refusedLink(pair: LinkedPair): string {
-  const reads = pair.fullScreenReads;
-  return reads.length === 0
-    ? 'the link was refused on this machine; link it in your page, and the console of that ' +
-        "browser shows the driver's log"
-    : `the link was refused. The entry takes ${reads.join(', ')}, and the full-screen vertex ` +
-        'shader writes only the position. If that is the cause, add a @vertex entry to the file';
+function refusedLink({ stage, fullScreenReads: reads }: LinkedRow, link: LinkResult): Refused {
+  const other = stage === 'vertex' ? 'fragment' : 'vertex';
+  const broken = [stage, other].find((s) => !link.compiled[s as keyof Shaders]);
+  if (broken !== undefined)
+    return {
+      notReported: `the ${broken} shader did not compile in the browser`,
+      log: link.logs[broken as keyof Shaders],
+    };
+  const cause =
+    reads.length === 0
+      ? ''
+      : `. The entry takes ${reads.join(', ')}, and the full-screen vertex shader writes only ` +
+        'the position. If that is the cause, add a @vertex entry to the file';
+  return { notReported: `the link was refused on this machine${cause}`, log: link.logs.program };
 }
 
-function notLinked(pair: LinkedPair, link: LinkResult): string | undefined {
-  if (link.renderer === '')
-    return 'Edge gave no WebGL2 context, so nothing was linked. Check the graphics driver';
-  if (!isDirect3D11(link.renderer))
-    return (
-      `FXC did not run: Edge drew with "${link.renderer}", which is not Direct3D 11. ` +
-      'Run the command in a desktop session of Windows'
-    );
-  if (link.linked) return undefined;
-  return link.emptyLog ? "Edge's graphics process stopped during the link" : refusedLink(pair);
+interface Program {
+  readonly shaders: Shaders;
+  readonly rows: readonly LinkedRow[];
 }
 
-interface Count {
-  readonly compiler: string | null;
-  readonly instructionSlots: number | null;
-  readonly notReported?: string;
+function programsOf(rows: readonly LinkedRow[]): readonly Program[] {
+  const byText = new Map<string, LinkedRow[]>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.program.vertex, row.program.fragment]);
+    byText.set(key, [...(byText.get(key) ?? []), row]);
+  }
+  return [...byText.values()].map((same) => ({ shaders: same[0]!.program, rows: same }));
 }
 
-const unread = (why: string): Count => ({
-  compiler: null,
-  instructionSlots: null,
-  notReported: why,
-});
+const nameOf = ({ rows }: Program): string =>
+  (rows.find((r) => r.stage === 'fragment') ?? rows[0]!).entry;
 
-function countSlots(
+function measureAll(
   host: CliHost,
   system: SystemHost,
-  work: string,
-  dll: string,
-  link: LinkResult,
-): Count {
-  if (link.hlsl === null) return unread('Edge gave no HLSL for the fragment shader');
-  const source = `${work}/fragment.hlsl`;
-  const compile = asAngleCompiles(link.hlsl);
-  host.writeFile(source, compile.source);
-  const profile = profileOf(link.renderer);
-  const env = {
-    TYPESHADE_DLL: dll,
-    TYPESHADE_HLSL: source,
-    TYPESHADE_PROFILE: profile,
-    TYPESHADE_FLAGS: String(compile.flags),
-  };
-  const ran = system.run(powershell(system, SLOTS_SCRIPT, env, LIMIT_MS));
-  if (ran.outcome === 'limit') return unread('the count passed the limit of 5 minutes');
-  if (ran.outcome === 'not-started') return unread('Windows PowerShell could not be started');
-  const read = readSlots(ran.stdout);
-  if ('slots' in read)
-    return {
-      compiler: `d3dcompiler_47.dll ${read.version}, ${profile}`,
-      instructionSlots: read.slots,
+  browser: OpenBrowser,
+  rows: readonly LinkedRow[],
+): ReadonlyMap<LinkedRow, DriverRecord> {
+  const programs = programsOf(rows);
+  const outcomes = linkAll(programs, nameOf, ({ programs: some, how }) => {
+    host.stderr(`typeshade explain: starting ${browser.name} ${how}\n`);
+    return browser.link(some.map((p) => p.shaders));
+  });
+  const jobs = programs.flatMap((program) => {
+    const outcome = outcomes.get(program)!;
+    if ('why' in outcome || !outcome.link.linked) return [];
+    return (['vertex', 'fragment'] as const).flatMap((stage) => {
+      const row = program.rows.find((r) => r.stage === stage);
+      return row === undefined || outcome.link.hlsl[stage] === null
+        ? []
+        : [{ program, stage, entry: row.entry, link: outcome.link }];
+    });
+  });
+  const counts = new Map<Program, Partial<Record<keyof Shaders, Count>>>();
+  jobs.forEach(({ program, stage, entry, link }, i) => {
+    host.stderr(
+      `typeshade explain: counting the instructions of "${entry}" ` +
+        `(${String(i + 1)} of ${String(jobs.length)})\n`,
+    );
+    const request = {
+      dll: browser.dll,
+      hlsl: link.hlsl[stage]!,
+      profile: profileOf(link.renderer, stage),
+      stage,
+      limitMs: LIMIT_MS,
     };
-  if ('refused' in read) return unread('FXC did not compile the HLSL with its first flags');
-  return unread('PowerShell gave no count; Windows may forbid it to load d3dcompiler_47.dll');
+    const count = inTemporaryFolder(host, system, (work) =>
+      countSlots(host, system, work, request),
+    );
+    counts.set(program, {
+      ...counts.get(program),
+      [stage]: typeof count === 'string' ? unread(count) : count,
+    });
+  });
+  const recordOf = (row: LinkedRow, program: Program, outcome: Outcome): DriverRecord => {
+    if ('why' in outcome) return { notReported: outcome.why, ...row.link };
+    const { link } = outcome;
+    if (!link.linked) return { ...refusedLink(row, link), ...row.link };
+    const { compiler, instructionSlots, notReported } =
+      counts.get(program)?.[row.stage] ??
+      unread(`${browser.name} gave no HLSL for the ${row.stage} shader`);
+    return {
+      compiler,
+      browser: browser.shown,
+      renderer: link.renderer,
+      ...row.link,
+      linkMilliseconds: Math.round(link.milliseconds),
+      instructionSlots,
+      ...(notReported === undefined ? {} : { notReported }),
+    };
+  };
+  return new Map(
+    programs.flatMap((program) =>
+      program.rows.map((row) => [row, recordOf(row, program, outcomes.get(program)!)] as const),
+    ),
+  );
 }
 
-export function openDriver(host: CliHost, system: SystemHost | undefined): Driver | string {
+export function openDriver(
+  host: CliHost,
+  system: SystemHost | undefined,
+  given?: string,
+): Driver | string {
   if (system?.platform !== 'win32') {
     const name = system === undefined ? 'not Windows' : SYSTEMS[system.platform];
     return (
@@ -123,70 +141,24 @@ export function openDriver(host: CliHost, system: SystemHost | undefined): Drive
       `${name ?? system!.platform}. Run it on Windows, or leave out --driver.`
     );
   }
-  const edge = findEdge(host, system);
-  if (edge === undefined)
+  const path = given === undefined ? findEdge(host, system) : resolvePath(host.cwd, given);
+  if (path === undefined)
     return (
       '--driver fxc needs Microsoft Edge, and msedge.exe is not under Program Files (x86), ' +
-      'Program Files or LocalAppData. Install Edge, or leave out --driver.'
+      'Program Files or LocalAppData. Install Edge, name another Chromium with --browser, or ' +
+      'leave out --driver.'
     );
-  let found: EdgeVersion | undefined;
-  let noted = false;
-  const ask = (work: string, pair: LinkedPair, at: number, of: number): DriverRecord => {
-    found ??= edgeVersion(host, system, edge);
-    const { running, folder } = found;
-    const profile = `${work}/profile`;
-    const page = `${work}/link.html`;
-    system.makeFolder(profile);
-    host.writeFile(`${profile}/${LOCAL_STATE}`, NO_SIGN_IN_PROBE);
-    host.writeFile(page, linkPage(pair.vertex, pair.fragment));
-    host.stderr(asking(pair.entry, at, of));
-    const ran = system.run({
-      file: edge,
-      args: edgeArgs(profile, system.fileUrl(page)),
-      limitMs: LIMIT_MS,
-    });
-    const unused =
-      ran.outcome !== 'not-started' && host.list(profile).every((name) => name === LOCAL_STATE);
-    if (unused && !noted) host.stderr(POLICY_NOTE);
-    noted ||= unused;
-    const link = ran.outcome === 'limit' ? undefined : readLink(ran.stdout);
-    if (link === undefined) return { notReported: noLink(edge, ran) };
-    const why = notLinked(pair, link);
-    if (why !== undefined) return { notReported: why };
-    const count = countSlots(host, system, work, compilerDll(host, system, edge, folder), link);
-    return {
-      compiler: count.compiler,
-      browser: running === undefined ? null : `Edge ${running}`,
-      renderer: link.renderer,
-      linkedWith: pair.linkedWith,
-      ...(pair.host && { host: pair.host }),
-      linkMilliseconds: Math.round(link.milliseconds),
-      instructionSlots: count.instructionSlots,
-      ...(count.notReported === undefined ? {} : { notReported: count.notReported }),
-    };
-  };
-  const remove = (work: string): void => {
-    let gone = false;
-    try {
-      system.removeFolder(work);
-      gone = host.kind(work) === undefined;
-    } catch {
-      gone = false;
-    }
-    if (!gone) host.stderr(NOT_REMOVED(work));
-  };
+  if (host.kind(path) !== 'file')
+    return (
+      `--browser: no file at ${path}. Name the executable of a Chromium: Chrome, Edge, or the ` +
+      'Chromium of Playwright.'
+    );
+  let browser: OpenBrowser | undefined;
   return {
-    measure(pair, at, of) {
-      let work: string | undefined;
-      try {
-        work = system.newTemporaryFolder();
-        return ask(work, pair, at, of);
-      } catch (e) {
-        const why = e instanceof Error ? e.message : String(e);
-        return { notReported: `the command could not ask FXC: ${why}` };
-      } finally {
-        if (work !== undefined) remove(work);
-      }
+    measure(rows) {
+      if (rows.length === 0) return new Map();
+      browser ??= openBrowser(host, system, { path, given: given !== undefined }, LIMIT_MS);
+      return measureAll(host, system, browser, rows);
     },
   };
 }
