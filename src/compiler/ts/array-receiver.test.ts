@@ -57,34 +57,25 @@ describe('a receiver whose declaration the file does not say keeps the reading b
   const FIELD =
     'class G { v: f32 = 0.0; slice(): G { return this; } fill(x: f32): G { this.v = x; return this; } }\n' +
     'class B { xs = new G(); }\ninterface A { xs: array<u32, 2> }';
-  const refused: readonly (readonly [string, string, string, string, string])[] = [
+  it.each([
     [
       'an untyped field beside a typed field of the same name',
-      FIELD,
       'const b = new B(); const ys = b.xs.slice(); ys.v = 5.0; return b.xs.v;',
-      'ys',
-      'b.xs.slice()',
+      5,
     ],
     [
       'a local set from that field',
-      FIELD,
       'const b = new B(); const q = b.xs; const ys = q.slice(); ys.v = 5.0; return q.v;',
-      'ys',
-      'q.slice()',
+      5,
     ],
     [
       'a method fill of that field',
-      FIELD,
       'const b = new B(); const h = b.xs.fill(3.0); h.v = 4.0; return b.xs.v;',
-      'h',
-      'b.xs.fill(3.0)',
+      4,
     ],
-  ];
-  for (const [what, top, body, name, call] of refused) {
-    it(`refuses a second name through ${what}`, () => {
-      bothRefuse(program(top, body), 'TS8099', secondName(name, call));
-    });
-  }
+  ])('takes a second name through %s', (_what, body, value) => {
+    expect(bothTake(program(FIELD, body)).result.eval('f')).toBe(value);
+  });
 });
 
 describe('a class inside a namespace is read as that class (issue #2482)', () => {
