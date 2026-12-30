@@ -49,7 +49,7 @@ import {
   type Owner,
 } from './class-lines.js';
 import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
-import { bare } from './places.js';
+import { bare, namesATypeParameter } from './places.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
@@ -75,10 +75,11 @@ export function ownerOfType(
   type: SourceType | undefined,
   sourceFile: SourceFile,
 ): Owner | undefined {
-  if (type?.kind === 'named') return ownerNamed(type.name.text, sourceFile);
-  const at = type === undefined ? undefined : presentType(type);
-  return at !== undefined && isTypeReferenceNode(at) && isIdentifier(at.typeName)
-    ? ownerNamed(at.typeName.text, sourceFile)
+  const at = type === undefined || type.kind === 'named' ? undefined : presentType(type);
+  const written = at !== undefined && isTypeReferenceNode(at) ? at.typeName : undefined;
+  const name = type?.kind === 'named' ? type.name : written;
+  return name !== undefined && isIdentifier(name) && !namesATypeParameter(name)
+    ? ownerNamed(name.text, sourceFile)
     : undefined;
 }
 

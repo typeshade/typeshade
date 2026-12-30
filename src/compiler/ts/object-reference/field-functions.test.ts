@@ -21,6 +21,14 @@ it.each([
   [`class W { r = ${REPLACES}; }`, 'const w = new W(); const s = g; w.r(1.); return s.k;'],
   [TYPED, 'const w = new W(); w.r = renew; const s = g; w.r(1.); return s.k;'],
   [`namespace N { export const r = ${REPLACES}; } ${PLAIN}`, 'const s = g; N.r(1.); return s.k;'],
+  [
+    `${PLAIN} class X { r = ${REPLACES}; } function run<W extends X>(m: W, v: f32): f32 { return m.r(v); }`,
+    'const s = g; run(new X(), 1.); return s.k;',
+  ],
+  [
+    `class W { r(v: f32): f32 { return v; } } class X { r(v: f32): f32 { g = new Q(); g.k = 50.; return v; } } function run<W extends X>(m: W, v: f32): f32 { return m.r(v); }`,
+    'const s = g; run(new X(), 1.); return s.k;',
+  ],
 ])('gives what TypeScript gives with %s in %s', (declared, body) => {
   const source = program(declared, body);
   takesAsTypeScript(source, 'f', [1], typescriptValue(source, 'f', [1]));
