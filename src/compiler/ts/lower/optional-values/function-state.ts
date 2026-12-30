@@ -25,17 +25,20 @@ export function takesAFunctionWithItsState(
   node: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
+  written?: ShaderType,
 ): boolean {
   const e = underAssertions(node);
   if (isConditionalExpression(e))
     return (
-      takesAFunctionWithItsState(e.whenTrue, sourceFile, scope) ||
-      takesAFunctionWithItsState(e.whenFalse, sourceFile, scope)
+      takesAFunctionWithItsState(e.whenTrue, sourceFile, scope, written) ||
+      takesAFunctionWithItsState(e.whenFalse, sourceFile, scope, written)
     );
   if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
-    return takesAFunctionWithItsState(e.right, sourceFile, scope);
+    return takesAFunctionWithItsState(e.right, sourceFile, scope, written);
   if (!isIdentifier(e) && !isPropertyAccessExpression(e) && !isElementAccessExpression(e))
     return false;
-  const read = peeking(scope, (unsaid) => scope.lower.expression(e, sourceFile, scope, unsaid));
+  const read = peeking(scope, (unsaid) =>
+    scope.lower.expression(e, sourceFile, scope, unsaid, written),
+  );
   return read !== undefined && functionStateOf(read) !== 0;
 }

@@ -450,6 +450,19 @@ export function f(x: f32): f32 { const p: P = { r: x, n: 2. }; return m(p); }\n`
 });
 
 describe('the emitted text', () => {
+  it('gives no flag to a function variable that is never absent, also in a loop', () => {
+    const source = `"use typeshade";
+type F = (a: f32) => f32;
+function plus(b: f32): F { return (a: f32): f32 => a + b; }
+function twice(a: f32): f32 { return a * 2.; }
+export function f(x: f32): f32 { let p: F = plus(x); let q: F = plus(2.); let r = 0.;
+  for (let i = 0; i < 3; i++) { r += p(x); p = q; q = twice; } return r; }\n`;
+    runsAsTypeScript(source);
+    const { result, editorWarnings } = bothTake(source);
+    expect(result.wgsl).not.toContain('present');
+    expect(editorWarnings).toEqual([]);
+  });
+
   it('reads the place where nothing writes it while the name lives', () => {
     const body = 'const h = new H(); h.r = x; const q = h.r; return rd(q);';
     const { wgsl } = bothTake(`${declared(BF)}export function f(x: f32): f32 { ${body} }\n`).result;

@@ -107,7 +107,8 @@ export function keptAbsentType(
   if (!isIdentifier(decl.name)) return undefined;
   const statement = decl.parent.parent;
   if (!isVariableDeclarationList(decl.parent)) return undefined;
-  const takesAFunction = init !== undefined && takesAFunctionWithItsState(init, sourceFile, scope);
+  const takesAFunction =
+    init !== undefined && takesAFunctionWithItsState(init, sourceFile, scope, written);
   if (!isVariableStatement(statement) && !(takesAFunction && isForStatement(statement)))
     return undefined;
   const isCleared = takesAFunction || (init !== undefined && mayTakeAbsent(init, sourceFile));
@@ -121,6 +122,11 @@ export function keptAbsentType(
   if (taken.some((e) => takesFromPlainPlace(e, sourceFile, scope))) return undefined;
   const type = written ?? typeTaken(taken, isCleared ? undefined : init, sourceFile, scope);
   if (type === undefined || optionalInner(type) !== undefined || unionAbsence(type) !== 0)
+    return undefined;
+  if (
+    isFunctionValue(type) &&
+    !taken.some((e) => takesAFunctionWithItsState(e, sourceFile, scope, written))
+  )
     return undefined;
   return isObjectType(type) || !mayBeOptional(type)
     ? undefined
