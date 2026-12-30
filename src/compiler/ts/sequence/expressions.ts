@@ -1,4 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { mapChildren } from '../../../core/ir/visit.js';
+import { isBuiltUnion } from './union-slots.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { argumentsOf, type Child } from './arguments.js';
@@ -63,10 +65,16 @@ function seqGivenBack(
   return runOn(seqPlace(place, out, fn, after), (call) => void seqExpr(call, out, false, fn));
 }
 
+const eachPlaceIn = (e: Expr, take: (place: Expr) => Expr): Expr =>
+  isPlace(e) || e.op === 'select' ? take(e) : mapChildren(e, (c) => eachPlaceIn(c, take));
+
 export function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
   if (p.op === 'construct') {
-    const [object, ...rest] = p.args;
-    return object ? { ...p, args: [seqPlace(object, out, fn, after), ...rest] } : p;
+    const hasSlots: boolean = isBuiltUnion(p);
+    const args = hasSlots
+      ? p.args.map((arg) => eachPlaceIn(arg, (place) => seqPlace(place, out, fn, after)))
+      : p.args.map((arg, i) => (i === 0 ? seqPlace(arg, out, fn, after) : arg));
+    return same(args, p.args) ? p : { ...p, args };
   }
   if (p.op === 'select') {
     const asked = seqExpr(p.cond, out, false, fn);
