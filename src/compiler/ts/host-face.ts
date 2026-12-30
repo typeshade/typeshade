@@ -54,6 +54,7 @@ import { hostTypeOf } from './host-types.js';
 import { viewText, type Naming, type ViewTypes } from './host-view.js';
 import { structNames } from './host-view/struct-names.js';
 import { classFace } from './host-face/class-face.js';
+import { authoredParamName } from './lower/authored-param-name.js';
 import { constantNameOf } from './joined-names/constants.js';
 import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
@@ -329,14 +330,14 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
       const t = hostTypeOf(p.type, c.structs);
       if ('none' in t) return never(name, `parameter "${shownParamName(p)}": ${t.none}`);
       if (t.k === 'void') return never(name, `parameter "${shownParamName(p)}" is void`);
-      params.push({ name: p.name, type: t });
+      params.push({ name: authoredParamName(p), type: t });
     }
     const result = hostTypeOf(f.ret, c.structs);
     if ('none' in result) return never(name, `its result: ${result.none}`);
     const problem = c.reachProblem(f.name);
     if (problem !== undefined) return never(name, problem);
     const written = f.params.find((p) => p.mode === 'inout');
-    if (written !== undefined) return never(name, REASON.reference(written.name));
+    if (written !== undefined) return never(name, REASON.reference(authoredParamName(written)));
     return withFill({ kind: 'function', name, fn: f.name, params, result }, f);
   }
 

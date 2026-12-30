@@ -168,6 +168,8 @@ export type FnReads = ReadonlyMap<string, ReadonlySet<string>>;
 
 const readMemo = new WeakMap<ModuleDecl, FnReads>();
 
+export const knownReads = (m: ModuleDecl): FnReads | undefined => readMemo.get(m);
+
 export function fnReads(m: ModuleDecl): FnReads {
   const hit = readMemo.get(m);
   if (hit !== undefined) return hit;
