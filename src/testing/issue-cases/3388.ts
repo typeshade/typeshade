@@ -11,7 +11,6 @@ function mm(k: f32): f32 | undefined { return k > 0. ? k : undefined; }
 export function t(x: f32): f32 { const o = mm(-1.); return pick(x).m(o); }`,
       call: { fn: 't', args: [3] },
       want: 5,
-      now: { value: [1] },
     },
     writtenUndefined: {
       source: `"use typeshade";
@@ -22,7 +21,6 @@ function mm(k: f32): f32 | undefined { return k > 0. ? k : undefined; }
 export function t(x: f32): f32 { const o = mm(-1.); return pick(x).m(undefined); }`,
       call: { fn: 't', args: [3] },
       want: 5,
-      now: { value: [1] },
     },
     argumentLeftOut: {
       source: `"use typeshade";
@@ -33,7 +31,6 @@ function mm(k: f32): f32 | undefined { return k > 0. ? k : undefined; }
 export function t(x: f32): f32 { const o = mm(-1.); return pick(x).m(); }`,
       call: { fn: 't', args: [3] },
       want: 5,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

@@ -15,7 +15,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCli, USAGE, type CliHost } from './run.js';
+import { runCli, type CliHost } from './run.js';
+import { USAGE } from './usage.js';
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 

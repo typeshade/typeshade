@@ -1,11 +1,10 @@
 import { namesFrom } from '../../compiler/explain/names.js';
 import { fileRecord, NOT_LISTED, type FileRecord } from '../../compiler/explain/report.js';
 import { explainText } from '../../compiler/explain/text.js';
-import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
 import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
 import {
-  checkDocumentsIn,
+  checkAndCompile,
   type CheckDiagnostic,
   type CheckReport,
 } from '../../language-service/check.js';
@@ -16,6 +15,8 @@ import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
 import { driverPlan, type PlannedRow } from './driver-rows.js';
 import type { Driver } from './driver.js';
+import { comparisonText } from './comparison-text.js';
+import type { EarlierReport } from './earlier-report.js';
 import { explainJson } from './json.js';
 
 const FUNCTIONS_SHOWN = 12;
@@ -32,11 +33,17 @@ function printDiagnostics(host: CliHost, report: CheckReport): void {
   host.stdout(formatCheckReport(report, 'text', texts));
 }
 
+export interface ExplainRequest {
+  readonly format: ExplainFormat;
+  readonly typeshade: string;
+  readonly driver?: Driver | undefined;
+  readonly earlier?: EarlierReport | undefined;
+}
+
 export function explain(
   files: readonly string[],
   host: CliHost,
-  format: ExplainFormat,
-  driver?: Driver,
+  { format, typeshade, driver, earlier }: ExplainRequest,
 ): number {
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
@@ -56,14 +63,16 @@ export function explain(
       host.stderr(`typeshade: cannot read ${shown(path)}.\n`);
       return 2;
     }
-    const checked = checkDocumentsIn(service, [{ path: shown(path), uri: path, text }], {
-      readDocument,
-    });
+    const { report: checked, compiled } = checkAndCompile(
+      service,
+      { path: shown(path), uri: path, text },
+      { readDocument },
+    );
     for (const file of checked.files) read.add(file);
     for (const d of checked.diagnostics)
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (checked.errors > 0) continue;
-    const { module } = compile(text, { fileName: path, readDocument });
+    const { module } = compiled;
     const cost = explainModule(module, renderPart);
     const plan = driver && driverPlan(module, cost.entries, nameOf);
     costs.push({ file: shown(path), cost, plan });
@@ -78,10 +87,12 @@ export function explain(
     }),
   );
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
-  if (format === 'json') host.stdout(explainJson({ files: records, diagnostics }));
+  if (format === 'json') host.stdout(explainJson({ typeshade, files: records, diagnostics }));
   else {
-    for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
-    if (records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
+    if (earlier !== undefined)
+      host.stdout(comparisonText(earlier, records, files.map(shown), typeshade));
+    else for (const record of records) host.stdout(explainText(record, FUNCTIONS_SHOWN));
+    if (earlier === undefined && records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
     if (diagnostics.length > 0)
       printDiagnostics(host, {
         files: [...read],

@@ -141,17 +141,14 @@ function h(c: C): f32 { return c.k(new R2()).s; }`,
   });
 
   it('a default of the same text that names another constant is another default', () => {
-    bothRefuse(
-      program(
-        `const K: f32 = 2.;
+    const source = program(
+      `const K: f32 = 2.;
 class C { v: f32 = 1.; k(x: f32 = K): f32 { return x; } }
 namespace M { const K: f32 = 3.; export class D extends C { d: f32 = 6.; k(x: f32 = K): f32 { return x; } } }
 function g(c: C): f32 { return c.k(); }`,
-        'g(new M.D()) + g(new C()) * 100.',
-      ),
-      'TS8099',
-      '"C.k" runs "M.D.k" for a "M.D", which gives an argument another default, unlike the one it is called as. This is not supported yet: write both alike, or call it on a value typed "M.D" (Rule 8.9).',
+      'g(new M.D()) + g(new C()) * 100.',
     );
+    expect(valuesAt(source)).toEqual([203, 203, 203]);
   });
 
   it('an abstract class with one class below it', () => {
@@ -176,14 +173,6 @@ function f(s: S): f32 { return s.twice() + s.area() * 10.; }`,
       'c.k(2.)',
       'changes its object',
       2,
-    ],
-    [
-      'gives an omitted argument another default',
-      'k(x: f32 = 2.): f32 { return x + this.v; }',
-      'k(x: f32 = 3.): f32 { return x + this.d; }',
-      'c.k()',
-      'gives an argument another default',
-      9,
     ],
   ])('an override that %s is refused only where one can run', (_, inC, inD, call, what, alone) => {
     const use = `function g(c: C): f32 { return ${call}; }\nfunction f(c: C): f32 { return c.q(); }`;
@@ -230,16 +219,16 @@ describe('a method of a base that is handed to a call (Rule 8.18)', () => {
     expect(valuesAt(source)).toEqual([703, 703, 703]);
   });
 
-  it('is refused when an override gives an omitted argument another default', () => {
-    const source = pair(
-      'm(x: f32, y: f32 = 1.): f32 { return x + y; }',
-      'm(x: f32, y: f32 = 5.): f32 { return x + y; }',
+  it('fills an argument that the call leaves out with the default of that method', () => {
+    const source = program(
+      pair(
+        'm(x: f32, y: f32 = 1.): f32 { return x + y; }',
+        'm(x: f32, y: f32 = 5.): f32 { return x + y; }',
+      ),
+      'q(new C()) * 100. + q(new B())',
     );
-    bothRefuse(
-      program(source, 'q(new C())'),
-      'TS8099',
-      '"B.m" runs "C.m" for a "C", which gives an argument another default, unlike the one it is called as. This is not supported yet: write both alike, or call it on a value typed "C" (Rule 8.9).',
-    );
+    expect(typeScriptValue(source)).toBe(703);
+    expect(valuesAt(source)).toEqual([703, 703, 703]);
   });
 
   it('is refused when an override is compiled once for each type', () => {

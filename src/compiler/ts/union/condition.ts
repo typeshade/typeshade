@@ -12,21 +12,14 @@ import {
   isTypeOfExpression,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
+import type { Changes } from './changes.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
+import { heldByKeys, isTestable, type Held, type Reading } from './held.js';
 import { optionalTestOperand } from '../optional/syntax.js';
 
 export interface Facts {
   readonly t: number;
   readonly f: number;
-}
-
-export interface Reading {
-  readonly members: readonly ShaderType[];
-  readonly count: number;
-  readonly undefinedTag: number | undefined;
-  readonly nullTag: number | undefined;
-  readonly extendsStruct: (derived: string, base: string) => boolean;
-  readonly keysOfField: (struct: string, field: string) => readonly string[] | undefined;
 }
 
 export const skip = (e: Expression): Expression =>
@@ -61,63 +54,67 @@ export function typeofWord(
   return { operand: test.expression, word: lit.text };
 }
 
-export function conditionFacts(cond: Expression, key: string, reading: Reading): Facts | undefined {
+export function conditionFacts(
+  cond: Expression,
+  key: string,
+  reading: Reading,
+  changes: Changes,
+): Facts | undefined {
   const all = fullMask(reading.count);
   const x = skip(cond);
   if (isPrefixUnaryExpression(x) && x.operator === SyntaxKind.ExclamationToken) {
-    const inner = conditionFacts(x.operand, key, reading);
+    const inner = conditionFacts(x.operand, key, reading, changes);
     return inner === undefined ? undefined : { t: inner.f, f: inner.t };
   }
   if (!isBinaryExpression(x)) return undefined;
   const op = x.operatorToken.kind;
   if (op === SyntaxKind.AmpersandAmpersandToken || op === SyntaxKind.BarBarToken) {
-    const a = conditionFacts(x.left, key, reading) ?? { t: all, f: all };
-    const b = conditionFacts(x.right, key, reading) ?? { t: all, f: all };
+    const unknown = { t: all, f: all };
+    const a = conditionFacts(x.left, key, reading, changes) ?? unknown;
+    const b = conditionFacts(x.right, key, reading, changes) ?? unknown;
+    const afterBoth = changes([x.right]) ? unknown : a;
     return op === SyntaxKind.AmpersandAmpersandToken
-      ? { t: a.t & b.t, f: a.f | b.f }
-      : { t: a.t | b.t, f: a.f & b.f };
+      ? { t: afterBoth.t & b.t, f: a.f | b.f }
+      : { t: a.t | b.t, f: afterBoth.f & b.f };
   }
-  const held = heldMask(x, key, reading);
-  if (held === undefined) return undefined;
-  const negated = UNEQUAL.has(op);
-  if (!negated && !EQUAL.has(op) && op !== SyntaxKind.InstanceOfKeyword) return undefined;
-  return negated ? { t: all & ~held, f: held } : { t: held, f: all & ~held };
+  const test = tagTest(x, reading);
+  if (test === undefined || pathKey(test.operand) !== key) return undefined;
+  const { held } = test;
+  const equal = { t: held.may, f: all & ~held.sure };
+  return UNEQUAL.has(op) ? { t: equal.f, f: equal.t } : equal;
 }
 
-export function heldMask(e: BinaryExpression, key: string, reading: Reading): number | undefined {
+const certain = (mask: number): Held => ({ may: mask, sure: mask });
+
+export interface TagTest {
+  readonly operand: Expression;
+  readonly held: Held;
+}
+
+export function tagTest(e: BinaryExpression, reading: Reading): TagTest | undefined {
   if (e.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
     const cls = skip(e.right);
-    if (pathKey(e.left) !== key || !isIdentifier(cls)) return undefined;
-    return maskWhere(
-      reading.members,
-      (m) =>
-        m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text)),
-    );
+    if (!isIdentifier(cls)) return undefined;
+    const isOfClass = (m: ShaderType): boolean =>
+      m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text));
+    return { operand: e.left, held: certain(maskWhere(reading.members, isOfClass)) };
   }
   if (!isEquality(e.operatorToken.kind)) return undefined;
   const field = discriminantTest(e);
-  if (field !== undefined) {
-    if (pathKey(field.base) !== key) return undefined;
-    return discriminantMask(field.name, field.value, reading);
-  }
+  if (field !== undefined)
+    return isTestable(field.name, [field.value], reading)
+      ? { operand: field.base, held: heldByKeys(field.name, [field.value], reading) }
+      : undefined;
   const absent = absentTest(e);
   if (absent !== undefined) {
-    if (pathKey(absent.operand) !== key) return undefined;
-    return (
+    const tags =
       (absent.undefined ? bitOf(reading.undefinedTag) : 0) |
-      (absent.null ? bitOf(reading.nullTag) : 0)
-    );
+      (absent.null ? bitOf(reading.nullTag) : 0);
+    return { operand: absent.operand, held: certain(tags) };
   }
   const test = typeofWord(e);
-  if (test === undefined || pathKey(test.operand) !== key) return undefined;
-  return typeofHeld(test.word, reading);
+  return test && { operand: test.operand, held: certain(typeofHeld(test.word, reading)) };
 }
-
-const discriminantMask = (field: string, value: string, reading: Reading): number =>
-  maskWhere(
-    reading.members,
-    (m) => m.kind === 'struct' && reading.keysOfField(m.name, field)?.includes(value) === true,
-  );
 
 const typeofHeld = (word: string, reading: Reading): number =>
   typeofMask(reading.members, word) |
@@ -136,10 +133,15 @@ export function switchScrutinee(e: Expression): SwitchScrutinee | undefined {
   return undefined;
 }
 
-export const labelMask = (scrutinee: SwitchScrutinee, label: string, reading: Reading): number =>
-  scrutinee.kind === 'typeof'
-    ? typeofHeld(label, reading)
-    : discriminantMask(scrutinee.name, label, reading);
+export function labelsHeld(
+  scrutinee: SwitchScrutinee,
+  labels: readonly string[],
+  reading: Reading,
+): Held {
+  return scrutinee.kind === 'typeof'
+    ? certain(labels.reduce((mask, label) => mask | typeofHeld(label, reading), 0))
+    : heldByKeys(scrutinee.name, labels, reading);
+}
 
 const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
 
