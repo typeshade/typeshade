@@ -319,7 +319,8 @@ export function lowerSourceFunctions(
     [callees, fns.generics, refused, localTemplates],
     [structs.map((st) => st.decl), consts, bindings, overrides, vars],
   );
-  const names = { refused, isTaken };
+  const { builtName, copiedName, liftedName, localName } = freeNames(sourceFile, isTaken);
+  const names = { refused, localName };
   const seeLocals = (
     decls: readonly LocalFunctionDecl[],
     ownerName: string,
@@ -576,11 +577,8 @@ export function lowerSourceFunctions(
     const hasLocals =
       body !== undefined && isBlock(body) && declarationsIn(body).some(declaresFunction);
     const taken = (n: string): boolean =>
-      callees.has(n) ||
-      refused.has(n) ||
-      (hasLocals && [...callees.keys(), ...refused].some((c) => c.startsWith(`${n}_`)));
-    let name = base;
-    for (let n = 1; taken(name); n++) name = `${base}_${String(n)}`;
+      hasLocals && [...callees.keys(), ...refused].some((c) => c.startsWith(`${n}_`));
+    const name = builtName(copyKey('result', o.stub.name, typeKey(t)), base, taken);
     const copy: FuncDecl = {
       ...o.stub,
       name,
@@ -838,7 +836,6 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const { builtName, copiedName, liftedName } = freeNames(sourceFile, isTaken);
   const built = new Map<string, FuncDecl>();
   fns.build = (key, base, shown, captures, build): FuncDecl => {
     const had = built.get(key);
@@ -940,7 +937,7 @@ export function lowerSourceFunctions(
         const copy = { name, written: generic.node, shown: name };
         if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
         const parts = [instanceName(name, types), ...handedNames];
-        const emitted = copyName(name, parts, [callees, refused], isTaken);
+        const emitted = copyName(name, parts, [callees, refused], () => copiedName(key, parts));
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
         const signatureSaid = diags.slice(signatureFrom);

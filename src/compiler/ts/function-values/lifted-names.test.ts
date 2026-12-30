@@ -54,4 +54,36 @@ describe('a lifted function keeps its name from one pass to the next (#3535)', (
     it(`gives the value of TypeScript for ${label} in the argument of a held function`, () => {
       agreesWithTypeScript(`const g: T1 = sq; ${body}`, DECLARED);
     });
+
+  const JOINED: readonly (readonly [string, string, string])[] = [
+    [
+      'a generic instance',
+      'return start();',
+      `function scale<T>(x: T, by: T0): f32 { return ua({ f: () => by() * 2. }); }
+function run(two: T0): f32 { return ua({ f: two }); }
+function two(): f32 { return 2.; }
+function scale_f32(): f32 { const g: T1 = sq; return g(scale(1., two)) + run(() => 3.); }
+function start(): f32 { return scale_f32(); }`,
+    ],
+    [
+      'an instance of another generic function',
+      'const g: T2 = add; const r = g(pick(1., 2.), 1.); return r + ub({ f: pick_f32 });',
+      `type T2 = (a: f32, b: f32) => f32;
+function add(a: f32, b: f32): f32 { return a + b; }
+function pick<A, Q>(a: A, b: Q): f32 { return ub({ f: (z) => z + 1. }); }
+function pick_f32<Q>(b: Q): f32 { return 5.; }`,
+    ],
+    [
+      'a local function of an instance',
+      'return start();',
+      `function wrap<T>(x: T): f32 { const h_v = (a: f32): f32 => a * ua({ f: () => 2. }); return h_v(3.); }
+function run(v: T0): f32 { return ua({ f: v }); }
+function wrap_f32_h(): f32 { const g: T1 = sq; return g(wrap(1.)) + run(() => 3.); }
+function start(): f32 { return wrap_f32_h(); }`,
+    ],
+  ];
+  for (const [label, body, top] of JOINED)
+    it(`gives the value of TypeScript when ${label} joins to the same name`, () => {
+      agreesWithTypeScript(body, `${DECLARED}${top}\n`);
+    });
 });
