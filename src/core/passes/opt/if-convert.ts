@@ -99,7 +99,7 @@ function convertIf(
   const prelude: Stmt[] = [];
   const own = arm!.cond;
   const pick = (cond: Expr): Map<string, Expr> | undefined =>
-    selectValues(cond, thenValues, elseValues, types, (n) => locals.get(n)!.hasInit);
+    selectValues(cond, thenValues, elseValues, types, (n) => locals.get(n)!.hasInit, s.span);
   let values = pick(own);
   if (values === undefined) return undefined;
   const inlined = isImmutableLeaf(own) || (values.size === 1 && isCheapAndPure(own));

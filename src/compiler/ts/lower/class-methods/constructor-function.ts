@@ -1,17 +1,11 @@
-import type { Identifier, SourceFile } from 'typescript/ast';
-import {
-  findAncestor,
-  isClassLikeDeclaration,
-  isIdentifier,
-  isParameterPropertyDeclaration,
-} from 'typescript/ast/is';
+import type { SourceFile } from 'typescript/ast';
+import { findAncestor, isClassLikeDeclaration } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { structT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { bodiesOf, levelOfBody } from '../../class-names/class-bodies.js';
 import { pushTypeArguments } from '../../generics.js';
-import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf } from '../../span.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import { parseParams } from '../function-signature/parameters.js';
@@ -78,18 +72,10 @@ export function constructorFunction(
   }
   const stub: FuncDecl = { name: fnName, params, ret: selfT, body: [] };
   if (ctor && ctorFnAt.size === 0) recordParamDefaults(stub, ctor.parameters);
-  const propNames = new Set(
-    (ctor?.parameters ?? [])
-      .filter((p) => isParameterPropertyDeclaration(p, ctor!) && isIdentifier(p.name))
-      .map((p) => (p.name as Identifier).text),
-  );
-  const paramProps = params
-    .filter(
-      (p) =>
-        propNames.has(p.name) &&
-        struct.decl.fields.some((f) => f.name === p.name && typeKey(f.type) === typeKey(p.type)),
-    )
-    .map((p) => ({ name: p.name, type: p.type }));
+  const paramProps = (found?.owner.members?.paramProps ?? []).map((p): FieldInit => ({
+    ...p,
+    owner: found!.owner.decl.name,
+  }));
   const at = ctor ?? struct.members?.node;
   if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
   const superCtor = found
@@ -100,8 +86,7 @@ export function constructorFunction(
     : undefined;
   const chain = [struct, ...ancestorsOf(name, byName)];
   const ownerAt = levelOfBody(chain, found?.owner.classNode);
-  const afterSuperRuns =
-    superCtor !== undefined && ctor?.body !== undefined && callsSuper(ctor.body);
+  const afterSuperRuns = ctor?.body !== undefined && callsSuper(ctor.body);
   const ownerBodies = found === undefined ? [] : bodiesOf(found.owner);
   const ctorBody = ownerBodies.findIndex((body) => body === ctor?.parent);
   const first: FieldInit[] = [];
@@ -113,7 +98,7 @@ export function constructorFunction(
     const depth = ownerAt < 0 ? -1 : chain.findIndex((cls) => cls.decl.name === f.owner);
     if (depth < 0) first.push(f);
     else if (depth > ownerAt) {
-      if (superCtor === undefined) first.push(f);
+      if (superCtor === undefined) (afterSuperRuns ? mixed : first).push(f);
     } else if (depth < ownerAt || ownerBodies.indexOf(body!) < ctorBody) below.push(f);
     else if (ownerBodies.indexOf(body!) === ctorBody) atOwner.push(f);
     else (afterSuperRuns ? mixed : first).push(f);

@@ -10,6 +10,7 @@ interface ParsedArgs {
   readonly allowEmpty: boolean;
   readonly project?: string | undefined;
   readonly driver?: DriverName | undefined;
+  readonly browser?: string | undefined;
   readonly against?: string | undefined;
   readonly inputs?: string | undefined;
   readonly host?: string | undefined;
@@ -29,6 +30,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let project: string | undefined;
   let agents: boolean | undefined;
   let driver: DriverName | undefined;
+  let browser: string | undefined;
   let against: string | undefined;
   let inputs: string | undefined;
   let hostFile: string | undefined;
@@ -142,6 +144,20 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
           version,
           error: `--driver takes ${DRIVERS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
         };
+    } else if (arg === '--browser' || arg.startsWith('--browser=')) {
+      browser = arg === '--browser' ? argv[++i] : arg.slice('--browser='.length);
+      if (!browser)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: '--browser needs the path of a Chromium, such as chrome.exe.',
+        };
     } else if (arg.startsWith('-')) {
       return {
         paths,
@@ -167,6 +183,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     project,
     agents,
     driver,
+    browser,
     against,
     inputs,
     host: hostFile,

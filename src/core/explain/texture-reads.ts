@@ -5,7 +5,14 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js
 import { fnWrites, type FnWrites } from '../passes/effects.js';
 import { intConsts, type IntConsts } from '../passes/opt/unroll.js';
 import { exactly, notKnown, type Count, type Place } from './count.js';
-import { Flows, isQuiet, NOTHING, ONE, type Bounds, type Flow } from './flow.js';
+import {
+  isQuiet,
+  NOTHING,
+  ONE,
+  ReadFlows,
+  type Bounds,
+  type ReadFlow as Flow,
+} from './read-flow.js';
 import type { MarkedProgram } from './origins.js';
 import { turnsOf, type ForStmt } from './turns.js';
 
@@ -40,7 +47,7 @@ const heldBy = <T>(node: T, map: (node: T, f: (e: Expr) => Expr) => T): readonly
 };
 
 class ReadsIn {
-  private readonly flows: Flows;
+  private readonly flows: ReadFlows;
   private readonly functions: ReadonlyMap<string, FuncDecl>;
   private readonly known = new Map<string, Flow>();
   private readonly writes: FnWrites;
@@ -53,7 +60,7 @@ class ReadsIn {
     private readonly turnsInSource: (loop: string) => Count | undefined,
     private readonly at: Place,
   ) {
-    this.flows = new Flows(at);
+    this.flows = new ReadFlows(at);
     this.functions = new Map(module.funcs.map((f) => [f.name, f]));
     this.writes = fnWrites(module);
     this.consts = intConsts(module);

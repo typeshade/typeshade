@@ -246,10 +246,22 @@ export const objectsGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, 
 
 export const hiddenPlacesGivenBy = (e: Expr, fn: Fn): readonly Expr[] => placesOf(e, fn, true);
 
-export interface OnePlace {
-  readonly place: Expr;
-  readonly runOn: (object: Expr, run: (call: Expr) => void) => Expr;
-}
+export type OnePlace =
+  | { readonly is: 'the place'; readonly place: Expr }
+  | { readonly is: 'a part'; readonly part: GivenStep; readonly of: OnePlace }
+  | {
+      readonly is: 'the object of a union';
+      readonly union: Extract<Expr, { op: 'construct' }>;
+      readonly slot: Expr;
+      readonly of: OnePlace;
+    }
+  | {
+      readonly is: 'given by a call';
+      readonly call: Call;
+      readonly argument: number | undefined;
+      readonly path: GivenPath;
+      readonly of: OnePlace;
+    };
 
 type IsKnown = (step: GivenStep) => boolean;
 
@@ -261,26 +273,18 @@ function onePlaceInSlots(
   const [slot, ...others] = objectSlotsOf(union).filter((s) => !isConstant(s));
   if (slot === undefined || others.length > 0) return undefined;
   if (!union.args.every((arg) => arg === slot || isConstant(arg))) return undefined;
-  const inner = onePlaceGivenBy(slot, fn, isKnown);
-  return (
-    inner && {
-      place: inner.place,
-      runOn: (object, run) => {
-        const held = inner.runOn(object, run);
-        return { ...union, args: union.args.map((arg) => (arg === slot ? held : arg)) };
-      },
-    }
-  );
+  const of = onePlaceGivenBy(slot, fn, isKnown);
+  return of && { is: 'the object of a union', union, slot, of };
 }
 
 export function onePlaceGivenBy(e: Expr, fn: Fn, isKnown: IsKnown): OnePlace | undefined {
   if (isCopy(e)) return undefined;
   if (isPlace(e))
-    return valuesOfTemp(e, fn) === undefined ? { place: e, runOn: (object) => object } : undefined;
+    return valuesOfTemp(e, fn) === undefined ? { is: 'the place', place: e } : undefined;
   if (isBuiltUnion(e)) return onePlaceInSlots(e, fn, isKnown);
   if (e.op === 'member' || (e.op === 'index' && isKnown(e))) {
-    const base = onePlaceGivenBy(e.base, fn, isKnown);
-    return base && { ...base, runOn: (object, run) => ({ ...e, base: base.runOn(object, run) }) };
+    const of = onePlaceGivenBy(e.base, fn, isKnown);
+    return of && { is: 'a part', part: e, of };
   }
   if (e.op !== 'call') return undefined;
   const given = [...givenBy(e, fn).values()];
@@ -288,15 +292,7 @@ export function onePlaceGivenBy(e: Expr, fn: Fn, isKnown: IsKnown): OnePlace | u
   if (only === undefined || only.isBuiltInto || given.length > 1) return undefined;
   const path = pathThrough(only, [], e, fn.byName);
   if (!path.every(isKnown)) return undefined;
-  const inner = onePlaceGivenBy(argumentOf(e, only), fn, isKnown);
-  return (
-    inner && {
-      place: inner.place,
-      runOn: (object, run) => {
-        const at = inner.runOn(object, run);
-        run({ ...e, args: e.args.map((a, i) => (i === only.root ? at : a)) });
-        return partIn(at, path);
-      },
-    }
-  );
+  const of = onePlaceGivenBy(argumentOf(e, only), fn, isKnown);
+  const argument = typeof only.root === 'number' ? only.root : undefined;
+  return of && { is: 'given by a call', call: e, argument, path, of };
 }

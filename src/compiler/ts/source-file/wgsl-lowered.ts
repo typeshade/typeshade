@@ -4,6 +4,8 @@ import { glslEs300Backend } from '../../../core/backends/glsl/backend.js';
 import { errorRecord } from '../../../core/passes/error-record.js';
 import { errorRecordGlsl } from '../../../core/passes/error-record/glsl.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
+import type { SourceFile } from 'typescript/ast';
+import { backendDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { emittedStructDecls } from '../structs.js';
 import { externPartOf } from '../host-functions/registry.js';
@@ -26,7 +28,7 @@ const kept = new WeakMap<
   { readonly parts: Parts; readonly lowered: ModuleDecl }
 >();
 
-export function emitWgslKept(parts: Parts): string {
+function emitWgslKept(parts: Parts): string {
   const emitted = emitModuleLowered(
     {
       consts: [...parts.consts],
@@ -42,6 +44,20 @@ export function emitWgslKept(parts: Parts): string {
   );
   kept.set(parts.funcs, { parts, lowered: emitted.lowered });
   return emitted.code;
+}
+
+export function wgslOf(
+  sourceFile: SourceFile,
+  parts: Parts,
+  diagnostics: TsCompilerDiagnostic[],
+): string | undefined {
+  if (parts.funcs.length === 0 || diagnostics.some((d) => d.category === 'error')) return undefined;
+  try {
+    return emitWgslKept(parts);
+  } catch (e) {
+    diagnostics.push(backendDiagnostic(sourceFile, e));
+    return undefined;
+  }
 }
 
 export function wgslLoweredOf(r: CompileTsSourceResult): ModuleDecl | undefined {

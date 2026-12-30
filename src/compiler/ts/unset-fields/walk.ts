@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { SELF } from '../receiver-name.js';
 import { superCopyOf } from '../lower/class-methods/construction-marks.js';
 import {
   ELEMENT,
@@ -79,7 +80,7 @@ export class UnsetWalk {
     const state = State.entering(params, caller, this.touchedBy(f).names);
     const start = this.rules.startOf(f, object);
     const levels = this.rules.levelsOf(f);
-    const made = f.body[0];
+    const made = f.body.find((s) => s.s === 'var' && s.name === SELF);
     const isPlain =
       start === undefined &&
       state.key === '|' &&
@@ -104,11 +105,9 @@ export class UnsetWalk {
       supers: new Set(),
       built: levels !== undefined && made?.s === 'var' ? made.name : undefined,
     };
-    const body = [...f.body];
-    if (start !== undefined && made?.s === 'var') {
-      body.shift();
-      state.declare(made.name, start);
-    }
+    const isDeclared = start !== undefined && made?.s === 'var';
+    if (isDeclared) state.declare(made.name, start);
+    const body = isDeclared ? f.body.filter((s) => s !== made) : f.body;
     let level = levels?.startLevel ?? 0;
     const stepTo = (next: number): void => {
       if (made?.s !== 'var' || next >= level) return;

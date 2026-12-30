@@ -1,17 +1,12 @@
 import {
   CALLED_BY_A_HOST,
-  DRIVER_NOT_YET,
-  DRIVER_SEVERAL_VERTICES,
-  GLSL_REFUSED,
-  type DriverRecord,
   type EntryRecord,
   type FileRecord,
-  type HostRecord,
-  type NotReported,
   type TargetRecord,
 } from './report.js';
-import { deviceOf } from './device.js';
-import { linesOf, plural, type NamedTable } from './text-cells.js';
+import { linesOf, oneLine, plural, type NamedTable } from './text-cells.js';
+import { driverLines } from './text-driver.js';
+import { branchLines } from './text-branches.js';
 import { entryNumberLines } from './text-entry.js';
 import { functionLines } from './text-functions.js';
 import { loopLines } from './text-loops.js';
@@ -43,7 +38,7 @@ function unknownLines(
   return [...new Set(lines)];
 }
 
-const oneLine = (reason: string): string => reason.replace(/\s*\n\s*/g, ' ');
+const JSON_GIVES_ALL = '--format json gives all';
 
 function targetLine(title: string, t: TargetRecord): readonly string[] {
   if ('refused' in t) return [`  ${title} cannot hold this entry: ${oneLine(t.refused)}`];
@@ -51,55 +46,13 @@ function targetLine(title: string, t: TargetRecord): readonly string[] {
   return [];
 }
 
-const DRIVER_LABEL = 31;
-
-function hostFileLines(host: HostRecord | undefined): readonly string[] {
-  if (host === undefined) return [];
-  return (
-    [
-      ['functions', host.functions],
-      ['values', host.values],
-    ] as const
-  )
-    .filter(([, names]) => names.length > 0)
-    .map(([what, names]) => `    host ${what} from ${host.file}: ${names.join(', ')}`);
-}
-
-function driverRecordLines(record: DriverRecord): readonly string[] {
-  if (!('linkMilliseconds' in record)) {
-    const why = record.notReported;
-    const what = why === DRIVER_SEVERAL_VERTICES ? 'not reported yet' : 'no number';
-    const said = why.startsWith(GLSL_REFUSED) ? GLSL_REFUSED : oneLine(why);
-    return [`  driver compiler: FXC, ${what}: ${said}`];
-  }
-  const number = (label: string, value: string, by: string) =>
-    `    ${label.padEnd(DRIVER_LABEL)}${value}   (${by})`;
-  const seconds = `${(record.linkMilliseconds / 1000).toFixed(1)} s`;
-  const where = `${record.browser ?? 'Edge'}, ${deviceOf(record.renderer)}, Direct3D 11`;
-  return [
-    `  driver compiler: FXC, linked with ${record.linkedWith}`,
-    ...hostFileLines(record.host),
-    number('link time on this machine', seconds, where),
-    record.instructionSlots === null
-      ? `    ${'instruction slots'.padEnd(DRIVER_LABEL)}not read: ${record.notReported!}`
-      : number('instruction slots', String(record.instructionSlots), record.compiler!),
-  ];
-}
-
-function driverLines(entry: EntryRecord, notReported: readonly NotReported[]): readonly string[] {
-  if (entry.driver !== undefined) return driverRecordLines(entry.driver);
-  return notReported
-    .filter((n) => n.what.startsWith(DRIVER_NOT_YET))
-    .filter((n) => n.name === entry.name && n.line === entry.line)
-    .map((n) => `  driver compiler: FXC, not reported yet: ${n.what.slice(DRIVER_NOT_YET.length)}`);
-}
-
 function entryLines(
   entry: EntryRecord,
-  home: string,
-  notReported: readonly NotReported[],
+  file: FileRecord,
   atLeastShown: number,
+  allAreIn: string,
 ): readonly string[] {
+  const home = file.file;
   const where = entry.file === home ? '' : ` of ${entry.file}`;
   const head = `${entry.name}, @${entry.stage}, line ${String(entry.line)}${where}`;
   const notes = TARGETS.flatMap(([title, key]) => targetLine(title, entry[key]));
@@ -107,7 +60,7 @@ function entryLines(
     const t = entry[key];
     return 'loops' in t ? [[title, t]] : [];
   });
-  const driver = driverLines(entry, notReported);
+  const driver = driverLines(entry, file);
   const lines = [
     head,
     '',
@@ -119,6 +72,7 @@ function entryLines(
   return [
     ...lines,
     ...entryNumberLines(entry, tables, home),
+    ...branchLines(entry, home, allAreIn),
     '',
     ...loopLines(tables, home),
     '',
@@ -135,7 +89,7 @@ function unreachedLine(
   if (all.length === 0) return [];
   const shown = all.slice(0, limit).map((f) => `${f.name}, line ${linesOf([f], file)}`);
   const more = all.length - shown.length;
-  const rest = more > 0 ? ` and ${plural(more, 'more function')}; --format json gives all` : '';
+  const rest = more > 0 ? ` and ${plural(more, 'more function')}; ${JSON_GIVES_ALL}` : '';
   return [`no entry reaches these functions: ${shown.join('; ')}${rest}`];
 }
 
@@ -150,7 +104,11 @@ const hasSign = (file: FileRecord): boolean =>
     ].some((o) => o.mathCalls.countedOnce.length + o.arithmetic.countedOnce.length > 0),
   );
 
-export function explainText(file: FileRecord, functionsShown: number): string {
+export function explainText(
+  file: FileRecord,
+  functionsShown: number,
+  allAreIn = JSON_GIVES_ALL,
+): string {
   const kernels = file.notReported.filter((n) => n.what === CALLED_BY_A_HOST);
   const lines = [
     file.file,
@@ -158,7 +116,7 @@ export function explainText(file: FileRecord, functionsShown: number): string {
     ...(file.entries.length === 0
       ? ['no entry: nothing in this file runs without a call from another file or a host', '']
       : []),
-    ...file.entries.flatMap((e) => entryLines(e, file.file, file.notReported, functionsShown)),
+    ...file.entries.flatMap((e) => entryLines(e, file, functionsShown, allAreIn)),
     ...(hasSign(file) ? [SIGN_MEANS, ''] : []),
     ...kernels.map((n) => `not reported yet: ${n.name}, line ${String(n.line)}, ${n.what}`),
     ...unreachedLine(file, functionsShown),

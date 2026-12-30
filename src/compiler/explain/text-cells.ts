@@ -11,7 +11,7 @@ export const left = (title: string): Column => ({ title, align: 'left' });
 export const right = (title: string): Column => ({ title, align: 'right' });
 export const shownCount = (n: number | null): string => (n === null ? 'unknown' : String(n));
 export const plural = (n: number, word: string): string =>
-  `${String(n)} ${word}${n === 1 ? '' : 's'}`;
+  `${String(n)} ${word}${n === 1 ? '' : word.endsWith('ch') ? 'es' : 's'}`;
 
 export const formOf = (l: LoopRow): string =>
   l.form === 'loop' ? plural(l.copies, 'loop') : l.form.replaceAll('-', ' ');
@@ -37,3 +37,5 @@ export function linesOf(places: readonly Place[], home: string): string {
 
 export const largestFirst = <T>(rows: readonly T[], size: (row: T) => number): readonly T[] =>
   [...rows].sort((a, b) => (size(a) === size(b) ? 0 : size(b) > size(a) ? 1 : -1));
+
+export const oneLine = (reason: string): string => reason.replace(/\s*\n\s*/g, ' ');

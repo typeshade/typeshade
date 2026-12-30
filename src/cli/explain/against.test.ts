@@ -535,10 +535,10 @@ export function a(): vec4 { return scale[0][0]; }
     expect(said(undefined)).toBe('typeshade explain: --against: cannot read b.json.\n');
     const none =
       'typeshade explain: --against: b.json is no report. Write one with typeshade explain --format json.\n';
-    for (const text of ['{', '[]', 'null', '{"version":1}', '{"version":1,"files":[]}'])
+    for (const text of ['{', '[]', 'null', '{"version":2}', '{"version":2,"files":[]}'])
       expect(said(text)).toBe(none);
-    expect(said(JSON.stringify({ ...good, version: 2 }))).toBe(
-      'typeshade explain: --against: b.json has version 2 of the report, and this command reads version 1. Write it again with this command.\n',
+    expect(said(JSON.stringify({ ...good, version: 1 }))).toBe(
+      'typeshade explain: --against: b.json has version 1 of the report, and this command reads version 2. Write it again with this command.\n',
     );
     for (const partial of [older, { ...good, files: [{ file: 'x', entries: [{ name: 'fs' }] }] }])
       expect(said(JSON.stringify(partial))).toBe(

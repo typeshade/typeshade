@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { EDGE, standIn } from './driver-fixtures.js';
+import { EDGE, programsIn, standIn } from './driver-fixtures.js';
 
 const SCENE = `"use typeshade";
 @vertex
@@ -30,20 +30,6 @@ declare const t: texture_multisampled_2d<f32>;
 export function good(p: builtin<"position">): vec4 { return vec4(p.x); }
 @fragment
 export function bad(p: builtin<"position">): vec4 { return textureLoad(t, vec2i(p.xy), 0); }
-`;
-
-const TWO_VERTICES = `"use typeshade";
-@vertex
-export function a(): builtin<"position"> { return vec4(0.); }
-@vertex
-export function b(): builtin<"position"> { return vec4(1.); }
-@fragment
-export function fs(): vec4 { return vec4(1.); }
-`;
-
-const VERTEX_ALONE = `"use typeshade";
-@vertex
-export function vs(): builtin<"position"> { return vec4(0.); }
 `;
 
 const COMPUTE = `"use typeshade";
@@ -103,7 +89,18 @@ describe('the report with --driver fxc', () => {
     const ran = run(SCENE);
     expect(ran.status).toBe(0);
     expect(ran.err).toBe(
-      'typeshade explain: asking FXC about "fs" (1 of 1); a large shader can take minutes\n',
+      `typeshade explain: starting Edge once for 1 program
+typeshade explain: counting the instructions of "vs" (1 of 2)
+typeshade explain: counting the instructions of "fs" (2 of 2)
+`,
+    );
+    expect(ran.out).toContain(
+      `vs, @vertex, line 3
+
+  driver compiler: FXC, linked with the fragment entry "fs"
+    instruction slots              620   (d3dcompiler_47.dll 10.0.28000.2270, vs_5_0)
+
+`,
     );
     expect(ran.out).toContain(
       `fs, @fragment, line 7
@@ -114,10 +111,14 @@ describe('the report with --driver fxc', () => {
 `,
     );
     expect(ran.temporary).toEqual([]);
-    const [version, edge, count] = ran.runs;
-    expect(version!.env).toStrictEqual({ TYPESHADE_EDGE: EDGE, PSModulePath: undefined });
+    const [version, edge, vertex, count] = ran.runs;
+    expect(version!.env).toStrictEqual({ TYPESHADE_BROWSER: EDGE, PSModulePath: undefined });
     expect(edge).toMatchObject({ file: EDGE, limitMs: 300_000 });
     expect(count!.limitMs).toBe(300_000);
+    expect(vertex!.env).toMatchObject({
+      TYPESHADE_HLSL: '/temp/2/vertex.hlsl',
+      TYPESHADE_PROFILE: 'vs_5_0',
+    });
     expect(edge!.args).toEqual([
       '--headless',
       '--no-first-run',
@@ -134,16 +135,23 @@ describe('the report with --driver fxc', () => {
     ]);
     expect(count!.env).toEqual({
       TYPESHADE_DLL: EDGE.replace('msedge.exe', '159.0.4402.78/d3dcompiler_47.dll'),
-      TYPESHADE_HLSL: '/temp/1/fragment.hlsl',
+      TYPESHADE_HLSL: '/temp/3/fragment.hlsl',
       TYPESHADE_PROFILE: 'ps_5_0',
       TYPESHADE_FLAGS: '49152',
       PSModulePath: undefined,
     });
   });
 
-  it('holds the same in the JSON, in the record of the fragment entry only', () => {
+  it('holds the same in the JSON, in the record of both entries', () => {
     expect(driverOf(run(SCENE, JSON_ASK).out)).toEqual([
-      undefined,
+      {
+        compiler: 'd3dcompiler_47.dll 10.0.28000.2270, vs_5_0',
+        browser: 'Edge 159.0.4402.78',
+        renderer: expect.stringContaining('RTX 2080') as unknown as string,
+        linkedWith: 'the fragment entry "fs"',
+        linkMilliseconds: 41800,
+        instructionSlots: 620,
+      },
       {
         compiler: 'd3dcompiler_47.dll 10.0.28000.2270, ps_5_0',
         browser: 'Edge 159.0.4402.78',
@@ -152,6 +160,13 @@ describe('the report with --driver fxc', () => {
         linkMilliseconds: 41800,
         instructionSlots: 14900,
       },
+    ]);
+  });
+
+  it('counts the HLSL of each stage, and not one of them twice', () => {
+    expect(run(SCENE).hlsl.map((text) => text.split('\n')[1])).toEqual([
+      '// vertex 0',
+      '// fragment 0',
     ]);
   });
 
@@ -167,13 +182,16 @@ describe('the report with --driver fxc', () => {
   it('links each fragment entry of a file alone, with a full-screen vertex shader', () => {
     const ran = run(ONLY_FRAGMENTS);
     expect(ran.out.match(/linked with a full-screen vertex shader/g)).toHaveLength(2);
-    expect(ran.pages).toHaveLength(2);
-    expect(ran.pages[0]).not.toBe(ran.pages[1]);
+    expect(ran.pages).toHaveLength(1);
+    const [first, second] = programsIn(ran.pages[0]!);
+    expect(first!.vertex).toBe(second!.vertex);
+    expect(first!.fragment).not.toBe(second!.fragment);
   });
 
-  it('tells Edge that the sign-in with a blank password was already tried', () => {
-    const { seeds } = run(ONLY_FRAGMENTS);
-    expect(seeds).toHaveLength(2);
+  it('tells each launch that the sign-in with a blank password was already tried', () => {
+    const launch = (n: number) => (n === 1 ? { outcome: 'limit' as const } : {});
+    const { seeds } = run(ONLY_FRAGMENTS, ASK, { launch });
+    expect(seeds).toHaveLength(3);
     for (const seed of seeds)
       expect(JSON.parse(seed!)).toEqual({
         password_manager: {
@@ -200,23 +218,13 @@ describe('the report with --driver fxc', () => {
     });
   });
 
-  it('says not reported yet for the three cases it does not cover', () => {
-    const several = run(TWO_VERTICES);
-    expect(several.out).toContain(
-      'driver compiler: FXC, not reported yet: a fragment entry in a file with more than one @vertex entry',
-    );
-    const alone = run(VERTEX_ALONE);
-    expect(alone.out).toContain(
-      'driver compiler: FXC, not reported yet: a @vertex entry with no @fragment entry in its file',
-    );
+  it('says not reported yet for a compute entry, and starts nothing', () => {
     const compute = run(COMPUTE);
     expect(compute.out).toContain(
       'driver compiler: FXC, not reported yet: the WebGL2 pass program of a @compute entry',
     );
-    for (const ran of [several, alone, compute]) {
-      expect(ran.status).toBe(0);
-      expect(ran.runs).toEqual([]);
-    }
+    expect(compute.status).toBe(0);
+    expect(compute.runs).toEqual([]);
   });
 
   it('runs nothing for a file with an error, which gives 1', () => {
@@ -242,22 +250,51 @@ describe('a driver that gives no answer is a line of the report', () => {
     expect(out).not.toContain('instruction slots');
   });
 
-  it('prints no text of the log for a refused link', () => {
-    const log = "ERROR: 0:12: '_ts_ret_4' : undeclared identifier";
-    const out = lineOf({ linked: false, log });
-    expect(out).toContain(
-      'FXC, no number: the link was refused on this machine; link it in your page, and the ' +
-        "console of that browser shows the driver's log",
-    );
-    expect(out).not.toContain('_ts_ret_4');
-    expect(run(SCENE, JSON_ASK, { linked: false, log }).out).not.toContain('_ts_ret_4');
-    expect(lineOf({ linked: false, log }, READS)).toContain(
+  it('separates three answers, and prints the log of each', () => {
+    const answers = [
+      ['vertex', 'the vertex shader did not compile in the browser'],
+      ['fragment', 'the fragment shader did not compile in the browser'],
+      ['program', 'the link was refused on this machine'],
+    ] as const;
+    for (const [part, why] of answers) {
+      const logs = { [part]: "ERROR: 0:10: '_ts_ret_4' : \u001b[2Jundeclared\n" };
+      const lines = `  driver compiler: FXC, no number: ${why}
+    log of the driver, with the lines and names of the emitted GLSL:
+      ERROR: 0:10: '_ts_ret_4' : \\u{1b}[2Jundeclared
+
+`;
+      expect(lineOf({ logs }).split(lines)).toHaveLength(3);
+      const json = run(SCENE, JSON_ASK, { logs }).out;
+      expect(driverOf(json)[1]).toEqual({
+        notReported: why,
+        log: "ERROR: 0:10: '_ts_ret_4' : \u001b[2Jundeclared\n",
+        linkedWith: 'the vertex entry "vs"',
+      });
+    }
+  });
+
+  it('holds the whole log in the JSON', () => {
+    const log = `</script>${'x'.repeat(400)}\u202e\n`.repeat(1000);
+    const json = run(SCENE, JSON_ASK, { logs: { program: log } }).out;
+    expect((driverOf(json)[1] as { log: string }).log).toBe(log);
+    expect(json).not.toContain('\u202e');
+  });
+
+  it('gives the log of its own shader when neither compiles', () => {
+    const logs = { vertex: 'V is wrong', fragment: 'F is wrong' };
+    const [vertex, fragment] = driverOf(run(SCENE, JSON_ASK, { logs }).out);
+    expect(vertex).toMatchObject({ log: 'V is wrong' });
+    expect(fragment).toMatchObject({ log: 'F is wrong' });
+  });
+
+  it('names the inputs that a full-screen vertex shader does not write', () => {
+    expect(lineOf({ logs: { program: 'varying uv' } }, READS)).toContain(
       'The entry takes "uv", and the full-screen vertex shader writes only the position. If that',
     );
   });
 
   it('does not call a lost graphics process a refusal, nor blame the inputs', () => {
-    const out = lineOf({ linked: false }, READS);
+    const out = lineOf({ launch: () => ({ lostAt: 0 }) }, READS);
     expect(out).toContain("FXC, no number: Edge's graphics process stopped during the link\n");
     expect(out).not.toContain('full-screen');
   });
@@ -306,14 +343,15 @@ describe('a driver that gives no answer is a line of the report', () => {
   it('gives the link time when Edge gave no HLSL', () => {
     const out = lineOf({ translated: '' });
     expect(out).toContain('not read: Edge gave no HLSL for the fragment shader');
+    expect(out).toContain('not read: Edge gave no HLSL for the vertex shader');
   });
 
   it('says once that a policy replaced the profile folder', () => {
     const ran = run(ONLY_FRAGMENTS, ASK, { profileUnused: true });
     expect(ran.err.match(/\(UserDataDir\)/g)).toHaveLength(1);
-    expect(ran.err.match(/about "[ab]" \(\d of \d\)/g)).toEqual([
-      'about "a" (1 of 2)',
-      'about "b" (2 of 2)',
+    expect(ran.err.match(/of "[ab]" \(\d of \d\)/g)).toEqual([
+      'of "a" (1 of 2)',
+      'of "b" (2 of 2)',
     ]);
   });
 
@@ -339,8 +377,10 @@ describe('what a run of Windows can give', () => {
 
   it('gives no version of Edge that PowerShell did not give', () => {
     const ran = run(SCENE, ASK, { version: 'no version here' });
-    expect(ran.out).toContain('(Edge, NVIDIA GeForce RTX 2080, Direct3D 11)');
-    expect(driverOf(run(SCENE, JSON_ASK, { version: '' }).out)[1]).toMatchObject({ browser: null });
+    expect(ran.out).toContain('(msedge.exe, NVIDIA GeForce RTX 2080, Direct3D 11)');
+    expect(driverOf(run(SCENE, JSON_ASK, { version: '' }).out)[1]).toMatchObject({
+      browser: 'msedge.exe',
+    });
   });
 
   it('takes the DLL of the running version, and not of the newest folder', () => {
@@ -354,9 +394,9 @@ describe('what a run of Windows can give', () => {
   it('writes the HLSL of an answer with CRLF as it is', () => {
     const translated =
       '// COMPILER INPUT HLSL BEGIN\r\nfloat4 a;\r\n// COMPILER INPUT HLSL END\r\n';
-    const ran = run(SCENE, ASK, { translated, remove: 'leaves' });
-    expect(ran.written('/temp/1/fragment.hlsl')).toBe(
+    expect(run(SCENE, ASK, { translated }).hlsl).toEqual([
       '#define ANGLE_ENABLE_LOOP_FLATTEN 1\nfloat4 a;\r\n',
-    );
+      '#define ANGLE_ENABLE_LOOP_FLATTEN 1\nfloat4 a;\r\n',
+    ]);
   });
 });

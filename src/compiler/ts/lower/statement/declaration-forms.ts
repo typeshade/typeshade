@@ -43,7 +43,7 @@ export function lowerSuperCall(
   }
   const sup = scope.superCtor();
   if (sup === undefined) {
-    if (node.arguments.length === 0) return [];
+    if (node.arguments.length === 0) return scope.takeAfterSuper();
     pushDiag(
       diagnostics,
       sourceFile,

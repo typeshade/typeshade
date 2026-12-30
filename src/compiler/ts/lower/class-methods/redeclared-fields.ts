@@ -22,7 +22,7 @@ import { pushDiag } from './push-diag.js';
 
 const givesValue = (cls: CollectedStruct, field: string): boolean =>
   cls.members?.fieldInits.some((f) => f.name === emittedMemberName(field)) === true ||
-  cls.members?.paramProps.includes(field) === true;
+  cls.members?.paramProps.some((p) => p.name === field) === true;
 
 const setsInConstructor = (chain: ClassChain, level: number, field: string): boolean =>
   constructorReach(chain, level, new Set(), new Set([field])).assigned.has(field);
@@ -68,7 +68,7 @@ export function reportRedeclaredFields(
       const isSet = below.some(
         (c, i) =>
           declarationIn(c, emittedMemberName(field))?.initializer !== undefined ||
-          c.members?.paramProps.includes(field) === true ||
+          c.members?.paramProps.some((p) => p.name === field) === true ||
           setsInConstructor(chain, i, field),
       );
       if (isSet) continue;

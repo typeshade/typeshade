@@ -125,8 +125,8 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund ../candidate/*.tgz "typescript@${{ needs.pack.outputs.typescript }}" "vite@${{ needs.pack.outputs.vite }}"
       - name: verify the installed package
         run: node smoke/smoke.mjs
-      # Change 0224, tests 1, 4 and 5: the packed command asks Edge and FXC of the runner.
-      - name: ask FXC about two shaders
+      # Changes 0224 and 0232: the packed command asks Edge, Chrome and FXC of the runner.
+      - name: ask FXC about small shaders
         if: runner.os == 'Windows'
         shell: pwsh
         run: |

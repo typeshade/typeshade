@@ -12,6 +12,9 @@ function ol(v: f32): f32 { console.log(v); return v; }
 function wx(o: O, v: f32): f32 { o.v = o.v + v; return o.w; }
 function same(o: O): O { console.log(6.); return o; }
 function sum(o: O, w: f32): f32 { return o.v + w; }
+function after(v: f32, o: O): O { return o; }
+function late(v: f32, o: O, w: f32 = ol(5.)): O { return o; }
+function pick(v: f32): (o: O) => O { return same; }
 function sums(a: O, b: O, w: f32): f32 { return a.v + b.w + w; }
 function more(a: f32, w: f32 = ol(9.), z: f32 = 1.): f32 { return a + w * z; }
 function wide(a: f32, w: f32 = ol(8.)): f32 { return a - w; }
@@ -45,6 +48,36 @@ describe('a call that logs and gives an object back is not lost', () => {
     ['one inside another', 'out[0] = sum(same(same(y)), wx(y, 7.));'],
     ['two', 'out[0] = sums(same(y), same(y), wx(y, 7.));'],
     ['in a statement of its own', 'sum(same(y), wx(y, ol(7.)));'],
+    ['one behind an argument that logs', 'out[0] = sum(after(ol(2.), same(y)), wx(y, 7.));'],
+    [
+      'one behind an argument that writes the object',
+      'out[0] = sum(after(wx(y, ol(2.)), same(y)), wx(y, 7.));',
+    ],
+    [
+      'three, each behind an argument that logs',
+      'out[0] = sum(after(ol(2.), after(ol(3.), same(y))), wx(y, 7.));',
+    ],
+    [
+      'one whose index logs behind an argument that logs',
+      'const os: array<O, 2> = [{ v: 1., w: 2. }, { v: 3., w: 4. }]; out[0] = sum(after(ol(2.), os[iu(1.)]), wx(os[1], 7.));',
+    ],
+    [
+      'one of a function value that a call with an effect gives',
+      'out[0] = sum(pick(ol(2.))(y), wx(y, 7.));',
+    ],
+    [
+      'one of a function value in a list, at an index that logs',
+      'const fs: array<(o: O) => O, 2> = [same, same]; out[0] = sum(fs[iu(1.)](y), wx(y, 7.));',
+    ],
+    [
+      'one of a function value behind an argument that logs',
+      'out[0] = sum(after(ol(3.), pick(ol(2.))(y)), wx(y, 7.));',
+    ],
+    ['one with a default that logs', 'out[0] = sum(late(ol(2.), y), wx(y, 7.));'],
+    [
+      'one at an index that logs behind an argument that logs',
+      'const os: array<O, 2> = [{ v: 1., w: 2. }, { v: 3., w: 4. }]; out[0] = sum(after(ol(2.), same(os[iu(1.)])), wx(os[1], 7.));',
+    ],
   ])('%s', (_, body) => {
     agrees(body);
   });

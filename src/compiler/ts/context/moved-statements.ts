@@ -8,6 +8,7 @@ import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
 import { rootName } from '../place-chain.js';
 import { spanOf } from '../span.js';
+import { branchWrittenAs } from '../sequence/written-branch.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
 import { isCollectiveCall } from '../sequence/collective.js';
 import {
@@ -184,8 +185,10 @@ export abstract class MovedStatements extends RevertibleNames {
     no: readonly Stmt[] = [],
     marked?: (branch: Stmt) => Stmt,
   ): Expr {
+    const written = <N extends Stmt | Expr>(branch: N): N =>
+      'op' in from ? branch : branchWrittenAs(branch, from);
     if (yes.length === 0 && no.length === 0)
-      return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
+      return written({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
     const { type } = ifTrue;
     const parts = [cond, ...yes, ...no, ifTrue, ifFalse];
     const runsBefore = [...yes, ...no].every(isBeforeChoice);
@@ -200,11 +203,13 @@ export abstract class MovedStatements extends RevertibleNames {
         const target: Expr = { op: 'varref', type, name };
         return [
           wrap({ s: 'var', name, type }),
-          wrap({
-            s: 'if',
-            arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
-            elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
-          }),
+          wrap(
+            written<Stmt>({
+              s: 'if',
+              arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
+              elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
+            }),
+          ),
         ];
       },
       [ifTrue, ifFalse],
