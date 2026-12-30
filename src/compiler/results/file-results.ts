@@ -6,11 +6,13 @@ import { machineFor, type Machine } from '../../core/results/machine.js';
 import { runFunction, type Outcome, type Prepared } from '../../core/results/run-function.js';
 import { trialValues, type TrialScope } from '../../core/results/trial.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { HostDefinitions } from '../../core/host-definitions.js';
 import type { ModuleDecl, ShaderType } from '../../core/ir/index.js';
 import { isWrittenSelect } from '../ts/sequence/ordered-select.js';
 import { choicesOf } from './choices.js';
 import { defaultsIn } from './defaults.js';
 import { listedFunctions, type Listed } from './functions.js';
+import { hostLines, hostUse, noDefinition, bodiesOf } from './host-lines.js';
 import { rootOf, sharedKeys, type Sources } from './linked-names.js';
 import { moduleInputs, type Matched, type ModuleInputs } from './inputs.js';
 import type { Declarations, NameOf } from './names.js';
@@ -37,6 +39,7 @@ export interface Computed {
   readonly startOf: (run: number) => ReadonlyMap<string, Leaf>;
   readonly isVariable: (label: string) => boolean;
   readonly display: (label: string) => string;
+  readonly host: string;
 }
 
 export interface Shown {
@@ -56,9 +59,9 @@ export interface Settings {
   readonly inputs: AuthorInputs;
   readonly matched: Matched;
   readonly problems: string[];
+  readonly host?: { readonly name: string; readonly definitions: HostDefinitions } | undefined;
 }
 
-const HOST = 'it calls a function of the host, or reads a value of the host';
 const BARRIER = 'it waits at a barrier for the other invocations of its workgroup';
 const UNBUILT = 'this command cannot build its CPU code';
 
@@ -137,13 +140,14 @@ function initialLeaves(
 }
 
 function reasonOf(
+  m: ModuleDecl,
   f: Listed,
   facts: ReadonlyMap<string, FunctionFacts>,
   machine: Machine,
   unfit: boolean,
 ): string | undefined {
   const own = facts.get(f.decl.name)!;
-  if (own.host) return HOST;
+  if (own.host.size > 0) return noDefinition(m, own.host);
   if (own.barrier) return BARRIER;
   if (reaches(f.decl.name, facts, machine.unbuilt)) return UNBUILT;
   return unfit ? UNFIT : undefined;
@@ -182,8 +186,9 @@ export function fileResults(m: ModuleDecl, settings: Settings): Computed {
   const scope = scopeOf(m, choicesOf(m));
   const defaultsOf = defaultsIn(sources, settings.declarations);
   const listed = listedFunctions(m, nameOf, names, scope);
-  const facts = factsOf(m, scope, names);
-  const machine = machineFor(m, isWrittenSelect);
+  const definitions = settings.host?.definitions;
+  const facts = factsOf(m, scope, names, bodiesOf(definitions));
+  const machine = machineFor(m, isWrittenSelect, definitions);
   const inputs = moduleInputs(m, listed, names, settings, scope);
   refuseUncompiled(source.uncompiled, settings);
   const prepare = preparer(m, scope, machine, inputs, names);
@@ -197,7 +202,7 @@ export function fileResults(m: ModuleDecl, settings: Settings): Computed {
   const functions = listed.map((f): FunctionRecord => {
     const own = facts.get(f.decl.name)!;
     const bound = [...own.used].some((name) => inputs.unfitBindings.has(name));
-    const notChecked = reasonOf(f, facts, machine, bound || inputs.unfit.has(f.decl.name));
+    const notChecked = reasonOf(m, f, facts, machine, bound || inputs.unfit.has(f.decl.name));
     if (notChecked !== undefined) skipped.add(f.decl.name);
     const found: (Outcome | undefined)[] = [];
     let failure: string | undefined;
@@ -261,6 +266,10 @@ export function fileResults(m: ModuleDecl, settings: Settings): Computed {
     shapes: scope,
     resultTypeOf: (record) => of.get(record)!.decl.ret,
     display: names.display,
+    host:
+      settings.host === undefined
+        ? ''
+        : hostLines(settings.host.name, hostUse(m, settings.host.definitions)),
     isVariable: (label) => variables.has(rootOf(label)),
     startOf(run) {
       let found = starts.get(run);

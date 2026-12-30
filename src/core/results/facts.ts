@@ -1,11 +1,18 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { isBarrierIntrinsic } from '../intrinsics.js';
-import { isPlaceholder } from '../host-spelling.js';
+import { authoredOf, isPlaceholder } from '../host-spelling.js';
 import { rankedMembers, rankedTags, shapeOf, type Choice, type Shapes } from './shape.js';
 
+export interface HostBodies {
+  readonly defined: ReadonlySet<string>;
+  readonly waiting: ReadonlySet<string>;
+}
+
+const NO_BODIES: HostBodies = { defined: new Set(), waiting: new Set() };
+
 export interface FunctionFacts {
-  readonly host: boolean;
+  readonly host: ReadonlySet<string>;
   readonly barrier: boolean;
   readonly callees: ReadonlySet<string>;
   readonly used: ReadonlySet<string>;
@@ -79,12 +86,18 @@ function directFacts(
   shared: ReadonlyMap<string, ShaderType>,
   functions: ReadonlySet<string>,
   named: Named,
+  bodies: HostBodies,
 ): FunctionFacts {
   const reads = new Map<string, string>();
   const callees = new Set<string>();
   const used = new Set<string>();
-  let host = false;
+  const host = new Set<string>();
   let barrier = false;
+  const needs = (name: string): void => {
+    const authored = authoredOf(name);
+    if (!bodies.defined.has(authored)) host.add(authored);
+    barrier ||= bodies.waiting.has(authored);
+  };
   const locals = new Set<string>();
   const collect = (s: Stmt): void => {
     if (s.s === 'let' || s.s === 'var') locals.add(s.name);
@@ -121,9 +134,9 @@ function directFacts(
     return undefined;
   };
   const walk = (e: Expr): void => {
-    if (e.op === 'externref') host = true;
+    if (e.op === 'externref') needs(e.name);
     if (e.op === 'call') {
-      if (e.host === true || isPlaceholder(e.fn)) host = true;
+      if (e.host === true || isPlaceholder(e.fn)) needs(e.fn);
       else if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) barrier = true;
       else if (e.fn === 'workgroupUniformLoad') barrier = true;
       if (functions.has(e.fn)) callees.add(e.fn);
@@ -157,6 +170,7 @@ export function factsOf(
   m: ModuleDecl,
   shapes: Shapes,
   named: Named,
+  bodies: HostBodies = NO_BODIES,
 ): ReadonlyMap<string, FunctionFacts> {
   const shared = new Map<string, ShaderType>([
     ...m.bindings.map((b) => [b.name, b.type] as const),
@@ -164,20 +178,20 @@ export function factsOf(
   ]);
   const functions = new Set(m.funcs.map((f) => f.name));
   const direct = new Map(
-    m.funcs.map((f) => [f.name, directFacts(f, shapes, shared, functions, named)]),
+    m.funcs.map((f) => [f.name, directFacts(f, shapes, shared, functions, named, bodies)]),
   );
   return new Map(
     m.funcs.map((f) => {
       const seen = new Set<string>();
       const reads = new Map<string, string>();
       const used = new Set<string>();
-      let host = false;
+      const host = new Set<string>();
       let barrier = false;
       const visit = (name: string): void => {
         if (seen.has(name)) return;
         seen.add(name);
         const own = direct.get(name)!;
-        host ||= own.host;
+        for (const h of own.host) host.add(h);
         barrier ||= own.barrier;
         for (const [path, type] of own.reads)
           if (name === f.name || !path.startsWith('param:')) reads.set(path, type);

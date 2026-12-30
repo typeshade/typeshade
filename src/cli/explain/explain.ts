@@ -11,6 +11,7 @@ import type { CliHost } from '../run.js';
 import type { ExplainFormat } from './formats.js';
 import { driverPlan, type PlannedRow } from './driver-rows.js';
 import type { Driver } from './driver.js';
+import type { HostFile } from '../host/host-file.js';
 import { comparisonText } from './comparison-text.js';
 import type { EarlierReport } from './earlier-report.js';
 import { explainJson } from './json.js';
@@ -22,12 +23,13 @@ export interface ExplainRequest {
   readonly typeshade: string;
   readonly driver?: Driver | undefined;
   readonly earlier?: EarlierReport | undefined;
+  readonly host?: HostFile | undefined;
 }
 
 export function explain(
   files: readonly string[],
   host: CliHost,
-  { format, typeshade, driver, earlier }: ExplainRequest,
+  { format, typeshade, driver, earlier, host: hostFile }: ExplainRequest,
 ): number {
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
@@ -57,8 +59,14 @@ export function explain(
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (checked.errors > 0) continue;
     const { module } = compiled;
+    const match = hostFile?.match(path, module);
+    if (match !== undefined && match.problems.length > 0) {
+      host.stderr(match.problems.map((p) => `typeshade explain: ${p}\n`).join(''));
+      return 2;
+    }
     const cost = explainModule(module, renderPart);
-    const plan = driver && driverPlan(module, cost.entries, nameOf);
+    const linked = match && { name: hostFile!.name, definitions: match.definitions };
+    const plan = driver && driverPlan(module, cost.entries, nameOf, linked);
     costs.push({ file: shown(path), cost, plan });
   }
   const links = costs.flatMap((c) => [...(c.plan?.values() ?? [])]).filter((r) => 'link' in r);
@@ -79,5 +87,7 @@ export function explain(
     if (earlier === undefined && records.length > 0) host.stdout(`${NOT_LISTED}\n\n`);
     if (diagnostics.length > 0) printDiagnostics(host, [...read], diagnostics);
   }
+  if (errors === 0)
+    for (const note of hostFile?.notes() ?? []) host.stderr(`typeshade explain: ${note}.\n`);
   return errors > 0 ? 1 : 0;
 }

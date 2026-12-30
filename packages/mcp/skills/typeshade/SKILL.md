@@ -59,6 +59,8 @@ The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definit
    `npx typeshade results --format json <paths> > before-results.json`. After it, run `npx typeshade results --against before-results.json <paths>`
    and tell the author each function that differs, each one that was not checked or not compared and
    each line that no run reached. The same results with trial inputs are no proof that the picture is the same.
+   A function of the host (`declare function`, `extern<T>`) is checked only with `--host host.shade.ts`,
+   a file of exported bodies with the same names and types; `--against` uses the saved file.
 
 Lines and columns are 1-based everywhere; the navigation tools take `{ "line": 12, "symbol":
 "tint" }` instead of a column. If the MCP tools are not connected, compile with the project's own

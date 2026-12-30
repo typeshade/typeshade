@@ -256,6 +256,7 @@ import {
   type BoundForm,
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
+import { hostLinkJobs } from './compile-gate-host-link.js';
 import { MODULE_OBJECT_NAME_SOURCES } from './compile-gate-module-object-names.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
@@ -2671,6 +2672,7 @@ function readableJobs(): Job[] {
     })
     .concat(
       kernelJobs(),
+      hostLinkJobs(),
       deviceRangeJobs(),
       kernelSourceJobs('kernel-names', KERNEL_NAMES_SOURCE),
       kernelSourceJobs('kernel-host-locals', KERNEL_HOST_LOCAL_SOURCE),

@@ -8,10 +8,12 @@ import { checkAndCompile, type CheckDiagnostic } from '../../language-service/ch
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { printDiagnostics, sameDiagnostic } from '../diagnostics.js';
 import type { ExplainFormat } from '../explain/formats.js';
+import type { HostFile } from '../host/host-file.js';
 import { relativeTo } from '../paths.js';
 import type { CliHost } from '../run.js';
 import { resultsComparisonText } from './results-comparison.js';
 import { resultsJson } from './results-json.js';
+import { savedHostLine } from './saved-host.js';
 import type { SavedResults } from './saved-results.js';
 
 export interface ResultsRequest {
@@ -19,6 +21,7 @@ export interface ResultsRequest {
   readonly typeshade: string;
   readonly saved?: SavedResults | undefined;
   readonly inputs?: { readonly name: string; readonly value: AuthorInputs } | undefined;
+  readonly host?: HostFile | undefined;
 }
 
 function unknownNames(given: AuthorInputs, matched: Matched): string[] {
@@ -36,7 +39,7 @@ function unknownNames(given: AuthorInputs, matched: Matched): string[] {
 export function results(
   files: readonly string[],
   host: CliHost,
-  { format, typeshade, saved, inputs }: ResultsRequest,
+  { format, typeshade, saved, inputs, host: hostFile }: ResultsRequest,
 ): number {
   const sources = new Map<string, string>();
   const readDocument = (uri: string): string | undefined => {
@@ -84,6 +87,11 @@ export function results(
     for (const d of report.diagnostics)
       if (!diagnostics.some((e) => sameDiagnostic(d, e))) diagnostics.push(d);
     if (report.errors > 0) continue;
+    const match = hostFile?.match(path, compiled.module);
+    if (match !== undefined && match.problems.length > 0) {
+      host.stderr(match.problems.map((p) => `typeshade results: ${p}\n`).join(''));
+      return 2;
+    }
     computed.push(
       fileResults(compiled.module, {
         file: shown(path),
@@ -96,6 +104,7 @@ export function results(
         inputs: given,
         matched,
         problems,
+        host: match && { name: hostFile!.name, definitions: match.definitions },
       }),
     );
   }
@@ -111,12 +120,21 @@ export function results(
   }
   const records = computed.map((c) => c.record);
   if (format === 'json')
-    host.stdout(resultsJson({ typeshade, inputs: given, files: records, diagnostics }));
+    host.stdout(
+      resultsJson({
+        typeshade,
+        inputs: given,
+        ...(hostFile && { host: { name: hostFile.name, text: hostFile.text } }),
+        files: records,
+        diagnostics,
+      }),
+    );
   else {
-    if (saved !== undefined)
+    if (saved !== undefined) {
+      if (saved.host !== undefined) host.stdout(savedHostLine(host, saved));
       host.stdout(resultsComparisonText(saved, computed, files.map(shown), typeshade));
-    else {
-      for (const record of records) host.stdout(summaryText(record));
+    } else {
+      for (const c of computed) host.stdout(summaryText(c.record, c.host));
       if (records.length > 0)
         host.stdout(
           `Write the results with --format json before an edit, and compare after it with --against.\n\n${NOT_PROOF}\n\n`,
@@ -124,5 +142,7 @@ export function results(
     }
     if (diagnostics.length > 0) printDiagnostics(host, [...read], diagnostics);
   }
+  if (errors === 0)
+    for (const note of hostFile?.notes() ?? []) host.stderr(`typeshade results: ${note}.\n`);
   return errors > 0 ? 1 : 0;
 }

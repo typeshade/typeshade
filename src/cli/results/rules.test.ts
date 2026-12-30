@@ -340,7 +340,7 @@ function nothing(x: f32): f32 { return sqrt(-1. - x * x); }
          4  not checked
 
         not checked
-        a.shade.ts:4  host     it calls a function of the host, or reads a value of the host
+        a.shade.ts:4  host     it calls the host function now: give its body with --host
         a.shade.ts:5  waits    it waits at a barrier for the other invocations of its workgroup
         a.shade.ts:6  forever  each of its runs failed: it did not end within 100000 turns of loops and branches
         a.shade.ts:7  nothing  each of its results is NaN
