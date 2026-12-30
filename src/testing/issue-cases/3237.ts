@@ -55,7 +55,6 @@ function u(G: B): f32 { return add(gg(), wc(G)); }
 export function t(x: f32): f32 { G = new B(); return u(new B()); }`,
       call: { fn: 't', args: [0] },
       want: 2,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

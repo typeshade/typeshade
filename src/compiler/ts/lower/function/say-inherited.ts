@@ -7,6 +7,7 @@ import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
 import { askersWithin, refusedCallsOf } from '../../function-askers.js';
+import { movePendingShares } from '../pending-shares.js';
 import { DeclaredRun, sharedRefusals, type DeclaredRefusal } from './declared-run.js';
 import { declaringClassOf, memberCopySource, type ClassFunction } from '../class-methods/model.js';
 
@@ -84,14 +85,13 @@ export function sayInherited(
   const reachedStubs = new Set(
     funcs.filter((f) => live.has(f.name)).map((f) => memberCopySource(f) ?? f),
   );
+  const isReached = (cf: ClassFunction): boolean =>
+    live.has(cf.stub.name) || reachedStubs.has(cf.stub);
   const dropped = new Set(
     inherited
       .filter(
         ({ cf, said }) =>
-          !onlyLowering(cf) &&
-          !live.has(cf.stub.name) &&
-          !reachedStubs.has(cf.stub) &&
-          said.some((d) => d.category === 'error'),
+          !onlyLowering(cf) && !isReached(cf) && said.some((d) => d.category === 'error'),
       )
       .map(({ cf }) => cf.stub.name),
   );
@@ -118,6 +118,7 @@ export function sayInherited(
   const fields = new Map<string, { index: number; classes: string[] }>();
   for (const { cf, said: own } of inherited) {
     if (dropped.has(cf.stub.name)) continue;
+    if (isReached(cf)) movePendingShares(own, diagnostics);
     for (const d of own) {
       if (said.has(key(d))) continue;
       said.add(key(d));

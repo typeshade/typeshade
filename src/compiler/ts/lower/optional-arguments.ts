@@ -40,6 +40,7 @@ import { underAssertions } from '../narrowing/absent-sources.js';
 import { isPlainValue } from '../sequence/late-defaults.js';
 import { definedPart } from '../union/widen.js';
 import { pushDiag } from './push-diag.js';
+import { authoredParamName } from './authored-param-name.js';
 import { defaultInScope } from './default-readers.js';
 import { holdsOp, refuseEarlyRead } from './early-default.js';
 import { defaultReplacesUndefined, isHeld, isNotUndefined } from './undefined-argument.js';
@@ -199,7 +200,7 @@ function refuseUnreadDefault(at: Filling): null | undefined {
   const read = node.getText(at.sourceFile);
   return refuse(
     at,
-    `"${written}" may be undefined, and the default of "${at.decl.params[at.index]!.name}" of ` +
+    `"${written}" may be undefined, and the default of "${authoredParamName(at.decl.params[at.index]!)}" of ` +
       `"${at.shown}" reads a local of the enclosing function, which a default of a local function ` +
       `cannot do yet. Write "${written} ?? ${read}".`,
   );
@@ -209,7 +210,8 @@ export function refusesDefaultedPlace(at: Filling): boolean {
   if (!isOptional(at.decl.params[at.index]!.type) || !takesDefault(at.decl, at.index)) return false;
   if (!mayBeUndefined(at.arg, at.sourceFile, at.scope)) return false;
   const written = at.arg.getText(at.sourceFile);
-  const { name, type } = at.decl.params[at.index]!;
+  const { type } = at.decl.params[at.index]!;
+  const name = authoredParamName(at.decl.params[at.index]!);
   const remedy = isIdentifier(at.arg)
     ? `Test it first, "if (${written} !== undefined)", and call "${at.shown}" without it in the ` +
       'other branch.'
@@ -224,7 +226,8 @@ export function refusesDefaultedPlace(at: Filling): boolean {
 }
 
 function chosenInside(value: Expr, at: Filling): Expr | undefined {
-  const { name, type: want } = at.decl.params[at.index]!;
+  const { type: want } = at.decl.params[at.index]!;
+  const name = authoredParamName(at.decl.params[at.index]!);
   const params = [{ name: 'given', type: want }];
   const given: Expr = { op: 'param', ...params[0]! };
   const left = defaultInScope(at.decl, at.index, at.scope, params)!;
@@ -278,7 +281,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
     const written = at.arg.getText(at.sourceFile);
     return refuse(
       at,
-      `"${written}" may be undefined, and the default of "${at.decl.params[at.index]!.name}" of ` +
+      `"${written}" may be undefined, and the default of "${authoredParamName(at.decl.params[at.index]!)}" of ` +
         `"${at.shown}" calls a function: that is not supported yet (change 0162) for a value that ` +
         `is not a name. Take it in a const first, "const v = ${written};", and pass "v".`,
     );

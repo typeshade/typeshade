@@ -19,6 +19,8 @@ import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { inferenceConflict } from '../../use-inference.js';
 import { declarationOf } from '../closures.js';
+import { authoredParamName } from '../authored-param-name.js';
+import { holdParameters } from '../held-parameters.js';
 import { pushDiag } from '../push-diag.js';
 import { skipParens } from './return-checks.js';
 import { bodyDecidedValue, isBodyDecided } from '../function-signature/body-decided.js';
@@ -67,6 +69,7 @@ export function bindParameters(
     if (name === SELF) continue;
     scope.define({ kind: 'param', name: `#hidden_${name}`, irName: name, type, mutable: true });
   }
+  holdParameters(stub, offset, scope);
   const parameterNames = new Set<string>();
   stub.params.forEach((p, i) => {
     if (i < offset) return;
@@ -81,22 +84,23 @@ export function bindParameters(
       });
       return;
     }
-    if (parameterNames.has(p.name) || scope.hasInCurrent(p.name)) {
+    const name = authoredParamName(p);
+    if (parameterNames.has(name) || scope.hasInCurrent(name)) {
       pushDiag(
         diagnostics,
         sourceFile,
         declared.name,
-        `Duplicate parameter "${p.name}" in this scope.`,
+        `Duplicate parameter "${name}" in this scope.`,
         TS_CODES.DUPLICATE_SYMBOL,
       );
       return;
     }
-    parameterNames.add(p.name);
+    parameterNames.add(name);
     // Implements: Rule 8.23
     const storage = stub.kernel === true && p.type.kind === 'array' && p.type.size === undefined;
     if (p.mode === 'inout' && !storage) {
       const place = scope.define(
-        { kind: 'local', name: p.name, type: p.type, mutable: true, reference: true },
+        { kind: 'local', name, irName: p.name, type: p.type, mutable: true, reference: true },
         false,
         true,
       );
@@ -113,8 +117,8 @@ export function bindParameters(
     }
     const stored = scope.define({
       kind: 'param',
-      name: copy ? `#input_${p.name}` : p.name,
-      ...(copy ? { irName: p.name } : {}),
+      name: copy ? `#input_${name}` : name,
+      ...(copy || name !== p.name ? { irName: p.name } : {}),
       type: p.type,
       mutable: true,
       ...(storage ? { space: 'storage' as const } : {}),
@@ -125,7 +129,7 @@ export function bindParameters(
   });
   for (const { declared, param } of copied) {
     const local = scope.define(
-      { kind: 'local', name: param.name, type: param.type, mutable: true },
+      { kind: 'local', name: authoredParamName(param), type: param.type, mutable: true },
       true,
     );
     scope.bindDeclaration(declared, local);

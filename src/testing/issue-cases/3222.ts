@@ -52,7 +52,6 @@ function u(G: B): f32 { return gg().w(wg(G.s(2.))) + G.b; }
 export function t(x: f32): f32 { G = new B(); return u(new B()); }`,
       call: { fn: 't', args: [0] },
       want: 4,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     lengthOfArrayWithNoValue: {
       source: `"use typeshade";

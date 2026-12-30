@@ -156,7 +156,7 @@ export function warnLostWrites(
   for (const { fn, w, reader } of lost) {
     if (observed.has(siteOf(w))) continue;
     const decl = perInvocation.get(w.variable)!;
-    const field = statics.get(decl.name);
+    const field = statics.get(moduleVarSourceName(decl));
     const written = field ?? moduleVarSourceName(decl);
     const diagnostic = diagnosticAtSpan(
       sourceFile,

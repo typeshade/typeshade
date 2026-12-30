@@ -1,3 +1,4 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';

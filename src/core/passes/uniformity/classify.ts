@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { stageOf } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
+import { shownNameOf } from '../../ir/shown-name.js';
 import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { argAccess } from '../access.js';
 import type { Known, Env, Cx, KnownOf, NonUniformSource } from './types.js';
@@ -120,11 +121,11 @@ function classifyWhole(cx: Cx, env: Env, e: Expr, of: KnownOf): Known {
         return v.space === 'workgroup'
           ? {
               at: 'non-uniform',
-              why: `"${e.name}" (workgroup memory, which the whole workgroup writes; read it with workgroupUniformLoad to branch on it)`,
+              why: `"${shownNameOf(v)}" (workgroup memory, which the whole workgroup writes; read it with workgroupUniformLoad to branch on it)`,
             }
           : {
               at: 'non-uniform',
-              why: `"${e.name}" (a module variable, which each invocation owns)`,
+              why: `"${shownNameOf(v)}" (a module variable, which each invocation owns)`,
             };
       }
       const b = cx.m.bindings.find((x) => x.name === e.name);
