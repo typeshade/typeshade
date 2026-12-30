@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { engineRuns, typescriptValue } from '../../testing/typescript-value.js';
+import { compile } from './compile.js';
 
 const RUNS = [0.5, 0.8, 2.5];
 const SHIMS = {
@@ -239,6 +240,85 @@ describe('a name that is tested afterwards', () => {
   });
 });
 
+describe('an optional function that another path clears', () => {
+  const start = `"use typeshade";
+type F = (a: f32) => f32;
+type T = F | undefined;
+function twice(a: f32): f32 { return a * 2.; }
+function plus(b: f32): F { return (a: f32): f32 => a + b; }
+function rd(u: T): f32 { return u === undefined ? 300. : u(10.); }
+class H {
+  r: T = undefined;
+  s: T = twice;
+  clear(): void { this.r = undefined; }
+  get gone(): f32 { this.r = undefined; return 1.; }
+  set off(v: f32) { this.r = undefined; }
+}
+function cleared(h: H): void { h.r = undefined; }
+function again(h: H): void { h.s = undefined; }
+export function f(x: f32): f32 { const h = new H(); h.r = plus(x); `;
+  const CLEARS = [
+    ['a second name', 'const g = h; g.r = undefined;'],
+    ['a closure', 'const go = (): void => { h.r = undefined; }; go();'],
+    ['a getter', 'const y = h.gone;'],
+    ['a setter of a second name', 'const g = h; g.off = 1.;'],
+    ['a method of a second name', 'const g = h; g.clear();'],
+    ['a call with a second name', 'const g = h; cleared(g);'],
+    ['a call with the name', 'cleared(h);'],
+    ['one branch', 'const g = h; if (x > 1.) { g.r = undefined; }'],
+  ] as const;
+  const NAMES = [
+    ['a const', 'const q = h.r; return rd(q);'],
+    ['a const before a write', 'const q = h.r; h.r = plus(x); return rd(q) + 9. * rd(h.r);'],
+    ['a let', 'let q = h.r; return rd(q);'],
+    ['a let that is assigned later', 'let q = h.r; const o = rd(q); q = twice; return o + rd(q);'],
+    ['a name of a name', 'const p = h.r; const q = p; return rd(q);'],
+    ['a pattern', 'const { r: q } = h; return rd(q);'],
+    ['a conditional', 'const q = x > .6 ? h.r : h.s; return rd(q);'],
+    ['a default', 'const q = h.r; return rd(q ?? twice);'],
+    ['a test before a call', 'const q = h.r; return q === undefined ? 4. : q(x);'],
+    ['a closure that reads the name', 'const q = h.r; const ask = (): f32 => rd(q); return ask();'],
+    ['a store in a field', 'const q = h.r; h.s = q; return rd(h.s);'],
+  ] as const;
+  for (const [by, clear] of CLEARS)
+    for (const [name, body] of NAMES)
+      it(`keeps its absent state: ${name}, cleared by ${by}`, () => {
+        runsAsTypeScript(`${start}${clear} ${body} }\n`);
+      });
+
+  it.each([
+    [
+      'let u: T = plus(x); const go = (): void => { u = undefined; }; go(); const q = u; return rd(q);',
+    ],
+    [
+      'if (h.s !== undefined) { const g = h; g.s = undefined; const q = h.s; return rd(q); } return 1.;',
+    ],
+    ['if (h.s !== undefined) { again(h); const q = h.s; return rd(q); } return 1.;'],
+    [
+      'const g = h; g.r = undefined; let o = 0.; for (let q = h.r, i = 0; i < 2; i++) { o += rd(q); } return o;',
+    ],
+    [
+      'const g = h; for (let i = 0; i < 2; i++) { const q = h.r; if (i > 0) { return rd(q); } g.r = undefined; } return 1.;',
+    ],
+  ])('keeps its absent state: %s', (body) => {
+    runsAsTypeScript(`${start}${body} }\n`);
+  });
+
+  it.each([
+    ['const o = rd(h.s); const q = h.r; return o + rd(q);'],
+    ['const o = rd(h.s); const q = h.r; return o + q(1.);'],
+    ['const o = rd(h.s); const q = h.r; return o + rd(q ?? twice);'],
+  ])('gives no warning where the program tests or calls the name: %s', (body) => {
+    runsAsTypeScript(`${start}${body} }\n`);
+  });
+
+  it('warns where a name that is assigned later is called after the value may be gone', () => {
+    const source = `${start}cleared(h); h.r = twice; const o = rd(h.s); let q = h.r; const v = q(1.); q = plus(1.); return o + v + q(1.); }\n`;
+    const { diagnostics } = compile(source);
+    expect(diagnostics.map((d) => d.code)).toEqual(['TS8083']);
+  });
+});
+
 describe('a union with an object', () => {
   const MIXED = `"use typeshade";
 class C { v: f32 = 3.; }
@@ -264,6 +344,107 @@ function shown(u: f32 | C): f32 { return typeof u === 'number' ? u : u.v; }
   it('is shared through a struct that holds a union of values', () => {
     runsAsTypeScript(
       `${declared(BF)}export function f(x: f32): f32 { const w = new W(); const g = w.h; g.r = x; return rd(w.h.r); }\n`,
+    );
+  });
+});
+
+describe('each question whether a type is an object', () => {
+  const VF: Held = VALUES.find((v) => v.type === 'vec2 | f32')!;
+  const HOLDS = `${declared(BF)}class O { o: T | undefined = undefined; }
+interface I { m(): f32; }
+interface J { m(): T; }
+function clear(o: O): f32 { o.o = 5.; return 2.; }
+`;
+
+  it.each([
+    [
+      'the head of two loops with var',
+      '',
+      'let o = 0.; for (var q = h.r; o < 2.; ) { o += 1. + rd(q); } for (var q = h.r; o < 90.; ) { o += 50. + rd(q); } return o;',
+    ],
+    [
+      'a method that reads a field into a name',
+      'function mk(x: f32): I { const z = new H(); z.r = x; return { m(): f32 { const k = z.r; return rd(k); } }; }',
+      'return mk(x).m();',
+    ],
+    [
+      'a method that returns a field',
+      'function mk(x: f32): J { const z = new H(); z.r = x; return { m(): T { return z.r; } }; }',
+      'return rd(mk(x).m());',
+    ],
+    [
+      'a method that reads a variable that a closure writes',
+      '',
+      'let q = h.r; const go = (): void => { q = 5.; }; const o = { m(): f32 { return rd(q); } }; go(); return o.m() + 9. * rd(h.r);',
+    ],
+    [
+      'a method that reads a parameter that a closure writes',
+      'function mk(q: T): f32 { const go = (): void => { q = 5.; }; const o = { m(): f32 { return rd(q); } }; go(); return o.m() + rd(q); }',
+      'return mk(h.r) + 9. * rd(h.r);',
+    ],
+    [
+      'a method that reads a struct built from a parameter',
+      'function mk(q: T): I { const z: P = { r: q, n: 1. }; z.r = q; return { m(): f32 { return rd(q) + z.n + rd(z.r); } }; }',
+      'const o = mk(h.r); h.r = 5.; return o.m() + 9. * rd(h.r);',
+    ],
+  ])('takes a union of values as a value: %s', (_, before, body) => {
+    runsAsTypeScript(
+      `${HOLDS}${before}\nexport function f(x: f32): f32 { const h = new H(); h.r = x; ${body} }\n`,
+    );
+  });
+
+  it.each([
+    ['const a: P = { r: h.o ?? 1., n: clear(h) }; return rd(a.r) + a.n;'],
+    ['return two(same(h.o ?? 1.), clear(h));'],
+  ])('keeps one read of a left side that is there: %s', (body) => {
+    const source = `${HOLDS}function two(a: T, b: f32): f32 { return rd(a) + b; }
+export function f(x: f32): f32 { const h = new O(); h.o = x; ${body} }\n`;
+    runsAsTypeScript(source);
+    expect(bothTake(source).result.wgsl).not.toContain('_sel0');
+  });
+
+  const COMPONENT = "if (typeof q !== 'number') { q.x = 9.; }";
+
+  it.each([
+    [
+      'a field that a parameter destructures',
+      `function m({ r: q }: H): f32 { ${COMPONENT} return rd(q); }`,
+      'return m(h) + 1000. * rd(h.r);',
+    ],
+    ['a destructured let', '', `let { r: q } = h; ${COMPONENT} return rd(q) + 1000. * rd(h.r);`],
+    ['a let', '', `let q = h.r; ${COMPONENT} return rd(q) + 1000. * rd(h.r);`],
+  ])('writes a component of its own copy, as a vec2 does: %s', (_, before, body) => {
+    const { module } =
+      bothTake(`${declared(VF)}${before}\nexport function f(x: f32): f32 { const h = new H(); h.r = vec2(x, 2.); ${body} }
+`).result;
+    for (const x of RUNS)
+      for (const { value } of engineRuns(module!, 'f', [x]))
+        expect(value).toBeCloseTo(9 + 6 + 90 + 1000 * (x + 6 + 90), 1);
+  });
+
+  it('refuses a component write through a parameter as it does for a vec2', () => {
+    const source = `${declared(VF)}function m(q: T): f32 { ${COMPONENT} return rd(q); }
+export function f(x: f32): f32 { const h = new H(); return m(h.r) + x; }\n`;
+    bothRefuse(
+      source,
+      'TS8018',
+      'Cannot write through parameter "q" — parameters are not writable. Use a local or storage. ' +
+        "To change the caller's value, return it, and write [a, b] = f(a, b) for more than one.",
+    );
+  });
+
+  it('tells how to move a default after a destructured parameter into the body', () => {
+    const at = (parameter: string, start: string): string => `${declared(BF)}
+function first(): T { return 1.; }
+function m({ n }: P, ${parameter}): f32 { ${start}return n + rd(b); }
+export function f(x: f32): f32 { const p: P = { r: x, n: 2. }; return m(p); }\n`;
+    const { diagnostics } = compile(at('b: T = first()', ''));
+    expect(diagnostics.map((d) => d.code)).toEqual(['TS8020']);
+    expect(diagnostics[0]!.message).toEndWith(
+      'Write "b?: T", and start the body with "let bValue = b ?? first();".',
+    );
+    runsAsTypeScript(
+      at('b?: T', 'let bValue = b ?? first(); ').replace('n + rd(b)', 'n + rd(bValue)'),
     );
   });
 });

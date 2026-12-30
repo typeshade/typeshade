@@ -3,8 +3,10 @@ import type { Expression, Identifier, Node, SourceFile, VariableDeclaration } fr
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isForStatement,
   isIdentifier,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -13,6 +15,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
+import { isFunctionValue } from '../../function-values/registry.js';
 import { skipParens } from '../../narrowing/paths.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
@@ -32,6 +35,7 @@ import { pushDiag } from '../push-diag.js';
 import { declaringNode } from '../closures.js';
 import { absenceTaken, takesFromPlainPlace } from '../optional-values/absence-taken.js';
 import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
+import { takesAFunctionWithItsState } from '../optional-values/function-state.js';
 import { peek } from '../peek.js';
 
 const FILLS_AN_ABSENT_VALUE = SyntaxKind.QuestionQuestionEqualsToken;
@@ -102,11 +106,15 @@ export function keptAbsentType(
   const init = decl.initializer;
   if (!isIdentifier(decl.name)) return undefined;
   const statement = decl.parent.parent;
-  if (!isVariableDeclarationList(decl.parent) || !isVariableStatement(statement)) return undefined;
-  const isCleared = init !== undefined && mayTakeAbsent(init, sourceFile);
+  if (!isVariableDeclarationList(decl.parent)) return undefined;
+  const takesAFunction = init !== undefined && takesAFunctionWithItsState(init, sourceFile, scope);
+  if (!isVariableStatement(statement) && !(takesAFunction && isForStatement(statement)))
+    return undefined;
+  const isCleared = takesAFunction || (init !== undefined && mayTakeAbsent(init, sourceFile));
   if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
-  const uses = usesOfDeclared(decl, statement.parent, sourceFile);
-  if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isRewritten)) return undefined;
+  const uses = usesOfDeclared(decl, regionOf(statement), sourceFile);
+  const isAsked = takesAFunction || uses.some((u) => asksOf(u) !== 'no');
+  if (!isAsked || uses.some(isRewritten)) return undefined;
   const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
   if (isCleared) taken.unshift(init);
   if (taken.length === 0) return undefined;
@@ -173,6 +181,20 @@ export function refusesKeptValue(
   return true;
 }
 
+const regionOf = (statement: Node): Node =>
+  isForStatement(statement) ? statement : statement.parent;
+
+function namesAFunctionPlace(
+  decl: VariableDeclaration,
+  kept: ShaderType,
+  sourceFile: SourceFile,
+): boolean {
+  if (decl.initializer === undefined || !isFunctionValue(optionalInner(kept))) return false;
+  const place = underAssertions(decl.initializer);
+  if (!isIdentifier(place) && !isPropertyAccessExpression(place)) return false;
+  return !usesOfDeclared(decl, regionOf(decl.parent.parent), sourceFile).some(wholeWrite);
+}
+
 export function defineKeptAbsent(
   decl: VariableDeclaration,
   name: string,
@@ -187,6 +209,7 @@ export function defineKeptAbsent(
     type: kept,
     mutable,
     keepsAbsent: true,
+    namesAPlace: namesAFunctionPlace(decl, kept, sourceFile),
   });
   const type = optionalInner(kept)!;
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable });
