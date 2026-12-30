@@ -12,7 +12,6 @@ function a_(x: f32): f32 { return x * 2.; }
 }
 `,
       want: { refused: [] },
-      now: { compiler: ['typeshade TS8015'], editor: [] },
     },
   },
 } satisfies IssueCase;

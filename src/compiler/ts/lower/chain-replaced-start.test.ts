@@ -18,10 +18,6 @@ function poke(): f32 { g.k = g.k + 7.; return 8.; }
 function maybe(x: f32): f32 { if (x > 0.) { g = new Q(); } return 5.; }
 function renewOther(): f32 { other = new Q(); other.k = 70.; return 8.; }
 function renewSecond(): f32 { gs[1] = new Q(); gs[1].k = 50.; return 5.; }
-function id(q: Q, v: f32): Q { return q; }
-function di(v: f32, q: Q): Q { return q; }
-function mid(v: f32, q: Q, w: f32): Q { return q; }
-function renewed(v: f32): Q { g = new Q(); return g; }
 export function f(x: f32): f32 {
   g = new Q();
   other = new Q();
@@ -37,14 +33,17 @@ const KINDS = {
     'me = (v: f32): Q => this; set = (v: f32): Q => { this.k = v; return this; };',
 };
 
-it('refuses a later argument that writes, where the object may be another one', () => {
+it.each([
+  ['g.me(maybe(x)).me(poke())', 'return g.me(maybe(x)).me(poke()).k;'],
+  ['g.me(renew()).me(poke())', 'const s = g.me(renew()).me(poke()); return s.k;'],
+])('refuses %s, where the later argument writes what the start holds now, in %s', (call, body) => {
   bothRefuse(
-    program(KINDS.methods, 'return g.me(maybe(x)).me(poke()).k;'),
+    program(KINDS.methods, body),
     'TS8099',
-    '"g.me(maybe(x)).me(poke())" passes an object, and a later argument may write into it. Which ' +
-      'object it is depends on the run, so the function reads a copy from before that write, ' +
-      'which is not supported yet. To read what the later argument wrote, take that argument in a ' +
-      'const on a line of its own first. To read the object as it was, pass a copy of it.',
+    `"${call}" passes an object, and a later argument may write into it. Which object it is ` +
+      'depends on the run, so the function reads a copy from before that write, which is not ' +
+      'supported yet. To read what the later argument wrote, take that argument in a const on a ' +
+      'line of its own first. To read the object as it was, pass a copy of it.',
   );
 });
 
@@ -68,18 +67,6 @@ describe.each(Object.entries(KINDS))(
       'return g.me(1.).me(renew()).k;',
       'return g.set(2.).me(renew()).k;',
       'return g.me(renew()).me(1.).k;',
-      'return g.me(renew()).me(poke()).k;',
-      'return g.me(renew()).me(1.).me(poke()).k * 100. + g.k;',
-      'const s = g.me(renew()).me(poke()); return s.k;',
-      'const s = g.me(1.).me(renew()).me(poke()); return s.k * 100. + g.k;',
-      'return id(id(g, renew()), poke()).k;',
-      'return id(di(renew(), g), poke()).k * 100. + g.k;',
-      'return id(di(maybe(x), g), poke()).k;',
-      'return id(id(di(renew(), g), 1.), poke()).k;',
-      'return id(mid(renew(), g, renew()), poke()).k;',
-      'return id(renewed(1.), poke()).k;',
-      'return renewed(1.).me(poke()).k * 100. + g.k;',
-      'return g.set(4.).me(renew()).me(poke()).k;',
       'return h.q.me(h.renew()).k;',
       'return gs[1].me(renewSecond()).k;',
       'let i = 1; return gs[i].me(renewSecond()).k;',

@@ -73,3 +73,13 @@ export function kernelParams(
   }
   return params;
 }
+
+export function withArgsFields(
+  params: readonly KernelParam[],
+  fields: ReadonlyMap<string, string>,
+): readonly KernelParam[] {
+  return params.map((p) => {
+    const field = p.k === 'value' ? fields.get(p.name) : undefined;
+    return field === undefined ? p : { ...p, field };
+  });
+}

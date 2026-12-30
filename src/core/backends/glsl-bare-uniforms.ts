@@ -1,7 +1,7 @@
-import type { Expr, ModuleDecl, Stmt, StructDecl } from '../ir/index.js';
+import type { Expr, ModuleDecl, StructDecl } from '../ir/index.js';
 import { structT } from '../ir/index.js';
-import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { bodyHasRaw } from '../passes/opt/expr-utils.js';
+import { mapFreeRefs } from '../passes/free-refs.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import type { TargetSpellings } from '../spelling-plan.js';
 import { isBareBlockType } from '../spelling-uniform-blocks.js';
@@ -26,60 +26,20 @@ export function lowerBareUniforms(m: ModuleDecl, plan: TargetSpellings): ModuleD
       'glsl-es300: a bare uniform needs a block member, but raw statements cannot be rewritten',
     );
 
-  // Resolve a varref in its lexical scope. A parameter or local with the same spelling is
-  // its own value, including a local in only one arm or a counted-loop header.
-  const expr = (e: Expr, shadowed: ReadonlySet<string>): Expr => {
-    if (e.op === 'varref' && !shadowed.has(e.name)) {
-      const block = blocks.get(e.name);
-      if (block !== undefined)
-        return {
-          op: 'member',
-          type: e.type,
-          field: block.member,
-          base: { ...e, type: structT(block.block) },
-        };
-    }
-    return mapChildren(e, (c) => expr(c, shadowed));
-  };
-  const body = (statements: readonly Stmt[], outer: ReadonlySet<string>): Stmt[] => {
-    const scope = new Set(outer);
-    return statements.map((s) => {
-      const out = statement(s, scope);
-      if (s.s === 'let' || s.s === 'var') scope.add(s.name);
-      return out;
-    });
-  };
-  const statement = (s: Stmt, scope: ReadonlySet<string>): Stmt => {
-    if (s.s === 'if')
-      return {
-        ...s,
-        arms: s.arms.map((a) => ({ cond: expr(a.cond, scope), body: body(a.body, scope) })),
-        ...(s.elseBody === undefined ? {} : { elseBody: body(s.elseBody, scope) }),
-      };
-    if (s.s === 'switch')
-      return {
-        ...s,
-        scrut: expr(s.scrut, scope),
-        cases: s.cases.map((c) => ({ ...c, body: body(c.body, scope) })),
-        ...(s.defaultBody === undefined ? {} : { defaultBody: body(s.defaultBody, scope) }),
-      };
-    if (s.s === 'for') {
-      const loop = new Set(scope);
-      if (s.init.s === 'let' || s.init.s === 'var') loop.add(s.init.name);
-      return {
-        ...s,
-        init: statement(s.init, scope),
-        cond: expr(s.cond, loop),
-        update: statement(s.update, loop),
-        body: body(s.body, loop),
-      };
-    }
-    return mapStmtExpr(s, (e) => expr(e, scope));
+  const member = (e: Expr & { op: 'varref' }): Expr => {
+    const block = blocks.get(e.name);
+    if (block === undefined) return e;
+    return {
+      op: 'member',
+      type: e.type,
+      field: block.member,
+      base: { ...e, type: structT(block.block) },
+    };
   };
   return {
     ...m,
     structs: [...m.structs, ...structs],
     bindings,
-    funcs: m.funcs.map((f) => ({ ...f, body: body(f.body, new Set(f.params.map((p) => p.name))) })),
+    funcs: m.funcs.map((f) => mapFreeRefs(f, member)),
   };
 }

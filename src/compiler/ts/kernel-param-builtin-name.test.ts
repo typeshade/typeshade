@@ -137,7 +137,8 @@ afterAll(() => {
 });
 
 interface Faces {
-  gpu?: { noWebgpu?: string };
+  gpu?: { wgsl: string };
+  params: readonly { name: string; field?: string }[];
   gl?: unknown;
   noGpu?: string;
   noWebgl2?: string;
@@ -184,6 +185,20 @@ const pushing = (
 }
 `;
 
+const fieldsOf = (wgsl: string): string[] =>
+  [...wgsl.match(/struct f_Args \{([^}]*)\}/u)![1]!.matchAll(/(\w+):/gu)].map((m) => m[1]!);
+
+const keepsBoth = (source: string, name: string): void => {
+  const faces = facesOf(source);
+  expect(faces.noGpu).toBeUndefined();
+  expect(faces.noWebgl2).toBeUndefined();
+  expect(faces.gl).toBeDefined();
+  const fields = fieldsOf(faces.gpu!.wgsl);
+  expect(fields).toEqual([...new Set(fields)]);
+  expect(faces.params.find((p) => p.name === name)!.field).toBe(`${name}_`);
+  expect(fields).toContain(`${name}_`);
+};
+
 describe("a kernel scalar parameter named like a field of the call's own uniform", () => {
   const program = withScalar;
 
@@ -192,7 +207,7 @@ describe("a kernel scalar parameter named like a field of the call's own uniform
       it(`${name}: ${type} in a kernel with no such field keeps both GPU tiers and the CPU value`, async () => {
         const faces = facesOf(program(name, type));
         expect(faces.gpu).toBeDefined();
-        expect(faces.gpu!.noWebgpu).toBeUndefined();
+        expect(faces.params.find((p) => p.name === name)!.field).toBeUndefined();
         expect(faces.gl).toBeDefined();
         expect(faces.noGpu).toBeUndefined();
         const f = (await loaded(program(name, type))).f!;
@@ -203,34 +218,25 @@ describe("a kernel scalar parameter named like a field of the call's own uniform
     }
   }
 
-  for (const type of ['u32', 'i32', 'f32']) {
-    it(`_n: ${type} loses only the WebGPU tier, and WebGL2 and the CPU tier give the value`, async () => {
-      const faces = facesOf(program('_n', type));
-      expect(faces.gpu!.noWebgpu).toContain('the parameter "_n"');
-      expect(faces.gl).toBeDefined();
-      const f = (await loaded(program('_n', type))).f!;
-      const out = new Float32Array(3);
-      await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
-      expect([...out]).toEqual([100.25, 101.75, 103.25]);
-    });
-
-    it(`_start: ${type} loses WebGPU and WebGL2 and the CPU tier gives the value`, async () => {
-      const faces = facesOf(program('_start', type));
-      expect(faces.gpu!.noWebgpu).toContain('the parameter "_start"');
-      expect(faces.gl).toBeUndefined();
-      expect(faces.noWebgl2).toContain('the parameter "_start"');
-      const f = (await loaded(program('_start', type))).f!;
-      const out = new Float32Array(3);
-      await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
-      expect([...out]).toEqual([100.25, 101.75, 103.25]);
-    });
+  for (const name of ['_n', '_start']) {
+    for (const type of ['u32', 'i32', 'f32']) {
+      it(`${name}: ${type} keeps every tier, and the args struct gives its field another name`, async () => {
+        keepsBoth(program(name, type), name);
+        const f = (await loaded(program(name, type))).f!;
+        const out = new Float32Array(3);
+        await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
+        expect([...out]).toEqual([100.25, 101.75, 103.25]);
+      });
+    }
   }
 
   for (const name of ['_in', '_out', '_at0']) {
-    it(`${name}: u32 in a kernel that holds the field loses WebGPU and says why`, async () => {
+    it(`${name}: u32 in a kernel that holds the field keeps every tier it had`, async () => {
       const faces = facesOf(reducing(name));
       expect(faces.noGpu).toBeUndefined();
-      expect(faces.gpu!.noWebgpu).toContain(`the parameter "${name}"`);
+      const fields = fieldsOf(faces.gpu!.wgsl);
+      expect(fields).toEqual([...new Set(fields)]);
+      expect(faces.params.find((p) => p.name === name)!.field).toBe(`${name}_`);
       const f = (await loaded(reducing(name))).f!;
       const sums = new Float32Array(1);
       await f(Float32Array.of(1, 2, 3), sums, 100);
@@ -238,10 +244,12 @@ describe("a kernel scalar parameter named like a field of the call's own uniform
     });
   }
 
-  it('_off0: u32 in a kernel that holds the field loses WebGPU and says why', async () => {
+  it('_off0: u32 in a kernel that holds the field keeps WebGPU', async () => {
     const faces = facesOf(pushing('_off0'));
     expect(faces.noGpu).toBeUndefined();
-    expect(faces.gpu!.noWebgpu).toContain('the parameter "_off0"');
+    const fields = fieldsOf(faces.gpu!.wgsl);
+    expect(fields).toEqual([...new Set(fields)]);
+    expect(faces.params.find((p) => p.name === '_off0')!.field).toBe('_off0_');
     const f = (await loaded(pushing('_off0'))).f!;
     const out = new Float32Array(4);
     await f(Float32Array.of(1, -1, 3, 0), new Uint32Array(4), out, 100);
