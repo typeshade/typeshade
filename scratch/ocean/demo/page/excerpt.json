@@ -1,0 +1,16 @@
+{
+  "ts": "function smithLambda(cosine: f32, variance: f32): f32 {\n  const c = clamp(cosine, 1e-3, 0.9999);\n  const a = c / sqrt((1 - c * c) * 2 * variance);\n  return max((exp(-a * a) - a * sqrt(PI) * erfcPositive(a)) / (2 * a * sqrt(PI)), 0);\n}\n\nexport function sunGlitter(f: SlopeFrame, toEye: vec3, sun: vec3, index: f32): f32 {\n  const h = normalize(sun + toEye);\n  const hz = max(dot(h, f.normal), 0.05);\n  const sx = dot(h, f.along) / hz;\n  const sy = dot(h, f.across) / hz;\n  const density = exp(-0.5 * ((sx * sx) / f.variance.x + (sy * sy) / f.variance.y)) / (2 * PI * sqrt(f.variance.x * f.variance.y));\n  const cosView = max(dot(toEye, f.normal), 0.01);\n  const cosSun = dot(sun, f.normal);\n  const masking = 1 + smithLambda(cosView, directionVariance(f, toEye)) + smithLambda(cosSun, directionVariance(f, sun));\n  return (fresnel(dot(h, toEye), index) * density * step(0, cosSun)) / (4 * hz * hz * hz * hz * cosView * masking);\n}",
+  "wgsl": "fn smithLambda(cosine: f32, variance: f32) -> f32 {\n  let c = clamp(cosine, 0.001, 0.9999);\n  let a = (c / sqrt((((1.0 - (c * c)) * 2.0) * variance)));\n  let _cse0 = sqrt(PI);\n  return max(((exp(((-a) * a)) - ((a * _cse0) * erfcPositive(a))) / ((2.0 * a) * _cse0)), 0.0);\n}\n\nfn sunGlitter(f: SlopeFrame, toEye: vec3<f32>, sun: vec3<f32>, index: f32) -> f32 {\n  let h = normalize((sun + toEye));\n  let hz = max(dot(h, f.normal), 0.05);\n  let sx = (dot(h, f.along) / hz);\n  let sy = (dot(h, f.across) / hz);\n  let density = (exp((-0.5 * (((sx * sx) / f.variance.x) + ((sy * sy) / f.variance.y)))) / ((2.0 * PI) * sqrt((f.variance.x * f.variance.y))));\n  let cosView = max(dot(toEye, f.normal), 0.01);\n  let cosSun = dot(sun, f.normal);\n  let masking = ((1.0 + smithLambda(cosView, directionVariance(f, toEye))) + smithLambda(cosSun, directionVariance(f, sun)));\n  return (((fresnel(dot(h, toEye), index) * density) * step(0.0, cosSun)) / ((((((4.0 * hz) * hz) * hz) * hz) * cosView) * masking));\n}",
+  "stats": {
+    "commit": "",
+    "shaderFiles": 11,
+    "sourceLines": 1248,
+    "wgslBytes": 62021,
+    "computeEntries": 11,
+    "storageTextureTypes": 6,
+    "textureArrayTypes": 7,
+    "excerptSource": "scratch/ocean/src/glitter.shade.ts",
+    "tsLines": 17,
+    "wgslLines": 18
+  }
+}

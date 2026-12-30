@@ -1,0 +1,17 @@
+h0   GPU vs TS f64 (cascade 0): max|diff| 3.06e-5, max|ref| 7.14e-2, relRMS 2.85e-4
+FFT  GPU vs TS f64, 4 fields (cascade 0): max|diff| 1.31e-3, max|ref| 1.93e+0, relRMS 6.04e-4
+  field 0: max|diff| 1.31e-3, max|ref| 1.93e+0, relRMS 6.13e-4
+  field 1: max|diff| 1.11e-3, max|ref| 1.42e+0, relRMS 5.77e-4
+  field 2: max|diff| 2.53e-4, max|ref| 3.83e-1, relRMS 6.01e-4
+  field 3: max|diff| 1.81e-4, max|ref| 2.66e-1, relRMS 5.61e-4
+height GPU(rgba16float) vs TS f64: max|diff| 1.77e-3, max|ref| 1.93e+0, relRMS 6.35e-4
+analytic band variance int S dw = 0.2847 m^2 (RMS 0.5336 m, Hs 2.134 m); one realisation above
+height RMS (ref) 0.5283 m  => Hs ~ 2.113 m for cascade 0 (k < 1.5)
+h0   oracle vs GPU: max|diff| 3.06e-5, max|ref| 7.13e-2, relRMS 2.86e-4
+FFT  oracle vs GPU spec: max|diff| 1.31e-3, max|ref| 1.93e+0, relRMS 6.04e-4
+FFT  oracle vs TS f64: max|diff| 1.79e-6, max|ref| 1.93e+0, relRMS 6.97e-7
+  oracle time: init 17707 ms, evolve 13276 ms, fft 148539 ms; report {"workgroups":1024,"invocations":65536,"barrierPhases":0}
+h0   codegen vs GPU: max|diff| 3.06e-5, max|ref| 7.13e-2, relRMS 2.86e-4
+FFT  codegen vs GPU spec: max|diff| 1.31e-3, max|ref| 1.93e+0, relRMS 6.04e-4
+FFT  codegen vs TS f64: max|diff| 1.79e-6, max|ref| 1.93e+0, relRMS 6.97e-7
+  codegen time: init 162 ms, evolve 544 ms, fft 147602 ms; report {"workgroups":1024,"invocations":65536,"barrierPhases":0}

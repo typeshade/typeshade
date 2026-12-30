@@ -1,0 +1,4 @@
+refcheck sub=e sun elevation start 0.5, chlorophyll 0.2, Chrome Chrome/158.0.0.0
+== refcheck-e: accuracy of the inverse map x -> g (surface point x = g + D(g)), residual |g + a D(g) - x| after 2 Newton steps, 262144 random points, open sea
+  mean residual 1.233e-3 m, worst 1.257e-1 m over 4194304 points
+  choppy displacement scale: Hs 2.139 m
