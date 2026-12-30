@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
+import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { callArgAccess, writesPlace } from '../access.js';
 import { isMemoryName } from '../caller-memory.js';
@@ -88,8 +89,15 @@ const isTheSame = (a: TexelAccess, b: TexelAccess): boolean =>
     ? a.coordinate === b.coordinate
     : sameExpr(a.coordinate, b.coordinate));
 
+const isNeverStored = (t: ShaderType): boolean =>
+  t.kind === 'texture' ||
+  t.kind === 'depth-texture' ||
+  (t.kind === 'storage-texture' && t.access === 'read');
+
 function addTo(found: TexelAccess[], access: TexelAccess): void {
-  const kept = found.length < MOST_ACCESSES ? access : { ...access, coordinate: undefined };
+  if (isNeverStored(access.place.type)) return;
+  const alike = found.filter((other) => other.isStore === access.isStore);
+  const kept = alike.length < MOST_ACCESSES ? access : { ...access, coordinate: undefined };
   if (!found.some((other) => isTheSame(other, kept))) found.push(kept);
 }
 
@@ -106,7 +114,7 @@ function summaryOf(f: FuncDecl, functions: Functions, known: Summaries): readonl
   };
   const see = (e: Expr): void =>
     eachExpr(e, (y) => {
-      if (y.op !== 'call' || MEASURES.test(y.fn)) return;
+      if (y.op !== 'call') return;
       const callee = functions.get(y.fn);
       if (callee !== undefined) {
         for (const access of summaryOf(callee, functions, known)) {
@@ -115,6 +123,7 @@ function summaryOf(f: FuncDecl, functions: Functions, known: Summaries): readonl
         }
         return;
       }
+      if (MEASURES.test(y.fn)) return;
       y.args.forEach((place, k) => {
         if (!isMemoryName(place.type)) return;
         const access = callArgAccess(y, k);

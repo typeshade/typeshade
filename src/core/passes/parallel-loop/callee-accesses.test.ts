@@ -137,3 +137,36 @@ export function k(out: array<f32>, t: ${TEXTURE}, u: ${TEXTURE}): void { for (le
     expect(proveKernels(module!)[0]!.loops[0]!.ok).toBe(true);
   });
 });
+
+describe('a function that a kernel loop calls', () => {
+  it('is read where its name begins with the name of a builtin', () => {
+    const own =
+      `function textureDimensionsSum(t: ${TEXTURE}): f32 { return textureLoad(t, vec2u(0, 0)).x; }\n` +
+      `function plus(t: ${TEXTURE}): f32 { return textureDimensionsSum(t) + 1.; }\n`;
+    const body = 'textureStore(t, vec2u(u32(i) % 2, u32(i) / 2), vec4(5.)); out[i] = plus(t);';
+    const loop = `for (let i: i32 = 0; i < n; i++) { ${body} }`;
+    const messages = warningsOf(
+      `"use typeshade";\n${own}export function k(out: array<f32>, t: ${TEXTURE}, n: i32): void { ${loop} }`,
+    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toStartWith('typeshade TS8070: This loop runs on the CPU because line');
+  });
+
+  it('may load any number of texels of another texture before it stores its own', () => {
+    const taps = Array.from(
+      { length: 25 },
+      (_, at) => `textureLoad(src, vec2u(i % w + ${at % 5}, i / w + ${Math.floor(at / 5)}), 0)`,
+    ).join(' + ');
+    const target = 'texture_storage_2d<"rgba8unorm", "write">';
+    expect(
+      warningsOf(`"use typeshade";
+function blur(src: texture_2d<f32>, dst: ${target}, i: u32, w: u32): void {
+  const sum = ${taps};
+  textureStore(dst, vec2u(i % w, i / w), sum / 25.);
+}
+export function k(src: texture_2d<f32>, dst: ${target}, w: u32, h: u32): void {
+  for (let i: u32 = 0; i < w * h; i++) { blur(src, dst, i, w); }
+}`),
+    ).toEqual([]);
+  });
+});
