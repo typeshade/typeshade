@@ -100,12 +100,11 @@ function both(m: ModuleDecl, check: (text: string) => void): void {
 describe('the effect tables', () => {
   it('give a host function, and each function that reaches it, the host state', () => {
     const m = fragment('return twice(q);', 'function twice(x: f32): f32 { return hostF(x) * 2.; }');
-    for (const table of [fnWrites(m), fnReads(m)]) {
-      for (const name of ['hostF', 'twice', 'fs']) {
-        expect(table.get(name)).toContain(HOST_STATE);
-        expect(table.get(name)).toContain('ext_gain');
+    for (const name of ['hostF', 'twice', 'fs'])
+      for (const names of [fnWrites(m).get(name)?.outside, fnReads(m).get(name)]) {
+        expect(names).toContain(HOST_STATE);
+        expect(names).toContain('ext_gain');
       }
-    }
   });
 });
 

@@ -1,7 +1,7 @@
 import { isBuiltinCall } from '../builtin-ids.js';
 import type { Expr, FuncDecl, Stmt } from '../ir/index.js';
 import { eachStmtExpr, mapChildren } from '../ir/visit.js';
-import { isConsoleCall } from '../passes/console-buffer.js';
+import { isConsoleCall } from '../ir/console-calls.js';
 import type { Place, Unknown } from './count.js';
 import {
   bothOf,

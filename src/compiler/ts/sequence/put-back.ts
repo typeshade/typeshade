@@ -1,7 +1,7 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import type { fnReads } from '../../../core/passes/effects.js';
-import { refsLocal, targetRoot } from '../../../core/passes/opt/expr-utils/roots.js';
+import { localsWrittenIn, refsLocal } from '../../../core/passes/opt/expr-utils/roots.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import type { StructLookup } from '../optional/values.js';
 import type { Holds } from './reached.js';
@@ -81,7 +81,7 @@ export function valuesOf(s: Stmt): Expr[] {
   const add = (e: Expr): void => void found.push(e);
   const isOwner = movedTempOf(s) === undefined;
   if (s.s === 'if' && isOwner) s.arms.forEach((a) => add(a.cond));
-  else if (s.s === 'for') eachStmtExpr(s.init, add);
+  else if (s.s === 'for' && isOwner) eachStmtExpr(s.init, add);
   else eachStmtExpr(s, add);
   return found;
 }
@@ -90,9 +90,8 @@ function writtenIn(unit: readonly Stmt[], fn: Fn): ReadonlySet<string> {
   const written = new Set<string>();
   for (const [i, s] of unit.entries()) {
     for (const e of valuesOf(s)) for (const name of writesIn(e, fn)) written.add(name);
-    if (i === unit.length - 1 || (s.s !== 'assign' && s.s !== 'assignOp')) continue;
-    const root = targetRoot(s.target);
-    if (root !== undefined) written.add(root);
+    if (i < unit.length - 1 && ['assign', 'assignOp', 'for'].includes(s.s))
+      for (const name of localsWrittenIn([s])) written.add(name);
   }
   return written;
 }

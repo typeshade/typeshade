@@ -1,3 +1,4 @@
+import { CpuTexture } from './cpu-texture.js';
 import { describe, expect, it } from 'bun:test';
 import {
   BUILTINS,
@@ -185,6 +186,16 @@ describe('arrays, collections and saturation', () => {
 });
 
 describe('value semantics', () => {
+  it('cloneValue keeps a texture, a Set and a Map of a struct or a list as they are', () => {
+    const texture = new CpuTexture(1, 1, 'r32float');
+    const held = [texture, new Set([1]), new Map([[1, 2]])] as unknown as number[];
+    const struct = cloneValue({ t: held[0]!, k: 1 }) as { t: unknown; k: number };
+    expect(struct.t).toBe(texture);
+    const list = cloneValue(held) as unknown[];
+    expect(list).not.toBe(held);
+    list.forEach((v, i) => expect(v).toBe(held[i]));
+  });
+
   it('cloneValue copies arrays and structs deeply', () => {
     const v = { a: [1, [2, 3]], b: { c: 4 } } as unknown as CpuValue;
     const w = cloneValue(v) as unknown as { a: [number, number[]]; b: { c: number } };

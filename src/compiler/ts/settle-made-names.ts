@@ -22,11 +22,14 @@ export function settleMadeNames(module: ModuleDecl, reserved: Iterable<string>):
   const elsewhere = [...reserved];
   for (const f of module.funcs) {
     const spelled = spellingsOf(module, f, elsewhere);
-    if (spelled.size === 0) continue;
-    rewrite(f, spelled);
-    renameRecords(f, spelled);
+    if (spelled.size > 0) renameWithin(f, spelled);
   }
   assertNoMadeName(module.funcs);
+}
+
+export function renameWithin(f: FuncDecl, spelled: Spelling): void {
+  rewrite(f, spelled);
+  renameRecords(f, spelled);
 }
 
 function spellingsOf(module: ModuleDecl, f: FuncDecl, reserved: readonly string[]): Spelling {

@@ -16,6 +16,7 @@ import {
 import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { giveWay } from './console-buffer/own-names.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
+import { isConsoleCall } from '../ir/console-calls.js';
 import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
 import { lit, call, member, index, wordsOfValue, structTable } from './console-buffer/words.js';
 export { consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
@@ -105,9 +106,6 @@ function reserveFn(): FuncDecl {
     body,
   };
 }
-
-export const isConsoleCall = (e: Expr): e is Extract<Expr, { op: 'call' }> =>
-  e.op === 'call' && e.declRef === undefined && e.fn.startsWith('console.');
 
 export function hasConsoleCall(m: ModuleDecl): boolean {
   return m.funcs.some((f) =>
@@ -218,7 +216,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
 
   const lowerBody = (body: readonly Stmt[], reason: string | undefined, fn: string): Stmt[] =>
     body.flatMap((s): Stmt[] => {
-      if (s.s === 'call' && isConsoleCall(s.expr)) {
+      if (s.s === 'call' && s.expr.op === 'call' && isConsoleCall(s.expr)) {
         const lowered = lowerCall(s.expr, s.span, reason);
         if (lowered === undefined) return [s];
         recordedIn.add(fn);

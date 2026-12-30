@@ -132,7 +132,7 @@ describe('a write through a reference is an effect', () => {
   it('the call statement is not dropped as dead', () => {
     const r = compile(LOCAL);
     expect(r.wgsl).toContain('P_bump(&p, 0.25);');
-    expect([...fnWrites(r.module).get('P_bump')!]).toEqual(['self_']);
+    expect(fnWrites(r.module).get('P_bump')).toEqual({ outside: new Set(), params: new Set([0]) });
   });
 
   it("the caller writes what the argument is rooted at, not the callee's word for it", () => {
@@ -149,12 +149,12 @@ class P {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect([...fnWrites(r.module).get('k')!]).toEqual(['ps']);
+    expect([...fnWrites(r.module).get('k')!.outside]).toEqual(['ps']);
   });
 
   it('a write to a local through a reference is not a write the caller exports', () => {
     const r = compile(LOCAL);
-    expect([...fnWrites(r.module).get('fs')!]).toEqual([]);
+    expect(fnWrites(r.module).get('fs')).toEqual({ outside: new Set(), params: new Set() });
   });
 });
 

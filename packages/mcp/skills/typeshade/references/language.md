@@ -852,8 +852,10 @@ that drops the GLSL. Rename.
 A kernel function accepts arrays with no size (§65). Its `forEach`, `some`, `every` and `reduce`
 run on the GPU when their loops satisfy the independence rules.
 It also supports `findIndex`, `findLastIndex`, `indexOf`, `lastIndexOf`, `includes`, `fill` and `copyWithin`.
-Searches return the first or last matching index, or -1. `some`, `every` and `includes` visit every element.
-A callback cannot write a captured value. `map` needs a fixed-size result; `filter` remains refused.
+Searches return the first or last matching index, or -1.
+A callback of `some`, `every`, `findIndex` or `findLastIndex` can have an effect: a write outside it, a log, a host call or a checked cast.
+The loop then stops at the element that decides, as in TypeScript, and runs on the CPU with `TS8070`.
+`map` needs a fixed-size result; `filter` remains refused.
 `reduce` uses the same tree order on every tier, which can differ from TypeScript's left-to-right sum.
 
 A loop can append with `out.push(v)` as a statement (§65).
