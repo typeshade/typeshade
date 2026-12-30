@@ -1,102 +1,93 @@
-import { exactly, larger, plus, times, type Count, type Place } from './count.js';
-
-export interface Bounds {
-  readonly atLeast: number;
-  readonly atMost: Count;
+export interface Flow<V> {
+  readonly next?: V | undefined;
+  readonly break?: V | undefined;
+  readonly continue?: V | undefined;
+  readonly return?: V | undefined;
+  readonly discard?: V | undefined;
 }
 
-export interface Flow {
-  readonly next?: Bounds | undefined;
-  readonly break?: Bounds | undefined;
-  readonly continue?: Bounds | undefined;
-  readonly return?: Bounds | undefined;
-  readonly discard?: Bounds | undefined;
+export interface Arithmetic<V> {
+  readonly nothing: V;
+  readonly plus: (a: V, b: V) => V;
+  readonly oneOf: (a: V, b: V) => V;
+}
+
+export interface Repeats<V> {
+  readonly allTurns: (turn: V) => V;
+  readonly beforeTheLast: (turn: V) => V;
+  readonly canBeNone: boolean;
 }
 
 const WAYS = ['next', 'break', 'continue', 'return', 'discard'] as const;
+type WayOut = (typeof WAYS)[number];
 
-export const NOTHING: Bounds = { atLeast: 0, atMost: exactly(0) };
-export const ONE: Bounds = { atLeast: 1, atMost: exactly(1) };
+export class Flows<V> {
+  readonly pass: Flow<V>;
 
-export const isQuiet = (f: Flow): boolean =>
-  f.discard === undefined && (f.next === undefined || f.next.atMost.value === 0);
-
-const inRange = (n: number): number => Math.min(n, Number.MAX_SAFE_INTEGER);
-
-export class Flows {
-  constructor(private readonly at: Place) {}
-
-  private add(a: Bounds, b: Bounds): Bounds {
-    return {
-      atLeast: inRange(a.atLeast + b.atLeast),
-      atMost: plus(a.atMost, b.atMost, this.at),
-    };
+  constructor(readonly numbers: Arithmetic<V>) {
+    this.pass = { next: numbers.nothing };
   }
 
-  oneOf(a: Bounds | undefined, b: Bounds | undefined): Bounds | undefined {
-    if (a === undefined || b === undefined) return a ?? b;
-    return {
-      atLeast: Math.min(a.atLeast, b.atLeast),
-      atMost: larger(a.atMost, b.atMost, this.at),
-    };
+  oneOf(a: V | undefined, b: V | undefined): V | undefined {
+    return a === undefined || b === undefined ? (a ?? b) : this.numbers.oneOf(a, b);
   }
 
-  private each(way: (w: (typeof WAYS)[number]) => Bounds | undefined): Flow {
-    return Object.fromEntries(WAYS.map((w) => [w, way(w)]));
+  private each(way: (w: WayOut) => V | undefined): Flow<V> {
+    const out: { [W in WayOut]?: V } = {};
+    for (const w of WAYS) {
+      const v = way(w);
+      if (v !== undefined) out[w] = v;
+    }
+    return out;
   }
 
-  either(a: Flow, b: Flow): Flow {
-    return this.each((w) => this.oneOf(a[w], b[w]));
+  either(a: Flow<V>, b: Flow<V>): Flow<V> {
+    return a === b ? a : this.each((w) => this.oneOf(a[w], b[w]));
   }
 
-  then(a: Flow, b: Flow): Flow {
+  then(a: Flow<V>, b: Flow<V>): Flow<V> {
     const { next } = a;
-    if (next === undefined) return a;
+    if (next === undefined || b === this.pass) return a;
+    if (a === this.pass) return b;
     return this.each((w) => {
-      const after = b[w] === undefined ? undefined : this.add(next, b[w]);
+      const after = b[w] === undefined ? undefined : this.numbers.plus(next, b[w]);
       return w === 'next' ? after : this.oneOf(a[w], after);
     });
   }
 
-  inAnyOrder(flows: readonly Flow[]): Flow {
-    const none = exactly(0);
-    const sum = (counts: readonly Count[]): Count =>
-      counts.reduce((x, y) => plus(x, y, this.at), none);
-    const next = flows.map((f) => f.next ?? NOTHING).reduce((x, y) => this.add(x, y), NOTHING);
-    const discards = flows.flatMap((f) => (f.discard === undefined ? [] : [f.discard]));
-    if (discards.length === 0) return { next };
-    const most = flows.map((f) => this.oneOf(f.next, f.discard)?.atMost ?? none);
-    return {
-      next,
-      discard: { atLeast: Math.min(...discards.map((d) => d.atLeast)), atMost: sum(most) },
-    };
+  joined(f: Flow<V>, ...ways: readonly WayOut[]): Flow<V> {
+    if (ways.every((w) => f[w] === undefined)) return f;
+    const next = ways.map((w) => f[w]).reduce((a, b) => this.oneOf(a, b), f.next);
+    return this.each((w) => (w === 'next' ? next : ways.includes(w) ? undefined : f[w]));
   }
 
-  copies(f: Flow, n: number): Flow {
-    return this.inAnyOrder(Array.from({ length: n }, () => f));
+  most(f: Flow<V>): V | undefined {
+    return WAYS.map((w) => f[w]).reduce((a, b) => this.oneOf(a, b), undefined);
   }
 
-  loop(cond: Flow, body: Flow, update: Flow, turns: Bounds): Flow {
-    const turn = this.then(cond, body);
-    const complete = this.then({ next: this.oneOf(turn.next, turn.continue) }, update);
-    const before = (all: Count): Bounds => ({
-      atLeast: 0,
-      atMost: times(all, complete.next?.atMost ?? exactly(0), this.at),
-    });
-    const { value } = turns.atMost;
-    const beforeTheLast = before(value === null ? turns.atMost : exactly(Math.max(0, value - 1)));
-    const leaves = (b: Bounds | undefined): Bounds | undefined =>
-      b === undefined ? undefined : this.add(beforeTheLast, b);
-    const allTurns: Bounds = {
-      atLeast: inRange(turns.atLeast * (complete.next?.atLeast ?? 0)),
-      atMost: before(turns.atMost).atMost,
-    };
-    const canEnd = complete.next !== undefined || turns.atLeast === 0;
-    const end = canEnd ? this.then({ next: allTurns }, cond) : {};
+  mapped<T>(f: Flow<V>, to: (v: V) => T): Flow<T> {
+    const out: { [W in WayOut]?: T } = {};
+    for (const w of WAYS) if (f[w] !== undefined) out[w] = to(f[w]);
+    return out;
+  }
+
+  oneTurn(cond: Flow<V>, body: Flow<V>, update: Flow<V>): Flow<V> {
+    return this.then(this.joined(this.then(cond, body), 'continue'), update);
+  }
+
+  repeat(turn: Flow<V>, last: Flow<V>, repeats: Repeats<V>): Flow<V> {
+    const { nothing, plus } = this.numbers;
+    const { next } = turn;
+    const before = next === undefined ? nothing : repeats.beforeTheLast(next);
+    const leaves = (v: V | undefined): V | undefined =>
+      v === undefined ? undefined : plus(before, v);
+    const all = next === undefined ? nothing : repeats.allTurns(next);
+    const canEnd = next !== undefined || repeats.canBeNone;
+    const end = canEnd ? this.then({ next: all }, last) : {};
     return {
       next: this.oneOf(end.next, leaves(turn.break)),
       return: leaves(turn.return),
-      discard: this.oneOf(end.discard, leaves(this.oneOf(turn.discard, complete.discard))),
+      discard: this.oneOf(end.discard, leaves(turn.discard)),
     };
   }
 }

@@ -2,6 +2,8 @@ import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { stripOrdered } from './sequence/ordered-select.js';
+export { settleWrittenForms } from './sequence/written-branch.js';
+import { continuingItsIf } from './sequence/written-branch.js';
 import { runWithNext, unitOf } from './sequence/moved.js';
 import { moveFactsOf, settleMoves } from './sequence/settle-moves.js';
 import { undoMoves } from './sequence/undo-moves.js';
@@ -155,7 +157,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
             s.elseBody !== undefined
               ? { s: 'if', arms: rest.slice(k), elseBody: s.elseBody }
               : { s: 'if', arms: rest.slice(k) };
-          seqStmt(tail, elseBody, fn);
+          seqStmt(continuingItsIf(tail), elseBody, fn);
           out.push({ ...s, arms, elseBody });
           return;
         }

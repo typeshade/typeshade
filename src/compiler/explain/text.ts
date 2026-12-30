@@ -12,6 +12,7 @@ import {
 } from './report.js';
 import { deviceOf } from './device.js';
 import { linesOf, plural, type NamedTable } from './text-cells.js';
+import { branchLines } from './text-branches.js';
 import { entryNumberLines } from './text-entry.js';
 import { functionLines } from './text-functions.js';
 import { loopLines } from './text-loops.js';
@@ -42,6 +43,8 @@ function unknownLines(
   const lines = reasons.map((u) => `  unknown, line ${linesOf([u], home)}: ${u.reason}`);
   return [...new Set(lines)];
 }
+
+const JSON_GIVES_ALL = '--format json gives all';
 
 const oneLine = (reason: string): string => reason.replace(/\s*\n\s*/g, ' ');
 
@@ -99,6 +102,7 @@ function entryLines(
   home: string,
   notReported: readonly NotReported[],
   atLeastShown: number,
+  allAreIn: string,
 ): readonly string[] {
   const where = entry.file === home ? '' : ` of ${entry.file}`;
   const head = `${entry.name}, @${entry.stage}, line ${String(entry.line)}${where}`;
@@ -119,6 +123,7 @@ function entryLines(
   return [
     ...lines,
     ...entryNumberLines(entry, tables, home),
+    ...branchLines(entry, home, allAreIn),
     '',
     ...loopLines(tables, home),
     '',
@@ -135,7 +140,7 @@ function unreachedLine(
   if (all.length === 0) return [];
   const shown = all.slice(0, limit).map((f) => `${f.name}, line ${linesOf([f], file)}`);
   const more = all.length - shown.length;
-  const rest = more > 0 ? ` and ${plural(more, 'more function')}; --format json gives all` : '';
+  const rest = more > 0 ? ` and ${plural(more, 'more function')}; ${JSON_GIVES_ALL}` : '';
   return [`no entry reaches these functions: ${shown.join('; ')}${rest}`];
 }
 
@@ -150,7 +155,11 @@ const hasSign = (file: FileRecord): boolean =>
     ].some((o) => o.mathCalls.countedOnce.length + o.arithmetic.countedOnce.length > 0),
   );
 
-export function explainText(file: FileRecord, functionsShown: number): string {
+export function explainText(
+  file: FileRecord,
+  functionsShown: number,
+  allAreIn = JSON_GIVES_ALL,
+): string {
   const kernels = file.notReported.filter((n) => n.what === CALLED_BY_A_HOST);
   const lines = [
     file.file,
@@ -158,7 +167,9 @@ export function explainText(file: FileRecord, functionsShown: number): string {
     ...(file.entries.length === 0
       ? ['no entry: nothing in this file runs without a call from another file or a host', '']
       : []),
-    ...file.entries.flatMap((e) => entryLines(e, file.file, file.notReported, functionsShown)),
+    ...file.entries.flatMap((e) =>
+      entryLines(e, file.file, file.notReported, functionsShown, allAreIn),
+    ),
     ...(hasSign(file) ? [SIGN_MEANS, ''] : []),
     ...kernels.map((n) => `not reported yet: ${n.name}, line ${String(n.line)}, ${n.what}`),
     ...unreachedLine(file, functionsShown),

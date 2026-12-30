@@ -11,7 +11,7 @@ export const left = (title: string): Column => ({ title, align: 'left' });
 export const right = (title: string): Column => ({ title, align: 'right' });
 export const shownCount = (n: number | null): string => (n === null ? 'unknown' : String(n));
 export const plural = (n: number, word: string): string =>
-  `${String(n)} ${word}${n === 1 ? '' : 's'}`;
+  `${String(n)} ${word}${n === 1 ? '' : word.endsWith('ch') ? 'es' : 's'}`;
 
 export const formOf = (l: LoopRow): string =>
   l.form === 'loop' ? plural(l.copies, 'loop') : l.form.replaceAll('-', ' ');

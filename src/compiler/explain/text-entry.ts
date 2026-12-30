@@ -2,6 +2,7 @@ import { byPlace, type Place } from '../../core/explain/count.js';
 import type { OperationKind, Operations } from '../../core/explain/operations.js';
 import type { EntryRecord, TargetTable } from './report.js';
 import { table } from './table.js';
+import { bothArmsLines } from './text-branches.js';
 import { left, linesOf, right, shownCount, signed, type NamedTable } from './text-cells.js';
 
 type Side = readonly [title: string, operations: Operations];
@@ -71,6 +72,7 @@ export function entryNumberLines(
         row('texture reads in one run, at most', (t) => t.textureReads.atMost),
       ],
     ),
+    ...bothArmsLines(entry, home),
     ...onceOnOneSide(sides, home),
     ...includes,
   ];

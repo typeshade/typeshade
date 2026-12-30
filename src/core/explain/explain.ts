@@ -1,20 +1,20 @@
 import type { Backend } from '../backend.js';
 import { glslEs300Backend } from '../backends/glsl/backend.js';
 import { wgslBackend } from '../backends/wgsl.js';
-import type { FuncDecl, ModuleDecl } from '../ir/index.js';
+import type { FuncDecl, ModuleDecl, SourceSpan } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { byPlace, type Count, type Place } from './count.js';
 import { loopsInTarget, type LoopInTarget } from './loop-forms.js';
-import { byRow, targetOperations, writtenOperations } from './operation-counts.js';
-import type { ByOwner } from './operation-walk.js';
-import { NO_OPERATIONS, type Operations } from './operations.js';
-import { keyOf, markOrigins, placeOf, type MarkedProgram } from './origins.js';
-import { NO_LINE, ownersIn, type Owner, type Owners } from './owners.js';
+import { targetOperations, type CountedTarget } from './operation-walk.js';
+import type { Operations } from './operations.js';
+import { markOrigins, placeOf, type MarkedProgram, type WrittenForms } from './origins.js';
+import { ownerFor, ownersIn, type Owner, type Owners } from './owners.js';
 import { runsOf, type FunctionRuns, type LoopRuns } from './runs.js';
 import { textureReadsOf, type TextureReads } from './texture-reads.js';
+import { writtenCost, type BranchCost } from './written-cost.js';
 import { glslPrograms, wgslPrograms, type EntryProgram, type TargetProgram } from './targets.js';
 
-export interface LoopCost extends Omit<LoopRuns, 'key'>, LoopInTarget {
+export interface LoopCost extends LoopRuns, LoopInTarget {
   readonly operationsInOneTurn: Operations | null;
 }
 
@@ -36,6 +36,7 @@ export interface TargetCost {
   readonly functions: readonly FunctionCost[];
   readonly operations: Operations;
   readonly noSourceLineOperations: Operations;
+  readonly bothArmsOf: readonly SourceSpan[];
 }
 
 export type TargetReport =
@@ -49,6 +50,7 @@ export interface EntryCost {
   readonly wgsl: TargetReport;
   readonly glsl: TargetReport;
   readonly writtenOperations: Operations;
+  readonly writtenBranches: readonly BranchCost[] | null;
 }
 
 export interface ModuleCost {
@@ -73,8 +75,6 @@ function mostFirst<T>(
   });
 }
 
-export const ownerFor = (f: FuncDecl): Owner => (f.span === undefined ? NO_LINE : keyOf(f.span));
-
 function notIn(entries: readonly EntryCost[], funcs: readonly FuncDecl[]): readonly FuncDecl[] {
   const seen = new Set(entries.flatMap((e) => e.reached.map(ownerFor)));
   return funcs.filter((f) => {
@@ -89,8 +89,8 @@ function charactersIn(
   runs: readonly FunctionRuns[],
   owners: Owners,
   runInLoop: ReadonlySet<Owner>,
-  operations: ByOwner,
-): Omit<TargetCost, 'loops' | 'textureReads' | 'operations' | 'noSourceLineOperations'> {
+  operations: CountedTarget,
+): Pick<TargetCost, 'characters' | 'unmarked' | 'noSourceLine' | 'functions'> {
   const rows = runs.map((f): FunctionCost => {
     const owner = ownerFor(f.decl);
     return {
@@ -100,7 +100,7 @@ function charactersIn(
       characters: characters.ofFunction.get(owner) ?? 0,
       emittedFunctions: functions.filter((e) => owners.ofFunction(e) === owner).length,
       callSitesInlined: inlinedCalls.get(owner) ?? 0,
-      operations: operations.get(owner) ?? NO_OPERATIONS,
+      operations: operations.ofFunction(owner),
     };
   });
   const inRows = rows.reduce((n, f) => n + f.characters, 0);
@@ -115,8 +115,9 @@ function charactersIn(
 export function explainModule(
   authored: ModuleDecl,
   renderPart: (m: ModuleDecl) => ModuleDecl,
+  forms: WrittenForms,
 ): ModuleCost {
-  const program: MarkedProgram = markOrigins(authored);
+  const program: MarkedProgram = markOrigins(authored, forms);
   const owners = ownersIn(program);
   const wgsl = wgslPrograms(program, owners);
   const glsl = glslPrograms(program, owners, renderPart);
@@ -128,34 +129,29 @@ export function explainModule(
     const decl = program.originOf(entry)!.fn;
     const at = placeOf((decl.nameSpan ?? decl.span)!);
     const turns = new Map(runs.loops.map((l) => [l.key, l.turns]));
+    const rows = new Set(runs.functions.map((f) => ownerFor(f.decl)));
     const report = (target: TargetProgram, backend: Backend): TargetReport => {
       if (!('module' in target)) return target;
       const inTarget = loopsInTarget(program, target.module, target.functions);
-      const walked = targetOperations(program, runs, owners, target, at);
-      const loops = runs.loops.map(({ key, ...loop }): LoopCost => {
-        const operationsInOneTurn = walked.inOneTurn.get(key) ?? null;
-        return { ...loop, ...inTarget(key), operationsInOneTurn };
+      const walked = targetOperations(program, runs, owners, rows, target, backend, at);
+      const loops = runs.loops.map((loop): LoopCost => {
+        const operationsInOneTurn = walked.inOneTurn.get(loop.key) ?? null;
+        return { ...loop, ...inTarget(loop.key), operationsInOneTurn };
       });
       const runInLoop = program.cycles
         .filter((c) => inTarget(c.loop.key).form === 'loop')
         .flatMap((c) => c.members.map(ownerFor));
-      const characters = charactersIn(
-        target,
-        runs.functions,
-        owners,
-        new Set(runInLoop),
-        walked.byOwner,
-      );
-      const rows = new Set(characters.functions.map((f) => f.owner));
-      const { total, outsideRows } = byRow(walked.byOwner, rows, at);
+      const characters = charactersIn(target, runs.functions, owners, new Set(runInLoop), walked);
       return {
         ...characters,
         textureReads: textureReadsOf(backend, target, program, (loop) => turns.get(loop), at),
         loops: mostFirst(loops, runsIn, (l) => l.at[0]!),
-        operations: total,
-        noSourceLineOperations: outsideRows,
+        operations: walked.total,
+        noSourceLineOperations: walked.outsideRows,
+        bothArmsOf: walked.bothArmsOf,
       };
     };
+    const written = writtenCost(program, runs, source, at);
     return [
       {
         owner: ownerFor(decl),
@@ -164,7 +160,8 @@ export function explainModule(
         reached: runs.functions.map((f) => f.decl),
         wgsl: report(wgsl(entry), wgslBackend),
         glsl: report(glsl(entry), glslEs300Backend),
-        writtenOperations: writtenOperations(program, runs, source, at),
+        writtenOperations: written.operations,
+        writtenBranches: written.branches,
       },
     ];
   });

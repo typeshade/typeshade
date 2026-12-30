@@ -29,7 +29,7 @@ import type {
 import { refuseStageCalls } from './stage-call.js';
 import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
 import { warnMigrationForms } from './migration-warnings.js';
-import { emitWgslKept } from './source-file/wgsl-lowered.js';
+import { wgslOf } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
 import { settleHandles } from './settle-handles.js';
@@ -45,7 +45,7 @@ import { refuseChangedLists } from './changed-list.js';
 import { guardWaitingUnits } from './lower/kernel-guarded.js';
 import { refuseReplacedPlaces } from './replaced-place.js';
 import { refuseUnsetReads } from './unset-fields.js';
-import { sequenceEffects } from './sequence.js';
+import { sequenceEffects, settleWrittenForms } from './sequence.js';
 import { externsOf } from './host-functions/registry.js';
 import { restoreHostNames } from './host-functions/restore.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
@@ -62,12 +62,7 @@ import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } f
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
-import {
-  backendDiagnostic,
-  dropWarningsBesideErrors,
-  makeDiagnostic,
-  syntaxDiagnostics,
-} from './diagnostic.js';
+import { dropWarningsBesideErrors, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { needsLink } from './source-file/needs-link.js';
@@ -362,17 +357,10 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = settleLargeZeros(funcs, consts, vars);
   settleHandles(sourceFile, shape(), { funcs, structs }, diagnostics);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
+  settleWrittenForms({ funcs, consts, vars });
   settleDiagnostics(sourceFile, diagnostics);
-  let wgsl: string | undefined;
-  const shouldEmit = options.emit ?? true;
-  if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
-    try {
-      const parts = { consts, structs, bindings, funcs, overrides, vars, enables, ...externs };
-      wgsl = emitWgslKept(parts);
-    } catch (e) {
-      diagnostics.push(backendDiagnostic(sourceFile, e));
-    }
-  }
+  const parts = { consts, structs, bindings, funcs, overrides, vars, enables, ...externs };
+  const wgsl = (options.emit ?? true) ? wgslOf(sourceFile, parts, diagnostics) : undefined;
   recordAbstractConstTable(sourceFile, abstractConstFacts(sourceFile));
   return {
     result: {

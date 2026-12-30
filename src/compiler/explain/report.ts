@@ -6,12 +6,13 @@ import type {
   ModuleCost,
   TargetReport,
 } from '../../core/explain/explain.js';
-import { ownerFor } from '../../core/explain/explain.js';
+import { ownerFor } from '../../core/explain/owners.js';
 import type { OperationCount, Operations } from '../../core/explain/operations.js';
 import type { LoopForm } from '../../core/explain/loop-forms.js';
 import { placeOf } from '../../core/explain/origins.js';
 import type { FuncDecl } from '../../core/ir/index.js';
-import type { NameOf } from './names.js';
+import { branchRows, type BranchRow, type ForText } from './branch-rows.js';
+import type { SourceFacts } from './names.js';
 
 export interface LoopRow extends Place {
   readonly inFunction: number | null;
@@ -99,6 +100,8 @@ export interface EntryRecord extends Place {
   readonly glsl: TargetRecord;
   readonly driver?: DriverRecord;
   readonly writtenOperations: Operations;
+  readonly writtenBranches: readonly BranchRow[] | null;
+  readonly forText: ForText;
 }
 
 export interface NotReported extends Place {
@@ -126,13 +129,13 @@ export const CALLED_BY_A_HOST = 'a function that a host calls as a kernel';
 export function fileRecord(
   file: string,
   cost: ModuleCost,
-  nameOf: NameOf,
+  facts: SourceFacts,
   shown: (path: string) => string,
   rowOf?: (entry: EntryCost) => DriverRow,
 ): FileRecord {
   const at = <P extends Place>(p: P): P => ({ ...p, file: shown(p.file) });
   const declared = (f: FuncDecl) => ({
-    name: nameOf(f),
+    name: facts.nameOf(f),
     ...at(placeOf((f.nameSpan ?? f.span)!)),
   });
   const ids = new Map<string, number>();
@@ -215,6 +218,7 @@ export function fileRecord(
       glsl,
       ...(row?.driver === undefined ? {} : { driver: row.driver }),
       writtenOperations: operations(e.writtenOperations),
+      ...branchRows(e, facts, { idOf, operations, shown }),
     };
   });
   return {

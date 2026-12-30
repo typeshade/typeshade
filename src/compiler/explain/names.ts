@@ -14,8 +14,14 @@ import {
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../ts/program/source-file.js';
 import type { FuncDecl, SourceSpan } from '../../core/ir/index.js';
+import { branchAt, type WrittenBranch } from './branches.js';
 
 export type NameOf = (f: FuncDecl) => string;
+
+export interface SourceFacts {
+  readonly nameOf: NameOf;
+  readonly branchAt: (span: SourceSpan) => WrittenBranch | undefined;
+}
 
 function declarationAt(sourceFile: SourceFile, span: SourceSpan): Node | undefined {
   const end = span.start + span.length;
@@ -79,7 +85,10 @@ function describe(n: Node, sourceFile: SourceFile): string {
 
 export const declarations = { at: declarationAt, describe };
 
-export function namesFrom(readFile: (path: string) => string | undefined): NameOf {
+export const namesFrom = (readFile: (path: string) => string | undefined): NameOf =>
+  factsFrom(readFile).nameOf;
+
+export function factsFrom(readFile: (path: string) => string | undefined): SourceFacts {
   const parsed = new Map<string, SourceFile | undefined>();
   const sourceOf = (file: string): SourceFile | undefined => {
     if (!parsed.has(file)) {
@@ -88,12 +97,19 @@ export function namesFrom(readFile: (path: string) => string | undefined): NameO
     }
     return parsed.get(file);
   };
-  return (f) => {
+  const nameOf: NameOf = (f) => {
     const span = f.span!;
     const sourceFile = sourceOf(span.file);
     const at = sourceFile === undefined ? undefined : declarationAt(sourceFile, span);
     return at === undefined
       ? `(function, line ${String((f.nameSpan ?? span).line + 1)})`
       : describe(at, sourceFile!);
+  };
+  return {
+    nameOf,
+    branchAt: (span) => {
+      const sourceFile = sourceOf(span.file);
+      return sourceFile && branchAt(sourceFile, span);
+    },
   };
 }

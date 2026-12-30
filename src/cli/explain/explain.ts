@@ -1,7 +1,8 @@
-import { namesFrom } from '../../compiler/explain/names.js';
+import { factsFrom } from '../../compiler/explain/names.js';
 import { fileRecord, NOT_LISTED, type FileRecord } from '../../compiler/explain/report.js';
 import { explainText } from '../../compiler/explain/text.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
+import { writtenForms } from '../../compiler/explain/written-forms.js';
 import { explainModule, type EntryCost, type ModuleCost } from '../../core/explain/explain.js';
 import { checkAndCompile, type CheckDiagnostic } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -34,7 +35,7 @@ export function explain(
   const readDocument = (uri: string): string | undefined =>
     host.kind(uri) === 'file' ? host.readFile(uri) : undefined;
   const service = createTypeshadeLanguageService({ readDocument });
-  const nameOf = namesFrom(readDocument);
+  const facts = factsFrom(readDocument);
   const shown = (path: string): string => relativeTo(host.cwd, path);
   const costs: {
     readonly file: string;
@@ -64,15 +65,15 @@ export function explain(
       host.stderr(match.problems.map((p) => `typeshade explain: ${p}\n`).join(''));
       return 2;
     }
-    const cost = explainModule(module, renderPart);
+    const cost = explainModule(module, renderPart, writtenForms);
     const linked = match && { name: hostFile!.name, definitions: match.definitions };
-    const plan = driver && driverPlan(module, cost.entries, nameOf, linked);
+    const plan = driver && driverPlan(module, cost.entries, facts.nameOf, linked);
     costs.push({ file: shown(path), cost, plan });
   }
   const links = costs.flatMap((c) => [...(c.plan?.values() ?? [])]).filter((r) => 'link' in r);
   let asked = 0;
   const records: FileRecord[] = costs.map(({ file, cost, plan }) =>
-    fileRecord(file, cost, nameOf, shown, (entry) => {
+    fileRecord(file, cost, facts, shown, (entry) => {
       const row = plan?.get(entry);
       if (row === undefined || !('link' in row)) return row ?? {};
       return { driver: driver!.measure(row.link, ++asked, links.length) };

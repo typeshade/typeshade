@@ -216,7 +216,7 @@ What it inherits from the language service, it inherits whole:
 
 ## Finding what is large in a shader
 
-`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs, the math calls and arithmetic of each (change 0227), the characters that each function adds to the emitted text, and the texture reads of one run (change 0211). It names only what the source names.
+`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs, the math calls and arithmetic of each (change 0227), what one run costs by branch (change 0230), the characters that each function adds to the emitted text, and the texture reads of one run (change 0211). It names only what the source names.
 
 ```sh
 npx typeshade explain src/map.shade.ts
@@ -226,24 +226,32 @@ npx typeshade explain src/map.shade.ts
 fs, @fragment, line 15
 
                                           as written   WGSL   GLSL
-  math calls in one run, at most                7340   7340   7340
-  arithmetic in one run, at most               27748  27748  27748
+  math calls in one run, at most                6272   6272   6272
+  arithmetic in one run, at most               26947  26947  26947
   characters in the functions it reaches                989    871
   texture reads in one run, at least                      0      0
   texture reads in one run, at most                       0      0
 
+  one run, by branch     in             math calls  arithmetic
+  line 8   if            resolveColour        6272       26947
+  line 8   else if       resolveColour        6005       26680
+  line 8   else          resolveColour        6272       26413
+  line 10  if            resolveColour        3068       10927
+  line 10  if not taken  resolveColour        6272       26947
+  and 1 branch with no operation; --format json gives all
+
   loops    turns  at most in one run  math calls in one turn  arithmetic in one turn    WGSL    GLSL  why it stays a loop
-  line 17    264                 264                      20                      74  1 loop  1 loop  more than 8 turns
+  line 17    264                 264                      16                      71  1 loop  1 loop  more than 8 turns
   line 11     12                3204                       1                       5  1 loop  1 loop  more than 8 turns
   line 19   2000                2000                       1                       4  1 loop  1 loop  more than 8 turns
 
   functions             line  at most in one run  math calls  arithmetic      WGSL      GLSL  called at line    in the text
-  resolveColour            6                 267        5340       18423  508  51%  456  52%  17, 18 (3 times)  1 function
+  resolveColour            6                 267        4272       17622  508  51%  456  52%  17, 18 (3 times)  1 function
   fs                      15                   1        2000        9325  481  49%  415  48%  the entry         1 function
   no source line known                                     0           0    0   0%    0   0%
 ```
 
-`turns` is the most turns each time the loop starts. `at most in one run` counts them through all enclosing loops and calls in one run of the entry, with every branch taken. A loop is `written out` when the target's text holds its body once for each turn, and `removed` when the text holds nothing of it. A function that calls itself runs in one loop that the compiler writes, marked `*`; a loop whose turns became steps of that loop is `in recursion`. A number that the compiler does not have is `unknown`, with the line and the reason. A target that cannot hold an entry gives its reason instead. The report gives no milliseconds, except the link time that `--driver` asks for, and a driver may still unroll a loop that TypeShade keeps.
+`turns` is the most turns each time the loop starts. `at most in one run` counts them through all enclosing loops and calls in one run of the entry, on the path that holds the most of them. A loop is `written out` when the target's text holds its body once for each turn, and `removed` when the text holds nothing of it. A function that calls itself runs in one loop that the compiler writes, marked `*`; a loop whose turns became steps of that loop is `in recursion`. A number that the compiler does not have is `unknown`, with the line and the reason. A target that cannot hold an entry gives its reason instead. The report gives no milliseconds, except the link time that `--driver` asks for, and a driver may still unroll a loop that TypeShade keeps.
 
 `math calls` and `arithmetic` count operations (change 0227). The column `as written` reads the program before the optimizer. The columns `WGSL` and `GLSL` read the last program that the compiler has before it writes that text, after it has merged, removed, inlined and added code. A constant that the compiler computes while it reads the file, such as `2. * 3.`, is in neither.
 
@@ -254,21 +262,30 @@ fs, @fragment, line 15
 - A call of a function that you wrote is no math call, also when it has the name of a built-in function, such as `step`.
 - A built-in call or an operator counts once, also where the text of the target spells it with several operations: `mod` in WGSL, and `%`, an integer `/`, `fma`, the bit functions and a conversion to an integer in GLSL.
 
-Every branch counts as taken. A loop with `unknown` turns counts as one turn, and each number that holds operations of it has a `+`, as in `86+`. Such a number is neither a maximum nor a minimum. A recursion is one loop of steps in the compiled program: it counts one turn each time that code outside it starts it, with a `+`, and `as written` is `unknown` for every entry that reaches it. A number above the safe integers is `unknown`. A line under the entry says where a loop counts once on one side only.
+Each `at most in one run` is the largest number that one path through the code gives (change 0230). Of `if` and `else`, of the cases of a `switch`, of the two sides of `?:` and of a present and an absent left side of `??`, one arm counts: the largest. What follows an early `return`, `break` or `continue` is the other arm, and code before it counts once and not in each turn. Code after a `discard` counts. Each number takes its own largest arm, so the math calls and the arithmetic of one row can come from two paths.
 
-`math calls in one turn` and `arithmetic in one turn` are one test of the condition, the step, the body and the functions that the body calls. The last test, which ends the loop, is in the totals and not in the turn. Where the text holds several copies of the loop, the copy with the most operations gives both numbers. A loop that the text holds as no loop of its own has `-`.
+- `&&` and `||` count both sides.
+- Two separate branches both count, also when their conditions exclude each other, as in `if (n > 7)` and later `if (n <= 7)`. The number is then above any real run.
+- A call of `select()` counts both of its values. A target counts what its text computes: a `?:` of GLSL is one arm, and `select` in WGSL and `mix` with a `bvec` in GLSL compute both. A line such as `WGSL and GLSL compute both arms: line 18` names the branches of the source that a target computes so.
+- As written, a branch with a constant condition keeps both arms. A target holds what the compiler left.
 
-The number of a function is the operations that you wrote in it. When the compiler merges the code of two functions, some move to a neighbour, so the report compares the source and a target for the entry alone. `no source line known` holds the operations that no function of the entry has: code that the compiler wrote, such as most of the `f64` arithmetic, and code that it shared with a function that the entry does not reach. The rows add up to the totals.
+`one run, by branch` counts the program as written. A row is one whole run of the entry that reaches the branch and takes that arm each time, in every turn and every call. Every other branch takes its larger arm. The arms are `if`, `else if`, `else`, `case`, `default`, `?`, `:`, and `present` and `absent` for `??` and `??=`. `if not taken` is an `if` with no `else`, and `no case taken` is a `switch` with no `default`. An `else if` chain is one branch, and a later arm holds the tests before it. The line is that of the word in the source, or `line:column` when two branches of one function start on one line, or when two rows would have the same line, arm and function. The text shows the 8 branches whose arms hold the most operations, and the last line counts the others. A branch that only the compiler writes, such as that of a call on a union, has no row. With a recursion, a line gives the reason in place of the rows.
+
+A loop with `unknown` turns counts as one turn, and each number that holds operations of it has a `+`, as in `86+`. The `+` stays when the arm with that loop is not the larger one. Such a number is neither a maximum nor a minimum. A recursion is one loop of steps in the compiled program: it counts one turn each time that code outside it starts it, with a `+`, every arm in it counts, and `as written` is `unknown` for every entry that reaches it. A number above the safe integers is `unknown`. A line under the entry says where a loop counts once on one side only.
+
+`math calls in one turn` and `arithmetic in one turn` are one test of the condition, the step, the body and the functions that the body calls, on the path through one turn that holds the most. The last test, which ends the loop, is in the totals and not in the turn. Where the text holds several copies of the loop, each number is that of the copy with the most. A loop that the text holds as no loop of its own has `-`.
+
+The number of a function is the operations that you wrote in it. When the compiler merges the code of two functions, some move to a neighbour, so the report compares the source and a target for the entry alone. `no source line known` holds the operations that no function of the entry has: code that the compiler wrote, such as most of the `f64` arithmetic, and code that it shared with a function that the entry does not reach. Each row is the most of its own function, and two functions can stand in two arms, so the rows together can be more than the total and are never less.
 
 The functions and the loops with the most operations stand first. The text shows the 8 functions with the most operations, the 8 with the most characters and the entry, so at most 17 and at least 12 when the file has that many. The columns of the functions and the loops that count operations are those of WGSL, or of GLSL when WGSL cannot hold the entry.
 
-The report gives no score, no weight and no time. The order of the operations is not the order of the time on a GPU: a driver compiles the text again, and a branch that a uniform turns off counts too.
+The report gives no score, no weight and no time. The order of the operations is not the order of the time on a GPU: a driver compiles the text again and can write a branch as a choice of two values, and a GPU can run both arms for neighbouring pixels.
 
 The characters are the text of the functions that the entry reaches, before any minifier. The declarations of structs, bindings, constants, inputs and outputs are not in them. Text belongs to the function that the author wrote it in, also after the compiler inlines it, and the rows add up to the total. `no source line known` is text that the compiler adds, such as the emulated `f64` functions and the loop of a `reduce`. It can also hold code that the author wrote. `call sites inlined` counts the calls that the compiler replaced with the body of the function. When it copies a function that holds a call, the call counts again in each copy: two calls in a function that it inlines at two places are four call sites. Copies that it makes after it inlines do not count. A function that calls itself, directly or through another function, is `in the loop of its recursion`, because its text is in that loop. When two functions share a value, its text belongs to one of them, and a function whose value the compiler computed has 0 characters. So a share does not say how much smaller the shader is without the function.
 
 `texture reads in one run` gives two bounds. No run makes fewer reads than `at least` or more than `at most`, and it is possible that no run makes exactly that number. They count the emitted code of each target: one arm of an `if`, a `switch` or a `?:`, no read of the right side of `&&` or `||` at least, and an early `return`, `discard`, `break` or `continue`. A `?:` with `textureSample` in an arm runs both arms, because the sample takes its level from the neighbouring pixels. A loop with `unknown` turns that reads a texture makes `at most` unknown. The bounds can be wider in GLSL than in WGSL for a `continue` inside a `switch` of a loop, because GLSL carries that `continue` in a variable that the report does not follow. Each call of `textureSample*`, `textureLoad` or `textureGather*` is one read, however many texels the filter uses, and a size query is none. In GLSL a read of a storage buffer is a texture read, because WebGL2 holds the buffer in a texture. With `f64` numbers the compiler adds a read of a texture of one texel. The report says when it counts one of these two.
 
-`--format json` prints the whole report as data with a `version` and the version of `typeshade`, and `null` for an unknown number. Each entry has `writtenOperations`, each target `operations` and `noSourceLineOperations`, each function `operations` and each loop `operationsInOneTurn`. Each of these has `mathCalls` and `arithmetic`, with a `value`, the loops that counted it once (`countedOnce`) and the reasons of an unknown value (`unknown`). A loop also has `inFunction`, the `id` of the function that holds it or `null` when no function of the source does, and `depth`, 1 for an outermost loop. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
+`--format json` prints the whole report as data with a `version`, which is 2 since change 0230, and the version of `typeshade`, and `null` for an unknown number. Each entry has `writtenOperations` and `writtenBranches`, each target `operations` and `noSourceLineOperations`, each function `operations` and each loop `operationsInOneTurn`. Each of these has `mathCalls` and `arithmetic`, with a `value`, the loops that counted it once (`countedOnce`) and the reasons of an unknown value (`unknown`). `writtenBranches` holds every branch, those with the most operations first, and is `null` with a recursion. A branch has `function` (the `id` of the function that holds it), `file`, `line`, `column`, `kind` (`if`, `switch`, `?:` or `??`) and `arms`. An arm has `kind`, `line`, `column` and `operations`, which is `null` when no run reaches the branch. A loop also has `inFunction`, the `id` of the function that holds it or `null` when no function of the source does, and `depth`, 1 for an outermost loop. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
 
 ### What an edit changed
 
@@ -295,9 +312,9 @@ fs, @fragment, line 14
 
 The changed functions follow in a table of their own. Entries and functions are paired by their names, so a renamed function is one that is gone and one that is new. Loops of one function are paired by their depth, turns, operations and form, and a loop that the command cannot pair stands there as `before` or `after`. The tables of the loops and the functions are those of WGSL, and a line says when GLSL changed in another way or not at all. A number with `+` gets no percentage. Entries with no difference stand on one line, `no number of WGSL or GLSL changed`, which does not say that the picture is the same.
 
-A smaller number is not a shorter time on a GPU: measure both versions there. The compiler can share or merge code, so the numbers of a function can move with no edit to it. Not compared: the numbers as written, why a loop stays a loop, the reason of an unknown number, the lines that call a function, the number of its copies, what the texture reads include, the functions that no entry reaches, the kernels that a host calls and the numbers of FXC. The JSON holds the version of `typeshade`, and a line says when another version wrote the earlier report.
+A smaller number is not a shorter time on a GPU: measure both versions there. The compiler can share or merge code, so the numbers of a function can move with no edit to it. Not compared: the numbers as written, the rows by branch, why a loop stays a loop, the reason of an unknown number, the lines that call a function, the number of its copies, what the texture reads include, the functions that no entry reaches, the kernels that a host calls and the numbers of FXC. The JSON holds the version of `typeshade`, and a line says when another version wrote the earlier report.
 
-A file goes with the record of its name, or with the only record when the report and the command each have one file. In Windows PowerShell 5.1, `>` writes UTF-16, which the command refuses: use cmd, PowerShell 7 or `| Out-File -Encoding utf8 before.json`. `--against` prints text only, so it takes no `--format json` and no `--driver`. The exit status is that of `explain`: a number that rose does not change it.
+A file goes with the record of its name, or with the only record when the report and the command each have one file. In Windows PowerShell 5.1, `>` writes UTF-16, which the command refuses: use cmd, PowerShell 7 or `| Out-File -Encoding utf8 before.json`. `--against` prints text only, so it takes no `--format json` and no `--driver`. It refuses a report of another `version` of the JSON, such as 1: write that report again, from the source before the edit. The exit status is that of `explain`: a number that rose does not change it.
 
 ### Did the result stay the same
 
