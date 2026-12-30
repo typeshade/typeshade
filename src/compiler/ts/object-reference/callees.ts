@@ -136,8 +136,8 @@ function nestedFunction(name: Identifier): FunctionDeclaration | undefined {
 function functionsReturnedBy(callee: Callee): readonly Callee[] {
   const { body } = callee;
   if (body === undefined) return [];
-  if (!isBlock(body)) return functionsGivenBy(body as Expression);
   return HELD.of(callee.getSourceFile(), callee, () => {
+    if (!isBlock(body)) return functionsGivenBy(body as Expression);
     const given: Callee[] = [];
     eachOwn(body, (n) => {
       if (isReturnStatement(n) && n.expression !== undefined)

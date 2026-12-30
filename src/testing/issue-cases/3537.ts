@@ -17,7 +17,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 5,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
     closureHandedToALocal: {
       source: `"use typeshade";
@@ -49,7 +48,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 7,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
     arrowThatCallsWithAnArrow: {
       source: `"use typeshade";
@@ -68,7 +66,6 @@ export function f(): f32 {
 `,
       call: { fn: 'f', args: [] },
       want: 3,
-      now: { throws: 'Maximum call stack size exceeded.' },
     },
   },
 } satisfies IssueCase;
