@@ -48,7 +48,7 @@ export function markDeclared(
   if (node !== undefined) markRefused(sourceFile, node);
 }
 
-const buildersOf = fileRunTable<Map<string, string>>();
+const keysOfNames = fileRunTable<Map<string, string>>();
 
 interface FreeNames {
   readonly freshName: (base: string) => string;
@@ -56,16 +56,16 @@ interface FreeNames {
 }
 
 export function freeNames(sourceFile: SourceFile, isTaken: (name: string) => boolean): FreeNames {
-  const builders = buildersOf.get(sourceFile) ?? new Map<string, string>();
-  buildersOf.set(sourceFile, builders);
+  const keyOf = keysOfNames.get(sourceFile) ?? new Map<string, string>();
+  keysOfNames.set(sourceFile, keyOf);
   const isFree = (key: string, name: string): boolean =>
-    !isTaken(name) && (builders.get(name) ?? key) === key;
+    !isTaken(name) && (keyOf.get(name) ?? key) === key;
   return {
     freshName: (base) => freeName(base, isTaken),
     builtName: (key, base) => {
-      const had = [...builders].find(([name, by]) => by === key && isFree(key, name));
-      const name = had?.[0] ?? freeName(base, (n) => !isFree(key, n));
-      builders.set(name, key);
+      const earlier = [...keyOf.keys()].find((name) => isFree(key, name));
+      const name = earlier ?? freeName(base, (n) => !isFree(key, n));
+      keyOf.set(name, key);
       return name;
     },
   };
