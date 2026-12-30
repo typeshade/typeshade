@@ -4732,7 +4732,7 @@ as TypeScript finds it: `slots[cursor].claim(1.).tag(2.)` reads `cursor` into a 
 `tag` tags the slot `claim` claimed even when `claim` moves `cursor`. Where a call of the chain may
 put another object in the place, as in `g.claim(renew()).id`, the chain reads the object from
 before. A later call that writes that object, `g.claim(renew()).tag(2.)`, is `TS8099`, not
-supported yet (§70, rule 5). A chain that starts at `new`
+supported yet, and so is a later argument that writes what `g` holds now (§70, rule 5). A chain that starts at `new`
 puts what `new` built in a temporary, `_chain`, and that temporary is the object the chain changes.
 
 ```ts

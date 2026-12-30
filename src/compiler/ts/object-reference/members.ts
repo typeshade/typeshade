@@ -182,7 +182,9 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
       ];
   const running = [...new Set(found.filter(isRunning))];
   const isOfMixin = running.some((m) => isClassExpression(m.parent));
-  const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m) && !isMadeAMethod(m));
+  const holdsAField = found.some(
+    (m) => !isRunning(m) && !isBodyless(m) && !(isKnown && isMadeAMethod(m)),
+  );
   return {
     running,
     fields: [...new Set(found.filter(isPropertyDeclaration))],
@@ -201,7 +203,8 @@ export const mayRun = (
 ): readonly Running[] => mayReach(receiver, name, kind, reader).running;
 
 const isMadeAMethod = (m: Node): boolean => {
-  if (!isPropertyDeclaration(m) || m.initializer === undefined || isStatic(m)) return false;
+  if (!isPropertyDeclaration(m) || m.type !== undefined || isStatic(m)) return false;
+  if (m.initializer === undefined) return false;
   const held = bare(m.initializer);
   return isArrowFunction(held) || isFunctionExpression(held);
 };
