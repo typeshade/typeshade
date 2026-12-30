@@ -5,6 +5,7 @@ import { typeKey } from '../ir/index.js';
 import {
   eachReasonOnce,
   exactly,
+  larger,
   plus,
   times,
   type Count,
@@ -37,7 +38,7 @@ export const isMathCall = (fn: string): boolean =>
   !isBarrierIntrinsic(fn) &&
   !SUBGROUP_INTRINSICS.has(fn);
 
-const isChoice = ({ fn, args }: Extract<Expr, { op: 'call' }>): boolean => {
+export const isChoiceCall = ({ fn, args }: Extract<Expr, { op: 'call' }>): boolean => {
   const by = args[2]?.type;
   if (fn !== 'mix' || by === undefined) return false;
   return typeKey(by) === 'bool' || (by.kind === 'vec' && by.elem === 'bool');
@@ -55,7 +56,7 @@ export function operationOf(node: Expr | Stmt): OperationKind | undefined {
     case 'call':
       if (node.host === true || !isBuiltinCall(node)) return undefined;
       if (node.fn === BITWISE_NOT) return 'arithmetic';
-      return isMathCall(node.fn) && !isChoice(node) ? 'mathCalls' : undefined;
+      return isMathCall(node.fn) && !isChoiceCall(node) ? 'mathCalls' : undefined;
     default:
       return undefined;
   }
@@ -84,6 +85,11 @@ const sum = (a: OperationCount, b: OperationCount, at: Place): OperationCount =>
   countedOnce: together(a.countedOnce, b.countedOnce),
 });
 
+const largest = (a: OperationCount, b: OperationCount, at: Place): OperationCount => ({
+  ...larger(a, b, at),
+  countedOnce: together(a.countedOnce, b.countedOnce),
+});
+
 const repeated = (a: OperationCount, n: number, at: Place): OperationCount =>
   n === 0 ? NONE : { ...times(a, exactly(n), at), countedOnce: a.countedOnce };
 
@@ -97,6 +103,9 @@ const eachKind = (to: (kind: OperationKind) => OperationCount): Operations => ({
 
 export const bothOf = (a: Operations, b: Operations, at: Place): Operations =>
   eachKind((k) => sum(a[k], b[k], at));
+
+export const eitherOf = (a: Operations, b: Operations, at: Place): Operations =>
+  eachKind((k) => largest(a[k], b[k], at));
 
 export const inTurns = (a: Operations, turns: number, at: Place): Operations =>
   eachKind((k) => repeated(a[k], turns, at));

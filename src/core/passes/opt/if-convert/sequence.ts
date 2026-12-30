@@ -52,6 +52,7 @@ export function selectValues(
   elseValues: Values,
   types: ReadonlyMap<string, ShaderType>,
   declaredWithInit: (name: string) => boolean,
+  span: Stmt['span'],
 ): Map<string, Expr> | undefined {
   const names = new Set([...thenValues.keys(), ...elseValues.keys()]);
   const out = new Map<string, Expr>();
@@ -66,7 +67,8 @@ export function selectValues(
       if (!(ifTrue.op === 'varref' && ifTrue.name === name)) out.set(name, ifTrue);
       continue;
     }
-    out.set(name, { op: 'select', type, cond, ifTrue, ifFalse });
+    const choice: Expr = { op: 'select', type, cond, ifTrue, ifFalse };
+    out.set(name, span === undefined ? choice : ({ ...choice, span } as Expr));
   }
   return out;
 }

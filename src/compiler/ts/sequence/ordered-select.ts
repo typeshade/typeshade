@@ -1,5 +1,6 @@
 import type { Expr, ModuleDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { writtenAsCall } from './written-branch.js';
 
 const ORDERED = '__orderedSelect';
 type Marked = Expr & { [ORDERED]?: true };
@@ -8,10 +9,6 @@ export function markOrderedSelect(node: Expr): Expr {
   (node as Marked)[ORDERED] = true;
   return node;
 }
-
-const writtenAsSelect = new WeakSet<Expr>();
-
-export const isWrittenSelect = (e: Expr): boolean => writtenAsSelect.has(e);
 
 export function isOrderedSelect(e: Expr): boolean {
   return (e as Marked)[ORDERED] === true;
@@ -35,7 +32,7 @@ export function stripOrdered(m: ModuleDecl): void {
     eachExpr(root, (e) => {
       if (!isOrderedSelect(e)) return;
       delete (e as Marked)[ORDERED];
-      writtenAsSelect.add(e);
+      writtenAsCall(e);
     });
   };
   for (const f of m.funcs) for (const s of f.body) eachStmtExpr(s, strip);

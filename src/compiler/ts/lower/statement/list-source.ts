@@ -2,6 +2,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
 import type { LoweringScope } from '../../context.js';
 import { isCopy } from '../../copied-value.js';
+import { sameBranchAs } from '../../sequence/written-branch.js';
 
 export type StoreEach = (list: Expr) => readonly Stmt[];
 
@@ -79,7 +80,7 @@ export function storeFromList(
   if (live && value.op === 'select') {
     const branch = (arm: Expr): Stmt[] => storeFromList(places, arm, scope, store);
     const arms = [{ cond: value.cond, body: branch(value.ifTrue) }];
-    return [{ s: 'if', arms, elseBody: branch(value.ifFalse) }];
+    return [sameBranchAs<Stmt>(value, { s: 'if', arms, elseBody: branch(value.ifFalse) })];
   }
   const setup: Stmt[] = [];
   const list = live ? heldPath(value, scope, setup) : hold(value, scope, setup);

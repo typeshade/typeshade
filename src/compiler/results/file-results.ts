@@ -8,7 +8,7 @@ import { trialValues, type TrialScope } from '../../core/results/trial.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { HostDefinitions } from '../../core/host-definitions.js';
 import type { ModuleDecl, ShaderType } from '../../core/ir/index.js';
-import { isWrittenSelect } from '../ts/sequence/ordered-select.js';
+import { isWrittenSelect } from '../ts/sequence/written-branch.js';
 import { choicesOf } from './choices.js';
 import { defaultsIn } from './defaults.js';
 import { listedFunctions, type Listed } from './functions.js';

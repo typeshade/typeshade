@@ -1,7 +1,7 @@
 ---
 id: '0230'
 title: '`typeshade explain` counts one arm of a branch, and shows the cost by branch'
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0230, `accepted`.                                                                                                                                                                                                                                                           |
+| Identity and status           | Change 0230, `implemented`.                                                                                                                                                                                                                                                        |
 | Date and attribution          | 2026-12-30, KST (authorship). Written by an agent session for point 5 of issue #3548, which the owner opened. This row is not an approval.                                                                                                                                         |
 | Applicability / Effectivity   | The command `typeshade explain` and the tool `explain` of `@typeshade/mcp`. No shader output changes. No release version is assigned.                                                                                                                                              |
 | Review baseline               | `main` at `45fbc495`. The prototype ran at that commit.                                                                                                                                                                                                                            |
@@ -168,7 +168,20 @@ The owner saw one number before and one after. The prototype ran later and showe
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing pull request, the results of the tests above and the measured times.
+**Where each rule is.** Rules 1 to 6 and 11 to 14: `src/core/explain/` (`flow.ts`, `path-walk.ts`, `flow-paths.ts`, `arm-paths.ts`, `written-cost.ts`, `run-counts.ts`, `target-text.ts`). Rules 7 to 10: `src/compiler/explain/` (`branches.ts`, `branch-rows.ts`, `text-branches.ts`). Rules 15 and 16: `src/cli/explain/json.ts`.
+
+**Tests.** `one-arm.test.ts` and `branch-rows.test.ts` hold the rules with numbers counted by hand, `cost-by-branch.test.ts` the example of issue #3548 as a whole text, `no-run-above.test.ts` programs with random arms on the CPU, and `branch-labels.test.ts` that no two rows of a table have one label.
+
+**Review of the implementation**, 2026-12-30 (UTC), by an agent (Opus) that did not write the code. It wrote a generator and a counter of its own. 699 programs with about 38,600 numbers gave no difference, and 678 programs gave none in the emitted text. The WGSL, the GLSL and the diagnostics of 172 files of `examples/` and the forest engine did not change. User time, before and after: 42.5 and 41.6 s for `mesh.shade.ts`, 21.5 and 20.4 s for `capsule-corp-namek-class`. It found rows that a reader could not tell apart, a mark of the compiler in the public module, and a missing test. All are fixed with tests.
+
+**Deviations.**
+
+- The front end changes, which "What it touches" does not list. `src/compiler/ts/sequence/written-branch.ts` marks which node a branch or a `select()` of the author became, and `if-convert` and `glsl-select.ts` keep the line. No emitted byte changes. Closed.
+- `typeshade results` reads the same marks, so it now knows a `select()` that the author wrote in a method, and no longer lists its arms as not reached. Closed.
+- Rule 9: a row gives `line:column` also when two arms of one branch, or two functions with one printed name, stand on one line. Closed.
+- Rule 5: the line "compute both arms" is in the text and not in the JSON. Closed.
+- Rule 15: `operations` of an arm is `null` when no run reaches the branch. Closed.
+- `typeshade/emit` grows within its ceiling. Closed.
 
 ## What it owes downstream
 

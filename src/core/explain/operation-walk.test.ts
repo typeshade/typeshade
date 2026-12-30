@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
+import { writtenForms } from '../../compiler/explain/written-forms.js';
 import { costIn, explained } from '../../testing/explained.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { TOO_LARGE } from './count.js';
@@ -78,13 +79,13 @@ describe('the operations of loops and calls', () => {
     expect(turns(wgsl)).toEqual([[8, 'loop', [2, 6]]]);
   });
 
-  it('counts every branch as taken', () => {
+  it('counts the largest arm of a branch, with the tests before it', () => {
     const { total } = report(
       fragment(
         '  if (a > 1.) { a = sin(a); } else if (a > 0.) { a = cos(a); } else { a = tan(a); }',
       ),
     );
-    expect(total).toEqual([3, 2]);
+    expect(total).toEqual([1, 2]);
   });
 
   it('counts a loop with unknown turns once, with a sign on each number that it holds', () => {
@@ -241,7 +242,7 @@ describe('the turns of a target', () => {
         ),
       })),
     });
-    const entry = explainModule(module, longer).entries[0]!;
+    const entry = explainModule(module, longer, writtenForms).entries[0]!;
     if (!('loops' in entry.glsl)) throw new Error('no numbers for glsl');
     expect(both(entry.writtenOperations)).toEqual([40, 81]);
     expect(both(entry.glsl.operations)).toEqual([50, 101]);
@@ -313,7 +314,7 @@ export function cs(id: builtin<"global_invocation_id">): void {
         params: f.params.map((p) => ({ ...p, builtin: 'frag_coord' })),
       })),
     };
-    const entry = explainModule(glslOnly, renderPart).entries[0]!;
+    const entry = explainModule(glslOnly, renderPart, writtenForms).entries[0]!;
     expect(entry.wgsl).toHaveProperty('refused');
     expect(both(entry.writtenOperations)).toEqual([1, 1]);
   });
