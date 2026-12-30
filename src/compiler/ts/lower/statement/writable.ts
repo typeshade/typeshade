@@ -27,6 +27,7 @@ import { isComposite, constCopyWrite } from './composite.js';
 import { pushDiag } from '../push-diag.js';
 import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
+import { isObjectOrList } from '../../object-type.js';
 
 export function checkRootWritable(
   node: Expression,
@@ -124,7 +125,7 @@ export function checkRootNamed(
       diagnostics,
       sourceFile,
       node,
-      rules.type.kind === 'struct' || rules.type.kind === 'array'
+      isObjectOrList(rules.type)
         ? copiedObjectWrite(rules.name)
         : `Cannot write through parameter "${rootName}" — parameters are not writable. Use a local or storage.` +
             (mayTakeReference(node, rootName)

@@ -37,6 +37,7 @@ import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
 import { isNewObject } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { writeRules } from '../../binding-model.js';
 import { Reader } from '../../source-types.js';
@@ -197,8 +198,7 @@ function lowerForOfOver(
     const read: Expr = { op: 'index', type: elemType, base: array, idx: i };
     const through = objectWrites(decl.name.text, decl, node.statement, sourceFile);
     const inner = optionalInner(elemType);
-    const held = inner ?? elemType;
-    const object = held.kind === 'struct' || held.kind === 'array';
+    const object = isObjectType(elemType);
     const names =
       object && inner === undefined && isNamedPlace(array) && through.wholeAt.length === 0;
     const arrayRoot = ((): string | undefined => {

@@ -6,12 +6,11 @@ import {
   lowerHeaderClause,
   openFor,
   startAhead,
-  isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
 import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
-import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
+import { noteOpenCounter } from '../use-inference.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -37,7 +36,7 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
-import { onlyNamesItsValue, refuseVarOfTheFunction } from './control/head-names.js';
+import { mayBeACounter, onlyNamesItsValue, refuseVarOfTheFunction } from './control/head-names.js';
 import { lowerBody } from './control/body.js';
 import { lowerLoopTest, testedInBody, type LoopTest } from './loop-test.js';
 import { lowerUpdate } from './control/for-update.js';
@@ -141,12 +140,7 @@ function lowerForLoop(
       if (givesNoStatement && refuseVarOfTheFunction(init, decl, sourceFile, scope, diagnostics)) {
         return undefined;
       }
-      if (
-        isLet &&
-        !givesNoStatement &&
-        isHeaderCounter(decl, sourceFile) &&
-        !isOpenCounter(sourceFile, decl)
-      ) {
+      if (isLet && !givesNoStatement && mayBeACounter(decl, sourceFile, scope)) {
         const one = lowerHeaderCounter(node, decl, sourceFile, scope, diagnostics);
         if (!one) return undefined;
         withSpan(one, sourceFile, single ? init : decl);

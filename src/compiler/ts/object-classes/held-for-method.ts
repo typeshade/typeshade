@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
-import { isValueType } from '../function-values/captured.js';
+import { isValueType } from '../object-type.js';
 import { cellIndexName } from '../function-values/cells/index-names.js';
 import { celledIn } from '../function-values/cells/registry.js';
 import { LITERAL_METHOD, isIndexed } from '../function-values/cells/requests.js';

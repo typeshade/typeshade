@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import type { Binding } from '../../binding-model.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { isObjectType } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import { constructInOrder, type Written } from '../../union/ordered-operands.js';
 import { pushDiag } from '../push-diag.js';
 

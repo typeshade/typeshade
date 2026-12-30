@@ -229,31 +229,44 @@ function lof(p: L): array<f32, 2> { return p.l; }
 describe('a name of a union that a compound assignment writes', () => {
   const UNION = `"use typeshade";
 type BF = boolean | f32;
-class H { r: BF = 1.; n: f32 = 0.; }
+class C { v: f32 = 3.; }
+type FC = f32 | C;
+class H { r: BF = 1.; u: FC = 1.; n: f32 = 0.; }
+function fc(x: f32): FC { if (x > 1.) { return new C(); } return x; }
+function lift(h: H): void { if (typeof h.u === 'number') { h.u += 1.; } }
 function iff(x: f32): i32 | f32 { if (x > 1.) { return x; } return i32(x * 10.); }
 function bf(x: f32): BF { if (x > 1.) { return true; } return x; }
 function bump(h: H): void { if (typeof h.r === 'number') { h.r += 1.; } }
 `;
   const union = (body: string): string => `${UNION}export function t(x: f32): f32 { ${body} }\n`;
   const SHOWN = `return typeof y === 'number' ? y : 50.;`;
+  const OBJECT = `return typeof y === 'number' ? y : y.v;`;
   const NARROWED = `let r = bf(x); const y = r; if (typeof r === 'number')`;
   const HELD = `const h = new H(); h.r = bf(x); const y = h.r;`;
 
   it.each([
-    ['*=', `${NARROWED} { r *= 2.; } ${SHOWN}`, 'y', 'r'],
-    ['++', `${NARROWED} { r++; } ${SHOWN}`, 'y', 'r'],
-    ['beside two numbers', `let r = iff(x); const y = r; r += 1; return f32(y);`, 'y', 'r'],
-    ['of a field', `${HELD} if (typeof h.r === 'number') { h.r += 1.; } ${SHOWN}`, 'y', 'h.r'],
-    ['of a field, by a call', `${HELD} bump(h); ${SHOWN}`, 'y', 'h.r'],
-  ])('refuses %s', (_, body, name, place) => {
+    ['*=', `let r = fc(x); const y = r; if (typeof r === 'number') { r *= 2.; } ${OBJECT}`, 'r'],
+    ['++', `let r = fc(x); const y = r; if (typeof r === 'number') { r++; } ${OBJECT}`, 'r'],
+    [
+      'of a field',
+      `const h = new H(); const y = h.u; if (typeof h.u === 'number') { h.u += 1.; } ${OBJECT}`,
+      'h.u',
+    ],
+    ['of a field, by a call', `const h = new H(); const y = h.u; lift(h); ${OBJECT}`, 'h.u'],
+  ])('refuses %s where the union holds an object', (_, body, place) => {
     bothRefuse(
       union(body),
       'TS8099',
-      replaced(name, place).replace('another object', 'another value'),
+      replaced('y', place).replace('another object', 'another value'),
     );
   });
 
   it.each([
+    ['*= beside a name', `${NARROWED} { r *= 2.; } ${SHOWN}`],
+    ['++ beside a name', `${NARROWED} { r++; } ${SHOWN}`],
+    ['a sum of two numbers beside a name', `let r = iff(x); const y = r; r += 1.; return f32(y);`],
+    ['a field beside a name', `${HELD} if (typeof h.r === 'number') { h.r += 1.; } ${SHOWN}`],
+    ['a field that a call writes beside a name', `${HELD} bump(h); ${SHOWN}`],
     ['a name that is not read again', `${NARROWED} { r *= 2.; } return 1.;`],
     ['a number', `let n = x; const y = n; n += 1.; n++; return y + n;`],
     [

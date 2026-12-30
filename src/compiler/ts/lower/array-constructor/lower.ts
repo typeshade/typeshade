@@ -11,7 +11,8 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { lowerCall } from '../expression-call.js';
 import { lowerNew } from '../class-methods/construct.js';
 import { push } from '../array-methods/push.js';
-import { isNewObject, isObjectType } from '../../new-object.js';
+import { isNewObject } from '../../new-object.js';
+import { isObjectType } from '../../object-type.js';
 import {
   fillFormOf,
   fillValueUsed,

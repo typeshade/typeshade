@@ -6,6 +6,7 @@ import { FULLSCREEN_VERTEX_GLSL } from '../../core/fullscreen-vertex.js';
 import { entryIo } from '../../core/ir/entry-io.js';
 import { stageOf, type ModuleDecl } from '../../core/ir/nodes.js';
 import type { LinkedPair } from './driver.js';
+import { linkedProgram, type LinkedHost } from '../host/link-program.js';
 import type { NameOf } from '../../compiler/explain/names.js';
 import {
   DRIVER_COMPUTE,
@@ -37,6 +38,7 @@ export function driverPlan(
   module: ModuleDecl,
   entries: readonly EntryCost[],
   nameOf: NameOf,
+  given?: LinkedHost,
 ): ReadonlyMap<EntryCost, PlannedRow> {
   const vertices = entries.filter((e) => e.stage === 'vertex');
   const hasFragment = entries.some((e) => e.stage === 'fragment');
@@ -51,9 +53,14 @@ export function driverPlan(
     const fragment = module.funcs.find(
       (f) => stageOf(f) === 'fragment' && f.name === entry.decl.name,
     )!;
-    let program: { readonly vertex: string; readonly fragment: string };
+    let program: ReturnType<typeof linkedProgram>;
     try {
-      program = emitted(module, fragment.name, vertex?.name);
+      program = linkedProgram(
+        emitted(module, fragment.name, vertex?.name),
+        module,
+        { fragment: fragment.name, vertex: vertex?.name },
+        given,
+      );
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       return {
@@ -65,6 +72,7 @@ export function driverPlan(
         entry: nameOf(entry.decl),
         vertex: vertex === undefined ? FULLSCREEN_VERTEX_GLSL : program.vertex,
         fragment: program.fragment,
+        ...(program.host && { host: program.host }),
         linkedWith: vertex === undefined ? FULL_SCREEN : `the vertex entry "${nameOf(vertex)}"`,
         fullScreenReads:
           vertex === undefined

@@ -1,7 +1,7 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren } from '../../../core/ir/visit.js';
-import { isObjectType } from '../new-object.js';
+import { isObjectType } from '../object-type.js';
 
 type For = Stmt & { readonly s: 'for' };
 

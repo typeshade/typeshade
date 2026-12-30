@@ -21,7 +21,7 @@ import { declarationNamed as declarationSeenAt } from '../../lost-writes/resolve
 import { isCodeSignature } from '../../syntax/code-signature.js';
 import { heldRefusal } from '../pending-shares.js';
 import { ObjectEffects } from './effects.js';
-import { isObject, type Place } from './place.js';
+import { type Place } from './place.js';
 import {
   StaleReads,
   type CopyOfModule,
@@ -29,6 +29,7 @@ import {
   type WriteSeen,
 } from './stale-reads.js';
 import { shownParamName } from '../function-signature/pattern-parameter.js';
+import { isObjectOrList } from '../../object-type.js';
 import { SELF } from '../../receiver-name.js';
 
 const NOT_YET = 'which is not supported yet (change 0142, stage 2)';
@@ -88,7 +89,7 @@ export function checkModuleCopies(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const objects = vars.filter((v) => isObject(v.type));
+  const objects = vars.filter((v) => isObjectOrList(v.type));
   if (objects.length === 0) return;
   const statics = staticFieldsByVariable(sourceFile);
   const written = new Map(

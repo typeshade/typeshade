@@ -3,8 +3,10 @@ export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
        typeshade migrate [--check] [paths...]
        typeshade explain [--format <text|json>] [--driver fxc] <paths...>
+       typeshade explain --driver fxc --host <file> <paths...>
        typeshade explain --against <report.json> <paths...>
-       typeshade results [--format <text|json>] [--inputs <inputs.json>] <paths...>
+       typeshade results [--format <text|json>] [--inputs <inputs.json>]
+                         [--host <file>] <paths...>
        typeshade results --against <results.json> <paths...>
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
@@ -79,6 +81,17 @@ fit is not compared. Textures and
 derivatives are stand-ins. Equal results are no proof that every result is equal. It
 runs no GPU. The exit status is 0 when the comparison ran, also when results differ.
 
+A shader can call a function of the host with "declare function", and read a value
+of the host as extern<T>. --host names one "use typeshade" file that gives them:
+an exported function with the same name and types, or an exported constant. The
+file imports nothing and holds only functions, constants and types. results runs
+these bodies on the CPU and saves the text with the results, so --against uses
+that text and takes no --host. The results hold for the bodies you give. A
+function that reaches a name with no definition is not checked. A directory search
+leaves the file of --host out. With --driver fxc, explain puts the GLSL of the file
+before each stage that calls it, with a value of the host as a uniform, and it
+counts the shader alone.
+
 init configures a Vite project explicitly, preserves unrelated settings and comments,
 and refuses conflicts before writing. Repeating it makes no changes. The first set-up
 also writes a marked section for coding agents in AGENTS.md; a later run renews the
@@ -98,6 +111,8 @@ Options:
   --driver fxc                explain: add what FXC makes of each fragment entry
   --against <report.json>     explain, results: print what changed since that file
   --inputs <inputs.json>      results: your own inputs, for the runs of both sides
+  --host <file>               results, explain --driver fxc: the functions and values
+                              of the host
   --deprecations              also report deprecation warnings (none today)
   -h, --help                  show this help
   -v, --version               show the version
