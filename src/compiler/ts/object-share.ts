@@ -32,7 +32,7 @@ import { aliasedCall, newObject } from './new-object.js';
 import { isObjectType } from './object-type.js';
 import { Reader, eachOwn, isStatement, loopsAround, within } from './source-types.js';
 import { type Fn, ASSIGNS, ownerOf } from './object-share/uses.js';
-import { isHeldApart } from './object-share/held-apart.js';
+import { holdsItsOwnCopy } from './object-share/held-apart.js';
 import { replacedWhileNamed } from './object-share/replaced-while-named.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
@@ -226,13 +226,14 @@ export function sharedObjects(
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
-    if (isCallExpression(from) || !objectLike(from) || isHeldApart(n)) return;
+    if (isCallExpression(from) || !objectLike(from) || holdsItsOwnCopy(n)) return;
     if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const name = n.name.getText(sourceFile);
     const held = isUnion(typeOf(from)) ? 'value' : 'object';
     for (const { node } of replacedWhileNamed(n, from, body, reader, objectLike)) {
-      if (out.some((o) => o.node === node)) continue;
-      out.push({
+      const known = out.findIndex((o) => o.node === node);
+      if (known >= 0 && out[known]!.store === undefined) continue;
+      out.splice(known >= 0 ? known : out.length, 1, {
         node,
         text: within(node, n)
           ? `"${name}" names "${text(from)}", and its own declaration puts another ${held} there. ` +

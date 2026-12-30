@@ -31,11 +31,12 @@ import { cloneIr, type LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { aliasedCall, isNewObject } from '../new-object.js';
-import { isObjectType } from '../object-type.js';
+import { isObjectType, isValueType } from '../object-type.js';
+import { recordedValueType } from './optional-values/value-types.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { rootThroughChain } from '../object-share/chain-names.js';
-import { holdApart } from '../object-share/held-apart.js';
+import { holdApart, noteCopied } from '../object-share/held-apart.js';
 import { isReplacedByItsIndex } from '../object-share/replaced-by-index.js';
 import { canBeHeldApart } from '../object-share/replaced-while-named.js';
 import { bare, fileFunction } from '../object-reference/places.js';
@@ -128,6 +129,7 @@ export function secondNameOf(
   diagnostics: TsCompilerDiagnostic[],
 ): 'bound' | 'refused' | 'none' {
   const type = annotated ?? init.type;
+  noteCopied(decl, false);
   if (!isObjectType(type) && !isObjectType(init.type)) return 'none';
   if (copiedObjectsActive() || !isIdentifier(decl.name) || decl.initializer === undefined)
     return 'none';
@@ -143,6 +145,8 @@ export function secondNameOf(
     return 'none';
   }
   const named = given ?? direct;
+  const held = recordedValueType(named);
+  if (held !== undefined && isValueType(held)) return 'none';
   const from = isIdentifier(named) ? named : undefined;
   const place = !isReceiver
     ? init
@@ -179,6 +183,7 @@ export function secondNameOf(
       return 'none';
     }
     copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type, scope);
+    noteCopied(decl, true);
     return 'none';
   }
   let region: Node = list.parent;
@@ -201,6 +206,7 @@ export function secondNameOf(
         `supported yet (change 0142, stage 2). Give "${name}" its own variable for the second ` +
         `object.`,
     });
+    noteCopied(decl, true);
     return 'none';
   }
   if (canHoldACopy(decl, direct, type, sourceFile, scope)) {

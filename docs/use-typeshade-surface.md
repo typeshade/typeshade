@@ -13997,6 +13997,9 @@ export function f(): f32 {
    only where four things hold. Only calls, `new` or getters put another object there. None of them swaps the object into another place. The object is in a
    module variable outside storage and workgroup memory or in a static field. And nothing may write into the
    object after the declaration. A name of a local variable, or of a part of one, stays `TS8099`.
+   A name of a place that holds a number at the declaration, as in `let w: f32 | C = x; const c: f32 | C = w;`,
+   is a value of its own, so `w = 7.` changes `w` only. A name of a place of an optional type,
+   `const q = h.o` for `o: C | undefined`, is a copy where rule 6 holds, and another object at `h.o` is then no refusal.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.
