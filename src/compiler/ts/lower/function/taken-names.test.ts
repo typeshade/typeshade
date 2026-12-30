@@ -3,6 +3,9 @@ import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../../testing/bo
 import { agreesWithTypeScript, takesAsTypeScript } from '../../../../testing/typescript-value.js';
 import { parseSourceFile } from '../../program/source-file.js';
 import { freeNames } from './taken-names.js';
+import type { ArrowFunction, Node } from 'typescript/ast';
+import { isArrowFunction } from 'typescript/ast/is';
+import type { FunctionArgument } from '../../function-values/made-function.js';
 
 const program = (body: string, top = ''): string =>
   `"use typeshade";\n${top}\nexport function h(x: f32): f32 {\n${body}\n}\n`;
@@ -244,7 +247,7 @@ describe('the name of a copy that has no part of its own', () => {
   });
 });
 
-describe('the name of a built function over the passes of one compile (#3485)', () => {
+describe('the name of a made function over the passes of one compile (#3485, #3535)', () => {
   const passes = (): ((...taken: string[]) => (key: string) => string) => {
     const file = parseSourceFile('a.ts', '"use typeshade";');
     return (...taken) => {
@@ -271,6 +274,74 @@ describe('the name of a built function over the passes of one compile (#3485)', 
     expect(pass()('one')).toBe('a');
     expect(pass('a')('one')).toBe('a_1');
     expect(pass()('two')).toBe('a_2');
+  });
+
+  it('stays with a lifted function when another one is lifted first', () => {
+    const file = parseSourceFile('a.ts', '"use typeshade"; const g = [() => 1., () => 2.];');
+    const arrows: ArrowFunction[] = [];
+    const find = (n: Node): void => {
+      if (isArrowFunction(n)) arrows.push(n);
+      n.forEachChild(find);
+    };
+    find(file);
+    const [one, two] = [arrows[0]!, arrows[1]!];
+    const wrapper = (site: ArrowFunction, ...parameters: readonly string[]): FunctionArgument => ({
+      kind: 'made-function',
+      site,
+      parameters,
+      reads: [],
+      value: () => undefined,
+    });
+    type Lift = readonly [owner: string, node: FunctionArgument, hint: string];
+    const all: readonly Lift[] = [
+      ['f', one, 'g_h'],
+      ['f', two, 'g_h'],
+      ['f', wrapper(one), 'g_h'],
+      ['f', wrapper(one, 'a'), 'g_h'],
+      ['f', wrapper(two, 'a'), 'g_h'],
+      ['f_g', one, 'h'],
+    ];
+    const names = (lifts: readonly Lift[]): string[] => {
+      const { liftedName } = freeNames(file, () => false);
+      return lifts.map(([owner, node, hint]) => liftedName({ name: owner }, node, hint));
+    };
+    const first = names(all);
+    expect(first).toEqual(['f_g_h', ...[1, 2, 3, 4, 5].map((n) => `f_g_h_${String(n)}`)]);
+    expect(names([...all].reverse())).toEqual([...first].reverse());
+    const others: readonly Lift[] = [
+      ['f', one, 'k'],
+      ['h', one, 'g_h'],
+    ];
+    expect(names([...others, ...all])).toEqual(['f_k', 'h_g_h', ...first]);
+  });
+
+  it('stays with a copy when another copy of the same parts is made first', () => {
+    const file = parseSourceFile('a.ts', '"use typeshade";');
+    const copy = (...keys: readonly string[]): string[] => {
+      const { copiedName } = freeNames(file, () => false);
+      return keys.map((key) => copiedName(key, ['f', '', 'g']));
+    };
+    expect(copy('one', 'two')).toEqual(['f_g', 'f_g_1']);
+    expect(copy('two', 'one')).toEqual(['f_g_1', 'f_g']);
+    const { copiedName } = freeNames(file, () => false);
+    expect(copiedName('one', ['f', 'i32', 'g'])).toBe('f_i32_g');
+  });
+
+  it('stays with a local function when another declaration comes first', () => {
+    const file = parseSourceFile('a.ts', '"use typeshade"; const g = 1.; const h = 2.;');
+    const [, one, two] = file.statements;
+    const name = (...decls: readonly (readonly [string, Node])[]): string[] => {
+      const { localName } = freeNames(file, () => false);
+      return decls.map(([owner, decl]) => localName(owner, decl, 'f_g'));
+    };
+    expect(name(['f', one!], ['f', two!], ['h', one!])).toEqual(['f_g', 'f_g_1', 'f_g_2']);
+    expect(name(['h', one!], ['f', two!], ['f', one!])).toEqual(['f_g_2', 'f_g_1', 'f_g']);
+  });
+
+  it('is not a name that its asker bars, also when it had that name', () => {
+    const { builtName } = freeNames(parseSourceFile('a.ts', '"use typeshade";'), () => false);
+    expect(builtName('one', 'a')).toBe('a');
+    expect(builtName('one', 'a', (name) => name === 'a')).toBe('a_1');
   });
 
   it('is not the name of a function that the author wrote', () => {
