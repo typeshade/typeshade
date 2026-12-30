@@ -80,5 +80,5 @@ export interface ClassMembers {
   readonly replaced?: readonly (ClassMethod | AccessorDeclaration)[];
   readonly ctor: ConstructorDeclaration | undefined;
   readonly fieldInits: readonly FieldInit[];
-  readonly paramProps: readonly string[];
+  readonly paramProps: readonly FieldInit[];
 }

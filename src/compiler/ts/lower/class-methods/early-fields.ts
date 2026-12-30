@@ -29,7 +29,8 @@ export function fieldOwner(chain: ClassChain, level: number, field: string): Col
 function setsAfterSuper(chain: ClassChain, owner: CollectedStruct, field: string): boolean {
   const { fieldInits = [], paramProps = [], ctor } = owner.members ?? {};
   const emitted = emittedMemberName(field);
-  if (fieldInits.some((f) => f.name === emitted) || paramProps.includes(field)) return true;
+  if (fieldInits.some((f) => f.name === emitted) || paramProps.some((p) => p.name === field))
+    return true;
   if (ctor?.body === undefined) return false;
   const own = constructorReach(chain, chain.indexOf(owner), new Set(), new Set([emitted]));
   const isReadFirst = own.earlyFields.some(
@@ -48,7 +49,7 @@ function readsAsItStarts(chain: ClassChain, field: string): boolean {
   return !chain.some(
     ({ members }, level) =>
       members?.fieldInits.some((f) => f.name === emitted) === true ||
-      members?.paramProps.includes(field) === true ||
+      members?.paramProps.some((p) => p.name === field) === true ||
       writesWhileBuilt(chain, level, field),
   );
 }

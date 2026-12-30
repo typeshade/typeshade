@@ -81,7 +81,7 @@ export function fillMadeBody(
   if (receiver?.mode === 'param') {
     defineParamReceiver(scope, receiver.type);
   } else if (receiver !== undefined) {
-    prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
+    prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).start());
   }
   const self = scope.resolve('this');
   if (self !== undefined) scope.bindDeclaration(THIS_CAPTURE, self);

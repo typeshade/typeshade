@@ -19,10 +19,10 @@ export interface Receiver {
   readonly shown: string;
   readonly superCtor?: SuperCtor;
   readonly superMethods?: ReadonlyMap<string, string> | undefined;
-  readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
+  readonly paramProps?: readonly FieldInit[];
   readonly afterSuper?: {
     readonly mixed: readonly FieldInit[];
-    readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
+    readonly paramProps: readonly FieldInit[];
     readonly fieldInits: readonly FieldInit[];
   };
   readonly afterBody?: readonly FieldInit[];

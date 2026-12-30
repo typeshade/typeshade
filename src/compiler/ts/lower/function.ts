@@ -105,7 +105,7 @@ import { thisOwnerOf } from './this-owner.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
-import { ctorParts } from './class-methods/construct.js';
+import { ctorParts, type ConstructorParts } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse, type LocalFunctionLike } from './closures.js';
 import {
@@ -1645,16 +1645,14 @@ function fillFunctionBodyNow(
     scope.setInferredReturn(stub);
     scope.setReturnsAbsence(bodyReturnsAbsence(node.body));
   }
-  const prologue: Stmt[] = [];
   const afterBody: Stmt[] = [];
+  let parts: ConstructorParts | undefined;
   if (receiver !== undefined) {
     if (receiver.mode === 'param') {
       defineParamReceiver(scope, receiver.type);
     } else {
       if (receiver.mode === 'ctor') scope.setSuperCtor(receiver.superCtor);
-      const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
-      prologue.push(...parts.prologue);
-      scope.setAfterSuper(parts.afterSuper);
+      parts = ctorParts(receiver, scope, sourceFile, diagnostics);
       afterBody.push(...parts.afterBody);
     }
   }
@@ -1667,6 +1665,7 @@ function fillFunctionBodyNow(
   const use = () => closureUse(node as LocalFunctionLike, declaresFunction);
   enterLocalFunctionScope(captures ?? [], scope, stub, use, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
+  const prologue = parts?.start() ?? [];
   const writtenName = writtenNameOf(node);
   const recordName = (): void => {
     if (writtenName === undefined || !isIdentifier(writtenName)) return;

@@ -22,7 +22,7 @@ export class ClassBuild {
   readonly methods: ClassMethod[] = [];
   readonly accessors: AccessorDeclaration[] = [];
   readonly fieldInits: FieldInit[] = [];
-  readonly paramProps: string[] = [];
+  readonly paramProps: FieldInit[] = [];
   readonly privateFields = new Map<string, PrivateField>();
   readonly withheld = new Set<string>();
   readonly readonlyFields = new Map<string, ClassLikeDeclaration>();
