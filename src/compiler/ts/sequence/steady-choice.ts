@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr } from '../../../core/ir/visit.js';
+import { isCopy } from '../copied-value.js';
 import { ANYTHING, isPlace, type Fn } from './writes.js';
 
 type Asked = ReadonlySet<FuncDecl>;
@@ -14,6 +15,7 @@ export function choosesTheSame(e: Expr, written: ReadonlySet<string>, fn: Fn): b
     return !found;
   };
   const isSteady = (x: Expr, asked: Asked): boolean => {
+    if (isCopy(x)) return false;
     if (x.op === 'member') return isSteady(x.base, asked);
     if (x.op === 'index') return isApart(x.idx) && isSteady(x.base, asked);
     if (isPlace(x) || x.op === 'constref') return true;

@@ -1,5 +1,6 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
+import { isCopy } from '../copied-value.js';
 import { optionalInner } from '../optional.js';
 import {
   argumentAt,
@@ -39,6 +40,12 @@ const mayRun = (d: Expr): Expr =>
 const objectOf = (e: Expr): Expr =>
   e.op === 'construct' && optionalInner(e.type) !== undefined ? objectOf(e.args[0]!) : e;
 
+function mayBeACopy(e: Expr): boolean {
+  if (isCopy(e)) return true;
+  if (e.op === 'select') return mayBeACopy(e.ifTrue) || mayBeACopy(e.ifFalse);
+  return e.op === 'construct' && e.args.some(mayBeACopy);
+}
+
 interface Run {
   readonly given: readonly Expr[];
   readonly defaults: readonly Expr[];
@@ -47,6 +54,7 @@ interface Run {
 function heldArgument(call: Call, i: number, { given, defaults }: Run, fn: Fn): Child | undefined {
   const expr = call.args[i]!;
   if (!isReference(expr.type) || isReadAtCall(expr) || !fn.byName.has(call.fn)) return undefined;
+  if (mayBeACopy(expr)) return undefined;
   const isWritten = placeArg(call, i, fn);
   const isOnePlace = isPlace(objectOf(expr));
   if (isWritten && !isOnePlace) return undefined;
