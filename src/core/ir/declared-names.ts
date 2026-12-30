@@ -7,6 +7,10 @@ export function inheritDeclaredNames(from: ModuleDecl, to: ModuleDecl): void {
   inherited.set(to, moduleDeclaredNames(from));
 }
 
+export function reserveNames(m: ModuleDecl, names: Iterable<string>): void {
+  inherited.set(m, new Set([...(inherited.get(m) ?? []), ...names]));
+}
+
 export function moduleDeclaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>(inherited.get(m));
   const groups: readonly (readonly { readonly name: string }[])[] = [

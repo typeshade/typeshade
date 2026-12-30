@@ -50,7 +50,6 @@ describe('the host-addressed names of a WebGL2 kernel are one list (Rule 3.2)', 
   for (const [shape, write] of Object.entries(SHAPES)) {
     for (const name of [GL_DISPATCH, GL_START]) {
       if (shape === 'none' && name === GL_START) continue;
-      if (shape === 'scalar-parameter' && name === GL_START) continue;
       it(`a module ${shape} named ${name}: the program declares the names the host sets`, () => {
         const loop = loopOf(write(shape === 'none' ? 'unused' : name));
         expect(loop.glsl).toContain(`uniform uvec4 ${GL_DISPATCH};`);

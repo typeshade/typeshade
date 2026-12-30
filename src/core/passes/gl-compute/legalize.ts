@@ -4,6 +4,7 @@ import { isGlslReserved } from '../../backends/glsl-sanitize.js';
 import { CAS_RESULT_STRUCTS } from '../../ir/types.js';
 import { member } from './expr.js';
 import { wrapsBareUniform } from './uniform-blocks.js';
+import { mapFreeRefs } from '../free-refs.js';
 
 export function deepMap(x: unknown, f: (o: Record<string, unknown>) => unknown): unknown {
   if (x === null || typeof x !== 'object') return x;
@@ -16,16 +17,14 @@ export function deepMap(x: unknown, f: (o: Record<string, unknown>) => unknown):
 
 export function renameSamplers(m: ModuleDecl, names: ReadonlyMap<string, string>): ModuleDecl {
   if (names.size === 0) return m;
-  return deepMap(m, (o) => {
-    const name = o['name'];
-    if (typeof name !== 'string' || !names.has(name)) return o;
-    if (
-      o['op'] === 'varref' ||
-      (typeof o['group'] === 'number' && typeof o['binding'] === 'number')
-    )
-      return { ...o, name: names.get(name) };
-    return o;
-  }) as ModuleDecl;
+  const renamed = (name: string): string => names.get(name) ?? name;
+  return {
+    ...m,
+    bindings: m.bindings.map((b) => ({ ...b, name: renamed(b.name) })),
+    funcs: m.funcs.map((f) =>
+      mapFreeRefs(f, (e) => (names.has(e.name) ? { ...e, name: renamed(e.name) } : e)),
+    ),
+  };
 }
 
 export function legalize(m: ModuleDecl, blockNames: ReadonlyMap<string, string>): ModuleDecl {
@@ -48,7 +47,14 @@ export function legalize(m: ModuleDecl, blockNames: ReadonlyMap<string, string>)
     renamed.set(s.name, names);
     return { ...s, fields: s.fields.map((f) => ({ ...f, name: names.get(f.name) ?? f.name })) };
   });
-  const out = deepMap({ ...m, structs: fixed, bindings }, (o) => {
+  const block = (e: Expr & { op: 'varref' }): Expr => {
+    const t = wrapped.get(e.name);
+    if (t === undefined) return e;
+    const base: ShaderType = { kind: 'struct', name: blockNames.get(e.name)! };
+    return member({ ...e, type: base }, 'v', t);
+  };
+  const funcs = m.funcs.map((f) => mapFreeRefs(f, block));
+  const out = deepMap({ ...m, structs: fixed, bindings, funcs }, (o) => {
     if (o['kind'] === 'struct' && typeof o['name'] === 'string' && cas.has(o['name'])) {
       return { ...o, name: cas.get(o['name']) };
     }
@@ -57,15 +63,6 @@ export function legalize(m: ModuleDecl, blockNames: ReadonlyMap<string, string>)
       const names = base.type.kind === 'struct' ? renamed.get(base.type.name) : undefined;
       const field = o['field'] as string;
       if (names?.has(field)) return { ...o, field: names.get(field) };
-    }
-    if ((o['op'] === 'varref' || o['op'] === 'param') && wrapped.has(o['name'] as string)) {
-      const name = o['name'] as string;
-      const t = wrapped.get(name)!;
-      return member(
-        { op: 'varref', type: { kind: 'struct', name: blockNames.get(name)! }, name },
-        'v',
-        t,
-      );
     }
     return o;
   }) as ModuleDecl;
