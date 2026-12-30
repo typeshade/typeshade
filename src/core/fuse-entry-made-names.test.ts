@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { hostFace } from '../compiler/ts/host-face.js';
+import { bothTake } from '../testing/both-halves.js';
 import { emitModule } from './backends/wgsl.js';
 import { fusedFor } from './fuse-entry.js';
 import type { KernelFace } from './host-kernel.js';
@@ -9,7 +10,9 @@ import type { KernelFace } from './host-kernel.js';
 const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 
 function kernel(source: string, fileName: string, name: string): KernelFace {
-  const face = hostFace(`"use typeshade";\n${source}`, { fileName, runtime: RUNTIME, fuse: true });
+  const program = `"use typeshade";\n${source}`;
+  bothTake(program);
+  const face = hostFace(program, { fileName, runtime: RUNTIME, fuse: true });
   expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   const found = face.exports!.find((e) => e.kind === 'kernel' && e.name === name);
   return (found as { face: KernelFace }).face;

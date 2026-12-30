@@ -9475,9 +9475,11 @@ The WebGL2 host sets that uniform by name. A local, a helper parameter, an entry
 
 **A kernel call's own names give way.** The WGSL and the GLSL of a kernel function declare names that
 the compiler makes from the function's name: `f_args`, `f_Args`, `f_loop0`, `f_loop0_t`, `f_len0`,
-`f_trips`, `f_loop0_push` and others. Where the module, a parameter or a local of the function has one
-of them, the compiler's name takes a fresh spelling, `f_args_`, and the author's name is kept (Rule 3.2).
-The host fills each buffer by the name the call's record holds, so the function runs on the same tiers.
+`f_trips`, `f_loop0_push` and others. Where the module, a struct field, or a parameter or local of any of
+its functions has one of them, the compiler's name takes a fresh spelling, `f_args_`, and the author's
+name is kept (Rule 3.2). So does a made name that WGSL or GLSL cannot spell, as for a kernel named
+`scale$`. The host fills each buffer by the name the call's record holds, so the function runs on the
+same tiers.
 
 ```ts
 "use typeshade";

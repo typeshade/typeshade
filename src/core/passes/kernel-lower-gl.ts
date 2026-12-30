@@ -88,7 +88,7 @@ export function lowerKernelGl(
     (name) =>
       isGlslReserved(name) || KERNEL_WRITER_NAMES.has(name) || GLSL_WRITER_GLOBALS.has(name),
   );
-  const made = kernelNames(m, glNames.values());
+  const made = kernelNames(m, 'glsl');
   const argsStruct = made(`${f.name}_GlArgs`);
   const argsBinding = made(`${f.name}_glargs`);
   const held = scalarUniforms(scalars, m, glNames.values(), argsBinding);

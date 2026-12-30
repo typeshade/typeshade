@@ -131,10 +131,7 @@ export function planFlags(plan: CheckedKernelPlan): {
 export function madeFace(e: HostExport, f: FuncDecl, c: FaceCtx): HostExport {
   const made = madeArrayOf(f);
   if (made === undefined || e.kind !== 'kernel') return e;
-  const names = kernelNames(
-    c.entry.module,
-    e.ranges.map((r) => r.name),
-  );
+  const names = kernelNames(c.entry.module, 'wgsl', c.hostNames);
   const cpuFn = (suffix: string, expr: NonNullable<typeof made.fill>): FuncDecl => ({
     name: names(`${f.name}__${suffix}`),
     params: f.params,

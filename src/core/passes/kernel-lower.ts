@@ -115,7 +115,7 @@ export function lowerKernel(
       collection,
       `, and loop ${[...device][0]! + 1} reads its trip count from an array`,
     );
-  if (collection !== undefined) return lowerCollections(f, m, lowerKernel);
+  if (collection !== undefined) return lowerCollections(f, m, lowerKernel, options.reservedNames);
   const loops = f.body.filter((s): s is ForStmt => s.s === 'for');
   if (loops.length === 0 && stores.length === 0) return { noGpu: 'it has no loop to dispatch' };
   for (const v of proof.loops) {
@@ -165,7 +165,7 @@ export function lowerKernel(
   const unbound = notBound(f, m);
   if (unbound !== undefined) return { noGpu: unbound };
 
-  const made = kernelNames(m, options.reservedNames);
+  const made = kernelNames(m, 'wgsl', options.reservedNames);
   const argsStruct = made(`${f.name}_Args`);
   const argsBinding = made(`${f.name}_args`);
   const afterLoops = f.body.slice(lastLoop + 1).filter((st) => st.s !== 'return');

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from '../compiler/ts/host-face.js';
+import { bothTake } from '../testing/both-halves.js';
 import { array, configure } from '../runtime.js';
 import { fakeDevice } from '../runtime/testing/fake-device.js';
 import type { KernelFace } from './host-kernel.js';
@@ -116,10 +117,9 @@ describe('the face of a kernel carries the name the WGSL declares (#3538)', () =
     const source = `const f_args: f32 = 2.;
 const f_len0: u32 = 2;
 ${PUSHING.replace('list.push(i + _n)', 'list.push(i + _n + f_len0)')}`;
-    const face = hostFace(`"use typeshade";\n${source}`, {
-      fileName: '/app/m.shade.ts',
-      runtime: RUNTIME,
-    });
+    const program = `"use typeshade";\n${source}`;
+    bothTake(program);
+    const face = hostFace(program, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
     const gpu = (face.exports!.find((e) => e.kind === 'kernel')!.face as KernelFace).gpu!;
     for (const b of [gpu.args, ...gpu.words!.map((w) => w.binding)])
       expect(gpu.wgsl).toContain(

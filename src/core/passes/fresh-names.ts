@@ -53,16 +53,14 @@ export function namesInModule(m: ModuleDecl): Set<string> {
   return names;
 }
 
-export function ownNames(taken: Iterable<string>): (wanted: string) => string {
+export function ownNames(
+  taken: Iterable<string>,
+  bad: (name: string) => boolean = () => false,
+): (wanted: string) => string {
   const used = new Set(taken);
   return (wanted) => {
-    const name = used.has(wanted)
-      ? freshSpelling(
-          wanted,
-          (c) => used.has(c),
-          () => false,
-        )
-      : wanted;
+    const name =
+      used.has(wanted) || bad(wanted) ? freshSpelling(wanted, (c) => used.has(c), bad) : wanted;
     used.add(name);
     return name;
   };

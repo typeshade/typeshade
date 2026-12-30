@@ -160,6 +160,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const faces: (FaceExport | BindingRef)[] = [];
   const docs = new Map<string, ExportDocs>();
   const declaredAt = topLevelDeclarations(faceSource);
+  const hostNames = new Set<string>();
   for (const ref of exportsOf(faceSource)) {
     const written =
       ref.decl === undefined
@@ -180,6 +181,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
         privateNames,
         reachProblem,
         ...(options.fuse !== false ? { fuse: { origin: options.origin ?? options.fileName } } : {}),
+        hostNames,
         entry: {
           module: m,
           bindings: m.bindings,
@@ -324,7 +326,11 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'compute') return computeFace(name, f, c);
     const hosts = hostSymbolsUsed(c.entry.module, f.name);
     if (hosts.length > 0) return never(name, REASON.reachesHost(hosts.join(', ')));
-    if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c), f);
+    if (f.kernel === true) {
+      const face = madeFace(kernelFace(name, f, c), f, c);
+      if (face.kind === 'kernel') for (const r of face.ranges) c.hostNames.add(r.name);
+      return withFill(face, f);
+    }
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {
       const t = hostTypeOf(p.type, c.structs);

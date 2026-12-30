@@ -173,21 +173,15 @@ export function reductionEntries(
     const sgi: Expr = { op: 'param', type: u32T, name: '_sgi' };
     const sgid: Expr = { op: 'param', type: u32T, name: '_sgid' };
     const nsg: Expr = { op: 'param', type: u32T, name: '_nsg' };
-    const fold = (r: LoopReduction): Expr => ({
-      op: 'varref',
-      type: r.type,
-      name: `_sg_${r.name}`,
-    });
-    const acc = (r: LoopReduction): Expr => ({
-      op: 'varref',
-      type: r.type,
-      name: `_acc_${r.name}`,
-    });
+    const folded = (r: LoopReduction): string => c.names(`_sg_${r.name}`);
+    const total = (r: LoopReduction): string => c.names(`_acc_${r.name}`);
+    const fold = (r: LoopReduction): Expr => ({ op: 'varref', type: r.type, name: folded(r) });
+    const acc = (r: LoopReduction): Expr => ({ op: 'varref', type: r.type, name: total(r) });
     const j: Expr = { op: 'varref', type: u32T, name: '_sgj' };
     return [
       ...reductions.map((r): Stmt => ({
         s: 'let',
-        name: `_sg_${r.name}`,
+        name: folded(r),
         expr: { op: 'call', type: r.type, fn: SUBGROUP_FOLD_OF[r.op], args: [value(r)] },
       })),
       {
@@ -212,7 +206,7 @@ export function reductionEntries(
             body: [
               ...reductions.map((r): Stmt => ({
                 s: 'var',
-                name: `_acc_${r.name}`,
+                name: total(r),
                 type: r.type,
                 init: identityOf(r),
               })),

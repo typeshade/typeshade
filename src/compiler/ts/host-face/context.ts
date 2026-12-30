@@ -24,6 +24,7 @@ export interface FaceCtx {
   readonly reachProblem: (fn: string) => string | undefined;
   readonly fuse?: { readonly origin: string };
   readonly entry: EntryCtx;
+  readonly hostNames: Set<string>;
 }
 
 interface EntryCtx {
