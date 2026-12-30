@@ -18,6 +18,7 @@ import {
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { givenObject, isNewObject } from '../new-object.js';
+import { isObjectOrList } from '../object-type.js';
 import type {
   BindingDecl,
   Expr,
@@ -160,7 +161,7 @@ export function lowerReferenceArgument(
     isObjectLiteralExpression(place) ||
     isArrayLiteralExpression(place)
   ) {
-    const object = param.type.kind === 'struct' || param.type.kind === 'array';
+    const object = isObjectOrList(param.type);
     if (object && !isNewObject(place, sourceFile)) {
       return push(
         place,
@@ -266,7 +267,7 @@ export function checkReferenceAliases(
         places: Steps[];
       }[] = [];
       callee.params.forEach((p, i) => {
-        const object = p.type.kind === 'struct' || p.type.kind === 'array';
+        const object = isObjectOrList(p.type);
         const parts = p.mode === 'inout' ? [[]] : object ? partsReadOf(callee, p.name) : [];
         if (parts.length === 0) return;
         const root = x.args[i] === undefined ? undefined : rootOf(x.args[i]!);

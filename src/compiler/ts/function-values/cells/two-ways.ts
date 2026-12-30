@@ -2,7 +2,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { movedTempOf, runsFirst } from '../../sequence/moved.js';
-import { isValueType } from '../captured.js';
+import { isValueType } from '../../object-type.js';
 import { calledFunction } from './called.js';
 import { cellKinds, isCellMaker } from './registry.js';
 import { captureCountOf } from './requests.js';

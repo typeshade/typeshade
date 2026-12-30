@@ -4,15 +4,9 @@ import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { celledIn } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { keepsAnArgument } from './kept-argument.js';
-import {
-  captureOf,
-  isStructOrArray,
-  usesOf,
-  type Lowered,
-  type Named,
-  type Use,
-} from './known-uses.js';
+import { captureOf, usesOf, type Lowered, type Named, type Use } from './known-uses.js';
 import { SELF } from '../receiver-name.js';
+import { isObjectOrList } from '../object-type.js';
 
 export const cellKey = (f: FuncDecl, name: string): string => `${f.name} ${name}`;
 
@@ -115,7 +109,7 @@ function contains(type: ShaderType, part: ShaderType, lowered: Lowered): boolean
   const wanted = typeKey(part);
   const seen = new Set<string>();
   const inside = (t: ShaderType): boolean => {
-    if (!isStructOrArray(t) || seen.has(typeKey(t))) return false;
+    if (!isObjectOrList(t) || seen.has(typeKey(t))) return false;
     seen.add(typeKey(t));
     if (typeKey(t) === wanted) return true;
     if (t.kind === 'array') return inside(t.elem);
@@ -130,7 +124,7 @@ function contains(type: ShaderType, part: ShaderType, lowered: Lowered): boolean
 }
 
 export function isNewObject(e: Expr, lowered: Lowered, proof: Proof = NOTHING_KNOWN): boolean {
-  if (!isStructOrArray(e.type) || e.op === 'lit') return true;
+  if (!isObjectOrList(e.type) || e.op === 'lit') return true;
   if (e.op === 'param' || e.op === 'varref')
     return proof.handed.has(e.name) || isMovedNewObject(e.name, lowered, proof);
   if (e.op === 'construct') {

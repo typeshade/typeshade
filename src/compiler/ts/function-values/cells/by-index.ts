@@ -5,7 +5,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
-import { isValueType } from '../captured.js';
+import { isValueType } from '../../object-type.js';
 import { calledFunction } from './called.js';
 import { captureCountOf, type SharedCapture } from './requests.js';
 import { celledIn, noteCelled } from './registry.js';

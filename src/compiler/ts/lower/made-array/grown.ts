@@ -29,6 +29,7 @@ import { bindMade, ownBody, refusedPlace, say, type GrownUse, type MadeAt } from
 import { refuseSharedStores } from './identity.js';
 import { sayOnceAt, setMadeLowering } from './registry.js';
 import type { Loop } from './nest.js';
+import { isObjectType } from '../../object-type.js';
 
 function innermostLoop(n: Node, body: Block): Loop | undefined {
   for (let at = n.parent; at !== body && !isFunctionLike(at); at = at.parent)
@@ -131,7 +132,7 @@ export function lowerGrown(
     return refused();
   }
   if (refusedPlace(decl, stub, fn, at, grownUse(name, fn, at))) return refused();
-  const pushed = elem.kind === 'struct' ? refuseSharedStores(decl, ownBody(at), fn, at) : 'own';
+  const pushed = isObjectType(elem) ? refuseSharedStores(decl, ownBody(at), fn, at) : 'own';
   if (pushed === undefined) return refused();
   const bound = bindMade(decl, stub, target, at);
   setMadeLowering(stub, {

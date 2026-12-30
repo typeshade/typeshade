@@ -1,5 +1,4 @@
 import type { Expr } from '../../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../../core/ir/types.js';
 import { isOptional } from '../../optional.js';
 
 export type Step = string | number | undefined;
@@ -12,8 +11,6 @@ export interface Place {
 export const NEW_OBJECT = '';
 
 const MOST_STEPS = 5;
-
-export const isObject = (t: ShaderType): boolean => t.kind === 'struct' || t.kind === 'array';
 
 export const within = (place: Place, steps: readonly Step[]): Place =>
   place.root === NEW_OBJECT
