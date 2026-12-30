@@ -743,6 +743,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A union that a method of an object gives keeps its member** (`Change: none, Rule 7.10 and OD-13`). Where `mk` returns `{ m(): boolean | f32 { return k; } }` typed as an interface, `const q = mk(x).m(); return rd(q);` gave `rd` the value `false` with no diagnostic, and it gives the number now, as TypeScript does. The same holds for a `let`, for a name with its type written and for a write `q = o.m();`, and for `i32 | f32`, `vec2 | f32`, `f32 | C` and a union that holds `undefined`. A generic function or class that is used with one member and then with the union, as `g(false)` and then `g(t)`, read `t` as a boolean, and it reads the member that `t` holds now. An operator on such a name of type `i32 | f32`, as in `q * 2.`, was refused in some of these programs and compiles now.
 - **A name that the compiler makes gives way to a name that you wrote, in more places** (#3226, #3525, #2701, #3108; `Change: none, Rule 3.2`).
   - On WebGL2 compute, a uniform, module variable, constant, function or override named `o`, `idx`, `local`, `lidx`, `wl`, `wid`, `lid`, `vi`, `root`, `word`, `bits`, `p0`, `k0`, `i0` or like another local of the pass program now runs. Before, WebGL2 refused the shader, or the program gave wrong values.
   - On WebGL2 compute, a parameter or a local named like a bare uniform is no longer read as the uniform.

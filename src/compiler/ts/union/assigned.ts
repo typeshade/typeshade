@@ -27,12 +27,15 @@ import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 
-const ASSIGNED_TAGS = nodeRunTable<Node, number>();
+const ASSIGNED_TAGS = nodeRunTable<Node, number | undefined>();
 
-export function noteAssignedTag(site: Node, init: Expr): void {
-  if (!isUnion(init.type) || init.op !== 'construct') return;
-  const tag = init.args[0];
-  if (tag?.op === 'lit' && typeof tag.value === 'number') ASSIGNED_TAGS.set(site, tag.value);
+function writtenTagOf(value: Expr): number | undefined {
+  const tag = isUnion(value.type) && value.op === 'construct' ? value.args[0] : undefined;
+  return tag?.op === 'lit' && typeof tag.value === 'number' ? tag.value : undefined;
+}
+
+export function noteAssignedTag(site: Node, value: Expr): void {
+  ASSIGNED_TAGS.set(site, writtenTagOf(value));
 }
 
 function declaredIn(list: readonly Statement[], name: string): VariableDeclaration | undefined {
