@@ -1,5 +1,6 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import { markRefused } from '../../semantic/refused-nodes.js';
+import { fileRunTable } from '../../source-file/run-state.js';
 
 interface Names {
   has(name: string): boolean;
@@ -45,4 +46,27 @@ export function markDeclared(
 ): void {
   const node = generics.get(emitted)?.node ?? declared.find((d) => d.stub.name === emitted)?.node;
   if (node !== undefined) markRefused(sourceFile, node);
+}
+
+const buildersOf = fileRunTable<Map<string, string>>();
+
+interface FreeNames {
+  readonly freshName: (base: string) => string;
+  readonly builtName: (key: string, base: string) => string;
+}
+
+export function freeNames(sourceFile: SourceFile, isTaken: (name: string) => boolean): FreeNames {
+  const builders = buildersOf.get(sourceFile) ?? new Map<string, string>();
+  buildersOf.set(sourceFile, builders);
+  const isFree = (key: string, name: string): boolean =>
+    !isTaken(name) && (builders.get(name) ?? key) === key;
+  return {
+    freshName: (base) => freeName(base, isTaken),
+    builtName: (key, base) => {
+      const had = [...builders].find(([name, by]) => by === key && isFree(key, name));
+      const name = had?.[0] ?? freeName(base, (n) => !isFree(key, n));
+      builders.set(name, key);
+      return name;
+    },
+  };
 }
