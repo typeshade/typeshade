@@ -133,7 +133,7 @@ export function comparisonText(
           [2, 3],
         ).join('\n');
   const blocks = [
-    `${file}, against ${against}`,
+    [`${file}, against ${against}`, computed.host].filter((l) => l !== '').join('\n'),
     counts,
     table,
     differs.length === 0 ? undefined : detail(differs[0]!, computed),

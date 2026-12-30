@@ -443,16 +443,12 @@ const g = x > 1. ? A1 : B1; const h: (x: f32, y?: f32) => f32 = x > 0. ? C : D;`
     bothRefuse(source, 'TS8022', 'Unknown identifier "missing".');
   });
 
-  it('names the arguments in a refusal, not the call', () => {
-    bothRefuse(
-      `"use typeshade"\n${state}function A(y: f32 = n, z: f32 = 1.): f32 { return y - z; }
+  it('reads the default of the held function after the later arguments', () => {
+    agrees(
+      'const h: (y?: f32, z?: f32) => f32 = x > 0. ? A : B; return h(maybe(x), mark(2.)) + h(maybe(-x), mark(3.));',
+      `${state}function A(y: f32 = n, z: f32 = 1.): f32 { return y - z; }
 function B(y: f32 = 5., z: f32 = 2.): f32 { return y * z; }
-export function f(x: f32): f32 {
-  const h: (y?: f32, z?: f32) => f32 = x > 0. ? A : B; return h(maybe(x), mark(2.)); }`,
-      'TS8099',
-      'The default of "y" of "A" reads a value that a later argument may change, and it would be ' +
-        'read before that argument runs: that is not supported yet (change 0162). Take "maybe(x)" ' +
-        'and "mark(2.)" in a const first, in the written order.',
+`,
     );
   });
 });

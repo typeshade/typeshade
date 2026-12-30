@@ -12,7 +12,7 @@ function io(a: f32 = rep(3.), l: array<f32, 2>): f32 { l[0] = l[0] * 2.; return 
 export function t(x: f32): f32 { ga = [1., 2.]; const o = mm(x); return io(o, ga); }`,
       call: { fn: 't', args: [-3] },
       want: 32,
-      now: { value: [36] },
+      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
     twoDefaults: {
       source: `"use typeshade";
@@ -24,7 +24,6 @@ function th(a: f32 = rep(3.), l: array<f32, 2>, c: f32 = wr(1.)): f32 { return l
 export function t(x: f32): f32 { ga = [1., 2.]; const o = mm(x); return th(o, ga); }`,
       call: { fn: 't', args: [-3] },
       want: 131,
-      now: { value: [134] },
     },
     receiverThatADefaultReplaces: {
       source: `"use typeshade";
@@ -46,7 +45,7 @@ function io(a: f32 = rs(3.), l: S): f32 { l.v = l.v * 2.; return l.v + a * 10.; 
 export function t(x: f32): f32 { gs = { v: 1. }; const o = mm(x); return io(o, gs); }`,
       call: { fn: 't', args: [-3] },
       want: 32,
-      now: { value: [36] },
+      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

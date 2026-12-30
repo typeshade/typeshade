@@ -5,7 +5,7 @@ export type ExternDecl = ExternVarDecl | ExternFnDecl;
 
 export const isExternFn = (x: ExternDecl): x is ExternFnDecl => 'kind' in x;
 
-export const externFnsOf = (m: ModuleDecl): readonly ExternFnDecl[] =>
+export const externFnsOf = (m: Pick<ModuleDecl, 'externs'>): readonly ExternFnDecl[] =>
   (m.externs ?? []).filter(isExternFn);
 
 export const externVarsOf = (m: ModuleDecl): readonly ExternVarDecl[] =>
