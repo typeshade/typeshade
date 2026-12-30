@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,6 +72,7 @@ describe('a program that the command starts', () => {
         works.push(mkdtempSync(join(scratch, 'work-')));
         return works.at(-1)!;
       },
+      makeFolder: (path) => void mkdirSync(path),
       removeFolder: (path) => removeInChild(spawnSync, 'node', process.env, path),
       fileUrl: (path) => pathToFileURL(path).href,
       run: (request) =>
