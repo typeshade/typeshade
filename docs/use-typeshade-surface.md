@@ -11170,7 +11170,8 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R4: an array it writes is read only at an index it writes, a texture it stores into is loaded
   only at a coordinate it stores at, a combined variable is not read, an array it pushes onto
   is not read at all, its `.length` and the value `push` returns included, and a `Map` or a `Set`
-  it adds to is not read (`has`, `get`, `size`);
+  it adds to is not read (`has`, `get`, `size`). A read in a function that the body calls is a
+  read of the body, with the arguments of the call in the place of its parameters (issue #2752);
 - R5: a function it calls writes no module variable and no binding;
 - R6: it has no barrier, no workgroup memory and no `console` call.
 
@@ -11192,7 +11193,9 @@ correct either way. The first sentence names the line and your names, and the se
 | R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
+| R4   | `This loop runs on the CPU because line 5 calls "seen", which reads "count", and the other iterations write it. Read it after the loop, or read one the loop does not write.` |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
+| R5   | `This loop runs on the CPU because line 5 calls "put", which stores into "t" at a texel its arguments do not give. Give "put" the texel, or store it in the loop.` |
 | R6   | `This loop runs on the CPU because line 5 calls console.log, whose lines would print in another order on the GPU. Log after the loop.`                                      |
 
 The editor shows the same warning. Only a kernel function's loops are candidates: a loop in an

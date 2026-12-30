@@ -29,7 +29,7 @@ function wider(t: ${type}): u32 { return wide(t) + 1; }
 function use(t: ${type}, i: u32): f32 { ${
   type === SAMPLED
     ? 'return textureLoad(t, vec2u(i, 0), 0).x;'
-    : 'textureStore(t, vec2u(i, 0), vec4(1.)); return 1.;'
+    : 'textureStore(t, vec2u(i % 4, i / 4), vec4(1.)); return 1.;'
 } }
 export function f(out: array<f32>, t: ${type}): void {
   for (let i: u32 = 0; i < ${bound}; i++) { out[i] = ${value}; }

@@ -1,3 +1,4 @@
+import { calleeReading } from './parallel-loop/callee-accesses.js';
 import { proveLoop } from './parallel-loop/loop-proof.js';
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
@@ -107,7 +108,7 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
       if (shape === undefined && holdsHostCall({ ...st, body: [] }, c))
         shape = { why: 'host', at: sourceSpanOf(st) };
       if (shape === undefined) {
-        const late = firstRead(st, reduced);
+        const late = firstRead(st, reduced, c);
         if (late !== undefined)
           shape = { why: 'split', name: late.name, reducedAt: reduced.get(late.name), at: late.at };
       }
@@ -139,22 +140,18 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
 function firstRead(
   loop: ForStmt,
   reduced: ReadonlyMap<string, SourceSpan | undefined>,
+  c: Ctx,
 ): { name: string; at?: SourceSpan | undefined } | undefined {
   if (reduced.size === 0) return undefined;
+  const names = new Set(reduced.keys());
   let found: { name: string; at?: SourceSpan | undefined } | undefined;
-  walk(loop.body, (st) => {
-    if (found !== undefined) return;
-    exprsOf(st, (e) =>
-      eachExpr(e, (x) => {
-        if (found === undefined && isName(x) && reduced.has(x.name))
-          found = { name: x.name, at: sourceSpanOf(st) };
-      }),
-    );
-  });
-  if (found === undefined)
-    eachExpr(loop.cond, (x) => {
-      if (found === undefined && isName(x) && reduced.has(x.name))
-        found = { name: x.name, at: sourceSpanOf(loop) };
+  const lookIn = (e: Expr, st: Stmt): void =>
+    eachExpr(e, (x) => {
+      const inCallee = x.op === 'call' ? calleeReading(x, names, c.byName) : undefined;
+      const name = isName(x) && names.has(x.name) ? x.name : inCallee;
+      if (found === undefined && name !== undefined) found = { name, at: sourceSpanOf(st) };
     });
+  walk(loop.body, (st) => exprsOf(st, (e) => lookIn(e, st)));
+  lookIn(loop.cond, loop);
   return found;
 }

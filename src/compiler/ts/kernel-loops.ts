@@ -183,12 +183,16 @@ class Wording {
         }
         if (r.why === 'push-result')
           return `${why} ${this.line(r.at)} uses the value push returns, the length before it, which depends on the iterations before. Call push as a statement of its own, and read the length after the loop.`;
+        if (r.why === 'callee-reads')
+          return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which reads "${this.value(r.name)}", and the other iterations write it. Read it after the loop, or read one the loop does not write.`;
         if (r.why === 'reads-written' && r.read.op === 'call')
           return `${why} ${this.line(r.at)} reads "${this.expr(r.read)}", a texel another iteration stores. Load the texel the iteration stores, or read a texture the loop does not write.`;
         if (r.why === 'reads-written')
           return `${why} ${this.line(r.at)} reads "${this.expr(r.read)}", which another iteration writes. Read from an array the loop does not write.`;
         return `${why} ${this.line(r.at)} uses the value ${r.fn} returns, which depends on the order the iterations run in. Call it as a statement of its own, and read the array after the loop.`;
       case 'R5':
+        if (r.isTexel === true)
+          return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which stores into "${this.value(r.writes)}" at a texel its arguments do not give. Give "${this.fn(r.callee)}" the texel, or store it in the loop.`;
         return `${why} ${this.line(r.at)} calls "${this.fn(r.callee)}", which writes "${this.value(r.writes)}". Return the value from "${this.fn(r.callee)}" and combine it in the loop instead.`;
       case 'R6':
         if (r.why === 'console')

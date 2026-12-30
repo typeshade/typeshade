@@ -19,6 +19,7 @@ import type {
 } from './types.js';
 import { rootName, mutableNames, boundOf, walk, exprsOf } from './statement-walk.js';
 import { elementIndex, affine, distinctForm, texelWidth } from './index-forms.js';
+import { calleeRefusal, calleeStoreRefusal } from './callee-accesses.js';
 import { earlyExit, callEffects } from './loop-exits.js';
 import {
   writesIn,
@@ -76,6 +77,9 @@ export function proveLoop(
         inner.set(name, boundOf(st));
     }
   });
+
+  const storedInCallee = calleeStoreRefusal(loop.body, local, c);
+  if (storedInCallee !== undefined) return refuse(storedInCallee);
 
   const writes = writesIn(loop.body, c);
   for (const w of writes) {
@@ -192,6 +196,7 @@ export function proveLoop(
     exprsOf(st, (e) =>
       eachExpr(e, (x) => {
         if (bad !== undefined || x.op !== 'call' || x.fn === 'textureStore') return;
+        if (x.declRef !== undefined && c.byName.has(x.fn)) return;
         if (x.fn.startsWith('textureDimensions')) return;
         const t = x.args[0];
         const root = t === undefined ? undefined : rootName(t);
@@ -279,6 +284,14 @@ export function proveLoop(
     }
   });
   if (bad !== undefined) return refuse(bad);
+  const isOwnTexel = (texture: string, coordinate: Expr): boolean =>
+    texelAt.get(texture)?.some((w) => sameExpr(w, coordinate, lets)) === true;
+  const inCallee = calleeRefusal(
+    loop.body,
+    { written: new Set(byRoot.keys()), local, isOwnTexel },
+    c,
+  );
+  if (inCallee !== undefined) return refuse(inCallee);
   const readFacts: LoopRead[] = [...readAt].map(([name, r]) => ({ name, ...r }));
   const stores: LoopStore[] = [];
   for (const w of out) {
