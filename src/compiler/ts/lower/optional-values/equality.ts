@@ -30,6 +30,7 @@ import { isPlainWithoutItsState } from './absence-taken.js';
 import { equalOptionals, equalsHeld, equalValues, notVec, type Equal } from './equal-values.js';
 import { bothAbsentOr } from './cleared-equality.js';
 import { isLiteralOrOperation } from './always-there.js';
+import { isTypedByTheCopy } from './decided-by-copy.js';
 import { takenAlone } from './taken-alone.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
@@ -68,6 +69,8 @@ export function lowerUndefinedTest(
   const value = narrowedScalarField(read, tested) ?? staleField(read, tested, sourceFile) ?? read;
   if (unionAbsence(value.type) !== 0)
     return unionAbsentTest(node, value, tested, sourceFile, scope, diagnostics);
+  if (!isOptional(value.type) && isTypedByTheCopy(tested, sourceFile))
+    return { op: 'lit', type: boolT, value: !isEqualsOp(node.operatorToken.kind) };
   if (!isOptional(value.type)) {
     const literal =
       isUndefinedLiteral(node.left) || isUndefinedLiteral(node.right) ? 'undefined' : 'null';

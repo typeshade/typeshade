@@ -19,7 +19,7 @@ const levelsOf = (type: ShaderType): number => {
 export const typeLevelsNow = (): number =>
   Math.max(0, ...[...(currentTypeArguments()?.values() ?? [])].map(levelsOf));
 
-function typeParametersAround(node: Node): Set<string> {
+export function typeParametersAround(node: Node): Set<string> {
   const names = new Set<string>();
   for (let at: Node | undefined = node; at !== undefined; at = at.parent)
     if (isCodeSignature(at) || isClassLikeDeclaration(at))
