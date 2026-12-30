@@ -26,7 +26,7 @@ import { u32T } from '../ir/types.js';
 import { eachStmtExpr } from '../ir/visit.js';
 import { eachOperand } from './access.js';
 import { mapPlace } from './hoist-in-place/operands.js';
-import { mustRunOnce } from './runs-once.js';
+import { isInnerIndexRunOnce, mustRunOnce } from './runs-once.js';
 import { castOf } from '../ir/cast-of.js';
 
 const boolT: ShaderType = { kind: 'scalar', scalar: 'bool' };
@@ -114,9 +114,10 @@ function guardOne(
     return { op: 'varref', type: expr.type, name: n };
   };
   const valueFirst = mustRunOnce(st.expr, funcs);
-  const target = valueFirst
-    ? mapPlace(st.target, (idx) => (idx.op === 'lit' ? idx : once(idx)))
-    : written.at(mustRunOnce(written.idx, funcs) ? once(written.idx) : written.idx);
+  const target =
+    valueFirst || isInnerIndexRunOnce(st.target, written.idx, funcs)
+      ? mapPlace(st.target, (idx) => (idx.op === 'lit' ? idx : once(idx)))
+      : written.at(mustRunOnce(written.idx, funcs) ? once(written.idx) : written.idx);
   const { array: root, idx } = elementOf(target, arrays)!;
   let store: Stmt = { ...st, target };
   if (valueFirst && st.s === 'assign') store = { ...st, target, expr: once(st.expr) };
