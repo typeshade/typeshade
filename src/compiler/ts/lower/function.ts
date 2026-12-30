@@ -169,7 +169,7 @@ import {
 } from './function/return-checks.js';
 import {
   copyName,
-  freeName,
+  freeNames,
   markDeclared,
   sharedNameSentence,
   takenNames,
@@ -838,12 +838,12 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const freshName = (base: string): string => freeName(base, isTaken);
+  const { freshName, builtName } = freeNames(sourceFile, isTaken);
   const built = new Map<string, FuncDecl>();
   fns.build = (key, base, shown, captures, build): FuncDecl => {
     const had = built.get(key);
     if (had !== undefined) return had;
-    const decl = build(freshName(base));
+    const decl = build(builtName(key, base));
     callees.set(decl.name, decl);
     if (captures.length > 0) file.captures.set(decl.name, captures);
     writtenAs.set(decl.name, shown);
