@@ -4,7 +4,7 @@ import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { optionalInner } from '../../optional/registry.js';
-import { isValueType } from '../captured.js';
+import { isValueType } from '../../object-type.js';
 import { calledFunction } from './called.js';
 import { SELF } from '../../receiver-name.js';
 
