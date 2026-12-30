@@ -33,19 +33,19 @@ const KINDS = {
     'me = (v: f32): Q => this; set = (v: f32): Q => { this.k = v; return this; };',
 };
 
-it.each([
-  ['g.me(maybe(x)).me(poke())', 'return g.me(maybe(x)).me(poke()).k;'],
-  ['g.me(renew()).me(poke())', 'const s = g.me(renew()).me(poke()); return s.k;'],
-])('refuses %s, where the later argument writes what the start holds now, in %s', (call, body) => {
-  bothRefuse(
-    program(KINDS.methods, body),
-    'TS8099',
-    `"${call}" passes an object, and a later argument may write into it. Which object it is ` +
-      'depends on the run, so the function reads a copy from before that write, which is not ' +
-      'supported yet. To read what the later argument wrote, take that argument in a const on a ' +
-      'line of its own first. To read the object as it was, pass a copy of it.',
-  );
-});
+it.each([['g.me(maybe(x)).me(poke())', 'return g.me(maybe(x)).me(poke()).k;']])(
+  'refuses %s, where the later argument writes what the start holds now, in %s',
+  (call, body) => {
+    bothRefuse(
+      program(KINDS.methods, body),
+      'TS8099',
+      `"${call}" passes an object, and a later argument may write into it. Which object it is ` +
+        'depends on the run, so the function reads a copy from before that write, which is not ' +
+        'supported yet. To read what the later argument wrote, take that argument in a const on a ' +
+        'line of its own first. To read the object as it was, pass a copy of it.',
+    );
+  },
+);
 
 it.each(['g.me(1.).set(2.); return g.k;', 'const s = g; g.me(1.); return s.k;'])(
   'takes %s beside a function in a field that is not called and replaces the object',
@@ -56,6 +56,14 @@ it.each(['g.me(1.).set(2.); return g.k;', 'const s = g; g.me(1.); return s.k;'])
     takes(source.replace('let g: Q;', `${other}\nlet g: Q;`));
   },
 );
+
+it.each([
+  'const s = g.me(renew()).me(poke()); return s.k;',
+  'const s = g.me(renew()).me(poke()); return s.k + g.k * 100.;',
+  'return g.me(renew()).me(poke()).k + g.k * 100.;',
+])('reads the object from before where a later argument writes the new one, in %s', (body) => {
+  takes(program(KINDS.methods, body));
+});
 
 describe.each(Object.entries(KINDS))(
   'a chain of %s whose call puts another object at its start',

@@ -39,8 +39,6 @@ const holds = (x: Node, found: (n: Node) => boolean): boolean =>
 export const hasEffect = (x: Node): boolean =>
   holds(x, (n) => isWrite(n) || isCallExpression(n) || isNewExpression(n));
 
-export const writesDirectly = (x: Node): boolean => holds(x, isWrite);
-
 export const isLiteralNode = (x: Node): boolean =>
   isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 

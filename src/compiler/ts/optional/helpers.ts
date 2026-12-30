@@ -17,8 +17,6 @@ export function markHelper(decl: FuncDecl): void {
   HELPERS.add(decl);
 }
 
-export const isHelper = (decl: FuncDecl): boolean => HELPERS.has(decl);
-
 export function optionalHelper(
   operation: string,
   inputs: readonly Expr[],
