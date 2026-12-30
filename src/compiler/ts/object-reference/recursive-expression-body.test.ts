@@ -42,6 +42,15 @@ function ap(k: (a: f32, b: f32) => f32, a: f32, b: f32): f32 { const s = k(a, b)
 class H { k: f32 = 0.; pick = (a: f32, b: f32): F => b == 0. ? ((a: f32, b: f32): f32 => a) : this.pick(b, a % b); }`,
     'const h = new H(); const s = h.pick(12., 8.); return s(1., 2.);',
   ],
+  [
+    'a function that gives back one which replaces an object that a name still holds',
+    `class Q { k: f32 = 1.; }
+let g: Q;
+type F = (a: f32) => f32;
+function bad(v: f32): f32 { g = new Q(); g.k = 50.; return v; }
+const m = (a: f32): F => a < 1. ? bad : m(a - 1.);`,
+    'g = new Q(); const s = g; const u = m(0.)(1.); return s.k + u;',
+  ],
 ])('names the result of a recursive function with an expression body: %s', (_, declared, body) => {
   const source = program(declared, body);
   takesAsTypeScript(source, 'f', [1], typescriptValue(source, 'f', [1]));
