@@ -72,9 +72,6 @@ describe('the issue of change 0231 with its host function given (rules 2 and 8)'
     );
     expect(changed.stdout).toContain('2  the same');
     const gone = against({ 'line.shade.ts': LINE });
-    expect(gone.stdout).toStartWith(
-      'host.shade.ts is not on disk now: this comparison uses the text saved in before.json\n\n',
-    );
     expect(gone.stdout).toContain('2  the same');
   });
 
@@ -103,4 +100,54 @@ describe('the issue of change 0231 with its host function given (rules 2 and 8)'
         'Declared: hostProject(position: vec3): vec4. Given: hostProject(position: vec2): vec4.\n',
     });
   });
+
+  const tampered = (change: (json: Json) => void) => {
+    const json = JSON.parse(saved) as Json;
+    change(json);
+    return runCommand(
+      ['results', '--against', 'before.json', 'line.shade.ts'],
+      at({ ...FILES, 'before.json': JSON.stringify(json) }),
+    );
+  };
+
+  it('prints no control character or line break of a name of the file', () => {
+    const run = tampered((json) => {
+      json.host.name = '\u001b[31mEVIL\nline\u2028';
+      json.files[0]!.functions[0]!.name = '\u001b]0;pwn\u0007\r';
+      json.files[0]!.functions[0]!.line = 99;
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('?[31mEVIL?line?');
+    expect(run.stdout + run.stderr).not.toMatch(/(?!\n)[\p{Cc}\u2028\u2029]/u);
+  });
+
+  it('prints no control character of a line of the saved host text', () => {
+    const run = tampered((json) => {
+      json.host.text = '"use typeshade";\nexport const a: f32 = "\u001b]0;pwn\u0007";\n';
+    });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain('its host file host.shade.ts has errors:');
+    expect(run.stderr).not.toMatch(/(?!\n)\p{Cc}/u);
+  });
+
+  it('refuses an empty name of the host file as a malformed file', () => {
+    expect(tampered((json) => void (json.host.name = ''))).toEqual({
+      status: 2,
+      stdout: '',
+      stderr:
+        'typeshade results: --against: before.json lacks a value that the comparison needs. Write it again with this command.\n',
+    });
+  });
+
+  it('names the path that it looked at when the host file is not there', () => {
+    const run = against({ 'line.shade.ts': LINE });
+    expect(run.stdout).toStartWith(
+      'host.shade.ts was not found at /p/host.shade.ts: this comparison uses the text saved in before.json\n\n',
+    );
+  });
 });
+
+interface Json {
+  host: { name: string; text: string };
+  files: { functions: { name: string; line: number }[] }[];
+}

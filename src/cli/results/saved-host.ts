@@ -6,6 +6,6 @@ export function savedHostLine(cli: CliHost, { name, host }: SavedResults): strin
   const path = resolvePath(cli.cwd, host!.name);
   const now = cli.kind(path) === 'file' ? cli.readFile(path) : undefined;
   if (now === host!.text) return '';
-  const what = now === undefined ? 'is not on disk now' : 'has another text now';
+  const what = now === undefined ? `was not found at ${path}` : 'has another text now';
   return `${host!.name} ${what}: this comparison uses the text saved in ${name}\n\n`;
 }

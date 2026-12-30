@@ -5,6 +5,7 @@ import {
   type FunctionRecord,
 } from '../../compiler/results/record.js';
 import type { HostText } from '../host/read-host.js';
+import { printableStrings } from '../printable.js';
 import type { CliHost } from '../run.js';
 import { inputsProblem } from './inputs-file.js';
 import { list, number, readSavedJson, record, recordOf, text, type Is } from '../saved-file.js';
@@ -63,7 +64,7 @@ const file = record({
 const saved = record({
   typeshade: text,
   inputs: (v) => inputsProblem(v, 'inputs') === undefined,
-  host: absent(record({ name: text, text })),
+  host: absent(record({ name: (v) => text(v) && v !== '', text })),
   files: list(file),
   diagnostics: list(record({ file: text, severity: text })),
 });
@@ -97,7 +98,9 @@ export function readSavedResults(host: CliHost, name: string): SavedResults | st
     return `${name} has version ${JSON.stringify(found.version)} of the results, and this command reads version ${String(RESULTS_VERSION)}. Write it again with this command.`;
   if (!isStored(found))
     return `${name} lacks a value that the comparison needs. Write it again with this command.`;
-  const { typeshade, inputs, host: given, files, diagnostics } = found;
+  const { host: given, ...rest } = found;
+  const { typeshade, inputs, files, diagnostics } = printableStrings(rest);
   const withErrors = new Set(diagnostics.filter((d) => d.severity === 'error').map((d) => d.file));
-  return { name, typeshade, inputs, ...(given && { host: given }), files, withErrors };
+  const kept = given && { name: printableStrings(given.name), text: given.text };
+  return { name, typeshade, inputs, ...(kept && { host: kept }), files, withErrors };
 }

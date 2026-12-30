@@ -32,10 +32,8 @@ export function renameIn(glsl: string, renamed: ReadonlyMap<string, string>): st
     .join('\n');
 }
 
-export function apartNames(taken: string, names: Iterable<string>): ReadonlyMap<string, string> {
-  let stem = 'host';
-  while (new RegExp(String.raw`\b${stem}[_0]`).test(taken)) stem = `${stem}x`;
+export function apartNames(stem: string, names: Iterable<string>): ReadonlyMap<string, string> {
   return new Map(
-    [...names].map((name) => [name, `${stem}${name.startsWith('_') ? '0' : '_'}${name}`]),
+    [...names].map((name) => [name, `${stem}${name.startsWith('_') ? '1' : '0_'}${name}`]),
   );
 }

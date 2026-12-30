@@ -58,4 +58,20 @@ export function g(x: f32): f32 { return hostSlow(x); }
     expect(run.status).toBe(0);
     expect(run.stdout).toContain('1  not checked');
   });
+
+  it('says of a barrier in a host body what it says of one in the shader', () => {
+    const run = hosted(
+      `function wait(x: f32): f32 { workgroupBarrier(); return x; }
+export function hostWait(x: f32): f32 { return wait(x); }
+`,
+      `declare function hostWait(x: f32): f32;
+export function g(x: f32): f32 { return hostWait(x); }
+`,
+    );
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(
+      'a.shade.ts:3  g  it waits at a barrier for the other invocations of its workgroup\n',
+    );
+    expect(run.stdout).not.toContain('dispatch(');
+  });
 });

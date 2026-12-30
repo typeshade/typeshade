@@ -1,10 +1,10 @@
 import { authoredOf } from '../../core/host-spelling.js';
 import type { HostDefinitions } from '../../core/host-definitions.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
-import { mapExpr, mapStmt } from '../../core/passes/opt/ir-transform.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/index.js';
 import { typeStructNames } from '../../core/ir/collect-refs.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
+import { renamedApart } from './rename-ir.js';
 
 export interface HostSlice {
   readonly module: ModuleDecl;
@@ -28,15 +28,37 @@ function constantsOf(funcs: readonly FuncDecl[]): Set<string> {
   return out;
 }
 
-function withCalls(f: FuncDecl, rename: (e: Expr) => Expr): FuncDecl {
-  const stmt = (s: Stmt): Stmt => mapStmt(s, (e) => mapExpr(e, rename));
-  return { ...f, body: f.body.map(stmt) };
+function namesRead(funcs: readonly FuncDecl[]): Set<string> {
+  const out = new Set<string>();
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op === 'varref') out.add(x.name);
+        }),
+      visit,
+    );
+  for (const f of funcs) f.body.forEach(visit);
+  return out;
+}
+
+function valuesOf(given: HostDefinitions, wanted: readonly string[], read: ReadonlySet<string>) {
+  const values = [...given.values.keys()].filter((n) => wanted.includes(n));
+  const covered = new Set(values.map((n) => given.values.get(n)!));
+  for (const [name, constant] of given.values)
+    if (read.has(constant) && !covered.has(constant)) {
+      values.push(name);
+      covered.add(constant);
+    }
+  return values;
 }
 
 export function hostSlice(
   given: HostDefinitions,
   used: readonly string[],
   spelled: (declared: string) => string,
+  stem: string,
 ): HostSlice {
   const { module } = given;
   const byName = new Map(module.funcs.map((f) => [f.name, f]));
@@ -45,27 +67,48 @@ export function hostSlice(
   const roots = functions.map((n) => byName.get(given.functions.get(n)!)!);
   const reached = reachFrom(module, roots).fns;
   const kept = module.funcs.filter((f) => reached.has(f.name));
-  const read = constantsOf(kept);
-  const values = [...given.values.keys()].filter(
-    (n) => wanted.includes(n) || read.has(given.values.get(n)!),
-  );
-  const valueNames = new Map(values.map((n, i) => [given.values.get(n)!, valueMark(i)]));
-  const functionNames = new Map(
-    functions.map((n, i) => [given.functions.get(n)!, functionMark(i)]),
-  );
+  const values = valuesOf(given, wanted, constantsOf(kept));
+  const marks = new Map<string, string>();
+  const aliases: { readonly mark: string; readonly implementation: string }[] = [];
+  functions.forEach((n, i) => {
+    const implementation = given.functions.get(n)!;
+    if (marks.has(implementation)) aliases.push({ mark: functionMark(i), implementation });
+    else marks.set(implementation, functionMark(i));
+  });
+  const valueNames = new Map<string, string>();
+  values.forEach((n, i) => {
+    const constant = given.values.get(n)!;
+    if (!valueNames.has(constant)) valueNames.set(constant, valueMark(i));
+  });
   const renamed = new Map([
     ...functions.map((n, i) => [functionMark(i), spelled(n)] as const),
     ...values.map((n, i) => [valueMark(i), spelled(n)] as const),
   ]);
-  const rename = (e: Expr): Expr => {
-    if (e.op === 'constref' && valueNames.has(e.name))
-      return { op: 'varref', type: e.type, name: valueNames.get(e.name)! };
-    if (e.op === 'call' && functionNames.has(e.fn)) return { ...e, fn: functionNames.get(e.fn)! };
-    return e;
-  };
-  const funcs = kept.map((f) => ({
-    ...withCalls(f, rename),
-    name: functionNames.get(f.name) ?? f.name,
+  const needed = constantsOf(kept);
+  for (const c of [...module.consts].reverse())
+    if (needed.has(c.name) && c.valueExpr !== undefined) constantsIn(c.valueExpr, needed);
+  for (const constant of valueNames.keys()) needed.delete(constant);
+  const consts = module.consts.filter((c) => needed.has(c.name));
+  const held = namesRead(kept);
+  const vars = (module.vars ?? []).filter((v) => held.has(v.name));
+  const structs = new Set<string>(reachFrom({ ...module, funcs: kept, vars }, kept).refs.structs);
+  for (const c of consts) typeStructNames(c.type, structs);
+  for (const name of structs)
+    for (const field of module.structs.find((s) => s.name === name)?.fields ?? [])
+      typeStructNames(field.type, structs);
+  const apart = renamedApart(
+    {
+      ...module,
+      funcs: kept,
+      consts,
+      vars,
+      structs: module.structs.filter((s) => structs.has(s.name)),
+    },
+    { stem, functions: marks, values: valueNames },
+  );
+  const copies = aliases.map(({ mark, implementation }) => ({
+    ...apart.funcs.find((f) => f.name === marks.get(implementation))!,
+    name: mark,
   }));
   const bindings: BindingDecl[] = values.map((n, i) => ({
     group: 0,
@@ -75,24 +118,8 @@ export function hostSlice(
     owner: 'host',
     type: module.consts.find((c) => c.name === given.values.get(n))!.type,
   }));
-  const needed = constantsOf(funcs);
-  for (const c of [...module.consts].reverse())
-    if (needed.has(c.name) && c.valueExpr !== undefined) constantsIn(c.valueExpr, needed);
-  const consts = module.consts.filter((c) => needed.has(c.name));
-  const structs = new Set<string>(reachFrom({ ...module, funcs: kept }, kept).refs.structs);
-  for (const c of consts) typeStructNames(c.type, structs);
-  for (const name of structs)
-    for (const field of module.structs.find((s) => s.name === name)?.fields ?? [])
-      typeStructNames(field.type, structs);
   return {
-    module: {
-      ...module,
-      funcs,
-      bindings,
-      consts,
-      structs: module.structs.filter((s) => structs.has(s.name)),
-      vars: module.vars ?? [],
-    },
+    module: { ...apart, funcs: [...apart.funcs, ...copies], bindings },
     renamed,
     functions,
     values,

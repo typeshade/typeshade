@@ -34,6 +34,30 @@ function implementation(
   return fits ? found.name : false;
 }
 
+function writing(m: ModuleDecl, definition: Definition): string {
+  const written = m.funcs
+    .filter((f) => shownNameOf(f) === definition.local)
+    .flatMap((f) => f.params)
+    .find((p) => p.mode === 'inout');
+  return written === undefined
+    ? ''
+    : ` It writes a part of its parameter "${written.name}": copy the parameter to a let and write that.`;
+}
+
+function hiding(
+  definition: Definition,
+  declaration: Declaration,
+  types: ReadonlySet<string>,
+): string {
+  if (definition.signature !== declaration.signature) return '';
+  const own = [...types].filter((name) =>
+    new RegExp(String.raw`\b${name}\b`).test(definition.signature),
+  );
+  return own.length === 0
+    ? ''
+    : ` The host file declares "${own[0]!}" itself, so it is not the built-in type there.`;
+}
+
 export function matchHost(
   host: ReadHost,
   declarations: readonly Declaration[],
@@ -50,7 +74,9 @@ export function matchHost(
       problems.push(
         `${host.label}:${String(definition.line)} does not fit "${declaration.name}" of ` +
           `${shown(declaration.path)}:${String(declaration.line)}. ` +
-          `Declared: ${declaration.signature}. Given: ${definition.signature}.`,
+          `Declared: ${declaration.signature}. Given: ${definition.signature}.` +
+          (hiding(definition, declaration, host.definitions.types) ||
+            writing(host.module, definition)),
       );
     else if (found !== undefined)
       (declaration.kind === 'function' ? functions : values).set(declaration.name, found);

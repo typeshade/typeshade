@@ -1,8 +1,40 @@
-import type { HostDefinitions } from '../../core/host-definitions.js';
+import { definedNames, type HostDefinitions } from '../../core/host-definitions.js';
+import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
+import { isBarrierIntrinsic } from '../../core/intrinsics.js';
+import { reachFrom } from '../../core/passes/stage-bindings.js';
+import type { HostBodies } from '../../core/results/facts.js';
 import { authoredOf } from '../../core/host-spelling.js';
 import { listed } from '../../core/host-refusal.js';
 import { hostSymbolsUsed, isExternFn } from '../../core/ir/host-functions.js';
-import type { ModuleDecl } from '../../core/ir/index.js';
+import type { FuncDecl, ModuleDecl, Stmt } from '../../core/ir/index.js';
+
+function waits(f: FuncDecl): boolean {
+  let found = false;
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'call') return;
+          found ||= x.fn === 'workgroupUniformLoad' || isBarrierIntrinsic(x.fn);
+        }),
+      visit,
+    );
+  f.body.forEach(visit);
+  return found;
+}
+
+export function bodiesOf(given: HostDefinitions | undefined): HostBodies {
+  const defined = definedNames(given);
+  if (given === undefined) return { defined, waiting: new Set() };
+  const { module, functions } = given;
+  const waiting = [...functions].filter(([, own]) => {
+    const roots = module.funcs.filter((f) => f.name === own);
+    const reached = reachFrom(module, roots).fns;
+    return module.funcs.some((f) => reached.has(f.name) && waits(f));
+  });
+  return { defined, waiting: new Set(waiting.map(([declared]) => declared)) };
+}
 
 export interface HostUse {
   readonly functions: readonly string[];

@@ -111,4 +111,40 @@ export function b(x: vec2): vec2 { return hostA(x); }
         'Declared: hostA(x: vec2): vec2. Given: hostA(x: f32): f32.\n',
     );
   });
+
+  it.each([
+    ['a struct', 'interface vec2 { x: f32 }\nexport function f(x: vec2): f32 { return x.x; }', 3],
+    [
+      'an array alias that the body writes',
+      'type vec2 = array<f32, 2>;\nexport function f(x: vec2): f32 { x[0] = 1.; return x[0]; }',
+      3,
+    ],
+  ])('names the cause when the host file declares a built-in name as %s', (_, host, line) => {
+    const run = hosted(
+      `${host}\n`,
+      `declare function f(x: vec2): f32;
+export function g(x: vec2): f32 { return f(x); }
+`,
+    );
+    expect(run.stderr).toBe(
+      `typeshade results: --host host.shade.ts:${String(line)} does not fit "f" of a.shade.ts:2. ` +
+        'Declared: f(x: vec2): f32. Given: f(x: vec2): f32. ' +
+        'The host file declares "vec2" itself, so it is not the built-in type there.\n',
+    );
+  });
+
+  it('names the parameter that the definition writes, since a host function gets a copy', () => {
+    const { status, stdout, stderr } = hosted(
+      'export function f(on: bool, v: vec3b): vec3b { v.x = on; return v; }',
+      `declare function f(on: bool, v: vec3b): vec3b;
+export function g(x: f32): f32 { return f(x > 0., vec3b(true)).x ? 1. : 2.; }
+`,
+    );
+    expect({ status, stdout }).toEqual({ status: 2, stdout: '' });
+    expect(stderr).toBe(
+      'typeshade results: --host host.shade.ts:2 does not fit "f" of a.shade.ts:2. ' +
+        'Declared: f(on: bool, v: vec3b): vec3b. Given: f(on: bool, v: vec3b): vec3b. ' +
+        'It writes a part of its parameter "v": copy the parameter to a let and write that.\n',
+    );
+  });
 });

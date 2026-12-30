@@ -4,6 +4,13 @@ import { isBarrierIntrinsic } from '../intrinsics.js';
 import { authoredOf, isPlaceholder } from '../host-spelling.js';
 import { rankedMembers, rankedTags, shapeOf, type Choice, type Shapes } from './shape.js';
 
+export interface HostBodies {
+  readonly defined: ReadonlySet<string>;
+  readonly waiting: ReadonlySet<string>;
+}
+
+const NO_BODIES: HostBodies = { defined: new Set(), waiting: new Set() };
+
 export interface FunctionFacts {
   readonly host: ReadonlySet<string>;
   readonly barrier: boolean;
@@ -79,17 +86,18 @@ function directFacts(
   shared: ReadonlyMap<string, ShaderType>,
   functions: ReadonlySet<string>,
   named: Named,
-  defined: ReadonlySet<string>,
+  bodies: HostBodies,
 ): FunctionFacts {
   const reads = new Map<string, string>();
   const callees = new Set<string>();
   const used = new Set<string>();
   const host = new Set<string>();
+  let barrier = false;
   const needs = (name: string): void => {
     const authored = authoredOf(name);
-    if (!defined.has(authored)) host.add(authored);
+    if (!bodies.defined.has(authored)) host.add(authored);
+    barrier ||= bodies.waiting.has(authored);
   };
-  let barrier = false;
   const locals = new Set<string>();
   const collect = (s: Stmt): void => {
     if (s.s === 'let' || s.s === 'var') locals.add(s.name);
@@ -162,7 +170,7 @@ export function factsOf(
   m: ModuleDecl,
   shapes: Shapes,
   named: Named,
-  defined: ReadonlySet<string> = new Set(),
+  bodies: HostBodies = NO_BODIES,
 ): ReadonlyMap<string, FunctionFacts> {
   const shared = new Map<string, ShaderType>([
     ...m.bindings.map((b) => [b.name, b.type] as const),
@@ -170,7 +178,7 @@ export function factsOf(
   ]);
   const functions = new Set(m.funcs.map((f) => f.name));
   const direct = new Map(
-    m.funcs.map((f) => [f.name, directFacts(f, shapes, shared, functions, named, defined)]),
+    m.funcs.map((f) => [f.name, directFacts(f, shapes, shared, functions, named, bodies)]),
   );
   return new Map(
     m.funcs.map((f) => {

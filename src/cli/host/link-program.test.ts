@@ -49,12 +49,12 @@ export function unused(x: f32): f32 { return x; }
       precision highp int;
       const float host_STEPS = 4.0;
       uniform float hostGain;
-      float host_half_(float x) {
-        return (x / host_STEPS);
+      float host_half(float host_x) {
+        return (host_x / host_STEPS);
       }
 
-      float hostLift(float x) {
-        return (host_half_(x) * hostGain);
+      float hostLift(float host_x) {
+        return (host_half(host_x) * hostGain);
       }
       #line 4
 
@@ -75,12 +75,12 @@ export function unused(x: f32): f32 { return x; }
       precision highp int;
       const float host_STEPS = 4.0;
       uniform float hostGain;
-      float host_half_(float x) {
-        return (x / host_STEPS);
+      float host_half(float host_x) {
+        return (host_x / host_STEPS);
       }
 
-      vec3 hostShade(vec2 uv, int n) {
-        return (vec3(uv, float((n / 2))) * host_half_(fwidth(uv.x)));
+      vec3 hostShade(vec2 host_uv, int host_n) {
+        return (vec3(host_uv, float((host_n / 2))) * host_half(fwidth(host_uv.x)));
       }
       #line 4
 
@@ -116,8 +116,8 @@ export function unused(x: f32): f32 { return x; }
       "#version 300 es
       precision highp float;
       precision highp int;
-      vec4 hostProject(vec2 position) {
-        return vec4((position * 0.01), 0.0, 1.0);
+      vec4 hostProject(vec2 host_position) {
+        return vec4((host_position * 0.01), 0.0, 1.0);
       }
       #line 4
 

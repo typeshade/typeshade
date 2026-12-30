@@ -5,6 +5,7 @@ import { checkAndCompile } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { formatCheckReport } from '../format.js';
 import { relativeTo, resolvePath } from '../paths.js';
+import { printableLines } from '../printable.js';
 import type { CliHost } from '../run.js';
 import { definitionsOf, type Definitions } from './exports.js';
 import { refusedImports, refusedParts, type Refused } from './refused.js';
@@ -52,7 +53,8 @@ export function readHost(
   if (report.errors > 0) {
     const errors = report.diagnostics.filter((d) => d.severity === 'error');
     const only = { ...report, diagnostics: errors, warnings: 0 };
-    return `${label} has errors:\n${formatCheckReport(only, 'text', new Map([[shown, text]])).trimEnd()}`;
+    const printed = formatCheckReport(only, 'text', new Map([[shown, text]])).trimEnd();
+    return `${label} has errors:\n${savedIn === undefined ? printed : printableLines(printed)}`;
   }
   const refused = refusedParts(sourceFile, compiled.module);
   if (refused.length > 0) return said(label, refused);
