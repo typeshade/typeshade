@@ -1,5 +1,7 @@
 import { describe, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
 import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
+import { TS_CODES } from '../codes.js';
 
 // Verifies: Rule 8.17
 
@@ -53,5 +55,25 @@ const FORMS: readonly (readonly [string, string])[] = [
 describe('a parameter property that holds a function', () => {
   it.each(FORMS)('keeps %s (#2959)', (_, body) => {
     agreesWithTypeScript(body, DECLARED);
+  });
+
+  it.each([
+    ['a parameter property', 'constructor(public w: T) { this.k = w(3.); }'],
+    ['a store in the body', 'w: T; constructor(w: T) { this.w = w; this.k = w(3.); }'],
+  ])('refuses a function that reads "this", given to %s', (_, ctor) => {
+    bothRefuse(
+      `"use typeshade";
+type T = (q: f32) => f32;
+class A { k: f32 = 0.; ${ctor} }
+class H { m: f32 = 2.; r(): f32 { return new A((q) => q + this.m).k; } }
+export function f(): f32 { return new H().r(); }
+`,
+      TS_CODES.UNSUPPORTED,
+      [
+        `"w" is a function value, and it reads "this", an object that a function value would hold ` +
+          `by reference: that is not supported yet (change 0162, deviation D5: the cell of a ` +
+          `by-reference capture). Pass "this" as an argument, or call "w" where its value is needed.`,
+      ],
+    );
   });
 });
