@@ -12,6 +12,7 @@ import {
 import { bare, writeTargets } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { placesThroughChain } from './chain-names.js';
+import { mayHoldAUnion } from './holds-a-union.js';
 import { losesItsObject, mayBeInside, namedPlaces, THIS, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
@@ -62,7 +63,10 @@ export function replacedWhileNamed(
     const isPlain = isBinaryExpression(t) && ASSIGNS.has(t.operatorToken.kind);
     const replaced = (x: Expression): readonly NamedPlace[] =>
       isPlain ? placesOf(x) : placesOf(x).map((p) => ({ ...p, inPlace: true }));
-    return writeTargets(t).some((x) => !isItself(x) && losing(replaced(x)).length > 0);
+    return writeTargets(t).some(
+      (x) =>
+        !isItself(x) && losing(replaced(x)).length > 0 && (isPlain || mayHoldAUnion(x, reader)),
+    );
   };
   const out = new Map<Node, Replacing>();
   const check = (t: Node, at: Node): void => {

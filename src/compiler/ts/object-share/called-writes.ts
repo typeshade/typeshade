@@ -110,12 +110,25 @@ function writtenIn(
   return of(fn);
 }
 
-const keyOfPlace = ({ root, declared, steps, orDeeper, movesElsewhere }: NamedPlace): string =>
-  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper, movesElsewhere]);
+const keyOfPlace = (p: NamedPlace): string =>
+  JSON.stringify([
+    p.root,
+    p.declared?.pos,
+    p.steps.map((s) => s ?? null),
+    p.orDeeper,
+    p.movesElsewhere,
+    p.inPlace,
+    p.numberAt,
+  ]);
 
 const keyOf = (places: readonly NamedPlace[]): string => places.map(keyOfPlace).sort().join();
 
-function distinct(places: readonly NamedPlace[]): readonly NamedPlace[] {
+const distinct = (places: readonly NamedPlace[]): readonly NamedPlace[] => [
+  ...limited(places.filter((p) => p.numberAt === undefined)),
+  ...limited(places.filter((p) => p.numberAt !== undefined)),
+];
+
+function limited(places: readonly NamedPlace[]): readonly NamedPlace[] {
   const byKey = new Map(places.map((p) => [keyOfPlace(p), p]));
   if (byKey.size <= MAX_PLACES) return [...byKey.values()];
   return distinctRoots([...byKey.values()]);

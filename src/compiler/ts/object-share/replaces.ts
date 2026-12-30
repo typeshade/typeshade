@@ -1,21 +1,20 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
-import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node } from 'typescript/ast';
+import type { Identifier, Node } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
   isElementAccessExpression,
   isIdentifier,
-  isLiteralExpression,
-  isPrefixUnaryExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { Reader, within } from '../source-types.js';
 import { calledWrites, elementsOf, type Runs } from './called-writes.js';
+import { mayHoldAUnion } from './holds-a-union.js';
+import { isNumber } from './number-values.js';
 import type { NamedPlace, PlacesOf } from './named-places.js';
-import { ASSIGNS } from './uses.js';
+import { ASSIGNS, stepsOf } from './uses.js';
 
 const calledReplacements = calledWrites((n, fn, placesOf, reader) => [
   ...assigned(n, fn, placesOf, reader),
@@ -30,22 +29,34 @@ export const placesReplacedBy = (
 
 function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
   const isPlain = isBinaryExpression(n) && ASSIGNS.has(n.operatorToken.kind);
-  if (isPlain && isNumber(n.right)) return [];
+  const putsANumber = !isPlain || isNumber(n.right);
   const targets = writeTargets(n);
-  const moved: { readonly movesElsewhere?: true; readonly inPlace?: true } = {
-    ...(targets.length > 1 && isBinaryExpression(n) && isArrayLiteralExpression(bare(n.right))
-      ? { movesElsewhere: true }
-      : {}),
-    ...(isPlain ? {} : { inPlace: true }),
-  };
-  const found = targets.flatMap((t) => {
+  const isMoved =
+    targets.length > 1 && isBinaryExpression(n) && isArrayLiteralExpression(bare(n.right));
+  return targets.flatMap((t) => {
     const place = bare(t);
-    if (isIdentifier(place)) return outerVariable(place, fn, reader);
+    if (putsANumber && !mayHoldAUnion(place, reader)) return [];
+    if (isIdentifier(place))
+      return outerVariable(place, fn, reader).map((p) =>
+        moved(putsANumber ? { ...p, numberAt: [] } : p),
+      );
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
-    const holds = !isPlain || reader.typeOf(place) === undefined || reader.isObject(place);
-    return holds ? placesOf(place) : [];
+    const mayLoseAnObject =
+      isPlain && (reader.typeOf(place) === undefined || reader.isObject(place));
+    if (!mayLoseAnObject && !putsANumber && !mayHoldAUnion(place, reader)) return [];
+    const isOfAnObject = mayLoseAnObject && !putsANumber;
+    return placesOf(place).map((p) =>
+      moved({
+        ...p,
+        ...(mayLoseAnObject ? {} : { inPlace: true }),
+        ...(isOfAnObject ? {} : { numberAt: stepsOf(place).slice(-1) }),
+      }),
+    );
   });
-  return found.map((p) => ({ ...p, ...moved }));
+
+  function moved(p: NamedPlace): NamedPlace {
+    return isMoved ? { ...p, movesElsewhere: true } : p;
+  }
 }
 
 export function outerVariable(id: Identifier, fn: Runs, reader: Reader): readonly NamedPlace[] {
@@ -58,15 +69,4 @@ function filled(n: Node, placesOf: PlacesOf): readonly NamedPlace[] {
   if (!isCallExpression(n) || !isPropertyAccessExpression(n.expression)) return [];
   const { name, expression } = n.expression;
   return name.text === 'fill' ? elementsOf(placesOf(expression)) : [];
-}
-
-function isNumber(value: Expression): boolean {
-  const e = bare(value);
-  return (
-    isLiteralExpression(e) ||
-    isPrefixUnaryExpression(e) ||
-    (isBinaryExpression(e) &&
-      e.operatorToken.kind >= SyntaxKind.LessThanToken &&
-      e.operatorToken.kind <= SyntaxKind.CaretToken)
-  );
 }

@@ -246,7 +246,11 @@ function bump(h: H): void { if (typeof h.r === 'number') { h.r += 1.; } }
     ['of a field', `${HELD} if (typeof h.r === 'number') { h.r += 1.; } ${SHOWN}`, 'y', 'h.r'],
     ['of a field, by a call', `${HELD} bump(h); ${SHOWN}`, 'y', 'h.r'],
   ])('refuses %s', (_, body, name, place) => {
-    bothRefuse(union(body), 'TS8099', replaced(name, place));
+    bothRefuse(
+      union(body),
+      'TS8099',
+      replaced(name, place).replace('another object', 'another value'),
+    );
   });
 
   it.each([
