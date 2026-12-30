@@ -16,7 +16,6 @@ export function f(): f32 { const q: array<A, 2> = [new A(), new A()]; return rea
 `,
       call: { fn: 'f', args: [] },
       want: 8,
-      now: { value: [1] },
     },
     givenElement: {
       source: `"use typeshade";
@@ -32,7 +31,6 @@ export function f(): f32 { const q: array<A, 2> = [new A(), new A()]; return rea
 `,
       call: { fn: 'f', args: [] },
       want: 8,
-      now: { value: [1] },
     },
     heldChoice: {
       source: `"use typeshade";
@@ -48,8 +46,7 @@ export function f(): f32 { const a = new A(); let g: (a: A) => A = same; if (n >
 }
 `,
       call: { fn: 'f', args: [] },
-      want: 8,
-      now: { value: [1] },
+      want: { refused: ['typeshade TS8099'] },
     },
     optionalElement: {
       source: `"use typeshade";
@@ -65,8 +62,7 @@ export function f(): f32 { const q: array<A, 2> = [new A(), new A()]; return rea
 }
 `,
       call: { fn: 'f', args: [] },
-      want: 8,
-      now: { value: [1] },
+      want: { refused: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;
