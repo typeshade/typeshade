@@ -5,6 +5,7 @@ export type DerivativeRewriteReason =
   | { readonly kind: 'host-write'; readonly name: string }
   | { readonly kind: 'atomic' }
   | { readonly kind: 'subgroup' }
+  | { readonly kind: 'log' }
   | { readonly kind: 'loop-trips' }
   | { readonly kind: 'no-gradient'; readonly texture: string; readonly what: 'depth' | '1d' }
   | { readonly kind: 'loop-variant' }

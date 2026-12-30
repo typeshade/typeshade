@@ -1,6 +1,7 @@
 import type { ModuleDecl } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { typeKey } from '../../ir/types.js';
+import { isHandle } from '../caller-memory.js';
 import { reachFrom } from '../stage-bindings.js';
 import { texturePairs } from '../texture-pairs.js';
 import { GlComputeError, type GlTexture } from './constants.js';
@@ -23,13 +24,6 @@ function glUnbound(t: ShaderType): string | undefined {
       return undefined;
   }
 }
-
-export const isHandle = (t: ShaderType): boolean =>
-  t.kind === 'texture' ||
-  t.kind === 'storage-texture' ||
-  t.kind === 'depth-texture' ||
-  t.kind === 'sampler' ||
-  t.kind === 'sampler-comparison';
 
 export function glslSamplerOf(t: GlTexture): string {
   const dim = { '2d': '2D', '2d-array': '2DArray', '3d': '3D', cube: 'Cube' }[t.dim ?? '2d'];

@@ -66,7 +66,7 @@ function countCalls(e: Expr, counted: (fn: string) => boolean): number {
 }
 
 export const writesHostState = (name: string, writes: FnWrites): boolean =>
-  writes.get(name)?.has(HOST_STATE) === true;
+  writes.get(name)?.outside.has(HOST_STATE) === true;
 
 export const hostCallCount = (e: Expr, writes: FnWrites): number =>
   countCalls(e, (fn) => reachesHost(fn, writes));

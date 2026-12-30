@@ -557,6 +557,31 @@ describe('an arm with an effect and no host call, before a host call', () => {
   });
 });
 
+describe('a log beside a host call', () => {
+  const HOSTS = `function hostA(v: f32): f32 { return v; }
+function hostB(v: f32): f32 { return v; }
+function hostLog(v: f32): f32 { console.log(v); return v; }`;
+
+  it.each([
+    ['before two host calls', 'hostLog(q) + hostA(q) * hostB(q)', ['hostLog', 'hostA', 'hostB']],
+    ['between two host calls', 'hostA(q) + hostLog(q) * hostB(q)', ['hostA', 'hostLog', 'hostB']],
+    [
+      'in an arm, before a host call of that arm',
+      'q > 1. ? hostLog(q) + hostA(q) * hostB(q) : 1.',
+      ['hostLog', 'hostA', 'hostB'],
+    ],
+  ])('stays where it is written: %s', (_form, value, written) => {
+    const m = hosted(
+      `${HOSTS}
+@fragment export function fs(q: location<0, f32>): location<0, f32> { return ${value}; }`,
+      'hostA',
+      'hostB',
+    );
+    const text = emitModule(m);
+    expect(order(text.slice(text.indexOf('@fragment')))).toEqual(written);
+  });
+});
+
 describe('a compound assignment to shared state', () => {
   const helper = bumps('bumpH', [
     { s: 'assignOp', bop: '+', target: ref('g'), expr: host('hostA') },

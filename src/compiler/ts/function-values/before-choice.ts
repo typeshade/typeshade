@@ -1,6 +1,7 @@
 // Implements: Rule 7.9, Rule 8.5 (docs/language-design.md; traced in reqs/).
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
+import { isHandle } from '../../../core/passes/caller-memory.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isTheSameLater } from '../sequence/arguments.js';
@@ -17,6 +18,9 @@ import {
 } from './held-once.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
+
+const isBinding = (e: Expr, scope: LoweringScope): boolean =>
+  e.op === 'varref' && isHandle(e.type) && scope.resolveModuleValue(e.name)?.kind === 'binding';
 
 const lastThatRuns = (args: readonly Expr[], scope: LoweringScope): number =>
   args.reduce((last, arg, i) => (scope.runsCode(arg) ? i : last), -1);
@@ -70,7 +74,7 @@ export function runBeforeChoice(
     lastRun >= 0 && !scope.runsCode(held) && slotLayoutOf(sourceFile, name).slots.length > 0;
   const settled = mayChange ? scope.hoistBeforeChoice('_callee', held, node.expression) : held;
   const given = passed.args.map((arg, i) =>
-    mustRunOnce(arg, scope) || (i < lastRun && !isTheSameLater(arg))
+    mustRunOnce(arg, scope) || (i < lastRun && !isTheSameLater(arg) && !isBinding(arg, scope))
       ? scope.hoistBeforeChoice('_arg', arg, node.arguments[i]!)
       : arg,
   );
