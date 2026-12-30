@@ -20,6 +20,7 @@ function fb(o: N = gn, a: f32 = rp(3.), b: f32 = 1.): f32 { return o.x + a * 10.
 function fd(o: N, q: N, a: f32 = wn(3.), z: f32 = 1.): f32 { return o.x + q.x * 10. + a * 100.; }
 function both(v: f32): f32 { g = g + v; gn.x = gn.x + v; gm.x = gm.x + v; return v; }
 let gm: N = { x: 30., y: 40. };
+function fh(a: f32 = 1., o: N = gn, b: f32 = rp(7.)): f32 { return o.x + a * 10. + b * 100.; }
 function f0(a: f32 = both(3.), o: N, z: f32 = 1.): f32 { return o.x + a * 10. + z * 1000.; }
 `;
 const program = (call: string, locals = ''): string =>
@@ -33,6 +34,7 @@ describe('an object among the defaults of a call', () => {
     'fb(oo, u, wn(1.))',
     'fa(u, undefined, u)',
     'fa(u, oo, wn(1.))',
+    'fh(u, undefined, u)',
     'f3(u, u, gn)',
     'f1(gn, u, u, wn(50.))',
   ])('is the one that JavaScript passes: %s', (call) => {
