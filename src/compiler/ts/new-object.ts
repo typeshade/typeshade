@@ -92,8 +92,9 @@ export function callGivesNewObject(
 }
 
 function makesNewObject(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
-  if (fn.body === undefined || isBlock(fn.body)) return returnsNew(fn, sourceFile);
-  return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
+  const { body } = fn;
+  if (body === undefined || isBlock(body)) return returnsNew(fn, sourceFile);
+  return onceForEach(fn, () => isAbsent(bare(body)) || newObject(body, new Reader(sourceFile)));
 }
 
 const heldCallMakesNewObject = (call: CallExpression, sourceFile: SourceFile): boolean =>
@@ -230,10 +231,14 @@ function returnsThis(body: Node): boolean {
 const NEW = nodeRunTable<FunctionLikeDeclaration, boolean>();
 
 function returnsNew(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
+  return onceForEach(fn, () => everyReturn(fn, new Reader(sourceFile), () => false));
+}
+
+function onceForEach(fn: FunctionLikeDeclaration, isNew: () => boolean): boolean {
   const known = NEW.get(fn);
   if (known !== undefined) return known;
   NEW.set(fn, false);
-  const every = everyReturn(fn, new Reader(sourceFile), () => false);
+  const every = isNew();
   NEW.set(fn, every);
   return every;
 }

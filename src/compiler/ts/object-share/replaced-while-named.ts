@@ -16,6 +16,7 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { aliasedCall } from '../new-object.js';
 import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { placesThroughChain } from './chain-names.js';
@@ -73,9 +74,11 @@ export function replacedWhileNamed(
       (x) => !isOmittedExpression(x) && !isItself(x) && losing(placesOf(x)).length > 0,
     );
   };
+  const call = aliasedCall(decl)?.call;
+  const after = call === undefined ? decl.end : call.getStart(sourceFile);
   const out = new Map<Node, Replacing>();
   const check = (t: Node, at: Node): void => {
-    if (out.has(at) || at.getStart(sourceFile) < decl.end) return;
+    if (out.has(at) || at.getStart(sourceFile) < after) return;
     const isAssigned = assigns(t);
     const called = losing(placesReplacedBy(t, placesOf, reader));
     if ((!isAssigned && called.length === 0) || !isUsedAfter(at)) return;

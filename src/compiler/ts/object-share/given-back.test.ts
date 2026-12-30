@@ -136,3 +136,50 @@ export function f(x: f32): f32 { const b = new B(); const c = new C(); return ${
     takes(another('b.go() + c.b.k[0]'));
   });
 });
+
+describe('a call that puts another object at the place of its receiver (rule 5)', () => {
+  const replaced = (place: string): string =>
+    `"s" names "${place}", and this statement puts another object there while "s" is still used. ` +
+    'That is not supported yet (change 0142, stage 2). Read what you need from "s" before this ' +
+    'statement.';
+  const program = (me: string, body: string): string => `"use typeshade";
+class Q { k: f32 = 1.; ${me} }
+class H { q: Q = new Q(); renew(): f32 { this.q = new Q(); this.q.k = 50.; return 5.; } }
+let g: Q;
+function renew(): f32 { g = new Q(); g.k = 50.; return 5.; }
+export function f(x: f32): f32 { g = new Q(); const h = new H(); const p = new Q(); ${body} }
+`;
+
+  describe.each([
+    ['a method', 'me(v: f32): Q { return this; }'],
+    ['an arrow function in a field', 'me = (v: f32): Q => this;'],
+  ])('%s', (_kind, me) => {
+    it.each([
+      ['g', 'const s = g.me(renew()); g.k += 1.; return s.k;'],
+      ['g', 'const s = g.me(1.).me(renew()); g.k += 1.; return s.k;'],
+      ['h.q', 'const s = h.q.me(h.renew()); h.q.k += 1.; return s.k;'],
+    ])('refuses a name of %s in %s', (place, body) => {
+      bothRefuse(program(me, body), 'TS8099', replaced(place));
+    });
+
+    it.each([
+      'const s = g.me(renew()); return s.k;',
+      'let s = g.me(renew()); return s.k;',
+      'const s = p.me(renew()); p.k = 8.; return s.k;',
+    ])('takes %s', (body) => {
+      takes(program(me, body));
+    });
+  });
+});
+
+describe('a function in a field that calls itself', () => {
+  it.each([
+    `class Leaf { k: f32 = 2.; make = (): Leaf => new Leaf(); }
+class Wrap { inner: Leaf = new Leaf(); pick = (): Leaf => this.inner; make = (): Leaf => this.pick().make(); }
+export function f(x: f32): f32 { const w = new Wrap(); const s = w.make(); return s.k; }`,
+    `class Q { k: f32 = 1.; make = (n: i32): Q => n > 0 ? new Q() : this.make(n + 1); }
+export function f(x: f32): f32 { const s = new Q().make(1); return s.k; }`,
+  ])('takes %s', (body) => {
+    takes(`"use typeshade";\n${body}\n`);
+  });
+});

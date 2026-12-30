@@ -13814,7 +13814,8 @@ function mk(v: f32): P { const p = new P(); p.x = v; return p; }
    one parameter, make `q` a name of that place. `const q = p ?? r` is `const q = p` where `p` is
    never absent. `const q = p.set(1.)` is `p.set(1.); const q = p;` where each body that the
    call may run, of a method or of a function that a field holds, has only `return this`, and
-   `p` is a name, `this`, a field of one of these or another such call.
+   `p` is a name, `this`, a field of one of these or another such call. Where the call itself
+   may put another object in `p` (`g.me(renew())`), rule 5 reads that call too.
    The compiler makes no copy. It reads an index
    in the place once, where the name is declared, so `q` stays the place when the index
    changes. A second name that is assigned whole later, or that a function inside the body
