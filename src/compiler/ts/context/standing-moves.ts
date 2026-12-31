@@ -6,6 +6,7 @@ export type MovedFrom = Node | Expr;
 
 interface Move {
   readonly prefix: string;
+  readonly slot?: object | undefined;
   readonly parts: readonly (Expr | Stmt)[];
   readonly temp: Expr;
   readonly statements: readonly Stmt[];
@@ -43,12 +44,14 @@ export class StandingMoves {
     prefix: string,
     parts: readonly (Expr | Stmt)[],
     standing: readonly Stmt[],
+    slot?: object,
   ): Expr | undefined {
     return this.byOrigin
       .get(from)
       ?.find(
         (move) =>
           move.prefix === prefix &&
+          move.slot === slot &&
           move.statements.every((s) => standing.includes(s)) &&
           sameParts(move.parts, parts, new Map()),
       )?.temp;

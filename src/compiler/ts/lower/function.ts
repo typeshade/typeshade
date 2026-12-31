@@ -1687,7 +1687,7 @@ function fillFunctionBodyNow(
   });
   const infers = inferRet === true;
   let body = lowerBody(node, stub, declaredParams, infers, sourceFile, scope, diagnostics);
-  reportSharedObjects(node, sourceFile, diagnostics);
+  reportSharedObjects(node, stub, sourceFile, diagnostics);
   if (inferRet === true) recordName();
   if (isArrowFunction(node) && !isBlock(node.body) && hasNoWrittenResult(node, sourceFile)) {
     noteCarriedReturn(

@@ -1,8 +1,8 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import type { ShaderType } from '../../../../core/ir/types.js';
-import { sharedObjects } from '../../object-share.js';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import { sharedObjects, type SharedObject } from '../../object-share.js';
 import { reassignedObjects } from '../../object-share/reassigned.js';
 import { recordedValueType } from '../optional-values/value-types.js';
 import { deferRefusal } from '../pending-shares.js';
@@ -14,6 +14,7 @@ const errorsOf = (diagnostics: readonly TsCompilerDiagnostic[]): number =>
 
 export function reportSharedObjects(
   node: FunctionNode,
+  stub: FuncDecl,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -23,13 +24,14 @@ export function reportSharedObjects(
     at: Node,
     message: string,
     code: TsCode = TS_CODES.UNSUPPORTED,
-    store?: { readonly type: ShaderType | undefined },
+    store?: SharedObject['store'],
   ): void => {
-    const key = `${at.getStart(sourceFile)}:${message}`;
+    const within = store?.ofDefault === true ? stub : undefined;
+    const key = `${at.getStart(sourceFile)}:${within?.name ?? ''}:${message}`;
     if (reported.has(key)) return;
     reported.add(key);
     if (store !== undefined)
-      deferRefusal(diagnostics, { sourceFile, node: at, message, code, type: store.type });
+      deferRefusal(diagnostics, { sourceFile, node: at, message, code, type: store.type, within });
     else pushDiag(diagnostics, sourceFile, at, message, code);
   };
   for (const again of reassignedObjects(node, sourceFile)) {

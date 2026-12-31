@@ -45,7 +45,7 @@ export interface SharedObject {
   readonly node: Node;
   readonly text: string;
   readonly pairing?: true;
-  readonly store?: { readonly type: ShaderType | undefined };
+  readonly store?: { readonly type: ShaderType | undefined; readonly ofDefault: boolean };
 }
 
 export function sharedObjects(
@@ -99,6 +99,7 @@ export function sharedObjects(
     return hit;
   };
 
+  let ofDefault = false;
   const store = (value: Expression, intoThis = false): void => {
     const v = bare(value);
     if (v.kind === SyntaxKind.NullKeyword || (isIdentifier(v) && v.text === 'undefined')) return;
@@ -107,15 +108,15 @@ export function sharedObjects(
     if (d !== undefined && !usedAfter(v as Identifier, d, value)) return;
     out.push({
       node: value,
-      store: { type: typeOf(v) },
+      store: { type: typeOf(v), ofDefault },
       text:
         d !== undefined
           ? `"${text(value)}" is stored in a second place here, and it is used after that. One ` +
             `object under two names is not supported yet (change 0142, stage 3). Store it where ` +
             `it is last used, or build a new object for the second place.`
-          : `"${text(value)}" already has a name, and this statement gives it a second place. ` +
-            `One object under two names is not supported yet (change 0142, stage 3). Build a ` +
-            `new object for the second place.`,
+          : `"${text(value)}" already has a name, and this ${ofDefault ? 'default' : 'statement'} gives it a ` +
+            `second place. One object under two names is not supported yet (change 0142, stage 3). ` +
+            `Build a new object for the second place.`,
     });
   };
   const rootIsThis = (e: Expression): boolean => {
@@ -126,7 +127,7 @@ export function sharedObjects(
   };
 
   const skip = new Set<Node>();
-  eachOwn(body, (n) => {
+  const storesIn = (n: Node): void => {
     if (isBinaryExpression(n) && ASSIGNS.has(n.operatorToken.kind)) {
       const left = bare(n.left);
       if (!isArrayLiteralExpression(left)) return store(n.right, rootIsThis(left));
@@ -173,7 +174,7 @@ export function sharedObjects(
           if (objectLike(v) && newObject(v, reader))
             out.push({
               node: n,
-              store: { type: typeOf(v) },
+              store: { type: typeOf(v), ofDefault },
               text:
                 `"${text(n)}" puts one object in every element, and the elements are then one ` +
                 `object. One object under two names is not supported yet (change 0142, stage ` +
@@ -182,7 +183,11 @@ export function sharedObjects(
         }
       }
     }
-  });
+  };
+  eachOwn(body, storesIn);
+  ofDefault = true;
+  for (const { initializer } of fn.parameters)
+    if (initializer !== undefined) eachOwn(initializer, storesIn);
 
   const absent = (t: TypeNode | undefined): boolean => t !== undefined && isUnionTypeNode(t);
   eachOwn(body, (n) => {
