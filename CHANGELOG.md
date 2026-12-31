@@ -576,6 +576,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `obfuscate()` and `mangle()` keep the names of structs (#3097).
 - A module constant of matrix type with a run-time value is computed in each function that reads it (#2026).
 - A `let` or a `var` that inlining or unrolling renames keeps its source span.
+- A copy of a whole value that holds an atomic (`a[1] = a[2]`, `workgroupUniformLoad(w)`) is `TS8099`. The WGSL was invalid, with no diagnostic.
 
 #### Runtime and WebGL2
 

@@ -3807,6 +3807,10 @@ binding declared `"read"` is TS8005 naming the line to write; a bare `storage<..
 another type (`atomicAdd(bins[i], 1.5)`) is TS8003, a location that is not atomic is TS8003, the
 wrong number of arguments is TS8019. An atomic declared as a local, a parameter or a return
 type, or inside a `uniform<...>`, is TS8099 with where it may live; `atomic<f32>` is TS8002.
+A struct or an array that holds an atomic is not copied whole, as `a[1] = a[2]`,
+`workgroupUniformLoad(w)`, `structuredClone(a[1])` or the result of a function: TS8099, which says to
+copy its other parts one by one. A name of one (`const s = a[1];`), a pattern that reads its other
+fields and a function that takes it copy nothing, and compile.
 
 **The optimizer** treats every atomic builtin as an effect: two `atomicAdd` calls on one
 location are both kept, an `atomicLoad` is never shared across a store to the same binding, and
