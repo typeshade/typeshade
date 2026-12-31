@@ -46,7 +46,7 @@ describe('compile() and the editor agree on a use of a value in a binding', () =
       readings.push(...found);
       const unknown = found.flatMap((reading) => {
         const difference = differenceOf(reading);
-        if (difference === undefined || isKnown(reading.sites, difference)) return [];
+        if (difference === undefined || isKnown(reading, difference)) return [];
         return [report(reading.sites, difference)];
       });
       expect(unknown).toEqual([]);

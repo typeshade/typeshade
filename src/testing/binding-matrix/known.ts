@@ -1,7 +1,7 @@
 import { KNOWN_MEMBERS, MEMBERS } from './members.js';
 import { BINDINGS, HOLDERS } from './places.js';
 import type { Site } from './programs.js';
-import type { Difference } from './readings.js';
+import type { Difference, Reading } from './readings.js';
 import { KNOWN_USES, USES } from './uses.js';
 
 export interface KnownDifference {
@@ -260,12 +260,16 @@ export const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
   },
 ];
 
-const same = (a: Difference, b: Difference): boolean =>
-  a.compiler.join() === b.compiler.join() && a.editor.join() === b.editor.join();
+const sameCodes = (a: readonly string[], b: readonly string[]): boolean =>
+  [...new Set(a)].join() === [...new Set(b)].join();
 
-export function isKnown(sites: readonly Site[], difference: Difference): boolean {
+const same = (a: Difference, b: Difference): boolean =>
+  sameCodes(a.compiler, b.compiler) && sameCodes(a.editor, b.editor);
+
+export function isKnown({ sites, compiler, editor }: Reading, difference: Difference): boolean {
   const codes = codesOf(difference);
-  return sites.every((site) =>
-    KNOWN_DIFFERENCES.some((known) => known.covers?.(site) && same(known.codes, codes)),
-  );
+  const covers = (site: Site): boolean =>
+    KNOWN_DIFFERENCES.some((known) => known.covers?.(site) && same(known.codes, codes));
+  const isRefusedByBoth = compiler.length > 0 && editor.length > 0;
+  return isRefusedByBoth ? sites.some(covers) : sites.every(covers);
 }
