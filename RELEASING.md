@@ -188,8 +188,9 @@ until the first release.
 check that the token bypasses 2FA (§0).
 
 1. Choose the version by Rule 13.9 (§7): read `## [Unreleased]` in `CHANGELOG.md`. If any
-   entry is breaking, the next version is the next minor (`0.N.0`; the next major from
-   `1.0.0`); otherwise it is the next patch. Then set it. Edit `package.json` by hand, or:
+   entry is breaking (the `#### Breaking` headings and `### Removed` list them), the next version is
+   the next minor (`0.N.0`; the next major from `1.0.0`); otherwise it is the next patch. Then set
+   it. Edit `package.json` by hand, or:
 
    ```bash
    npm version 0.1.0 --no-git-tag-version
@@ -213,8 +214,10 @@ check that the token bypasses 2FA (§0).
 
 2. Move the `## [Unreleased]` entries in `CHANGELOG.md` under a new heading for the version,
    `## [X.Y.Z] - YYYY-MM-DD` with the release date, and leave `## [Unreleased]` in place, empty,
-   for what comes next. `src/changelog.test.ts` checks the heading and, for a release with a
-   `### Changed` or `### Removed` entry, the minor bump. The generated monorepo-era
+   for what comes next. Do the same with the full text: rename `docs/changelog/unreleased.md` to
+   `X.Y.Z.md` in that directory, give it the new heading, and start a new `unreleased.md` with the
+   heading `## [Unreleased]`. `src/changelog.test.ts` checks the headings of both and, for a release
+   with a `### Changed` or `### Removed` entry, the minor bump. The generated monorepo-era
    history lives in `docs/HISTORY.md`, so do not touch it.
 
 3. Run the gates locally: the same ones CI runs (`AGENTS.md#tests`). The workflow runs them

@@ -494,9 +494,14 @@ true is a set of steps with tools, each an industry practice, not a memory:
   still names on a line the change did not touch. _Review_: every sentence that names a file
   the change modifies, a public export whose shape changed in `src/__api__/surface.md`, or a
   rule of `docs/language-design.md` whose text changed. Read each one and fix what is no longer
-  true, in the same commit. `CHANGELOG.md` and `docs/HISTORY.md` record the past and are exempt.
+  true, in the same commit. `CHANGELOG.md`, `docs/changelog/` and `docs/HISTORY.md` record the past
+  and are exempt.
   A proposal in `changes/` names the spelling it replaces, so a removed name it mentions is
   no _must fix_ either.
+- **A changelog entry is one line.** `CHANGELOG.md` takes one line for each change that a user of the
+  package sees. The full text that Rule 13.8 asks for goes in `docs/changelog/unreleased.md`.
+  `docs/changelog/README.md` has the steps, and `src/changelog.test.ts` holds the line to 400
+  characters.
 - **Every reference resolves.** `src/doc-references.test.ts` (in `bun run test`; the same list
   is `bun run docs:refs`) fails on a path, a heading anchor, a numbered section, a `Rule N.M`,
   a diagnostic code or a `bun run` script that the prose or a code comment names and the tree

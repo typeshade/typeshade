@@ -185,7 +185,7 @@ The initial audits cover these document inputs:
 
 | Test                                            | Document inputs                                                                  |
 | ----------------------------------------------- | -------------------------------------------------------------------------------- |
-| `src/changelog.test.ts`                         | `CHANGELOG.md`                                                                   |
+| `src/changelog.test.ts`                         | `CHANGELOG.md`, direct Markdown children of `docs/changelog/`                    |
 | `src/core/backends/extension-profile.test.ts`   | `AUTHORING.md`                                                                   |
 | `src/core/spec-conformance/stage-rules.test.ts` | `docs/roadmap.md`                                                                |
 | `src/compiler/ts/builtin-values.test.ts`        | `docs/use-typeshade-surface.md`                                                  |

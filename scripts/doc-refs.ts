@@ -33,11 +33,12 @@
 // path, a section of one, and a rule. That is the other half of the dependency, the comment
 // that says "docs/language-design.md Rule 9.2" and goes stale when the rule is renumbered.
 //
-// WHAT IS NOT READ. `CHANGELOG.md` and `docs/HISTORY.md` describe the past, and a name that is
-// gone is exactly what they are for. A document that is itself a measurement of another tree
-// says so at its top with `<!-- doc-refs: skip-file — reason -->`; one sentence that must name
-// something absent carries `<!-- doc-refs: skip — reason -->` on the line above it or on it. The reason
-// is required, so the exemption carries its justification in the doc, as in doc-snippets.
+// WHAT IS NOT READ. `CHANGELOG.md`, its full text in `docs/changelog/` and `docs/HISTORY.md`
+// describe the past, and a name that is gone is exactly what they are for. A document that is
+// itself a measurement of another tree says so at its top with
+// `<!-- doc-refs: skip-file — reason -->`; one sentence that must name something absent carries
+// `<!-- doc-refs: skip — reason -->` on the line above it or on it. The reason is required,
+// so the exemption carries its justification in the doc, as in doc-snippets.
 //
 // Usage: bun scripts/doc-refs.ts            (lists every dead reference, exits 1 if any)
 
@@ -55,7 +56,13 @@ export const ROOT =
   process.env.TYPESHADE_DOCS_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Files that record the past on purpose: what they name may be gone. */
-export const HISTORY_FILES: ReadonlySet<string> = new Set(['CHANGELOG.md', 'docs/HISTORY.md']);
+const HISTORY_FILES: ReadonlySet<string> = new Set(['CHANGELOG.md', 'docs/HISTORY.md']);
+
+/** Whether a file records the past: one of {@link HISTORY_FILES}, or the full text of a version
+ *  of the changelog (`docs/changelog/`, whose `README.md` describes the present). */
+export function isHistory(file: string): boolean {
+  return HISTORY_FILES.has(file) || /^docs\/changelog\/(?!README\.md$)[^/]+\.md$/.test(file);
+}
 
 /** Generated files: their content is a bake, checked by their own test, not prose. */
 const GENERATED_FILES: ReadonlySet<string> = new Set([
@@ -407,7 +414,7 @@ function resolveMarkdown(from: string, target: string): string | null {
 
 /** Every file this module reads, with the exemptions applied. */
 export function scannedFiles(): string[] {
-  return [...markdownFiles().filter((f) => !HISTORY_FILES.has(f)), ...sourceFiles()];
+  return [...markdownFiles().filter((f) => !isHistory(f)), ...sourceFiles()];
 }
 
 /** Skip markers written without a reason: an exemption must say why. */

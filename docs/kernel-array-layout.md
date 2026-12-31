@@ -123,7 +123,7 @@ Browser gates used `TYPESHADE_CHROMIUM=/usr/bin/chromium` and SwiftShader.
 The algorithms budget moves from 42,400 to 42,587 gzip bytes, and random from 27,600 to 27,822.
 Their measured accepted-baseline sizes were 42,156 and 27,391 bytes, respectively.
 Runtime remained 44,244 and emit 95,192 bytes. Fuse grew from 85,125 to 85,593 bytes, within its 86,000-byte budget.
-`CHANGELOG.md` records the budget changes. No dependency was added.
+`docs/changelog/0.1.0.md` records the budget changes. No dependency was added.
 
 ### TypeScript compatibility follow-up
 

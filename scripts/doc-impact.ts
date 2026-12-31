@@ -37,11 +37,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  HISTORY_FILES,
   ROOT,
   SKIP_LINE,
   extractRefs,
   git,
+  isHistory,
   markdownFiles,
   outsideCode,
   sourceFiles,
@@ -303,7 +303,7 @@ function linesOf(file: string): string[] {
 
 /** The prose a mention can live in: Markdown outside the history files. */
 function proseFiles(): string[] {
-  return markdownFiles().filter((f) => !HISTORY_FILES.has(f));
+  return markdownFiles().filter((f) => !isHistory(f));
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -634,7 +634,7 @@ export async function checkCommit(
     if (mustFix.length) {
       report.push(
         `${render(mustFix, diff, false)}\n\nThe prose above still names what this commit removes, on lines it leaves ` +
-          'alone. Update or delete each sentence (CHANGELOG.md and docs/HISTORY.md are exempt).',
+          'alone. Update or delete each sentence (CHANGELOG.md, docs/changelog/ and docs/HISTORY.md are exempt).',
       );
     }
 

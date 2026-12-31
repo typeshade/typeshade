@@ -1,7 +1,7 @@
 [
   {
     "test": "src/changelog.test.ts",
-    "inputs": ["CHANGELOG.md"],
+    "inputs": ["CHANGELOG.md", "docs/changelog/*.md"],
     "fingerprint": "0138ad9e735d630711efff140c36271f3cf7c5827d8689a40b8fb2bf40598a97"
   },
   {
