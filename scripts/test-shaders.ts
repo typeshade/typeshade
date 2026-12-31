@@ -163,8 +163,8 @@ async function main(): Promise<number> {
         ),
       ),
     );
-  for (const failure of failures) console.error(failure);
   for (const [reason, n] of result.known) console.log(`known: ${n} for ${reason}`);
+  for (const failure of failures) console.log(failure);
   console.log(
     `test shader gate: ${result.accepted} accepted in ${seconds} s, ${total(result.known)} known refusals, ` +
       `${hostSymbols} programs left out for a symbol of the host, ` +
