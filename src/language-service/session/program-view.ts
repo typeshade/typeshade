@@ -3,6 +3,10 @@ import type { API, Checker, LanguageService, Program, Project } from 'typescript
 import type { ProgramPaths } from './program-paths.js';
 import type { ProgramPlan } from './program-plan.js';
 
+interface EditedProgram {
+  edited<T>(path: string, text: string, use: (project: Project) => T): T;
+}
+
 export class ProgramView {
   private readonly sourceFiles = new Map<string, SourceFile | undefined>();
 
@@ -12,6 +16,7 @@ export class ProgramView {
     readonly plan: ProgramPlan,
     readonly paths: ProgramPaths,
     readonly ambientLibUri: string | undefined,
+    private readonly snapshot?: EditedProgram,
   ) {}
 
   get program(): Program {
@@ -24,6 +29,21 @@ export class ProgramView {
 
   get languageService(): LanguageService {
     return this.project.languageService;
+  }
+
+  edited<T>(uri: string, text: string, use: (view: ProgramView) => T): T {
+    return this.snapshot!.edited(this.paths.programPathOf(uri), text, (project) =>
+      use(
+        new ProgramView(
+          this.api,
+          project,
+          this.plan,
+          this.paths,
+          this.ambientLibUri,
+          this.snapshot,
+        ),
+      ),
+    );
   }
 
   sourceFile(uri: string): SourceFile | undefined {

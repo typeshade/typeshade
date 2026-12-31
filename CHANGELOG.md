@@ -613,6 +613,7 @@ The history before TypeShade left the X-GIS monorepo is in
 #### Editor
 
 - Accepting an attribute completion after `@` writes one `@`.
+- Completions no longer throw in a `switch` over a union of literals or an enum, in an `import` that is not finished, or in a word at the end of a file.
 - A debugger pause shows each local under its source name, as the binding in scope at the statement (#2223).
 - The hover and signature help of `max(v, 0.5)` show the scalar parameter.
 - A declaration written by hand quotes only the specification's overload that matches its parameter types (change 0201).

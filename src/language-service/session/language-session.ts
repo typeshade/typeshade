@@ -85,7 +85,14 @@ export class LanguageSession {
     const plan = this.plan();
     const project = this.snapshot.projectOn(api, plan);
     if (this.view?.project !== project || this.view.plan !== plan) {
-      this.view = new ProgramView(api, project, plan, this.paths, this.workspace.ambientLibUri);
+      this.view = new ProgramView(
+        api,
+        project,
+        plan,
+        this.paths,
+        this.workspace.ambientLibUri,
+        this.snapshot,
+      );
     }
     return this.view;
   }
