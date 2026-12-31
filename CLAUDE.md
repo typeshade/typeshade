@@ -454,7 +454,8 @@ through the owner's account can too, so the rule is written here:
       an accepted proposal needs it, while `typeshade/emit` stays at or under 170,000 bytes (OD-18,
       amended). Past that number, the owner decides. The agent runs `bun run bake:bundle-ceiling` on
       a commit of `main`. The pull request changes only `scripts/bundle-ceiling.json` and its
-      record in `CHANGELOG.md`, with each ceiling before and after. It is approved in advance.
+      record in `docs/changelog/unreleased.md`, with each ceiling before and after. It is approved
+      in advance.
     - The review report of each milestone (OD-16) gives, for each bundle, the cumulative rise
       since the reference commit and its causes.
     - Risk that the owner accepted: between two resets a bundle can grow by up to 3%, and nobody

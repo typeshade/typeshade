@@ -46,6 +46,8 @@ describe('sanity: the reader sees the tree', () => {
     expect(files.filter((f) => f.endsWith('.ts')).length).toBeGreaterThanOrEqual(400);
     expect(files).toContain('AUTHORING.md');
     expect(files).not.toContain('CHANGELOG.md');
+    expect(files).not.toContain('docs/changelog/unreleased.md');
+    expect(files).toContain('docs/changelog/README.md');
   });
 
   it('extracts every kind of reference above its floor', () => {

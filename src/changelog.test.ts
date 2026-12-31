@@ -17,7 +17,7 @@
 // Verifies: Rule 13.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../scripts/doc-refs.js';
 
@@ -88,6 +88,51 @@ function check(text: string): string[] {
     }
   });
   return problems;
+}
+
+const ENTRY_LIMIT = 400;
+const KINDS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
+
+function checkShape(text: string): string[] {
+  const problems: string[] = [];
+  let kind: string | undefined;
+  let kinds = new Set<string>();
+  let areas = new Set<string>();
+  text.split('\n').forEach((line, i) => {
+    const at = `line ${i + 1}`;
+    if (line.startsWith('## ')) {
+      kind = undefined;
+      kinds = new Set();
+    } else if (line.startsWith('### ')) {
+      kind = line.slice(4).trimEnd();
+      areas = new Set();
+      if (!KINDS.includes(kind)) problems.push(`${at}: "${line}" is not a kind of change`);
+      if (kinds.has(kind)) problems.push(`${at}: a second "${line}" in one version`);
+      kinds.add(kind);
+    } else if (kind === undefined || line.trim() === '') {
+      return;
+    } else if (line.startsWith('#### ')) {
+      if (areas.has(line)) problems.push(`${at}: a second "${line}" below one ### heading`);
+      areas.add(line);
+    } else if (!line.startsWith('- ')) {
+      problems.push(`${at}: an entry is one line, and its full text goes in docs/changelog/`);
+    } else if (line.length > ENTRY_LIMIT) {
+      problems.push(`${at}: an entry of ${line.length} characters, over ${ENTRY_LIMIT}`);
+    }
+  });
+  return problems;
+}
+
+function checkFullText(text: string, read: (file: string) => string | undefined): string[] {
+  return text
+    .split('\n')
+    .filter((line) => line === '## [Unreleased]' || RELEASED.test(line))
+    .flatMap((heading) => {
+      const name = /\[(.+?)\]/.exec(heading)![1]!.toLowerCase();
+      const file = `docs/changelog/${name}.md`;
+      const has = read(file)?.split('\n').includes(heading) ?? false;
+      return has ? [] : [`${file} does not have the heading "${heading}"`];
+    });
 }
 
 const doc = (...sections: string[]) => ['# Changelog', '', ...sections].join('\n');
@@ -164,6 +209,76 @@ describe('the changelog check sees a bad changelog (the instrument)', () => {
   });
 });
 
+describe('the shape check sees a long changelog (the instrument)', () => {
+  const entry = `- ${'x'.repeat(ENTRY_LIMIT - 2)}`;
+
+  it('refuses a long entry, a second line and a second paragraph', () => {
+    expect(
+      checkShape(doc('## [Unreleased]', '### Added', `${entry}x`, '- y', '  more', '', 'And.')),
+    ).toEqual([
+      'line 5: an entry of 401 characters, over 400',
+      'line 7: an entry is one line, and its full text goes in docs/changelog/',
+      'line 9: an entry is one line, and its full text goes in docs/changelog/',
+    ]);
+  });
+
+  it('refuses a heading that a version has twice, and a kind that is not in the format', () => {
+    expect(
+      checkShape(
+        doc(
+          '## [Unreleased]',
+          '### Added',
+          '#### Tools',
+          '#### Tools',
+          '### Added',
+          '### Performance',
+        ),
+      ),
+    ).toEqual([
+      'line 6: a second "#### Tools" below one ### heading',
+      'line 7: a second "### Added" in one version',
+      'line 8: "### Performance" is not a kind of change',
+    ]);
+  });
+
+  it('refuses a version with no full text, or with the text of another version', () => {
+    const dir = 'docs/changelog';
+    const files: Record<string, string> = {
+      [`${dir}/unreleased.md`]: '## [Unreleased]\n',
+      [`${dir}/0.2.0.md`]: '## [Unreleased]\n',
+    };
+    expect(
+      checkFullText(
+        doc('## [Unreleased]', '## [0.2.0] - 2026-11-01', '## [0.1.0] - 2026-10-01'),
+        (file) => files[file],
+      ),
+    ).toEqual([
+      `${dir}/0.2.0.md does not have the heading "## [0.2.0] - 2026-11-01"`,
+      `${dir}/0.1.0.md does not have the heading "## [0.1.0] - 2026-10-01"`,
+    ]);
+  });
+
+  it('accepts one line for each entry, the same heading in two versions, and an introduction', () => {
+    expect(
+      checkShape(
+        doc(
+          '## [Unreleased]',
+          '### Added',
+          '#### Tools',
+          entry,
+          '### Fixed',
+          '#### Tools',
+          '- z',
+          '## [0.1.0] - 2026-10-01',
+          'The first release.',
+          '### Added',
+          '- a',
+        ),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('CHANGELOG.md', () => {
   const text = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
 
@@ -172,5 +287,14 @@ describe('CHANGELOG.md', () => {
       0,
     );
     expect(check(text)).toEqual([]);
+  });
+
+  it('has one short line for each entry, and the full text of each version', () => {
+    expect(checkShape(text)).toEqual([]);
+    expect(
+      checkFullText(text, (file) =>
+        existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), 'utf8') : undefined,
+      ),
+    ).toEqual([]);
   });
 });
