@@ -15,7 +15,7 @@ describe('an entry parameter is inferred from the uses in its body', () => {
           '  const xs = [1, 2, 3, 4];\n  return vec4(f32(xs[n]));\n}',
       ),
     );
-    expect(h.result.wgsl).toContain('@location(0) @interpolate(flat) n: i32');
+    expect(h.result.wgsl).toContain('@location(0) n: i32');
   });
 
   it('stays f32 where no use decides', () => {

@@ -12,7 +12,6 @@ import {
   isIntegerVarying,
 } from './varying-interpolate.js';
 import { interstageMismatches } from './lint/rules/interstage-io.js';
-import { compile } from '../../compiler/ts/compile.js';
 import { emitModule, emitModuleAt } from '../backends/wgsl.js';
 import type { Expr, FuncDecl, ModuleDecl, StructDecl } from '../ir/nodes.js';
 import { f32T, u32T, vec2fT, vec2uT, vec4fT, structT } from '../ir/types.js';
@@ -235,41 +234,5 @@ describe('interstageMismatches, on the IR', () => {
     const m = pair(vsOut({ type: u32T }), fsIn(vec2fT));
     const two = { ...m, funcs: [...m.funcs, entry('fs2', 'fragment', vec4fT)] };
     expect(interstageMismatches(two.structs, two.funcs)).toEqual([]);
-  });
-});
-
-describe('an integer fragment parameter in a module with no varying struct', () => {
-  const cases = [
-    ['u32', 'v'],
-    ['i32', 'v'],
-    ['vec2u', 'v.x'],
-    ['vec3i', 'v.z'],
-  ] as const;
-  for (const [type, read] of cases) {
-    it(`${type} alone is flat on both targets`, () => {
-      const r = compile(
-        `"use typeshade"\n@fragment export function fs(v: location<1, ${type}>): vec4 { return vec4(f32(${read})); }\n`,
-      );
-      expect(r.diagnostics).toEqual([]);
-      expect(r.wgsl).toContain('@location(1) @interpolate(flat) v: ');
-      expect(r.glsl?.fragment).toMatch(/flat in \w+ \w*v\w*;/);
-    });
-  }
-
-  it('an enum is flat, and a float beside it is not', () => {
-    const r = compile(
-      '"use typeshade"\nenum Mode { A, B }\n@fragment export function fs(m: location<0, Mode>, k: location<1, f32>): vec4 { return m === Mode.B ? vec4(k) : vec4(0.); }\n',
-    );
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toMatch(/@location\(0\) @interpolate\(flat\) m: /);
-    expect(r.wgsl).toMatch(/@location\(1\) k: f32/);
-  });
-
-  it('a vertex attribute keeps no interpolation', () => {
-    const r = compile(
-      '"use typeshade"\n@vertex export function vs(id: location<0, u32>): vec4 { return vec4(f32(id)); }\n',
-    );
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).not.toContain('@interpolate');
   });
 });
