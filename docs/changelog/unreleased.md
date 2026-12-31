@@ -2277,6 +2277,7 @@ supported yet on the WebGL2 tier`.
   it is: a generic alias (`type B<N> = builtin<N>`, `TS8002`), an alias inside a union, an
   intersection or an array, and `typeof`, an indexed access and `Pick` (issue #2090).
 
+- **`|` and `&` on two bools or two vectors of bools give a bool on the CPU, and compile on WebGL2** (`Change: none, Rule 11.7`). Take `const r = !(p | q);`, where both are true. The oracle, the CPU codegen and the debug stepper gave the number 1 for `p | q`, so `!` and `=== false` of it, and those of `(a > b) | (a < b)`, gave the wrong answer with no diagnostic. The GLSL ES 3.00 wrote `p | q`, which that language does not have on a `bool` or a `bvec`, so the shader did not compile. The GLSL now computes on unsigned integers and compares with 0. Both operands still run, and the WGSL is the same as before.
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field

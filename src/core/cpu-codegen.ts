@@ -68,7 +68,6 @@ import type {
   ModuleDecl,
   StructDecl,
   ShaderType,
-  BinOp,
   CmpOp,
   FuncDecl,
 } from './ir/index.js';
@@ -93,6 +92,7 @@ import {
   type NumKind,
   BUILTINS,
   GPU_STUBS,
+  binKindOf,
   numKindOf,
   copiedParams,
   isAggregateType,
@@ -110,6 +110,7 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { emitScalarBin } from './cpu-codegen/scalar-bin.js';
 import { objectKey, quoted as q } from './js-object-text.js';
 import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
@@ -781,9 +782,9 @@ function ownLanes(e: Expr, n: number, S: FnCtx): Lanes | undefined {
       // products take a matrix, which no component of this reads.
       if (widthOf(e.a.type) === undefined && widthOf(e.b.type) === undefined) return undefined;
       if (!fits(e.a.type, n) || !fits(e.b.type, n)) return undefined;
-      const kind = numKindOf(e.type);
+      const kind = binKindOf(e.type);
       return lanewise([e.a, e.b], n, S, ([a, b]) => ({
-        js: emitScalarBin(e.bop, a!.js, b!.js, kind, S),
+        js: emitScalarBin(e.bop, a!.js, b!.js, kind, (n) => helper(S, n)),
       }));
     }
     case 'unop': {
@@ -1218,44 +1219,13 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
       js: `${helper(S, 'vecMatShaped')}(${a}, ${b}, ${e.b.type.cols}, ${e.b.type.rows})`,
       fresh: true,
     };
-  const kind = numKindOf(e.type);
+  const kind = binKindOf(e.type);
   // Either operand array-valued (a matrix, an array, a vector of another shape) ⇒
   // component-wise via the shared applyBin — the SAME function the interpreter uses.
   if (isArrayValued(e.a.type) || isArrayValued(e.b.type))
     return { js: `${helper(S, 'applyBin')}(${q(e.bop)}, ${a}, ${b}, ${q(kind)})`, fresh: true };
   // Both scalar — inline to scalarBin's exact JS ops.
-  return { js: emitScalarBin(e.bop, a, b, kind, S) };
-}
-
-/** scalarBin's spellings, token for token: the float kind is plain JS arithmetic; an
- *  integer kind wraps with `| 0` / `>>> 0` exactly as `wrapInt` does, multiplies through
- *  `Math.imul`, and divides / takes the remainder through the SAME `intDiv` / `intRem`
- *  helpers the interpreter calls (X-GIS #2274) — bit-identical by construction. */
-function emitScalarBin(bop: BinOp, a: string, b: string, kind: NumKind, S: FnCtx): string {
-  const int = kind !== 'f32';
-  const wrap = (s: string): string => (kind === 'i32' ? `(${s} | 0)` : `(${s} >>> 0)`);
-  switch (bop) {
-    case '+':
-      return int ? wrap(`(${a} + ${b})`) : `(${a} + ${b})`;
-    case '-':
-      return int ? wrap(`(${a} - ${b})`) : `(${a} - ${b})`;
-    case '*':
-      return int ? wrap(`Math.imul(${a}, ${b})`) : `(${a} * ${b})`;
-    case '/':
-      return int ? `${helper(S, 'intDiv')}(${a}, ${b}, ${q(kind)})` : `(${a} / ${b})`;
-    case '%':
-      return int ? `${helper(S, 'intRem')}(${a}, ${b}, ${q(kind)})` : `(${a} % ${b})`;
-    case '&':
-      return kind === 'i32' ? `(${a} & ${b})` : `((${a} & ${b}) >>> 0)`;
-    case '|':
-      return kind === 'i32' ? `(${a} | ${b})` : `((${a} | ${b}) >>> 0)`;
-    case '^':
-      return kind === 'i32' ? `(${a} ^ ${b})` : `((${a} ^ ${b}) >>> 0)`;
-    case '<<':
-      return kind === 'i32' ? `(${a} << ${b})` : `((${a} << ${b}) >>> 0)`;
-    case '>>':
-      return kind === 'i32' ? `(${a} >> ${b})` : `(${a} >>> ${b})`;
-  }
+  return { js: emitScalarBin(e.bop, a, b, kind, (n) => helper(S, n)) };
 }
 
 /** A constructor the per-component path leaves whole: an array, a struct, a matrix, and a

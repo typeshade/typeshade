@@ -21,6 +21,8 @@ import type { BinOp } from './ir/nodes.js';
  *  the generated JS). */
 export type NumKind = 'f32' | 'i32' | 'u32';
 
+export type BinKind = NumKind | 'bool';
+
 /** Two's-complement wrap of an integer-valued double into the kind's 32-bit range —
  *  `| 0` for i32, `>>> 0` for u32 (ToInt32/ToUint32 are exact modulo-2^32 reductions for
  *  any finite double). Also normalises `-0` to `0`. Identity for the float kind. */
@@ -36,7 +38,8 @@ export const intDiv = (a: number, b: number, kind: NumKind): number =>
 export const intRem = (a: number, b: number, kind: NumKind): number =>
   b === 0 ? 0 : wrapInt(a % b, kind);
 
-export function scalarBin(bop: BinOp, a: number, b: number, kind: NumKind = 'f32'): number {
+export function scalarBin(bop: BinOp, a: number, b: number, kind: BinKind = 'f32'): number {
+  if (kind === 'bool') return ((bop === '|' ? a | b : a & b) !== 0) as unknown as number;
   const int = kind !== 'f32';
   switch (bop) {
     case '+':

@@ -479,6 +479,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - A module variable with a declared integer array type takes an untyped module list constant.
 - `a op= literal` refuses a literal outside the target's range in the front end, in both halves.
 - The zero of a `bool` vector field of a class is `false`.
+- `|` and `&` on two bools or two masks give a bool on the CPU and valid GLSL. The CPU gave 0 or 1, so `!(p | q)` was wrong, and WebGL2 refused the shader.
 
 #### Derivatives and uniformity
 
