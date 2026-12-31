@@ -36,6 +36,7 @@ import { optionalHelper } from '../optional/helpers.js';
 import { refuseOptionalUse } from './optional-values.js';
 import { readsOnce } from './optional-values/operands.js';
 import { absentTagOf, unionAbsence, unionMembers, unionT, isUnion } from '../union/registry.js';
+import { EVERY_TAG, holdsTag } from '../union/classes.js';
 import { tagsLeft } from '../union/read.js';
 import { underAssertions } from '../narrowing/absent-sources.js';
 import { definedPart } from '../union/widen.js';
@@ -101,7 +102,7 @@ export function mayBeUndefined(
   if (own === undefined) return true;
   if (!isUnion(own)) return ((optionalAbsence(own) ?? 0) & 1) !== 0;
   const tag = absentTagOf(own, 'undefined');
-  return tag !== undefined && ((tagsLeft(own, written, scope) ?? ~0) & (1 << tag)) !== 0;
+  return tag !== undefined && holdsTag(tagsLeft(own, written, scope) ?? EVERY_TAG, tag);
 }
 
 export function optionalForDefault(

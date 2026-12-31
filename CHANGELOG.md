@@ -431,6 +431,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - A class field of a union type with `undefined` and no initializer starts as `undefined` (§76).
 - A test of a union no longer holds past a write that a call, an accessor or a second name makes (§76).
 - A key type or a function value in a union is read as JavaScript reads it (§75, §76).
+- A union of 32 or more members narrows to the member that the test names. It could read another member, with no diagnostic (§76).
 - A union named in a union gives its members, and a value of a union goes into a union that holds them (§76).
 - A struct that holds itself through a union is refused.
 - Two types with similar names no longer share one generated struct.

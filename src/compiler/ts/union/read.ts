@@ -17,6 +17,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
+import type { TagSet } from './classes.js';
 import { pathKey } from './condition.js';
 import { changesBefore } from './changes.js';
 import { singleTag, tagMaskAt } from './flow.js';
@@ -77,7 +78,7 @@ export function tagsLeft(
   union: ShaderType,
   node: Expression,
   scope: LoweringScope,
-): number | undefined {
+): TagSet | undefined {
   const x = skipParens(node);
   if (unionMembers(union) === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
   const key = pathKey(x);

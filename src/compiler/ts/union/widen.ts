@@ -8,11 +8,12 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { once } from '../lower/optional-values/operands.js';
 import { isOptional, optionalAbsence, optionalInner } from '../optional.js';
 import { presentFlagOf, presentOf, valueOf, zeroOfInner } from '../optional/values.js';
+import { EVERY_TAG, holdsTag, onlyTag, type TagSet } from './classes.js';
 import { tagOfValue, withUnionTag } from './coerce.js';
 import { tagsLeft } from './read.js';
 import { absentTagOf, isUnion, unionMembers, unionSlotName } from './registry.js';
 
-function tagsIn(from: ShaderType, to: ShaderType, left: number): readonly number[] | undefined {
+function tagsIn(from: ShaderType, to: ShaderType, left: TagSet): readonly number[] | undefined {
   const [members, wanted] = [unionMembers(from), unionMembers(to)];
   if (members === undefined || wanted === undefined || typeKey(from) === typeKey(to))
     return undefined;
@@ -21,7 +22,7 @@ function tagsIn(from: ShaderType, to: ShaderType, left: number): readonly number
     const tag = absentTagOf(from, kind);
     if (tag !== undefined) tags[tag] = absentTagOf(to, kind) ?? -1;
   }
-  return tags.some((to, tag) => to < 0 && (left & (1 << tag)) !== 0) ? undefined : tags;
+  return tags.some((to, tag) => to < 0 && holdsTag(left, tag)) ? undefined : tags;
 }
 
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
@@ -64,7 +65,7 @@ function ofOptional(held: Expr, wanted: ShaderType, scope: LoweringScope): Expr 
   const [undefinedTag, nullTag] = [absentTagOf(wanted, 'undefined'), absentTagOf(wanted, 'null')];
   const taken = [(absence & 1) === 0 || undefinedTag, (absence & 2) === 0 || nullTag];
   const value = valueOf(held, inner);
-  const tags = isUnion(inner) ? tagsIn(inner, wanted, ~0) : undefined;
+  const tags = isUnion(inner) ? tagsIn(inner, wanted, EVERY_TAG) : undefined;
   const at = tagOfValue(unionMembers(wanted)!, inner);
   if ((tags === undefined && at < 0) || taken.includes(undefined)) return undefined;
   const isNull: Expr = { op: 'member', type: boolT, base: held, field: 'isNull' };
@@ -102,7 +103,7 @@ function widenedUnion(
   const tags =
     wanted === undefined
       ? undefined
-      : tagsIn(value.type, wanted, tagsLeft(value.type, node, scope) ?? ~0);
+      : tagsIn(value.type, wanted, tagsLeft(value.type, node, scope) ?? EVERY_TAG);
   if (tags === undefined) return value;
   const held = once(value, node, sourceFile, scope, diagnostics);
   return held && retagged(held, wanted!, tags, scope);
@@ -133,7 +134,7 @@ export function definedPart(
   const absent = absentTagOf(from, 'undefined');
   if (absent === undefined || !isUnion(wanted)) return undefined;
   const isSame = typeKey(from) === typeKey(wanted);
-  const left = (tagsLeft(from, node, scope) ?? ~0) & ~(1 << absent);
+  const left = (tagsLeft(from, node, scope) ?? EVERY_TAG) & ~onlyTag(absent);
   const tags = isSame ? undefined : tagsIn(from, wanted, left);
   if (!isSame && tags === undefined) return undefined;
   return {
