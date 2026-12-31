@@ -1,6 +1,7 @@
 import type {
   Expression,
   Identifier,
+  Node,
   SourceFile,
   TypeNode,
   TypeReferenceNode,
@@ -81,6 +82,22 @@ function returnInterpolate(
     );
   for (const diagnostic of found) pushOnce(diagnostics, diagnostic);
   return spelled === undefined ? '' : ` ${spelled}`;
+}
+
+const reachesLocation = (type: ShaderType): boolean =>
+  type.kind === 'scalar' || type.kind === 'vec' || type.kind === 'mat' || type.kind === 'array';
+
+export function checkReturnLocation(
+  at: Node,
+  entryName: string,
+  ret: ShaderType,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  if (!reachesLocation(ret)) return;
+  const found: TsCompilerDiagnostic[] = [];
+  checkLocationType(found, sourceFile, at, entryName, ret);
+  for (const diagnostic of found) pushOnce(diagnostics, diagnostic);
 }
 
 export function returnLocationAttr(

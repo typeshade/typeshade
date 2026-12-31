@@ -505,6 +505,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - A module variable that starts from a moved constant has its value in a text with no entry (#2788).
 - A ternary over a texture, a sampler or a runtime-sized array is refused (#2115).
 - `@workgroup_size` names a constant or an override as the WGSL declares it (#2820).
+- A fragment entry that returns a bool, a vector of bools, a matrix or a list is `TS8003`. The shader was invalid, with no diagnostic.
 - `select` over a texture, a sampler or a runtime-sized array is refused.
 - A built-in or a location that one entry uses twice is refused, in both halves.
 - An attribute type behind a type alias is read as its target (#2083).
