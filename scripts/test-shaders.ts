@@ -40,7 +40,7 @@ import {
   type Shader,
   shadersOf,
 } from './test-shaders/corpus.js';
-import { type Floor, judge, quiet, type ShaderVerdict } from './test-shaders/judge.js';
+import { expectedOf, type Floor, judge, quiet, type ShaderVerdict } from './test-shaders/judge.js';
 import { KNOWN } from './test-shaders/known.js';
 import { judgeInPage, openJudgeInPage } from './test-shaders/page.js';
 import { NODE } from './test-groups.js';
@@ -50,7 +50,8 @@ const ROOT = process.cwd();
 const BATCH = 200;
 /** A run that holds this share of the test files is a run of the whole suite. */
 const WHOLE = 0.95;
-const FLOOR: Floor = { share: 0.8, wgsl: 1, glsl: 1 };
+/** Measured on 2026-12-31: 22,694 WGSL and 18,430 GLSL texts from the whole suite. */
+const FLOOR: Floor = { share: 0.9, wgsl: 20_000, glsl: 16_000 };
 
 const PLANTED: readonly Omit<Shader, 'from'>[] = [
   {
@@ -115,6 +116,9 @@ function collect(files: readonly string[]): string {
   return dir;
 }
 
+const total = (counts: ReadonlyMap<string, number>): number =>
+  [...counts.values()].reduce((sum, n) => sum + n, 0);
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -124,14 +128,18 @@ async function main(): Promise<number> {
   const { shaders, hostSymbols } = shadersOf(corpus.programs);
   const inventory = testFiles(ROOT).filter((f) => !NODE.includes(f));
   const whole = corpus.ran.size >= WHOLE * inventory.length;
-  const expected = [...corpus.ran].filter(
-    (f) => existsSync(join(ROOT, f)) && callsCompile(readFileSync(join(ROOT, f), 'utf8')),
+  const expected = expectedOf(
+    corpus,
+    [...corpus.ran].filter(
+      (f) => existsSync(join(ROOT, f)) && callsCompile(readFileSync(join(ROOT, f), 'utf8')),
+    ),
   );
   const wgsl = shaders.filter((s) => s.kind === 'wgsl').length;
   console.log(
     `test shader gate: ${corpus.programs.length} programs of ${corpus.ran.size} test files ` +
       `(${whole ? 'the whole suite' : `a selection of ${inventory.length}`}), ` +
-      `${wgsl} distinct WGSL and ${shaders.length - wgsl} distinct GLSL texts`,
+      `${wgsl} distinct WGSL and ${shaders.length - wgsl} distinct GLSL texts. ` +
+      `${expected.files - expected.silent.length} of ${expected.files} files that call compile() gave a program`,
   );
   const start = performance.now();
   const answers = await judgeAll([...PLANTED, ...shaders]);
@@ -156,8 +164,9 @@ async function main(): Promise<number> {
       ),
     );
   for (const failure of failures) console.error(failure);
+  for (const [reason, n] of result.known) console.log(`known: ${n} for ${reason}`);
   console.log(
-    `test shader gate: ${result.accepted} accepted in ${seconds} s, ${result.known} known refusals, ` +
+    `test shader gate: ${result.accepted} accepted in ${seconds} s, ${total(result.known)} known refusals, ` +
       `${hostSymbols} programs left out for a symbol of the host, ` +
       `${[...result.unsupported].map(([what, n]) => `${n} for "${what}"`).join(', ') || 'none'} ` +
       `left out for a feature this adapter does not have · failures: ${failures.length}`,

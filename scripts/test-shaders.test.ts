@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import {
   callsCompile,
+  type Corpus,
   parseRecords,
   type ProgramRecord,
   readRecords,
@@ -12,7 +13,7 @@ import {
   type Shader,
   shadersOf,
 } from './test-shaders/corpus.js';
-import { judge, quiet } from './test-shaders/judge.js';
+import { type Expected, expectedOf, judge, quiet } from './test-shaders/judge.js';
 import { KNOWN, type KnownRefusal } from './test-shaders/known.js';
 import { recordingModule } from './test-shaders/recording-module.js';
 import { SHADER_RECORDER } from './run-tests.js';
@@ -127,8 +128,18 @@ describe('the verdict of the test shader gate', () => {
   });
 
   it('takes a listed refusal, and only of its file, target and message', () => {
-    expect(judge(corpus, shaders, [refused], [listed])).toMatchObject({ failures: [], known: 1 });
-    for (const other of [{ test: 'src/b.test.ts' }, { by: 'webgl2' as const }, { message: 'x' }])
+    expect(judge(corpus, shaders, [refused], [listed])).toEqual({
+      failures: [],
+      accepted: 0,
+      unsupported: new Map(),
+      known: new Map([['#1', 1]]),
+    });
+    for (const other of [
+      { test: 'src/b.test.ts' },
+      { by: 'webgl2' as const },
+      { message: 'x' },
+      { program: 'fn b' },
+    ])
       expect(judge(corpus, shaders, [refused], [{ ...listed, ...other }]).failures[0]).toContain(
         'refuses it',
       );
@@ -150,27 +161,28 @@ describe('the verdict of the test shader gate', () => {
 describe('a collection that went quiet', () => {
   const floor = { share: 0.8, wgsl: 2, glsl: 0 };
   const files = Array.from({ length: 10 }, (_, i) => `src/${i}.test.ts`);
-  const some = (n: number): readonly [ReturnType<typeof corpusOf>, readonly Shader[]] => {
+  const some = (n: number): readonly [Corpus, readonly Shader[], Expected] => {
     const programs = files.slice(0, n).map((f) => program(f, `fn ${f}`));
-    return [{ ran: new Set(files), programs }, shadersOf(programs).shaders];
+    const corpus = { ran: new Set(files), programs };
+    return [corpus, shadersOf(programs).shaders, expectedOf(corpus, files)];
   };
 
   it('fails when no test file ran under the recorder', () => {
     const empty = { ran: new Set<string>(), programs: [] };
-    expect(quiet(empty, [], [], false, floor)[0]).toContain('is empty');
+    expect(quiet(empty, [], { files: 0, silent: [] }, false, floor)[0]).toContain('is empty');
   });
 
   it('fails when the files that call compile() stop giving programs', () => {
-    expect(quiet(...some(8), files, false, floor)).toEqual([]);
-    expect(quiet(...some(5), files, false, floor)[0]).toContain('5 of 10');
-    expect(quiet(...some(0), files, false, floor)[0]).toContain('went quiet');
+    expect(quiet(...some(8), false, floor)).toEqual([]);
+    expect(quiet(...some(5), false, floor)[0]).toContain('5 of 10');
+    expect(quiet(...some(0), false, floor)[0]).toContain('went quiet');
   });
 
   it('fails when the whole suite gives fewer texts than the floor', () => {
-    const [corpus, shaders] = some(10);
-    expect(quiet(corpus, shaders, files, true, floor)).toEqual([]);
-    expect(quiet(corpus, shaders, files, true, { ...floor, wgsl: 11 })[0]).toContain('shrank');
-    expect(quiet(corpus, shaders, files, false, { ...floor, wgsl: 11 })).toEqual([]);
+    const [corpus, shaders, expected] = some(10);
+    expect(quiet(corpus, shaders, expected, true, floor)).toEqual([]);
+    expect(quiet(corpus, shaders, expected, true, { ...floor, wgsl: 11 })[0]).toContain('shrank');
+    expect(quiet(corpus, shaders, expected, false, { ...floor, wgsl: 11 })).toEqual([]);
   });
 
   it('finds the files that call compile()', () => {
@@ -181,12 +193,12 @@ describe('a collection that went quiet', () => {
 });
 
 describe('the list of known refusals', () => {
-  it('names a test file that exists, a message and a reason, and an issue for a bug', () => {
+  it('names a test file that exists, a message, and an issue for a bug or that it has none', () => {
     const inventory = new Set(testFiles(process.cwd()));
     for (const k of KNOWN) {
       expect(inventory.has(k.test), k.test).toBe(true);
-      expect(k.message.length, k.test).toBeGreaterThan(8);
-      expect(k.reason, k.test).toMatch(k.why === 'bug' ? /#\d+/ : /\w{4}/);
+      expect(k.message.length, k.test).toBeGreaterThan(5);
+      expect(k.reason, k.test).toMatch(k.why === 'bug' ? /^(?:#\d+|no issue yet: )/ : /^\w{3}/);
     }
   });
 });

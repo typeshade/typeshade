@@ -13,7 +13,8 @@ export interface Judgement {
   readonly failures: readonly string[];
   readonly accepted: number;
   readonly unsupported: ReadonlyMap<string, number>;
-  readonly known: number;
+  /** The number of refusals that each reason of the list covers. */
+  readonly known: ReadonlyMap<string, number>;
 }
 
 const TARGET = { wgsl: 'WGSL on Tint', glsl: 'GLSL ES 3.00 on WebGL2' } as const;
@@ -37,7 +38,9 @@ function report(shader: Shader, errors: readonly string[]): string {
 
 const covers = (k: KnownRefusal, shader: Shader, errors: readonly string[]): boolean =>
   k.by === BY[shader.kind] &&
-  shader.from.some((p) => p.test === k.test) &&
+  shader.from.some(
+    (p) => p.test === k.test && (k.program === undefined || p.source.includes(k.program)),
+  ) &&
   errors.some((e) => e.includes(k.message));
 
 /** Judge every shader. A listed refusal that no longer happens in a test file that ran is stale. */
@@ -53,7 +56,7 @@ export function judge(
   const unsupported = new Map<string, number>();
   const used = new Set<KnownRefusal>();
   let accepted = 0;
-  let listed = 0;
+  const listed = new Map<string, number>();
   shaders.forEach((shader, at) => {
     const verdict = verdicts[at]!;
     if (verdict.unsupported !== undefined) {
@@ -66,7 +69,8 @@ export function judge(
     }
     const entries = known.filter((k) => covers(k, shader, verdict.errors));
     for (const k of entries) used.add(k);
-    if (entries.length > 0) listed += 1;
+    const reason = entries[0]?.reason;
+    if (reason !== undefined) listed.set(reason, (listed.get(reason) ?? 0) + 1);
     else failures.push(report(shader, verdict.errors));
   });
   for (const k of known)
@@ -86,25 +90,34 @@ export interface Floor {
   readonly glsl: number;
 }
 
-/** What says that the collection went quiet. `expected` holds the files that ran and that call `compile()`. */
+/** The files that ran and call `compile()`, and those of them with no recorded program. */
+export interface Expected {
+  readonly files: number;
+  readonly silent: readonly string[];
+}
+
+export function expectedOf(corpus: Corpus, callers: readonly string[]): Expected {
+  const recorded = new Set(corpus.programs.map((p) => p.test));
+  return { files: callers.length, silent: callers.filter((f) => !recorded.has(f)) };
+}
+
+/** What says that the collection went quiet. */
 export function quiet(
   corpus: Corpus,
   shaders: readonly Shader[],
-  expected: readonly string[],
+  expected: Expected,
   whole: boolean,
   floor: Floor,
 ): string[] {
   if (corpus.ran.size === 0)
     return ['FAIL the collection is empty: no test file ran under the recorder'];
   const said: string[] = [];
-  const recorded = new Set(corpus.programs.map((p) => p.test));
-  const silent = expected.filter((f) => !recorded.has(f));
-  const share = expected.length === 0 ? 1 : 1 - silent.length / expected.length;
-  if (share < floor.share && silent.length > 2)
+  const giving = expected.files - expected.silent.length;
+  if (giving < floor.share * expected.files && expected.silent.length > 2)
     said.push(
-      `FAIL the collection went quiet: ${expected.length - silent.length} of ${expected.length} ` +
-        `test files that call compile() have a program (floor ${floor.share * 100}%). Without one:\n` +
-        silent
+      `FAIL the collection went quiet: ${giving} of ${expected.files} test files that call ` +
+        `compile() have a program (floor ${floor.share * 100}%). Without one:\n` +
+        expected.silent
           .slice(0, 20)
           .map((f) => `    ${f}`)
           .join('\n'),

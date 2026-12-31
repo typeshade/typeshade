@@ -261,13 +261,7 @@ jobs:
         with:
           pattern: test-shaders-*
           path: ${{ runner.temp }}/test-shaders
-      - run: bun run gate:test-shaders --from "$RUNNER_TEMP/test-shaders" --json "$RUNNER_TEMP/refused.json"
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: refused-test-shaders
-          path: ${{ runner.temp }}/refused.json
-          if-no-files-found: ignore
+      - run: bun run gate:test-shaders --from "$RUNNER_TEMP/test-shaders"
 
   consumer-types:
     name: consumer types (TypeScript 5.9.3, 6.0.3)
