@@ -90,9 +90,11 @@ import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
+  type BinKind,
   type NumKind,
   BUILTINS,
   GPU_STUBS,
+  binKindOf,
   numKindOf,
   copiedParams,
   isAggregateType,
@@ -781,7 +783,7 @@ function ownLanes(e: Expr, n: number, S: FnCtx): Lanes | undefined {
       // products take a matrix, which no component of this reads.
       if (widthOf(e.a.type) === undefined && widthOf(e.b.type) === undefined) return undefined;
       if (!fits(e.a.type, n) || !fits(e.b.type, n)) return undefined;
-      const kind = numKindOf(e.type);
+      const kind = binKindOf(e.type);
       return lanewise([e.a, e.b], n, S, ([a, b]) => ({
         js: emitScalarBin(e.bop, a!.js, b!.js, kind, S),
       }));
@@ -1218,7 +1220,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
       js: `${helper(S, 'vecMatShaped')}(${a}, ${b}, ${e.b.type.cols}, ${e.b.type.rows})`,
       fresh: true,
     };
-  const kind = numKindOf(e.type);
+  const kind = binKindOf(e.type);
   // Either operand array-valued (a matrix, an array, a vector of another shape) ⇒
   // component-wise via the shared applyBin — the SAME function the interpreter uses.
   if (isArrayValued(e.a.type) || isArrayValued(e.b.type))
@@ -1231,7 +1233,8 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
  *  integer kind wraps with `| 0` / `>>> 0` exactly as `wrapInt` does, multiplies through
  *  `Math.imul`, and divides / takes the remainder through the SAME `intDiv` / `intRem`
  *  helpers the interpreter calls (X-GIS #2274) — bit-identical by construction. */
-function emitScalarBin(bop: BinOp, a: string, b: string, kind: NumKind, S: FnCtx): string {
+function emitScalarBin(bop: BinOp, a: string, b: string, kind: BinKind, S: FnCtx): string {
+  if (kind === 'bool') return `((${a} ${bop} ${b}) !== 0)`;
   const int = kind !== 'f32';
   const wrap = (s: string): string => (kind === 'i32' ? `(${s} | 0)` : `(${s} >>> 0)`);
   switch (bop) {

@@ -14,6 +14,7 @@ export {
   zeroOf,
 } from './cpu-runtime/values.js';
 export {
+  binKindOf,
   numKindOf,
   wrapValue,
   f32ToU32Sat,
@@ -23,7 +24,15 @@ export {
   elemKindOf,
 } from './cpu-runtime/convert.js';
 export { TYPED_BIT_BUILTINS, bitBuiltin } from './cpu-runtime/bit-builtins.js';
-export { atomicStep, intDiv, intRem, scalarBin, wrapInt, type NumKind } from './scalar-arith.js';
+export {
+  atomicStep,
+  intDiv,
+  intRem,
+  scalarBin,
+  wrapInt,
+  type BinKind,
+  type NumKind,
+} from './scalar-arith.js';
 export { ORACLE_BUILTIN_NAMES, ORACLE_GPU_STUB_NAMES } from './cpu-runtime/oracle-names.js';
 export { GPU_STUBS } from './cpu-runtime/gpu-stubs.js';
 export {

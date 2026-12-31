@@ -1,9 +1,9 @@
 import { type CpuValue, isArr } from './values.js';
 import type { BinOp, ShaderType } from '../ir/index.js';
 import type { CmpOp } from '../ir/nodes.js';
-import { type NumKind, scalarBin } from '../scalar-arith.js';
+import { type BinKind, scalarBin } from '../scalar-arith.js';
 
-export function applyBin(bop: BinOp, a: CpuValue, b: CpuValue, kind: NumKind = 'f32'): CpuValue {
+export function applyBin(bop: BinOp, a: CpuValue, b: CpuValue, kind: BinKind = 'f32'): CpuValue {
   if (isArr(a) && isArr(b))
     return a.map((x, i) => scalarBin(bop, x as number, b[i] as number, kind));
   if (isArr(a)) return a.map((x) => scalarBin(bop, x as number, b as number, kind));

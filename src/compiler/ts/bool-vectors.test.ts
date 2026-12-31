@@ -183,3 +183,65 @@ describe('bool vectors: what is refused, and what the fix is', () => {
     );
   });
 });
+
+describe('| and & on bools', () => {
+  const forms: readonly (readonly [string, string, string, number])[] = [
+    ['!(a | b) of two true', 'const r = !(p | q);', '0.75', 0],
+    ['(a | b) === true', 'const r = (p | q) === true;', '0.75', 1],
+    ['(a & b) === false', 'const r = (p & q) === false;', '0.25', 1],
+    ['a choice on a & b', 'const r = p & q ? true : false;', '0.75', 1],
+    ['a stored a | b', 'let r = false; r = p | q;', '0.25', 0],
+    ['a chain', 'const r = !((p | q) & (p | true));', '0.75', 0],
+  ];
+  for (const [title, lines, x, expected] of forms) {
+    it(`${title} is a bool on every CPU engine`, () => {
+      agree(
+        FS(
+          `  const p = uv.x > 0.5\n  const q = uv.y > 0.5\n  ${lines}\n  return r ? vec4(1.) : vec4(0.)`,
+        ),
+        [Number(x), Number(x)],
+        [expected, expected, expected, expected],
+      );
+    });
+  }
+
+  it('! and === of a combined mask read bools on every CPU engine', () => {
+    const mask = FS(
+      '  const m = (a > b) | (a < b)\n  return vec4(select(vec3(0.), vec3(1.), !m), any(m === m) ? 1. : 0.)',
+    );
+    agree(mask, [0.75, 0.25], [0, 0, 1, 1]);
+    const both = FS(
+      '  const m = (a >= b) & (a <= b)\n  return vec4(select(vec3(0.), vec3(1.), !m), 1.)',
+    );
+    agree(both, [0.75, 0.5], [1, 0, 0, 1]);
+  });
+
+  it('runs both operands, as WGSL does', () => {
+    const source = `"use typeshade";
+let n = 0.;
+function hit(v: bool): bool { n += 1.; return v; }
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  const either = hit(uv.x > 0.) | hit(uv.y > 0.);
+  const both = hit(uv.x < 0.) & hit(uv.y > 0.);
+  return vec4(n, either ? 1. : 0., both ? 1. : 0., 1.);
+}
+`;
+    agree(source, [0.5, 0.5], [4, 1, 0, 1]);
+  });
+
+  it('becomes an integer operator on GLSL, which has none on bools', () => {
+    const scalar = compile(
+      FS(
+        '  const p = uv.x > 0.5\n  const r = p | (uv.y > 0.5)\n  return r & p ? vec4(1.) : vec4(0.)',
+      ),
+    );
+    expect(scalar.diagnostics).toEqual([]);
+    expect(scalar.glsl?.fragment).toMatch(/\(uint\(.*\) \| uint\(.*\)\) != 0u/);
+    expect(scalar.glsl?.fragment).toMatch(/& uint\(.*\)\) != 0u/);
+    expect(scalar.wgsl).not.toContain('u32(');
+    const vector = compile(FS('  const m = (a > b) | (a < b)\n  return vec4(select(a, b, m), 1.)'));
+    expect(vector.diagnostics).toEqual([]);
+    expect(vector.glsl?.fragment).toMatch(/bvec3\(\(?uvec3\(.*\) \| uvec3\(/);
+    expect(vector.wgsl).toContain('((a > b) | (a < b))');
+  });
+});

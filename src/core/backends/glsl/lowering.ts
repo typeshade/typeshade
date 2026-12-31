@@ -1,4 +1,5 @@
 import { selectAsMix } from '../glsl-select.js';
+import { maskOperatorsAsIntegers } from './mask-operators.js';
 import { smoothstepEqualEdges } from '../smoothstep-helper.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
@@ -86,7 +87,11 @@ export function lowerForGlsl(
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   const written = moveLocalPlaces(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
+    lowerSwitchContinues(
+      smoothstepEqualEdges(
+        selectAsMix(maskOperatorsAsIntegers(settleConstantInitializers(legalized))),
+      ),
+    ),
   );
   const settled = countLargeLoopsDown(
     entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,

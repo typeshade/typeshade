@@ -1,6 +1,6 @@
 import { type CpuValue, type ElemKind, isArr } from './values.js';
 import type { ShaderType } from '../ir/index.js';
-import { type NumKind, wrapInt } from '../scalar-arith.js';
+import { type BinKind, type NumKind, wrapInt } from '../scalar-arith.js';
 
 export const numKindOf = (t: ShaderType): NumKind => {
   if (t.kind === 'scalar') return t.scalar === 'i32' || t.scalar === 'u32' ? t.scalar : 'f32';
@@ -8,6 +8,11 @@ export const numKindOf = (t: ShaderType): NumKind => {
   if (t.kind === 'atomic') return t.elem === 'vec2u' ? 'u32' : t.elem;
   return 'f32';
 };
+
+export const binKindOf = (t: ShaderType): BinKind =>
+  (t.kind === 'scalar' && t.scalar === 'bool') || (t.kind === 'vec' && t.elem === 'bool')
+    ? 'bool'
+    : numKindOf(t);
 
 export const wrapValue = (v: CpuValue, kind: NumKind): CpuValue =>
   kind === 'f32'
