@@ -127,6 +127,7 @@
     "src/mcp/test-project.ts",
     "src/compiler/ts/remedy-lines/sites.ts",
     "src/testing/growing-load.ts",
+    "src/testing/binding-matrix/**",
     "src/testing/issue-cases.ts",
     "src/testing/issue-observation.ts",
     "src/testing/issue-cases/**",
