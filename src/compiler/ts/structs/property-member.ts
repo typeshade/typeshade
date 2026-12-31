@@ -90,14 +90,17 @@ export function collectStaticField(
   if (!build.claimKind(`static ${memberName}`, 'field', member.name, memberName)) return;
   const emitted = emittedMemberName(memberName);
   const prior = build.staticFieldNames.get(emitted);
-  if (prior !== undefined && prior !== memberName) {
+  if (prior !== undefined) {
     build.state.diagnostics.push(
       classDiag(
         build.state.sourceFile,
         member.name,
-        `"${structName}.${prior}" and "${structName}.${memberName}" would both be the ` +
-          `module constant "${structName}_${emitted}": a private name is emitted ` +
-          `without its "#". Rename one of them.`,
+        prior === memberName
+          ? `Static field "${memberName}" is declared twice on "${structName}"; a class has ` +
+              `one static member of a name.`
+          : `"${structName}.${prior}" and "${structName}.${memberName}" would both be the ` +
+              `module constant "${structName}_${emitted}": a private name is emitted ` +
+              `without its "#". Rename one of them.`,
       ),
     );
     return;

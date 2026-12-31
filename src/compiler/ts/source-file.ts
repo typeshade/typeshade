@@ -14,6 +14,7 @@ import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/co
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
+import { refuseDuplicateNames } from './duplicate-names/refuse.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { beginSourceRun, endSourceRun, inUnitRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
@@ -350,6 +351,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   }
   reportUndeclaredValues(sourceFile, diagnostics);
   refuseTypeParameterMistakes(sourceFile, diagnostics);
+  refuseDuplicateNames(sourceFile, diagnostics, options.refusedNames);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = settleModule(sourceFile, shape(), funcs, consts);

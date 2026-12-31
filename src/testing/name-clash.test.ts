@@ -1,3 +1,4 @@
+// Verifies: Rule 3.2
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
@@ -47,55 +48,33 @@ function refusals(source: string): { compiler: boolean; editor: boolean } {
   };
 }
 
-const FIXED = 'If compile() refuses the pair now, remove it from TAKEN_BY_COMPILE_ALONE.';
-
-const OTHER_KINDS: readonly Kind[] = [
-  'arrow',
-  'function',
-  'exported function',
-  'class',
-  'enum',
-  'namespace',
-  'import',
-];
-
-const TAKEN_BY_COMPILE_ALONE: Readonly<Partial<Record<Kind, readonly Kind[]>>> = {
-  constant: OTHER_KINDS,
-  variable: OTHER_KINDS,
-  'workgroup variable': OTHER_KINDS,
-  binding: OTHER_KINDS,
-  arrow: ['arrow', 'class', 'enum', 'namespace', 'import'],
-  function: ['class', 'enum', 'import'],
-  'exported function': ['class', 'enum', 'namespace', 'import'],
-  class: ['enum', 'alias', 'import'],
-  enum: ['interface', 'alias', 'import'],
-  namespace: ['import'],
-  interface: ['alias'],
-  alias: ['alias'],
-  import: ['import'],
-};
-
 const PAIRS = KINDS.flatMap((first, i) =>
   KINDS.slice(i).map((second) => ({ first, second, ...refusals(programOf(first, second)) })),
 );
 
+const MERGED: Readonly<Partial<Record<Kind, readonly Kind[]>>> = {
+  constant: ['interface', 'alias'],
+  variable: ['interface', 'alias'],
+  'workgroup variable': ['interface', 'alias'],
+  binding: ['interface', 'alias'],
+  arrow: ['interface', 'alias'],
+  function: ['namespace', 'interface', 'alias'],
+  'exported function': ['interface', 'alias'],
+  class: ['namespace'],
+  enum: ['namespace'],
+  namespace: ['interface', 'alias'],
+  interface: ['import'],
+  alias: ['import'],
+};
+
 describe('two declarations of one name at the top of a file', () => {
-  for (const kind of KINDS) {
-    it(`${kind}: only the editor refuses the known pairs`, () => {
-      const alone = PAIRS.filter((p) => p.first === kind && p.editor && !p.compiler);
-      expect(
-        alone.map((p) => p.second),
-        FIXED,
-      ).toEqual([...(TAKEN_BY_COMPILE_ALONE[kind] ?? [])]);
+  it('both halves refuse the same pairs', () => {
+    expect(PAIRS.filter((p) => p.compiler !== p.editor)).toEqual([]);
+  });
+
+  for (const kind of KINDS)
+    it(`${kind}: both halves take the pairs that are two things`, () => {
+      const taken = PAIRS.filter((p) => p.first === kind && !p.compiler);
+      expect(taken.map((p) => p.second)).toEqual([...(MERGED[kind] ?? [])]);
     });
-  }
-
-  it('compile() refuses no pair that the editor takes', () => {
-    expect(PAIRS.filter((p) => p.compiler && !p.editor)).toEqual([]);
-  });
-
-  it('has pairs that both halves refuse, and pairs that both take', () => {
-    expect(PAIRS.filter((p) => p.compiler && p.editor).length).toBeGreaterThan(10);
-    expect(PAIRS.filter((p) => !p.compiler && !p.editor).length).toBeGreaterThan(0);
-  });
 });

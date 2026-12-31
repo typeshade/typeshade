@@ -618,6 +618,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - Rename of a destructured or a shorthand name keeps the program (change 0201).
 - The hover of a type alias is the written alias on one line.
 - The hover of a namespace's constant shows the name the author wrote (#1221).
+- A name that one scope declares twice is refused where `compile()` took it and used one of the two: `const N` beside `function N`, a class or an import `N`, two arrow functions, two type aliases (`TS8023`), and two static fields (`TS8035`).
 - A static member read on a value is one mistake in the editor (#1328).
 - Signature help of a refused call lists only declared forms.
 - A binding call shows `i32` for the group and the binding, and the type arguments of a library generic show TypeShade's form (change 0201).

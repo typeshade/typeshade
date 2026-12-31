@@ -17,8 +17,10 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isImportDeclaration,
   isInterfaceDeclaration,
   isModuleDeclaration,
+  isNamespaceImport,
   isOmittedExpression,
   isParameterDeclaration,
   isSourceFile,
@@ -94,6 +96,17 @@ export function declaredNames(stmt: Statement): Identifier[] {
     return out;
   }
   return [];
+}
+
+export function importBindings(statement: Statement): readonly Identifier[] {
+  if (!isImportDeclaration(statement)) return [];
+  const clause = statement.importClause;
+  if (clause === undefined) return [];
+  const bound = clause.name === undefined ? [] : [clause.name];
+  const named = clause.namedBindings;
+  if (named === undefined) return bound;
+  if (isNamespaceImport(named)) return [...bound, named.name];
+  return [...bound, ...named.elements.map((e) => e.name)];
 }
 
 export const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
