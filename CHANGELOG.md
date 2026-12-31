@@ -476,6 +476,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `Math.fround(x)` is `f32(x)`.
 - A module `const` with a declared integer array type takes an untyped module list constant.
 - `b += -1` on an integer takes the literal as the integer.
+- `mod` of a constant and a divisor of 0 (`mod(2., 0.)`) compiles on WebGPU, which refused the shader.
 - A module variable with a declared integer array type takes an untyped module list constant.
 - `a op= literal` refuses a literal outside the target's range in the front end, in both halves.
 - The zero of a `bool` vector field of a class is `false`.
