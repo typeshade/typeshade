@@ -2,6 +2,7 @@ import type { Read } from './plain/sentences.js';
 import type { Value } from './plain/values.js';
 import type { Identifier, SourceFile, Statement } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
+import type { Clash } from '../duplicate-names/refuse.js';
 import type { SlotReservation } from '../bindings/numbering.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
@@ -69,6 +70,7 @@ export interface LinkedProgram {
   readonly readFiles: readonly string[];
   readonly hostNames: readonly string[];
   readonly refusedNames: ReadonlySet<string>;
+  readonly clashes: readonly Clash[];
   readonly reserved: readonly SlotReservation[];
   readonly made: MadeNames;
   readonly byParts: ReadonlySet<string>;

@@ -1,8 +1,15 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { Identifier, Node, SourceFile, Statement } from 'typescript/ast';
-import { isBlock, isCaseOrDefaultClause, isModuleBlock, isSourceFile } from 'typescript/ast/is';
+import {
+  isBlock,
+  isCaseBlock,
+  isModuleBlock,
+  isModuleDeclaration,
+  isSourceFile,
+} from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { declaredNames } from '../link/statements.js';
 import { isLinkedSource } from '../written-context.js';
 import { declaredBy, meet, merge, parameterNames, type Declared } from './declared.js';
 
@@ -11,10 +18,10 @@ export interface NameMistake {
   readonly sentence: string;
 }
 
-const isStatementList = (
-  node: Node,
-): node is Node & { readonly statements: readonly Statement[] } =>
-  isSourceFile(node) || isModuleBlock(node) || isBlock(node) || isCaseOrDefaultClause(node);
+function statementsOf(node: Node): readonly Statement[] | undefined {
+  if (isSourceFile(node) || isModuleBlock(node) || isBlock(node)) return [...node.statements];
+  return isCaseBlock(node) ? [...node.clauses].flatMap((c) => [...c.statements]) : undefined;
+}
 
 function pairsOf(
   statements: readonly Statement[],
@@ -45,26 +52,51 @@ function clashOf(later: Declared, before: readonly Declared[], isTop: boolean): 
   return [{ at: later.name, sentence: `${twice}; ${oneMeaning(isTop)} Rename one of them.` }];
 }
 
-export function clashesIn(root: Node): readonly NameMistake[] {
+const exportsOfBlock = (declaration: Statement): readonly Declared[] =>
+  isModuleDeclaration(declaration) && declaration.body && isModuleBlock(declaration.body)
+    ? declaration.body.statements.flatMap((s) => declaredBy(s, false)).filter((d) => d.exported)
+    : [];
+
+function clashesOfBlocks(statements: readonly Statement[]): readonly NameMistake[] {
+  const blocks = new Map<string, readonly Declared[]>();
   const found: NameMistake[] = [];
-  const visit = (node: Node): void => {
-    if (isStatementList(node)) {
-      const isTop = isSourceFile(node);
-      for (const [later, before] of pairsOf(node.statements, isTop, parameterNames(node)))
-        found.push(...clashOf(later, before, isTop));
+  for (const statement of statements) {
+    const [namespace] = isModuleDeclaration(statement) ? declaredNames(statement) : [];
+    if (namespace === undefined) continue;
+    const before = blocks.get(namespace.text) ?? [];
+    const own = exportsOfBlock(statement);
+    for (const later of own) {
+      const same = before.filter((d) => d.name.text === later.name.text);
+      found.push(...clashOf(later, same, false));
     }
-    node.forEachChild(visit);
-  };
-  visit(root);
+    blocks.set(namespace.text, [...before, ...own]);
+  }
   return found;
 }
 
-export function unevenExportsIn(sourceFile: SourceFile): readonly NameMistake[] {
-  return pairsOf(sourceFile.statements, true).flatMap(([later, before]) => {
+function clashesIn(sourceFile: SourceFile): readonly NameMistake[] {
+  const found: NameMistake[] = [];
+  const visit = (node: Node): void => {
+    const statements = statementsOf(node);
+    if (statements !== undefined) {
+      const isTop = isSourceFile(node);
+      const pairs = pairsOf(statements, isTop, parameterNames(node));
+      for (const [later, before] of pairs) found.push(...clashOf(later, before, isTop));
+      if (isTop || isModuleBlock(node)) found.push(...unevenExports(pairs));
+      found.push(...clashesOfBlocks(statements));
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+function unevenExports(pairs: ReturnType<typeof pairsOf>): readonly NameMistake[] {
+  return pairs.flatMap(([later, before]) => {
     const other = before.find(
       (d) => d.exported !== later.exported && meet(d.meaning, later.meaning) && merge(d, later),
     );
-    if (other === undefined) return [];
+    if (other === undefined || other.isDefault || later.isDefault) return [];
     const [open, closed] = later.exported ? [later, other] : [other, later];
     const { text } = later.name;
     const uneven =
@@ -76,29 +108,52 @@ export function unevenExportsIn(sourceFile: SourceFile): readonly NameMistake[] 
         at: later.name,
         sentence:
           `${uneven}; declarations that share a name are all exported or none is. ` +
-          `Write "export" on both, or on neither.`,
+          `Export both, or neither.`,
       },
     ];
   });
 }
 
-const alreadySaid = (diagnostics: readonly TsCompilerDiagnostic[], name: string): boolean =>
-  diagnostics.some(
-    (d) =>
-      d.message.includes(`verride "${name}"`) ||
-      (d.code === TS_CODES.DUPLICATE_SYMBOL &&
-        (d.message.includes(`"${name}"`) || d.message.includes(`.${name}"`))),
-  );
+const names = (message: string, name: string): boolean =>
+  [`"${name}"`, `.${name}"`, `"${name}<`].some((written) => message.includes(written));
+
+const says = (said: TsCompilerDiagnostic, clash: Clash): boolean =>
+  said.fileName === clash.diagnostic.fileName &&
+  ((said.code === TS_CODES.DUPLICATE_SYMBOL &&
+    (names(said.message, clash.name) || covers(said, clash.diagnostic))) ||
+    (said.code === TS_CODES.IMPORT && said.message.includes(`"${clash.name}"`)) ||
+    said.message.includes(`verride "${clash.name}"`));
+
+const covers = (outer: TsCompilerDiagnostic, inner: TsCompilerDiagnostic): boolean =>
+  outer.start <= inner.start && inner.start + inner.length <= outer.start + outer.length;
+
+export interface Clash {
+  readonly name: string;
+  readonly diagnostic: TsCompilerDiagnostic;
+}
+
+export const clashesOfFile = (
+  sourceFile: SourceFile,
+  fileName: string,
+  more: readonly NameMistake[] = [],
+): readonly Clash[] =>
+  [...more, ...clashesIn(sourceFile)].map(({ at, sentence }) => ({
+    name: at.text,
+    diagnostic: {
+      ...makeDiagnostic(sourceFile, at, sentence, TS_CODES.DUPLICATE_SYMBOL),
+      fileName,
+    },
+  }));
+
+export function sayClashes(clashes: readonly Clash[], diagnostics: TsCompilerDiagnostic[]): void {
+  const unsaid = clashes.filter((clash) => !diagnostics.some((said) => says(said, clash)));
+  diagnostics.push(...unsaid.map(({ diagnostic }) => diagnostic));
+}
 
 export function refuseDuplicateNames(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  refusedNames: ReadonlySet<string> = new Set(),
 ): void {
-  const mistakes = [
-    ...clashesIn(sourceFile),
-    ...(isLinkedSource(sourceFile) ? [] : unevenExportsIn(sourceFile)),
-  ].filter(({ at }) => !refusedNames.has(at.text) && !alreadySaid(diagnostics, at.text));
-  for (const { at, sentence } of mistakes)
-    diagnostics.push(makeDiagnostic(sourceFile, at, sentence, TS_CODES.DUPLICATE_SYMBOL));
+  if (isLinkedSource(sourceFile)) return;
+  sayClashes(clashesOfFile(sourceFile, sourceFile.fileName), diagnostics);
 }

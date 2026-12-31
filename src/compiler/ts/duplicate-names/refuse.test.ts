@@ -94,7 +94,7 @@ describe('one name for an import and a declaration', () => {
   it('an import that is written twice', () => {
     bothSay(
       program(imported + imported),
-      `TS8023: "N" is imported twice; ${TOP} Remove one import, or write "N as" with another name.`,
+      `TS8023: "N" is imported twice; ${TOP} Remove one import, or give one another name.`,
     );
   });
 
@@ -118,14 +118,14 @@ describe('declarations that merge', () => {
     bothSay(
       program('export function N(): f32 { return 1.; }\nnamespace N { export const a: f32 = 2.; }'),
       `TS8023: "N" is exported as a function and not as a namespace; ${uneven} ` +
-        'Write "export" on both, or on neither.',
+        'Export both, or neither.',
     );
     bothSay(
       program(
         'namespace N { export const a: f32 = 1.; }\nexport namespace N { export const b: f32 = 2.; }',
       ),
       `TS8023: "N" is declared twice as a namespace, and only one of them is exported; ${uneven} ` +
-        'Write "export" on both, or on neither.',
+        'Export both, or neither.',
     );
   });
 
@@ -162,6 +162,49 @@ describe('one name for two declarations of a scope', () => {
     bothSay(program(declarations, body), `TS8023: "a" is declared as ${kinds}; ${LOCAL}`);
   });
 
+  it.each([
+    [
+      'two functions',
+      '',
+      'function a(): f32 { return 1.; } function a(): f32 { return 2.; } return a();',
+      'declared twice as a function',
+    ],
+    [
+      'two clauses of a switch',
+      'function g(x: i32): f32 { switch (x) { case 0: const a = 1.; return 1.; default: function a(): f32 { return 2.; } } return 1.; }',
+      'return g(1);',
+      'declared as a const and as a function',
+    ],
+    [
+      'a destructured parameter',
+      'interface P { a: f32 }\nfunction g({ a }: P): f32 { function a(): f32 { return 1.; } return 1.; }',
+      'return g({ a: 1. });',
+      'declared as a parameter and as a function',
+    ],
+    [
+      'two blocks of a namespace',
+      'namespace A { export const a: f32 = 1.; }\nnamespace A { export function a(): f32 { return 2.; } }',
+      'return A.a;',
+      'declared as a const and as a function',
+    ],
+  ])('%s', (_, declarations, body, kinds) => {
+    bothSay(program(declarations, body), `TS8023: "a" is ${kinds}; ${LOCAL}`);
+  });
+
+  it('says each scope that declares a name twice', () => {
+    const local = (name: string): string =>
+      `function ${name}(): f32 { const a = 1.; function a(): f32 { return 1.; } return 1.; }`;
+    expect(bothHalves(program(`${local('g')}\n${local('h')}`), options).compiler).toHaveLength(2);
+  });
+
+  it('says a clash of a namespace once', () => {
+    const { compiler } = bothHalves(
+      program('namespace A { export const a: f32 = 1.; export const a: f32 = 2.; }', 'return A.a;'),
+      options,
+    );
+    expect(compiler).toEqual(['typeshade TS8023: Duplicate module const "A_a".']);
+  });
+
   it('takes one name in two scopes', () => {
     const { result } = bothTake(
       program(
@@ -192,5 +235,50 @@ describe('a static field that is declared twice', () => {
       options,
     );
     expect(compileModule(result.module!).fns['f']!()).toBe(2);
+  });
+});
+
+describe('the files of a program', () => {
+  const HOST = 'declare const h: extern<f32>;';
+  const filesOf = (entry: string, library: string): BothHalvesOptions & { source: string } => ({
+    source: `"use typeshade";\nimport { g } from './b.shade.ts';\n${entry}`,
+    fileName: '/p/a.shade.ts',
+    compile: {
+      readDocument: (name) =>
+        name === '/p/b.shade.ts'
+          ? `"use typeshade";\n${library}`
+          : name === '/p/c.ts'
+            ? 'export interface T { a: number }'
+            : undefined,
+    },
+  });
+
+  it('may each declare one global of the host', () => {
+    const { source, ...read } = filesOf(
+      `${HOST}\nexport function f(): f32 { return g() + h; }`,
+      `${HOST}\nexport function g(): f32 { return h; }`,
+    );
+    expect(bothHalves(source, read)).toMatchObject({ compiler: [], editor: [] });
+  });
+
+  it('are each read for a name that is declared twice', () => {
+    const { source, ...read } = filesOf(
+      'export function f(): f32 { return g(); }',
+      'const K: f32 = 1.;\nfunction K(): f32 { return 2.; }\nexport function g(): f32 { return K(); }',
+    );
+    const { result } = bothHalves(source, read);
+    expect(result.diagnostics.map((d) => [d.code, d.fileName, d.line])).toEqual([
+      ['TS8023', '/p/b.shade.ts', 3],
+    ]);
+  });
+
+  it('say once that a plain file exports a type', () => {
+    const { source, ...read } = filesOf(
+      "import type { T } from './c.ts';\nconst T: f32 = 1.;\nexport function f(): f32 { return 1.; }",
+      'export function g(): f32 { return 1.; }',
+    );
+    const { compiler } = bothHalves(source, read);
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toStartWith('typeshade TS8072');
   });
 });

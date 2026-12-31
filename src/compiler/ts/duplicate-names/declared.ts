@@ -7,7 +7,6 @@ import {
   isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionLike,
-  isIdentifier,
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
@@ -15,7 +14,7 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { declaredNames, fixedNameOf, hasModifier } from '../link/statements.js';
+import { boundNames, declaredNames, fixedNameOf, hasModifier } from '../link/statements.js';
 import type { FixedName } from '../link/types.js';
 
 type Kind = 'variable' | 'function' | 'class' | 'enum' | 'namespace' | 'interface' | 'alias';
@@ -32,6 +31,8 @@ export interface Declared {
   readonly meaning: Meaning;
   readonly exported: boolean;
   readonly ambient: boolean;
+  readonly isDefault: boolean;
+  readonly hasBody: boolean;
 }
 
 function holdsValue(node: Node): boolean {
@@ -85,6 +86,8 @@ export function declaredBy(statement: Statement, isTop: boolean): readonly Decla
     meaning: meaningOf(statement),
     exported: hasModifier(statement, SyntaxKind.ExportKeyword),
     ambient: hasModifier(statement, SyntaxKind.DeclareKeyword),
+    isDefault: hasModifier(statement, SyntaxKind.DefaultKeyword),
+    hasBody: isFunctionDeclaration(statement) && statement.body !== undefined,
   };
   return declaredNames(statement).map((name) => ({
     name,
@@ -96,18 +99,16 @@ export function declaredBy(statement: Statement, isTop: boolean): readonly Decla
 export const parameterNames = (list: Node): readonly Declared[] =>
   isBlock(list) && isFunctionLike(list.parent)
     ? list.parent.parameters.filter(isParameterDeclaration).flatMap(({ name }) =>
-        isIdentifier(name)
-          ? [
-              {
-                name,
-                kind: 'variable' as const,
-                shown: 'a parameter',
-                meaning: { value: true, type: false },
-                exported: false,
-                ambient: false,
-              },
-            ]
-          : [],
+        boundNames(name).map((id) => ({
+          name: id,
+          kind: 'variable' as const,
+          shown: 'a parameter',
+          meaning: { value: true, type: false },
+          exported: false,
+          ambient: false,
+          isDefault: false,
+          hasBody: false,
+        })),
       )
     : [];
 
@@ -125,6 +126,7 @@ const MERGED: ReadonlySet<string> = new Set([
 export const meet = (a: Meaning, b: Meaning): boolean => (a.value && b.value) || (a.type && b.type);
 
 export function merge(a: Declared, b: Declared): boolean {
+  if (a.hasBody && b.hasBody) return false;
   const kinds = [a.kind, b.kind].sort().join(' ');
   return MERGED.has(kinds) || (kinds === 'class function' && (a.ambient || b.ambient));
 }

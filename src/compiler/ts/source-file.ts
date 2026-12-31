@@ -351,7 +351,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   }
   reportUndeclaredValues(sourceFile, diagnostics);
   refuseTypeParameterMistakes(sourceFile, diagnostics);
-  refuseDuplicateNames(sourceFile, diagnostics, options.refusedNames);
+  refuseDuplicateNames(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = settleModule(sourceFile, shape(), funcs, consts);

@@ -24,13 +24,15 @@ describe('the name a refusal quotes for a type', () => {
 });
 
 describe('a type alias that is not an object type', () => {
-  it('names its first declaration where a name is declared twice', () => {
-    const { result, editor } = bothHalves(
+  it('is refused once where a name is declared twice, and its first declaration is read', () => {
+    const { compiler, editor } = bothHalves(
       FRAGMENT('type M = f32;\ntype M = i32;', '  let m: M = 1.;\n  return vec4(m * 0.5);'),
     );
-    expect(result.diagnostics).toEqual([]);
-    expect(result.wgsl).toContain('var m: f32 = 1.0;');
-    expect(editor.every((line) => line.startsWith('typescript 2300'))).toBe(true);
+    expect(compiler).toEqual([
+      'typeshade TS8023: "M" is declared twice as a type alias; one module-scope name means one ' +
+        'thing. Rename one of them.',
+    ]);
+    expect(editor).toContain(compiler[0]!);
   });
 
   it('is refused with the chain from the name that closes the cycle', () => {

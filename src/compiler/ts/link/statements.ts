@@ -69,6 +69,13 @@ export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>
   );
 }
 
+export const boundNames = (name: BindingName): Identifier[] =>
+  isIdentifier(name)
+    ? [name]
+    : [...name.elements].flatMap((e) =>
+        !isOmittedExpression(e) && e.name !== undefined ? boundNames(e.name) : [],
+      );
+
 export function declaredNames(stmt: Statement): Identifier[] {
   if (
     (isFunctionDeclaration(stmt) ||
@@ -83,17 +90,7 @@ export function declaredNames(stmt: Statement): Identifier[] {
     return [stmt.name];
   }
   if (isVariableStatement(stmt)) {
-    const out: Identifier[] = [];
-    const visit = (name: BindingName): void => {
-      if (isIdentifier(name)) out.push(name);
-      else {
-        for (const e of name.elements) {
-          if (!isOmittedExpression(e) && e.name !== undefined) visit(e.name);
-        }
-      }
-    };
-    for (const d of stmt.declarationList.declarations) visit(d.name);
-    return out;
+    return stmt.declarationList.declarations.flatMap((d) => boundNames(d.name));
   }
   return [];
 }

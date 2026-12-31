@@ -9,7 +9,7 @@ import type { Discovery } from './link/discovery.js';
 import { plainBindingsOf } from './link/plain-imports.js';
 import { createPlainUses } from './link/plain-uses.js';
 import { deadAliasesOf } from './link/import-checks.js';
-import { refuseImportClashes } from './link/import-clash.js';
+import { clashesOfFiles } from './link/import-clash.js';
 import { refuseLinkedDeclarations } from './link/builtin-declarations.js';
 import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
@@ -75,6 +75,7 @@ function linkFiles(
       hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
       refusedNames: new Set<string>(),
+      clashes: [],
       byParts,
     };
     return { program, layouts: [] };
@@ -85,7 +86,6 @@ function linkFiles(
   const units = unitsOfFiles(files, symbols);
   const silenced: SilencedUse[] = [];
   const dead = deadAliasesOf(link, symbols, diagnostics);
-  refuseImportClashes(link, symbols, diagnostics);
   const bindings = plainBindingsOf(link, discovery.library, symbols, diagnostics);
   const plain = createPlainUses(
     bindings,
@@ -131,6 +131,7 @@ function linkFiles(
     silenced,
     hostNames: hostNamesOf(files),
     refusedNames,
+    clashes: clashesOfFiles(link, symbols),
     byParts: new Set([...byParts, ...plain.byParts, ...uses.byParts]),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
