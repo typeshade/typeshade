@@ -1,3 +1,4 @@
+import { compile } from './compile.js';
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { ScriptKind } from 'typescript/ast';
@@ -283,5 +284,37 @@ describe('the retired { access } option on a uniform', () => {
       'TS8099: The { access } option is gone: a storage binding\'s access mode is its second type argument. Write "const a = storage<array<f32>, "read">()".',
       'TS8099: The { access } option is gone: a storage binding\'s access mode is its second type argument. Write "const b = storage<array<f32>, "read_write">()".',
     );
+  });
+});
+
+describe('a list of lists in a uniform', () => {
+  const reading = (type: string, read: string, structs = ''): string =>
+    `"use typeshade"\n${structs}declare const u: uniform<${type}>;\n@compute([1]) export function cs() { const x = ${read}; }\n`;
+  const messages = (source: string): string[] => compile(source).diagnostics.map((d) => d.message);
+
+  for (const [type, shown, read, structs] of [
+    ['array<array<f32, 2>, 4>', 'array<array<f32,2>,4>', 'u[1][1]'],
+    ['array<array<vec2, 2>, 4>', 'array<array<vec2<f32>,2>,4>', 'u[1][1].x'],
+    ['array<array<array<f32, 2>, 2>, 2>', 'array<array<array<f32,2>,2>,2>', 'u[1][1][1]'],
+    [
+      'array<array<R, 2>, 4>',
+      'array<array<struct:R,2>,4>',
+      'u[1][1].x',
+      'interface R { x: f32; }\n',
+    ],
+  ] as const) {
+    it(`refuses ${type}, whose inner elements are closer than 16 bytes`, () => {
+      expect(messages(reading(type, read, structs))).toEqual([
+        `Backend emit failed: wgsl: uniform 'u' is a ${shown}. WGSL aligns every array element ` +
+          `in a uniform to 16 bytes, and a list of lists would need that at both levels. Use a ` +
+          `list of a struct, or of a vec4.`,
+      ]);
+    });
+  }
+
+  it('takes an inner element of 16 bytes, and the list of a struct that the sentence names', () => {
+    expect(messages(reading('array<array<vec4, 2>, 4>', 'u[1][1].x'))).toEqual([]);
+    const row = 'interface Row { xs: array<f32, 2>; }\n';
+    expect(messages(reading('array<Row, 4>', 'u[1].xs[1]', row))).toEqual([]);
   });
 });
