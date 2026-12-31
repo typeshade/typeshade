@@ -616,6 +616,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `typeshade check` and the editor take a uniform, or a read-only storage buffer, whose class has a `private`, a `protected` or a `#x` member, where a function takes that class. It was `TS2345` (#3564, §49).
 - A held function in a list of values that are not functions (`const xs: array<f32, 2> = [g, 2.]`) is `TS8003`. It stopped `compile()` and the editor with an exception.
 - The editor takes an array length that is computed from constants (#2617).
+- `uniform<T>({ … })` and `storage<T>({ … })` refuse an option other than `group` and `binding`, and one that is given twice. `{ bindng: 3 }` compiled, and the binding took another slot (`TS8028`, §1).
 - Rename of a destructured or a shorthand name keeps the program (change 0201).
 - The hover of a type alias is the written alias on one line.
 - The hover of a namespace's constant shows the name the author wrote (#1221).

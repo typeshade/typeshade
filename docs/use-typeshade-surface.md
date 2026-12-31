@@ -160,6 +160,10 @@ line this very refusal quotes included.
 Each number is a whole-number literal from 0 to 2147483647, the largest `i32`, as `G` is in
 `group<G, T>`. Any other is `TS8028`, which names the part and a line that compiles:
 `The group of "a" must be a whole-number literal from 0 to 2147483647, the largest i32. Write "const a = uniform<A>({ group: 1 })".`
+`group` and `binding` are the only options. Any other is `TS8028` in both halves, so a misspelled
+one does not move the binding to another slot with no word:
+`"bindng" is not an option of uniform<T>(). The options are group and binding. Did you mean "binding"? Write "const a = uniform<A>({ group: 0, binding: 3 })".`
+So is an option that is written twice.
 
 Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. An imported file keeps its own places: when the module holds a binding of a group from that file, the file's other bindings of the group take their places in the count too (change 0210, §68). `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 

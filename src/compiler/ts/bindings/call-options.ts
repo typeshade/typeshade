@@ -22,7 +22,7 @@ export function accessOption(obj: ObjectLiteralExpression): {
 } {
   const prop = obj.properties
     .filter(isPropertyAssignment)
-    .find((p) => isIdentifier(p.name) && p.name.text === 'access');
+    .find((p) => (isIdentifier(p.name) || isStringLiteral(p.name)) && p.name.text === 'access');
   if (prop === undefined) return {};
   return isStringLiteral(prop.initializer)
     ? { access: prop, accessWord: prop.initializer.text }

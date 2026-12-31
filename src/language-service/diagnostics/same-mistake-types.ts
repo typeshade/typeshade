@@ -15,13 +15,20 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2353,
-    typeshade: new Set(['TS8010']),
-    reason: 'An object literal that names a field its struct does not have.',
+    typeshade: new Set(['TS8010', 'TS8028']),
+    reason:
+      'An object literal that names a field its struct does not have, or an option that ' +
+      '"uniform" or "storage" does not take.',
   },
   {
     typescript: 2561,
-    typeshade: new Set(['TS8010']),
+    typeshade: new Set(['TS8010', 'TS8028']),
     reason: 'The same, with a suggestion.',
+  },
+  {
+    typescript: 1117,
+    typeshade: new Set(['TS8028']),
+    reason: 'An option that "uniform" or "storage" is given twice.',
   },
   {
     typescript: 2322,

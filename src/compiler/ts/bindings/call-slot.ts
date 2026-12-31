@@ -23,6 +23,12 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { bare } from '../object-reference/places.js';
 import { accessOption } from './call-options.js';
+import {
+  optionMistake,
+  SLOT_PARTS,
+  type OptionMistake,
+  type SlotPart,
+} from './call-option-names.js';
 import { GROUP_LARGEST } from './group-type.js';
 import { isStorageBufferAccess } from './storage-access-mode.js';
 
@@ -31,12 +37,12 @@ export interface CallSlot {
   readonly binding: number | undefined;
 }
 
-type SlotPart = keyof CallSlot;
 type NextBinding = (group: number) => number;
 
 interface Unreadable {
   readonly at: Node;
   readonly part: SlotPart | undefined;
+  readonly option?: OptionMistake;
 }
 
 interface SlotReading {
@@ -68,13 +74,25 @@ function writtenKey(name: PropertyName | undefined): string | undefined {
 }
 
 function readOptions(reading: SlotReading, options: ObjectLiteralExpression): void {
-  for (const prop of options.properties) {
-    const part = isSpreadAssignment(prop) ? undefined : writtenKey(prop.name);
-    if (part === undefined) {
+  const written = options.properties.map((prop) =>
+    isSpreadAssignment(prop) ? undefined : writtenKey(prop.name),
+  );
+  const { access } = accessOption(options);
+  for (const [i, prop] of options.properties.entries()) {
+    if (prop === access) continue;
+    const key = written[i];
+    if (key === undefined) {
       reading.unreadable.push({ at: prop, part: undefined });
       continue;
     }
-    if (part !== 'group' && part !== 'binding') continue;
+    const option = optionMistake(key, written.slice(0, i), written);
+    if (option !== undefined) {
+      reading.unreadable.push({ at: prop, part: undefined, option });
+      if (option.meant !== undefined && isPropertyAssignment(prop))
+        reading.slot[option.meant] = slotNumber(prop.initializer);
+      continue;
+    }
+    const part = SLOT_PARTS.find((p) => p === key)!;
     if (isPropertyAssignment(prop)) readPart(reading, part, prop.initializer);
     else reading.unreadable.push({ at: prop, part });
   }
@@ -138,10 +156,14 @@ function slotRefusal(
   { slot, unreadable }: SlotReading,
   nextBindingIn: NextBinding,
 ): string {
-  const { part } = unreadable[0]!;
+  const { part, option } = unreadable[0]!;
+  const kind = call.expression.getText(sourceFile);
   const { binding } = slot;
   const needsGroup =
-    slot.group === undefined && unreadable.some((u) => u.part === 'group' || u.part === undefined);
+    slot.group === undefined &&
+    unreadable.some(({ part: at, option: mistake }) =>
+      mistake === undefined ? at !== 'binding' : mistake.meant === 'group',
+    );
   const group = needsGroup ? freeGroup(binding, nextBindingIn) : slot.group;
   const options = [
     ...(group === undefined ? [] : [`group: ${group}`]),
@@ -150,13 +172,13 @@ function slotRefusal(
   const args = options === '' ? '' : `{ ${options} }`;
   const range = `from 0 to ${GROUP_LARGEST}, the largest i32`;
   const mistake =
-    part === undefined
-      ? `The group and the binding of "${name}" must be whole-number literals ${range}.`
-      : `The ${part} of "${name}" must be a whole-number literal ${range}.`;
-  return (
-    `${mistake} Write "const ${name} = ` +
-    `${call.expression.getText(sourceFile)}<${typesText(call, sourceFile)}>(${args})".`
-  );
+    option !== undefined
+      ? option.sentence(kind, name)
+      : part === undefined
+        ? `The group and the binding of "${name}" must be whole-number literals ${range}.`
+        : `The ${part} of "${name}" must be a whole-number literal ${range}.`;
+  const types = typesText(call, sourceFile);
+  return `${mistake} Write "const ${name} = ${kind}<${types}>(${args})".`;
 }
 
 export function readCallSlot(
