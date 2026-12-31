@@ -16,6 +16,8 @@ import { recordingModule } from './recording-module.js';
 
 const dir = process.env[RECORD_DIR];
 if (dir === undefined || dir === '') throw new Error(`test shaders: ${RECORD_DIR} names no folder`);
+// A test of the test runner starts runs of its own. Their programs are not of this suite.
+delete process.env[RECORD_DIR];
 mkdirSync(dir, { recursive: true });
 const file = join(dir, `${process.pid}-${Date.now().toString(36)}.jsonl`);
 const write = (line: RecordLine): void => appendFileSync(file, `${JSON.stringify(line)}\n`);
