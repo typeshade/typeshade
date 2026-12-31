@@ -73,6 +73,7 @@
     "!**/spec-conformance/fixtures",
     "!**/core/coverage",
     "!**/parity-corpus",
+    "!src/testing/binding-matrix",
     "!src/testing/issue-cases",
     "!src/testing/issue-cases.ts",
     "!src/testing/issue-observation.ts",
