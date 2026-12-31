@@ -131,7 +131,7 @@ function linkFiles(
     silenced,
     hostNames: hostNamesOf(files),
     refusedNames,
-    clashes: clashesOfFiles(link, symbols),
+    clashes: clashesOfFiles(link, symbols, built.holds),
     byParts: new Set([...byParts, ...plain.byParts, ...uses.byParts]),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };

@@ -120,15 +120,15 @@ const names = (message: string, name: string): boolean =>
 const says = (said: TsCompilerDiagnostic, clash: Clash): boolean =>
   said.fileName === clash.diagnostic.fileName &&
   ((said.code === TS_CODES.DUPLICATE_SYMBOL &&
-    (names(said.message, clash.name) || covers(said, clash.diagnostic))) ||
-    (said.code === TS_CODES.IMPORT && said.message.includes(`"${clash.name}"`)) ||
-    said.message.includes(`verride "${clash.name}"`));
+    (names(said.message, clash.at.text) || covers(said, clash.diagnostic))) ||
+    (said.code === TS_CODES.IMPORT && said.message.includes(`"${clash.at.text}"`)) ||
+    said.message.includes(`verride "${clash.at.text}"`));
 
 const covers = (outer: TsCompilerDiagnostic, inner: TsCompilerDiagnostic): boolean =>
   outer.start <= inner.start && inner.start + inner.length <= outer.start + outer.length;
 
 export interface Clash {
-  readonly name: string;
+  readonly at: Identifier;
   readonly diagnostic: TsCompilerDiagnostic;
 }
 
@@ -138,7 +138,7 @@ export const clashesOfFile = (
   more: readonly NameMistake[] = [],
 ): readonly Clash[] =>
   [...more, ...clashesIn(sourceFile)].map(({ at, sentence }) => ({
-    name: at.text,
+    at,
     diagnostic: {
       ...makeDiagnostic(sourceFile, at, sentence, TS_CODES.DUPLICATE_SYMBOL),
       fileName,

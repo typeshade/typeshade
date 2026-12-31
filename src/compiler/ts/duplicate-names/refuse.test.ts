@@ -272,6 +272,14 @@ describe('the files of a program', () => {
     ]);
   });
 
+  it('are read for the declarations that the module holds, as other mistakes are', () => {
+    const { source, ...read } = filesOf(
+      'export function f(): f32 { return g(); }',
+      'const K: f32 = 1.;\nfunction K(): f32 { return 2.; }\nexport function g(): f32 { return 1.; }',
+    );
+    expect(bothHalves(source, read)).toMatchObject({ compiler: [], editor: [] });
+  });
+
   it('say once that a plain file exports a type', () => {
     const { source, ...read } = filesOf(
       "import type { T } from './c.ts';\nconst T: f32 = 1.;\nexport function f(): f32 { return 1.; }",

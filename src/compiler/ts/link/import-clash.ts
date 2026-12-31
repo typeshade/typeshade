@@ -1,12 +1,12 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import type { Identifier } from 'typescript/ast';
+import type { Identifier, Statement } from 'typescript/ast';
 import { isImportDeclaration } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import { declaredBy, meet, type Meaning } from '../duplicate-names/declared.js';
 import { clashesOfFile, type Clash, type NameMistake } from '../duplicate-names/refuse.js';
 import type { LinkProject } from './link-project.js';
 import type { LinkSymbols } from './link-symbols.js';
-import { importBindings, isHostName } from './statements.js';
+import { importBindings, isHostName, topStatementOf } from './statements.js';
 import type { ProgramFile } from './types.js';
 
 type MeaningOfImport = (id: Identifier) => Meaning | undefined;
@@ -68,7 +68,13 @@ function importClashes(
   return found;
 }
 
-export const clashesOfFiles = (link: LinkProject, symbols: LinkSymbols): readonly Clash[] =>
+export const clashesOfFiles = (
+  link: LinkProject,
+  symbols: LinkSymbols,
+  holds: (file: ProgramFile, statement: Statement) => boolean,
+): readonly Clash[] =>
   link.files.flatMap((file) =>
-    clashesOfFile(file.sf, file.name, importClashes(link, symbols, file)),
+    clashesOfFile(file.sf, file.name, importClashes(link, symbols, file)).filter(({ at }) =>
+      holds(file, topStatementOf(at)!),
+    ),
   );
