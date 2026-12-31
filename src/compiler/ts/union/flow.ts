@@ -34,7 +34,7 @@ import {
 } from 'typescript/ast/is';
 import { conditionFacts, labelsHeld, pathKey, skip, switchScrutinee } from './condition.js';
 import { boundNames } from '../patterns/bound-names.js';
-import { fullMask } from './classes.js';
+import { fullMask, NO_TAG, type TagSet } from './classes.js';
 import { readAt } from './read-order.js';
 import { assignedMaskAt, maskAfter } from './assigned.js';
 import type { Changes } from './changes.js';
@@ -57,7 +57,7 @@ function clauseMask(
   clause: CaseClause | DefaultClause,
   key: string,
   reading: Reading,
-): { readonly mask: number; readonly regions: readonly Node[] } | undefined {
+): { readonly mask: TagSet; readonly regions: readonly Node[] } | undefined {
   const switched = clause.parent.parent;
   if (!isSwitchStatement(switched)) return undefined;
   const scrutinee = switchScrutinee(switched.expression);
@@ -68,7 +68,7 @@ function clauseMask(
     const label = isCaseClause(c) ? skip(c.expression) : undefined;
     return label !== undefined && isStringLiteralLikeNode(label) ? [label.text] : [];
   };
-  const own = (c: CaseOrDefaultClause): number => {
+  const own = (c: CaseOrDefaultClause): TagSet => {
     if (isDefaultClause(c))
       return all & ~labelsHeld(scrutinee, clauses.flatMap(textOf), reading).sure;
     const label = textOf(c);
@@ -109,11 +109,11 @@ export function tagMaskAt(
   key: string,
   reading: Reading,
   changes: Changes,
-): number {
+): TagSet {
   const root = key.split('.')[0]!;
   let mask = fullMask(reading.count);
-  const narrow = (to: number | undefined): void => {
-    if (to !== undefined && (mask & to) !== 0) mask &= to;
+  const narrow = (to: TagSet | undefined): void => {
+    if (to !== undefined && (mask & to) !== NO_TAG) mask &= to;
   };
   const read = readAt(node, reading.members);
   const changed: Changes = (regions) => changes(regions, read);
@@ -164,7 +164,7 @@ export function tagMaskAt(
   return mask;
 }
 
-export const singleTag = (mask: number): number | undefined =>
-  mask !== 0 && (mask & (mask - 1)) === 0 ? Math.log2(mask) : undefined;
+export const singleTag = (mask: TagSet): number | undefined =>
+  mask !== NO_TAG && (mask & (mask - 1n)) === NO_TAG ? mask.toString(2).length - 1 : undefined;
 
 export { pathKey };

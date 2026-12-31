@@ -8,13 +8,14 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { externsOf } from '../host-functions/registry.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { deferRefusal } from '../lower/deferred-refusals.js';
+import { EVERY_TAG, holdsTag } from './classes.js';
 import { refuseUnionUse, tagsLeft } from './read.js';
 import { unionMembers } from './registry.js';
 
 function gettersOf(value: Expr, name: string, operand: Expression, scope: LoweringScope): string[] {
-  const left = tagsLeft(value.type, operand, scope) ?? ~0;
+  const left = tagsLeft(value.type, operand, scope) ?? EVERY_TAG;
   return unionMembers(value.type)!.flatMap((m, tag) => {
-    if (m.kind !== 'struct' || (left & (1 << tag)) === 0) return [];
+    if (m.kind !== 'struct' || !holdsTag(left, tag)) return [];
     if (scope.structByName(m.name)?.fields.some((f) => f.name === name)) return [];
     const getter = memberFunctionOf(m.name, name, 'get', scope);
     return getter === undefined ? [] : [getter.decl.name];
