@@ -62,6 +62,58 @@ describe('the group and the binding of a call-form resource (issue #2383, Rule 6
     bothTake(program(remedy));
   });
 
+  const options = (kind: string, key: string): string =>
+    `"${key}" is not an option of ${kind}<T>(). The options are group and binding. `;
+
+  it.each([
+    ['{ group: 0, bindng: 3 }', 'bindng', 'Did you mean "binding"?', '{ group: 0, binding: 3 }'],
+    ['{ gruop: 1, binding: 3 }', 'gruop', 'Did you mean "group"?', '{ group: 1, binding: 3 }'],
+    ['{ "bindng": 3 }', 'bindng', 'Did you mean "binding"?', '{ binding: 3 }'],
+    ['{ ["bindng"]: 3 }', 'bindng', 'Did you mean "binding"?', '{ binding: 3 }'],
+    ['{ Binding: 3 }', 'Binding', 'Did you mean "binding"?', '{ binding: 3 }'],
+    ['{ bindng: -3 }', 'bindng', 'Did you mean "binding"?', ''],
+    ['{ binding: 2, bindng: 3 }', 'bindng', 'Remove "bindng".', '{ binding: 2 }'],
+    ['{ bindng: 3, binding: 2 }', 'bindng', 'Remove "bindng".', '{ binding: 2 }'],
+    ['{ group: 1, name: 3 }', 'name', 'Remove "name".', '{ group: 1 }'],
+    ['{ 3: 3 }', '3', 'Remove "3".', ''],
+    ['{ slot: 3, group: 1 }', 'slot', 'Remove "slot".', '{ group: 1 }'],
+  ])('refuses an option that it does not take: %s', (written, key, hint, remedy) => {
+    for (const types of ['A', 'A, "read"'])
+      for (const kind of types === 'A' ? ['uniform', 'storage'] : ['storage']) {
+        const line = `const a = ${kind}<${types}>(${remedy})`;
+        const { compiler, editor } = bothRefuse(
+          program(`${kind}<${types}>(${written})`),
+          'TS8028',
+          `${options(kind, key)}${hint} Write "${line}".`,
+        );
+        expect(compiler).toHaveLength(1);
+        expect(editor).toEqual(compiler);
+        bothTake(program(`${kind}<${types}>(${remedy})`));
+      }
+  });
+
+  it.each([
+    ['{ binding: 2, binding: 3 }', 'binding', '{ binding: 2 }'],
+    ['{ group: 1, "group": 1 }', 'group', '{ group: 1 }'],
+  ])('refuses an option that is given twice: %s', (written, key, remedy) => {
+    const { compiler, editor } = bothRefuse(
+      program(`uniform<A>(${written})`),
+      'TS8028',
+      `"a" gives ${key} twice, and one option has one value. ` +
+        `Write "const a = uniform<A>(${remedy})".`,
+    );
+    expect(compiler).toHaveLength(1);
+    expect(editor).toEqual(compiler);
+  });
+
+  it('keeps the sentence of the access option, also when its name is quoted', () => {
+    for (const key of ['access', '"access"']) {
+      const { compiler } = bothHalves(program(`uniform<A>({ binding: 3, ${key}: "read" })`));
+      expect(compiler).toHaveLength(1);
+      expect(compiler[0]).toStartWith('typeshade TS8099: The { access } option is gone');
+    }
+  });
+
   it('refuses a group that a constant names', () => {
     bothRefuse(program('uniform<A>({ group: N })', 'const N = 1;\n'), 'TS8028', one('group', G1));
     bothRefuse(program('uniform<A>(N)', 'const N = 1;\n'), 'TS8028', both(G1));
