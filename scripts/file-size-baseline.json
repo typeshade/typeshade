@@ -12,7 +12,7 @@
   "src/compiler/ts/use-inference.ts": 411,
   "src/core/backend.ts": 444,
   "src/core/builtins/coredef.ts": 721,
-  "src/core/cpu-codegen.ts": 1902,
+  "src/core/cpu-codegen.ts": 1872,
   "src/core/debug/interp.ts": 598,
   "src/core/emit.ts": 745,
   "src/core/fuse-entry.ts": 874,
