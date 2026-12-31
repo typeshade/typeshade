@@ -50,6 +50,8 @@ import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
 import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
 import { canRunAhead } from './hoist-order.js';
+import type { Filling } from './optional-arguments.js';
+import { defaultNodeOf } from './param-defaults.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 import { checkModuleCopies } from './module-copies/report.js';
 import { placedReadOf } from '../written-context.js';
@@ -201,6 +203,31 @@ export function lowerReferenceArgument(
     );
   }
   return lowered;
+}
+
+export function heldDefault(value: Expr, at: Filling): Expr | null {
+  const param = at.decl.params[at.index]!;
+  if (param.mode !== 'inout' || rootOf(value) !== undefined) return value;
+  const refuse = (message: string): null => {
+    at.diagnostics.push(makeDiagnostic(at.sourceFile, at.arg, message, TS_CODES.REFERENCE));
+    return null;
+  };
+  const takes = writesItsParameter(param, at.shown);
+  const written = defaultNodeOf(at.decl, at.index);
+  if (
+    written !== undefined &&
+    written !== 'absent' &&
+    !isNewObject(written, written.getSourceFile())
+  )
+    return refuse(
+      `${takes}, and its default "${written.getText()}" may be an object that already has a ` +
+        `name, which is not supported yet (change 0142, stage 2). Pass the object by its name.`,
+    );
+  if (canRunAhead(at.scope)) return at.scope.hoistVar('_arg', value, at.arg);
+  return refuse(
+    `${takes}, and this call leaves it to its default where no statement can run before the ` +
+      `call, so there is no place to write. Keep the object in a let and pass the let.`,
+  );
 }
 
 function rootIdentifier(place: Expression): Identifier | undefined {
