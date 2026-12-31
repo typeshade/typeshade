@@ -27,7 +27,7 @@ import {
 } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
+import { checkReturnLocation, returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
 import { refuseKernelTextures } from './kernel-texture-params.js';
@@ -287,7 +287,14 @@ export function parseSignature(
   ) {
     (decl as { retAttr?: string }).retAttr = `@builtin(${written.name})`;
     (decl as { retBuiltin?: string }).retBuiltin = written.name;
-  } else if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
+  } else if (stageInfo.stage === 'fragment' && !hasNoWrittenResult(node, sourceFile)) {
+    checkReturnLocation(node.type ?? declared, name, ret, sourceFile, diagnostics);
+  }
+  if (
+    stageInfo.stage === 'fragment' &&
+    decl.retBuiltin === undefined &&
+    (ret.kind === 'scalar' || ret.kind === 'vec')
+  ) {
     (decl as { retAttr?: string }).retAttr = returnLocationAttr(
       node.type,
       name,

@@ -2225,6 +2225,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   array that WebGPU and the CPU RHI read as `size / 4` words read as the length of the buffer. Now the
   data texture holds the first `size` bytes and is made again when the bound size changes.
 
+- **A fragment entry that returns a bool, a vector of bools, a matrix or a list is refused** (`Change: none, Rule 12.7`). `@fragment export function fs(g: builtin<"position">): bool { return g.x > 1.; }` compiled with no diagnostic and gave a shader that neither target takes. It is `TS8003` in both halves now, with the sentence that a parameter and a struct field already had: `"fs" is at a location and is "bool"; a value passed between stages is a numeric scalar or a numeric vector. Send a u32 and compare it.` The same holds with a written `location<…>` and with no result type written.
 - **The WebGL2 RHI refuses a depth bias clamp on a context without `EXT_polygon_offset_clamp`** (bug
   fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
   first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects

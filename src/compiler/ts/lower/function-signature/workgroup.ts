@@ -1,3 +1,4 @@
+import { checkReturnLocation } from '../return-location.js';
 import type {
   AccessorDeclaration,
   ArrowFunction,
@@ -239,6 +240,9 @@ export function settleInferredEntryResult(
   if (stub.stage === 'vertex' && isVertexPosition(ret)) {
     decl.retAttr = '@builtin(position)';
     decl.retBuiltin = 'position';
+  }
+  if (stub.stage === 'fragment') {
+    checkReturnLocation(anchor, stub.name, ret, sourceFile, diagnostics);
   }
   if (stub.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
     decl.retAttr = '@location(0)';

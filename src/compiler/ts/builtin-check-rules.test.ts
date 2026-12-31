@@ -241,3 +241,41 @@ describe('a builtin is valid in the stages and directions WGSL gives it', () => 
 @fragment export function fs(m: builtin<"sample_mask">): Out { return { m } }`);
   });
 });
+
+describe('what a fragment entry returns is a numeric scalar or vector', () => {
+  const tail = 'a value passed between stages is a numeric scalar or a numeric vector.';
+  const compare = 'Send a u32 and compare it.';
+  const split = 'Send its components as separate locations.';
+  const returning = (written: string, value: string): string =>
+    `${USE}@fragment export function fs(g: builtin<"position">)${written} { return ${value}; }`;
+  const refused = [
+    ['a bool', ': bool', 'g.x > 1.', 'bool', compare],
+    ['a bool with a location', ': location<1, bool>', 'g.x > 1.', 'bool', compare],
+    ['a flat bool', ': location<0, bool, { interpolate: "flat" }>', 'true', 'bool', compare],
+    ['a bool with no type written', '', 'g.x > 1.', 'bool', compare],
+    ['a vector of bools', ': vec2b', 'g.xy > vec2(1.)', 'vec2b', compare],
+    ['a vector of bools with no type written', '', 'g.xy > vec2(1.)', 'vec2b', compare],
+    ['a matrix', ': mat2', 'mat2(g.xy, g.zw)', 'mat2x2', split],
+    ['a matrix with no type written', '', 'mat2(g.xy, g.zw)', 'mat2x2', split],
+    ['an array', ': array<f32, 2>', '[1., 2.]', 'array<f32, 2>', split],
+    ['a tuple', ': [vec4, vec4]', '[g, g]', 'array<vec4, 2>', split],
+  ] as const;
+  for (const [title, written, value, type, remedy] of refused) {
+    it(`refuses ${title}, once in each half`, () => {
+      onlySentence(
+        returning(written, value),
+        'TS8003',
+        `"fs" is at a location and is "${type}"; ${tail} ${remedy}`,
+      );
+    });
+  }
+
+  it('takes a number, a vector, a depth and nothing', () => {
+    bothTake(returning(': u32', '1'));
+    bothTake(returning(': vec2i', 'vec2i(1, 2)'));
+    bothTake(returning(': location<1, vec4>', 'g'));
+    bothTake(returning('', 'g'));
+    bothTake(returning(': builtin<"frag_depth">', 'g.z'));
+    bothTake(`${USE}@fragment export function fs(): void {}`);
+  });
+});
