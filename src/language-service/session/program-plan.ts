@@ -57,7 +57,10 @@ export function planProgram(inputs: PlanInputs): ProgramPlan {
   const { workspace, specifiers, plain, projections, paths } = inputs;
   const closure = closureOf(workspace, specifiers, plain);
   const lookups = new Map<string, Projection | undefined>(
-    workspace.store.uris().map((uri) => [uri, projections.projectionOf(uri, closure)]),
+    [...new Set([...workspace.store.uris(), ...closure.uris])].map((uri) => [
+      uri,
+      projections.projectionOf(uri, closure),
+    ]),
   );
   const texts = new Map<string, string>();
   for (const uri of closure.uris) {

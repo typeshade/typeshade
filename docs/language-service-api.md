@@ -1235,8 +1235,12 @@ constructor that is no number literal is read as the size the front end computed
 refuses such a constructor, the diagnostic keeps the sentence of the written text. A constant or an
 override that names the length of a written `array<T, N>` is served as
 `array<T, typeof N extends never ? 0 : 12>` (change 0215): TypeScript reads the length 12, and hover,
-go-to-definition, find references and rename resolve `N` to its declaration. An imported file
-that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
+go-to-definition, find references and rename resolve `N` to its declaration. A class with a
+`private`, a `protected` or a `#x` member on its instances gets a last member,
+`; readonly [key: symbol]: never;` (#3564): `ReadView<T>` finds it with `keyof` and keeps the class as
+itself, since a mapped type loses such a member. The front end passes over it, and no answer of the
+service holds it. An imported file that is not open gets that one insertion and no other, so its
+exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
 types, as a generic function's instances or the copies of a function that takes a function are),
@@ -1244,8 +1248,8 @@ so `CompileTsSourceResult` keeps its shape. With the return type written in, Typ
 body against it, and the table's TS2322 rule above takes an arrow function's expression body
 as the value it returns.
 
-An insertion never spans a line break, so the two texts have the same lines. Only an open
-document is projected; a file pulled in through `readDocument` is read as written. An open
+An insertion never spans a line break, so the two texts have the same lines. An open document is
+projected; a file pulled in through `readDocument` gets only the member of a class above. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
 (`markProjectedReader` in `src/compiler/ts/abstract-const/projected-readers.ts`), and the linked program reads none of the inserted

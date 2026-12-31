@@ -34,6 +34,7 @@ import { clampPosition } from './positions.js';
 import type { TypeshadePosition } from './types.js';
 import { hiddenLibraryTypes } from '../compiler/ts/type-map/hiding-declarations.js';
 import { typeSpelling } from './projection/spelling.js';
+import { hiddenMemberInsertions } from './projection/hidden-members.js';
 import { hiddenShortNameInsertions } from './projection/vector-type-arguments.js';
 import {
   fieldCandidates,
@@ -64,7 +65,9 @@ export function planInsertions(
   analyse = () => analyseWritten(text, fileName, imports),
 ): Insertion[] {
   const syntax = parseSourceFile(fileName, text);
-  const shortNames = hiddenShortNameInsertions(syntax);
+  const fromSyntax = [...hiddenShortNameInsertions(syntax), ...hiddenMemberInsertions(syntax)].sort(
+    (a, b) => a.at - b.at,
+  );
   if (
     operatorCandidates(syntax).length === 0 &&
     functionCandidates(syntax).length === 0 &&
@@ -76,10 +79,10 @@ export function planInsertions(
     computedLengthForms(syntax).length === 0 &&
     lengthNames(syntax).length === 0
   ) {
-    return shortNames;
+    return fromSyntax;
   }
   const compiled = analyse();
-  if (!compiled?.result.hasDirective) return shortNames;
+  if (!compiled?.result.hasDirective) return fromSyntax;
   const { result: analysis, sourceFile: tree } = compiled;
   const spelling = typeSpelling(compiled, hiddenLibraryTypes(tree));
   const byNameStart = new Map<number, ShaderType>();
@@ -92,7 +95,7 @@ export function planInsertions(
     if (symbol.kind === 'field' || symbol.kind === 'const' || symbol.kind === 'binding')
       fieldTypes.set(symbol.start, symbol.type);
   }
-  const out: Insertion[] = [...shortNames];
+  const out: Insertion[] = [...fromSyntax];
   for (const name of fieldCandidates(tree)) {
     const type = fieldTypes.get(name.getStart(tree));
     const spelled =

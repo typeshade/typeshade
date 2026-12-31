@@ -39,7 +39,7 @@ type StorageBufferAccess = ${storageBufferAccessUnion}
  * refuses: \`b.w[0] = 1.\`, \`xs[0].q = 1.\`, \`p.offset.x = 1.\`, \`src[0].x = 1.\`,
  * \`bs[0].w[1] = 1.\` and \`ms[0][1].y = 1.\`.
  *
- * TWO ARMS STOP THE RECURSION, and each was measured rather than assumed.
+ * THREE ARMS STOP THE RECURSION, and each was measured rather than assumed.
  * A scalar is a value, not a container: \`f32\` is \`number & { [f32Tag]?: true }\` and \`bool\` is
  * \`boolean\`, and a mapped type over either drops the \`number\` and takes every arithmetic
  * operator with it.
@@ -48,12 +48,21 @@ type StorageBufferAccess = ${storageBufferAccessUnion}
  * "not callable" error to report, \`cam.scaled(2.)\` typed silently as \`any\`: the "no false
  * positives, but no real checking either" failure the \`Pick\` note above records. The view
  * therefore stops at the method boundary; a method body that writes \`this\` is the compiler's
- * to refuse, since the access mode belongs to the binding and not to the method. */
+ * to refuse, since the access mode belongs to the binding and not to the method.
+ * A class with a \`private\`, \`protected\` or \`#x\` member is itself (#3564). \`keyof\` leaves such
+ * a member out, so every mapped type of the class loses it, and TypeScript then refuses the view
+ * where the class is expected (TS2345). The projection of a file gives such a class a \`symbol\`
+ * index signature (\`projection/hidden-members.ts\`), and \`symbol extends keyof T\` reads it. A
+ * condition that compares the types of the members would read the type of each getter, and a
+ * getter that reads the binding of its own class would be a circle (TS2502). A write to a public
+ * field of such a class is the compiler's to refuse (TS8005). */
 type ReadView<T> = T extends number | boolean
   ? T
   : T extends (...args: never[]) => unknown
     ? T
-    : { readonly [K in keyof T]: K extends string | number ? ReadView<T[K]> : T[K] }
+    : symbol extends keyof T
+      ? T
+      : { readonly [K in keyof T]: K extends string | number ? ReadView<T[K]> : T[K] }
 
 /** A uniform binding is read-only in WGSL and in the surface (\`"use typeshade"\` surface section
  * 7), so its value type is always the read view: \`u.scale = 1.\` draws TS2540 in the editor and

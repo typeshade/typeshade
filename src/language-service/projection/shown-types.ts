@@ -1,5 +1,6 @@
 import { isReadBySpelling } from '../../compiler/ts/type-map/hiding-declarations.js';
 import { LIBRARY_SCOPE } from '../../compiler/ts/type-map/library-scope.js';
+import { withoutMarks } from './hidden-members.js';
 import { withWrittenLengths } from './length-names.js';
 
 const SCOPED = new RegExp(`\\b${LIBRARY_SCOPE}\\.(\\w+)`, 'g');
@@ -24,6 +25,8 @@ function withFileTypes(text: string): string {
 const withLibraryTypes = (text: string): string =>
   text.replace(SCOPED, (whole, name: string) => (isReadBySpelling(name) ? marked(name) : whole));
 
-export const withShownTypes = (text: string): string => withLibraryTypes(withFileTypes(text));
+export const withShownTypes = (text: string): string =>
+  withLibraryTypes(withFileTypes(withoutMarks(text)));
 
-export const asShown = (text: string): string => withLibraryTypes(withWrittenLengths(text));
+export const asShown = (text: string): string =>
+  withLibraryTypes(withWrittenLengths(withoutMarks(text)));

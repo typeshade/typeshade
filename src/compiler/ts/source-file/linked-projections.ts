@@ -1,7 +1,7 @@
 import { projectedAnnotationStarts } from '../abstract-const.js';
 import type { ProjectedInsertions } from '../abstract-const/projected-readers.js';
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
-import { isTypeNode } from 'typescript/ast/is';
+import { isIndexSignatureDeclaration, isTypeNode } from 'typescript/ast/is';
 import type { LinkedProgram } from '../link/types.js';
 import { normalizeSourcePath } from '../specifier.js';
 import type { ProjectedAnnotations } from './program-types.js';
@@ -31,6 +31,7 @@ export function linkedProjectionOf(
     if (m !== undefined && starts(m.file.name)?.has(m.start) === true) marks.set(at, end - at);
   };
   const visit = (n: Node): void => {
+    if (isIndexSignatureDeclaration(n)) consider(n.pos - 1, n.getEnd());
     const typed = n as { readonly type?: TypeNode; readonly name?: Node };
     if (typed.type !== undefined && isTypeNode(typed.type)) {
       const end = typed.type.getEnd();

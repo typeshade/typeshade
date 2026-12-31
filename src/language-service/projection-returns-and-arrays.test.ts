@@ -147,7 +147,7 @@ class Ring {
 }
 `;
 
-  it('writes f32 after each unannotated scalar field and scalar return, and nothing else', () => {
+  it('writes f32 after each unannotated scalar field and scalar return, and marks the private name', () => {
     const written = planInsertions(src, 'ring.shade.ts').map(
       (i) => `${src.slice(Math.max(0, i.at - 12), i.at)}|${i.text}`,
     );
@@ -156,6 +156,7 @@ class Ring {
       'static drawn|: f32',
       '0.;\n  #width|: f32',
       'get period()|: f32',
+      'WIDTH);\n  }\n|; readonly [key: symbol]: never;',
       'f = (d: f32)|: f32',
     ]);
   });
