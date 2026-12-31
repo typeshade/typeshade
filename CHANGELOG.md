@@ -613,6 +613,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - A watch of the debugger reads a matrix of doubles, and calls a helper that returns a vector of doubles.
 - The editor's hover of an `f64` parameter that its function writes no longer throws.
 - The editor's semantic tokens give each called name one type.
+- `typeshade check` and the editor take a uniform, or a read-only storage buffer, whose class has a `private`, a `protected` or a `#x` member, where a function takes that class. It was `TS2345` (#3564, §49).
 - The editor takes an array length that is computed from constants (#2617).
 - Rename of a destructured or a shorthand name keeps the program (change 0201).
 - The hover of a type alias is the written alias on one line.

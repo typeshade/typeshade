@@ -8,6 +8,7 @@ import {
   isPropertyDeclaration,
   isSetAccessorDeclaration,
 } from 'typescript/ast/is';
+import { projectedAnnotationStarts } from '../abstract-const/projected.js';
 import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { writtenMemberName } from '../class-names/member-names.js';
@@ -40,6 +41,7 @@ export function collectMember(build: ClassBuild, member: ClassElement): void {
     return;
   }
   if (isIndexSignatureDeclaration(member)) {
+    if (projectedAnnotationStarts(sourceFile)?.has(member.pos - 1) === true) return;
     diagnostics.push(
       classDiag(
         sourceFile,

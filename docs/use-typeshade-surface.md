@@ -121,9 +121,11 @@ to `ReadView<T>`, one mapped type that makes every field, lane and index signatu
 all the way down, and resolves `storage<T>` and `storage<T, "read_write">` to `T` itself; a
 `readonly` value type is refused by its own type. So `src[0] = 1.` is
 TS2542 and `camera.fov = 1.` is TS2540 as they are typed, before `compile()` is called, while
-`dst[0] = 1.` stays clean. A bad access word is TS2344 and a second type argument on a
-`uniform` is TS2314, from the declaration's own constraint. Reading is untouched: a struct
-copied out of a read array, `length(p.offset)`, `.length` on a read array and a method on a
+`dst[0] = 1.` stays clean. A class with a `private`, a `protected` or a `#x` member keeps its own
+type there, so it goes where the class is expected, and TypeScript is silent about a write to a
+public field of it, which `compile()` refuses (§49). A bad access word is TS2344 and a second type
+argument on a `uniform` is TS2314, from the declaration's own constraint. Reading is untouched: a
+struct copied out of a read array, `length(p.offset)`, `.length` on a read array and a method on a
 class-typed read binding all behave exactly as before. §49 has the row for row.
 
 A decorator on a declaration is refused, `TS8028`, because nothing reads one there:
@@ -8068,10 +8070,10 @@ A read is untouched, which is what the view must not cost: a struct copied out o
 TS2314 as it always was, because `uniform<T>` still takes one type argument; what changed there
 is the compiler's own sentence beside it (§1).
 
-### Two writes only the compiler refuses
+### Three writes only the compiler refuses
 
-The read view is a TYPE, so it sees writes that are typed as writes. Two are not, and the
-editor is silent about both while `compile()` refuses them:
+The read view is a TYPE, so it sees a write that its type marks `readonly`. Three writes are
+outside it, and TypeScript is silent about them while `compile()` refuses them:
 
 ```ts
 declare const bins: storage<array<atomic<u32>>>;
@@ -8080,16 +8082,24 @@ atomicAdd(bins[0], 1); // TS8005 from the compiler, nothing from TypeScript
 class Acc { total: f32 = 0. as f32; add(x: f32): void { this.total = this.total + x; } }
 declare const acc: storage<Acc>;
 acc.add(1.); // TS8035 from the compiler, nothing from TypeScript
+
+class Point { private k: f32 = 0.; n: f32 = 0.; }
+declare const at: uniform<{ origin: Point }>;
+at.origin.n = 1.; // TS8005 from the compiler, nothing from TypeScript
 ```
 
 An `atomic<T>` is one symbol-keyed brand, and `ReadView` passes a symbol key through as it
 stands: there is no property to mark `readonly`, because an atomic is written through a CALL
 and not through an assignment. A method is a call signature, which no mapped type preserves,
 so the view stops at the method boundary — and it has to, since `Acc.add` is declared once and
-shared by a read binding and a read_write one alike. Both sentences name the declaration to
-write (`Write "declare const bins: storage<array<atomic<u32>>, "read_write">" to write to
+shared by a read binding and a read_write one alike. The first two sentences name the declaration
+to write (`Write "declare const bins: storage<array<atomic<u32>>, "read_write">" to write to
 it.`), so the remedy is the same one the indexed write gets; only the layer that says it
-differs. Recorded as the Appendix B row for design rule 6.2 in `docs/language-design.md`.
+differs. The read view of a class with a `private`, a `protected` or a `#x` member is the class
+itself, because a mapped type loses such a member, and TypeScript would then refuse
+`at.origin` where a function takes a `Point` (TS2345, #3564). The field that holds the class stays
+`readonly`: `at.origin = p` is TS2540. `tsc` alone has no projection, so it still reports TS2345.
+Recorded as the Appendix B row for design rule 6.2 in `docs/language-design.md`.
 
 ### An index only the compiler refuses
 

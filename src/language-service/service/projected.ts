@@ -1,5 +1,6 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
 import { isInsertedLiteral, withWrittenSentences } from '../projection/inserted-text.js';
+import { withoutMarks } from '../projection/hidden-members.js';
 import { asShown, withShownTypes } from '../projection/shown-types.js';
 import type { TypeshadeDiagnostic, TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
@@ -34,7 +35,10 @@ export function projected(
     );
     return found
       .map((d) => lists.get(d.uri)?.next().value ?? d)
-      .map((d) => (d.source === 'typescript' ? { ...d, message: withShownTypes(d.message) } : d));
+      .map((d) => ({
+        ...d,
+        message: d.source === 'typescript' ? withShownTypes(d.message) : withoutMarks(d.message),
+      }));
   };
   return {
     openDocument: (uri, text, version) => inner.openDocument(uri, text, version),

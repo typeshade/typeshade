@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'bun:test';
 import { SHADE_DTS, STORAGE_BUFFER_ACCESS } from './ambient.js';
 import { ambientService } from './ambient-fixtures.js';
+import { bothHalves, bothTake } from '../testing/both-halves.js';
 
 describe('a storage array is writable in the editor, as it is in the compiler', () => {
   const kernel = (body: string): string =>
@@ -223,5 +224,220 @@ declare const dst: storage<array<f32>, ${access}>
       got.join('; '),
     ).toBe(true);
     expect(got.join('; ')).toContain("'StorageBufferAccess'");
+  });
+});
+
+const VERTEX_ENTRY = `@vertex
+export function main(id: builtin<"vertex_index">): vec4 {
+  return vec4(place(frame), f32(id), 0, 1);
+}`;
+
+const HIDDEN_MEMBERS: Readonly<Record<string, string>> = {
+  'a private parameter property': `class Point {
+  constructor(private readonly parts: vec4) {}
+  get x(): f32 { return this.parts.x; }
+}`,
+  'a private field': `class Point {
+  private parts: vec4 = vec4(0.);
+  get x(): f32 { return this.parts.x; }
+}`,
+  'a private getter': `class Point {
+  parts: vec4 = vec4(0.);
+  private get first(): f32 { return this.parts.x; }
+  get x(): f32 { return this.first; }
+}`,
+  'a private method': `class Point {
+  parts: vec4 = vec4(0.);
+  private first(): f32 { return this.parts.x; }
+  get x(): f32 { return this.first(); }
+}`,
+  'a protected field': `class Point {
+  protected parts: vec4 = vec4(0.);
+  get x(): f32 { return this.parts.x; }
+}`,
+  'a private name': `class Point {
+  #parts: vec4 = vec4(0.);
+  get x(): f32 { return this.#parts.x; }
+}`,
+  'a private field of the base': `class Base {
+  private parts: vec4 = vec4(0.);
+  get x(): f32 { return this.parts.x; }
+}
+class Point extends Base { y: f32 = 0.; }`,
+};
+
+const POINT = HIDDEN_MEMBERS['a private field']!;
+
+describe('the read view of a class with a member that keyof leaves out is that class (#3564)', () => {
+  for (const [kind, point] of Object.entries(HIDDEN_MEMBERS)) {
+    it(`goes where the class is expected: ${kind}`, () => {
+      bothTake(`"use typeshade";
+${point}
+class Frame { origin!: Point; scale!: f32; }
+declare const frame: uniform<Frame>;
+function place(f: Frame): f32 { return f.origin.x * f.scale; }
+${VERTEX_ENTRY}
+`);
+    });
+  }
+
+  it('goes there from the top of a binding, from a nested field and from an element', () => {
+    bothTake(`"use typeshade";
+${POINT}
+class Frame { points!: array<Point, 2>; origin!: Point; }
+declare const one: uniform<Point>;
+declare const frame: uniform<Frame>;
+declare const list: storage<Point[], "read">;
+declare const out: storage<f32[]>;
+function x(p: Point): f32 { return p.x; }
+function both(ps: array<Point, 2>): f32 { return x(ps[0]) + x(ps[1]); }
+@compute([64])
+export function main(gid: builtin<"global_invocation_id">) {
+  out[gid.x] = x(one) + x(frame.origin) + both(frame.points) + x(frame.points[1]) + x(list[gid.x]);
+}
+`);
+  });
+
+  it('goes there in each form of a binding, for a generic class and beside a public class', () => {
+    bothTake(`"use typeshade";
+class Box<T> {
+  constructor(private value: T) {}
+  get(): T { return this.value; }
+}
+class Open { n!: f32; }
+class Frame { box!: Box<vec4>; open!: Open; }
+const called = uniform<Frame>();
+declare const grouped: group<1, uniform<Frame>>;
+declare const out: storage<f32[]>;
+function sum(f: Frame): f32 { return f.box.get().x + f.open.n; }
+function whole(): Frame { return called; }
+@compute([64])
+export function main(gid: builtin<"global_invocation_id">) {
+  const box: Box<vec4> = grouped.box;
+  out[gid.x] = sum(called) + sum(grouped) + sum(whole()) + box.get().y;
+}
+`);
+  });
+
+  it('goes there where the class comes from a file that is not open', () => {
+    const lib = `"use typeshade";
+export class Point {
+  constructor(private k: f32) {}
+  get x() { return this.k; }
+}
+`;
+    bothTake(
+      `"use typeshade";
+import { Point } from "./lib.shade";
+class Frame { origin!: Point; }
+declare const frame: uniform<Frame>;
+function x(p: Point): f32 { return p.x; }
+@fragment
+export function main(): vec4 { return vec4(x(frame.origin)); }
+`,
+      {
+        compile: {
+          readDocument: (file: string) => (file === 'lib.shade.ts' ? lib : undefined),
+        },
+      },
+    );
+  });
+
+  it('takes the methods of an array of the class in a binding', () => {
+    bothTake(`"use typeshade";
+${POINT}
+class Frame { points!: array<Point, 2>; }
+declare const frame: uniform<Frame>;
+function x(p: Point): f32 { return p.x; }
+@fragment
+export function main(): vec4 {
+  const total = frame.points.reduce((s: f32, p: Point) => s + p.x, 0.);
+  return vec4(total, frame.points.map((p) => x(p))[0], 0., 1.);
+}
+`);
+  });
+
+  it('takes a getter with no result type that reads the binding of its own class', () => {
+    for (const field of ['', 'private seed!: f32;'])
+      for (const [result, use] of [
+        ['frame.scale', 'frame.read'],
+        ['frame.scale > 1.', 'select(0., 1., frame.read)'],
+        ['frame.list', 'frame.read[0].x'],
+        ['frame.origin', 'x(frame.read)'],
+      ])
+        bothTake(`"use typeshade";
+${POINT}
+class Frame {
+  ${field}
+  scale!: f32;
+  list!: array<vec4, 2>;
+  origin!: Point;
+  get read() { return ${result!}; }
+}
+declare const frame: uniform<Frame>;
+function x(p: Point): f32 { return p.x; }
+@fragment
+export function main(): vec4 { return vec4(${use!}); }
+`);
+  });
+
+  const program = (write: string): string => `"use typeshade";
+class Point {
+  constructor(private k: f32) {}
+  n!: f32;
+  v!: vec4;
+  w!: array<vec4, 4>;
+  get x(): f32 { return this.k; }
+}
+class Frame { origin!: Point; points!: array<Point, 2>; scale!: f32; }
+declare const frame: uniform<Frame>;
+declare const other: storage<Frame, "read">;
+declare const out: storage<f32[]>;
+@compute([64])
+export function main(gid: builtin<"global_invocation_id">) {
+  ${write}
+  out[gid.x] = frame.origin.x + other.origin.x;
+}
+`;
+
+  const writing = (write: string) => bothHalves(program(write));
+
+  it('takes the program of the writes below without a write', () => {
+    bothTake(program(''));
+  });
+
+  const codes = (lines: readonly string[]): string[] => lines.map((l) => l.split(':')[0]!);
+
+  for (const write of [
+    'frame.origin.n = 1.;',
+    'frame.origin.n += 1.;',
+    'frame.origin.n++;',
+    'frame.origin.v.x = 1.;',
+    'frame.origin.v.xy = vec2(1.);',
+    'frame.origin.w[0].x = 1.;',
+    'frame.origin.w[gid.x] = vec4(1.);',
+    'frame.points[0].n = 1.;',
+    'frame.points[gid.x].v.y = 1.;',
+    '[frame.origin.n] = [1.];',
+    'other.origin.n = 1.;',
+    'other.points[1].w[2].y = 1.;',
+  ]) {
+    it(`still refuses the write ${write}`, () => {
+      const halves = writing(write);
+      expect(codes(halves.compiler)).toEqual(['typeshade TS8005']);
+      expect(halves.editor).toEqual(halves.compiler);
+    });
+  }
+
+  it.each([
+    ['frame.scale = 1.;', 2540],
+    ['frame.origin = other.origin;', 2540],
+    ['frame.points[0] = other.origin;', 2542],
+  ])('keeps the fields that hold such a class read-only: %s', (write, code) => {
+    expect(codes(writing(write).compiler)).toEqual(['typeshade TS8005']);
+    const service = ambientService();
+    service.openDocument('a.ts', program(write));
+    const typescript = service.getDiagnostics('a.ts').filter((d) => d.source === 'typescript');
+    expect(typescript.map((d) => d.code)).toEqual([code]);
   });
 });
