@@ -1,4 +1,3 @@
-// Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../testing/typescript-value.js';
