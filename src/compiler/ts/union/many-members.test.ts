@@ -1,4 +1,3 @@
-// Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, it } from 'bun:test';
 import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 
