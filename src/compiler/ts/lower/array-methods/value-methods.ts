@@ -1,3 +1,5 @@
+import { atomicCopyDiagnostic } from '../../atomic-copy.js';
+import { holdsAtomic } from '../../module-vars/atomic-holders.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { madeNamer, shownName } from '../../../../core/ir/marked-names.js';
@@ -112,6 +114,10 @@ export function lowerValueMethod(
     globalRoot = { op: 'varref', type: root!.type, name: to };
   }
   const kernelArray = !fixed && recv.op === 'param';
+  if (method === 'fill' && holdsAtomic(elem, (name) => scope.structByName(name))) {
+    diagnostics.push(atomicCopyDiagnostic(elem, sourceFile, undefined, node));
+    return undefined;
+  }
   if (method === 'fill' && kernelArray && (elem.kind === 'struct' || elem.kind === 'array'))
     return sharedFillRefusal(elem, shown, recvText, callee.name, sourceFile, diagnostics);
   const isGlobal =

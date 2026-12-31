@@ -50,6 +50,8 @@ import {
 import { patternRefusal } from '../../patterns/pattern-refusal.js';
 import { computedParts, partsOf } from '../../patterns/written-parts.js';
 import { noteNoValueBuilt } from '../../patterns/by-parts.js';
+import { holdsAtomic } from '../../module-vars/atomic-holders.js';
+import { bindIndexes } from './bind-indexes.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
 import { markUntypedBinding } from '../../chosen-f32/declared.js';
@@ -122,7 +124,8 @@ export function lowerBindingPattern(
   }
   const out: Stmt[] = [];
   let base = value;
-  if (value.op !== 'varref' && value.op !== 'param' && value.op !== 'constref') {
+  if (isAtomicHolder(value, scope)) base = bindIndexes(value, scope, out);
+  else if (value.op !== 'varref' && value.op !== 'param' && value.op !== 'constref') {
     const ir = scope.defineTemp('_d', value.type);
     out.push(withSpan({ s: 'let', name: ir, expr: value } as Stmt, sourceFile, spanNode));
     base = { op: 'varref', type: value.type, name: ir };
@@ -143,6 +146,10 @@ export function lowerBindingPattern(
     ? out
     : undefined;
 }
+
+const isAtomicHolder = (value: Expr, scope: LoweringScope): boolean =>
+  (value.op === 'index' || value.op === 'member') &&
+  holdsAtomic(value.type, (name) => scope.structByName(name));
 
 const readsPlaced = (source: Expression): boolean =>
   isIdentifier(source) && placedReadOf(source.getSourceFile(), source.text) !== undefined;

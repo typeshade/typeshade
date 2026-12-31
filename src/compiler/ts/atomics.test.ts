@@ -11,6 +11,7 @@ import { reflect } from '../../core/reflect.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { optimizeAt } from '../../core/passes/opt/optimize.js';
 import { emitModule } from '../../core/backends/wgsl.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 
 const HISTOGRAM = `"use typeshade";
@@ -466,5 +467,80 @@ declare const slots: storage<array<u32>, "read_write">;
       cm.dispatch('append', 1);
       expect(slots, make.name).toEqual([0, 10, 20, 30, 1, 11, 21, 31]);
     }
+  });
+});
+
+describe('a value that holds an atomic is not copied whole', () => {
+  const HEAD = `"use typeshade";
+interface S { n: atomic<u32>; m: f32; }
+interface T { s: S; k: f32; }
+interface Q { xs: array<atomic<u32>, 2>; k: f32; }
+declare const a: storage<array<S, 4>, "read_write">;
+declare const t: storage<array<T, 4>, "read_write">;
+declare const q: storage<array<Q, 4>, "read_write">;
+declare const open: storage<array<S>, "read_write">;
+declare const bins: storage<array<atomic<u32>>, "read_write">;
+let w: workgroup<S>;
+let v: workgroup<array<atomic<u32>, 3>>;
+let v2: workgroup<array<atomic<u32>, 3>>;
+`;
+  const entry = (body: string, helper = ''): string =>
+    `${HEAD}${helper}\n@compute([4]) export function cs(g: builtin<"global_invocation_id">) { ${body} }\n`;
+  const sentence = (type: string): string =>
+    `A value of type ${type} holds an atomic, so it cannot be copied whole: an atomic is read and ` +
+    `written only by the atomic builtins. Copy its other parts one by one, and use atomicLoad ` +
+    `and atomicStore for the atomic.`;
+
+  const refused: readonly (readonly [string, string, string?])[] = [
+    ['a[1] = a[2];', 'S'],
+    ['a[g.x] = w;', 'S'],
+    ['w = a[1];', 'S'],
+    ['t[0] = t[1];', 'T'],
+    ['t[0].s = a[1];', 'S'],
+    ['q[0].xs = q[1].xs;', 'array<atomic<u32>, 2>'],
+    ['v = v2;', 'array<atomic<u32>, 3>'],
+    ['let r = a[1]; r = a[2];', 'S'],
+    ['const r = workgroupUniformLoad(w); a[0].m = r.m;', 'S'],
+    ['const r = structuredClone(a[1]); a[1].m = 7.; a[0].m = r.m;', 'S'],
+    ['[a[0], a[1]] = [a[1], a[0]];', 'array<S, 2>'],
+    ['t[1] = { s: a[1], k: 1. };', 'T'],
+    ['a.fill(a[0]);', 'S'],
+    ['a[0].m = (g.x > 1 ? a[1] : a[2]).m;', 'S'],
+    ['a[0].m = select(a[1], a[2], g.x > 1).m;', 'S'],
+    ['a[0].m = get(1).m;', 'S', 'function get(i: u32): S { return a[i]; }'],
+    ['a[0].m = k(a[1], 2);', 'S', 'function k(s: S, i: i32): f32 { a[i].m = 2.; return s.m; }'],
+  ];
+  for (const [body, type, helper] of refused) {
+    it(`refuses ${body}`, () => {
+      const { compiler, editor } = bothHalves(entry(body, helper));
+      const line = `typeshade TS8099: ${sentence(type)}`;
+      expect(compiler).toEqual([line]);
+      expect(editor).toEqual([line]);
+    });
+  }
+
+  const taken: readonly (readonly [string, string?])[] = [
+    ['a[1].m = a[2].m; atomicStore(a[1].n, atomicLoad(a[2].n));'],
+    ['const r = a[1]; r.m = 3.; atomicAdd(r.n, 1);'],
+    ['const { m } = a[1]; a[0].m = m;'],
+    ['const { m } = a[g.x]; a[g.x].m = 9.; a[0].m = m;'],
+    ['for (const s of a) { atomicAdd(s.n, 1); }'],
+    ['a[0].m = rd(a[1]);', 'function rd(s: S): f32 { return s.m; }'],
+    ['if (g.x < bins.length) { atomicAdd(bins[g.x], 1); }'],
+    ['for (let i: u32 = 0; i < open.length; i++) { open[i].m = 1.; }'],
+    ['for (const s of open) { s.m = 1.; atomicAdd(s.n, 1); }'],
+    ['wr(a[1]);', 'function wr(s: S): void { s.m = 2.; }'],
+    ['a[0].m = a.reduce((k, s) => k + s.m, 0.);'],
+  ];
+  for (const [body, helper] of taken) {
+    it(`takes ${body}`, () => {
+      bothTake(entry(body, helper));
+    });
+  }
+
+  it('reads a field of a pattern where the pattern stands, with no copy of the element', () => {
+    const r = compile(entry('const { m } = a[g.x]; a[g.x].m = 9.; a[0].m = m;'));
+    expect(r.wgsl).toContain('let m = a[_swi].m;');
+    expect(r.wgsl).not.toContain(': S = ');
   });
 });

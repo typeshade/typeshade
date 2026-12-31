@@ -42,6 +42,7 @@ import { hasUseTypeshadeDirective } from './directive.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
+import { refuseAtomicCopies } from './atomic-copy.js';
 import { refuseChangedLists } from './changed-list.js';
 import { guardWaitingUnits } from './lower/kernel-guarded.js';
 import { refuseReplacedPlaces } from './replaced-place.js';
@@ -332,6 +333,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   });
   refuseChangedLists(shape(), sourceFile, diagnostics);
   refuseReplacedPlaces(shape(), sourceFile, diagnostics);
+  refuseAtomicCopies(shape(), sourceFile, diagnostics);
   const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
   guardWaitingUnits(funcs);
   refuseUnsetReads(shape(), sourceFile, diagnostics);
