@@ -432,6 +432,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - A test of a union no longer holds past a write that a call, an accessor or a second name makes (§76).
 - A key type or a function value in a union is read as JavaScript reads it (§75, §76).
 - A union named in a union gives its members, and a value of a union goes into a union that holds them (§76).
+- An object literal is the member of a union whose key it holds, so `{ kind: "b", v: 1. }` works where each member has a `kind` and a `v` (§76).
 - A struct that holds itself through a union is refused.
 - Two types with similar names no longer share one generated struct.
 - `f(x)?.a.b ?? d` gives `d` where `f(x)` is absent (#2814).

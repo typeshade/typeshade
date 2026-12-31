@@ -1,11 +1,12 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, ObjectLiteralExpression } from 'typescript/ast';
+import type { Expression, Identifier, ObjectLiteralExpression } from 'typescript/ast';
 import {
   isNumericLiteral,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
+  isStringLiteralLikeNode,
 } from 'typescript/ast/is';
 import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -15,6 +16,8 @@ import { numberKind } from './mix.js';
 import { identityKey } from '../optional/logical-key.js';
 import { logicalTypeKey } from '../optional/logical-type.js';
 import { keepsIds, keyFlow } from '../key-flow.js';
+import { keysOf, type KeySet } from '../key-types.js';
+import { underAssertions } from '../narrowing/absent-sources.js';
 import { absentTagOf, isUnion, unionMembers } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
@@ -69,23 +72,48 @@ export function withUnionTag(
   return unionOf(contextual!, value, (n) => scope.structByName(n)) ?? value;
 }
 
-export function literalStructMemberOf(
+const writtenKeys = (e: Expression, keysOfValue: KeysOfValue): KeySet | undefined => {
+  const x = underAssertions(e);
+  return isStringLiteralLikeNode(x) ? [x.text] : keysOfValue(x);
+};
+
+export type KeysOfValue = (value: Expression) => KeySet | undefined;
+
+export function literalStructMembersOf(
   union: ShaderType | undefined,
   node: ObjectLiteralExpression,
   structs: (name: string) => StructDecl | undefined,
-): ShaderType | undefined {
+  isOmittable: (struct: string, field: string) => boolean,
+  keysOfValue: KeysOfValue,
+): readonly ShaderType[] {
   const members = unionMembers(union);
-  if (members === undefined) return undefined;
-  const written = node.properties.map((p) =>
-    isPropertyAssignment(p) || isShorthandPropertyAssignment(p) ? p.name.getText() : '',
+  if (members === undefined) return [];
+  const written = new Map<string, Expression | undefined>();
+  for (const p of node.properties) {
+    if (isPropertyAssignment(p)) written.set(p.name.getText(), p.initializer);
+    else if (isShorthandPropertyAssignment(p)) written.set(p.name.getText(), p.name as Identifier);
+    else return [];
+  }
+  const fieldsOf = (m: ShaderType) => (m.kind === 'struct' ? structs(m.name)?.fields : undefined);
+  const named = members.filter((m) => {
+    if (m.kind !== 'struct') return false;
+    const fields = structs(m.name)?.fields ?? [];
+    return (
+      [...written.keys()].every((w) => fields.some((f) => f.name === w)) &&
+      fields.every((f) => written.has(f.name) || isOmittable(m.name, f.name))
+    );
+  });
+  if (named.length <= 1) return named;
+  const keyed = named.filter((m) =>
+    fieldsOf(m)!.every((f) => {
+      const keys = keysOf(f.type);
+      const value = written.get(f.name);
+      if (keys === undefined || value === undefined) return true;
+      return writtenKeys(value, keysOfValue)?.every((k) => keys.includes(k)) !== false;
+    }),
   );
-  const fits = members.filter(
-    (m) =>
-      m.kind === 'struct' &&
-      structs(m.name)?.fields.length === written.length &&
-      written.every((w) => structs(m.name)?.fields.some((f) => f.name === w)),
-  );
-  return fits.length === 1 ? fits[0] : undefined;
+  const whole = keyed.filter((m) => fieldsOf(m)!.length === written.size);
+  return whole.length === 1 ? whole : keyed.length === 0 ? named : keyed;
 }
 
 export function absentUnion(

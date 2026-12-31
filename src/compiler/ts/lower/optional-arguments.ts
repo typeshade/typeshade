@@ -76,7 +76,7 @@ const mayHoldOptional = (x: Expression): boolean =>
   isPropertyAccessExpression(x) ||
   isElementAccessExpression(x);
 
-function peekedType(
+export function peekedType(
   arg: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
