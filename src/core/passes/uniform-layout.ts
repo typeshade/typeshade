@@ -82,6 +82,11 @@ function makeLayout(
   return (t) => layout(t, new Set());
 }
 
+type ListType = Extract<ShaderType, { kind: 'array' }>;
+
+const innerListsOf = (t: ShaderType): readonly ListType[] =>
+  t.kind === 'array' ? [t, ...innerListsOf(t.elem)] : [];
+
 const wrapperName = (elem: ShaderType): string =>
   `_Pad16_${typeKeyText(typeKey(elem)).replace(/[^A-Za-z0-9]/g, '_')}`;
 
@@ -136,9 +141,16 @@ export function padUniformArrays(m: ModuleDecl): ModuleDecl {
   const elemLayoutOf = makeLayout(structs, () => undefined);
   for (const b of bareUniformArrays) {
     if (b.type.kind !== 'array' || b.type.size === undefined) continue;
-    wrapperSizes.delete(typeKey(b.type.elem));
+    wrapperSizes.clear();
     layoutOf(b.type);
-    if (wrapperSizes.get(typeKey(b.type.elem)) === undefined) continue;
+    if (innerListsOf(b.type.elem).some((t) => wrapperSizes.has(typeKey(t.elem)))) {
+      throw new UnsupportedFeatureError(
+        `wgsl: uniform '${b.name}' is a ${typeKey(b.type)}. WGSL aligns every array element in ` +
+          `a uniform to 16 bytes, and a list of lists would need that at both levels. Use a ` +
+          `list of a struct, or of a vec4.`,
+      );
+    }
+    if (!wrapperSizes.has(typeKey(b.type.elem))) continue;
     throw new UnsupportedFeatureError(
       `wgsl: uniform '${b.name}' is a ${typeKey(b.type)}. WGSL aligns every array element in ` +
         `a uniform to 16 bytes, and a bare list has no member to carry that. Wrap it in a ` +

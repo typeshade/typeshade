@@ -570,6 +570,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - The GLSL vertex text of a module with no vertex entry no longer holds the helpers of the fragment stage.
 - The GLSL backend no longer copies a whole uniform or storage array into a local before a loop that only indexes it (#2215).
 - Two `uniform<P>` bindings of one struct compile for WebGL2, and `reflect()` names the GLSL block of each uniform binding (change 0178, #2198).
+- `uniform<array<array<f32, 2>, 4>>`, whose inner elements are closer than 16 bytes, is refused, as in a struct (§51). Core WGSL has no such layout.
 - `obfuscate()` and `mangle()` keep the names of structs (#3097).
 - A module constant of matrix type with a run-time value is computed in each function that reads it (#2026).
 - A `let` or a `var` that inlining or unrolling renames keeps its source span.

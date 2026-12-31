@@ -2196,6 +2196,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   promise rejects with `readTexture: a "rgba8unorm" texel is 4 bytes, not 2.`, as the CPU RHI does,
   before any call to the context. The WebGPU adapter is unchanged: it computes the row from the
   argument and has no table of the bytes of each format.
+- **A list of lists in a `uniform` whose inner elements are closer than 16 bytes is refused** (`Change: none, Rule 6.8`; surface §51). `declare const u: uniform<array<array<f32, 2>, 4>>;` compiled with no diagnostic, and core WGSL refuses the shader: only an implementation with `uniform_buffer_standard_layout` takes it. It is `TS8015` now, as it already was for the same type in a field of a struct: `uniform 'u' is a array<array<f32,2>,4>. WGSL aligns every array element in a uniform to 16 bytes, and a list of lists would need that at both levels. Use a list of a struct, or of a vec4.` `uniform<array<array<vec4, 2>, 4>>` still compiles to WGSL.
 - **The WebGL2 and CPU RHIs refuse a colour clear value that has not four numbers** (bug fix,
   OUT-RHI-1, row A). Before, `beginRenderPass` with `clearValue: [0.2, 0.4, 0.6]` cleared alpha to 0
   on WebGL2 and to 1 on the CPU, where WebGPU throws a `TypeError` at `beginRenderPass`. Now both
