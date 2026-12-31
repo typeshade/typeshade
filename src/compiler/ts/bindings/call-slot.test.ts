@@ -93,7 +93,8 @@ describe('the group and the binding of a call-form resource (issue #2383, Rule 6
   });
 
   it.each([
-    ['{ binding: 2, binding: 3 }', 'binding', '{ binding: 2 }'],
+    ['{ binding: 2, binding: 3 }', 'binding', '{ binding: 3 }'],
+    ['{ group: 0, group: 1, binding: 0 }', 'group', '{ group: 1, binding: 0 }'],
     ['{ group: 1, "group": 1 }', 'group', '{ group: 1 }'],
   ])('refuses an option that is given twice: %s', (written, key, remedy) => {
     const { compiler, editor } = bothRefuse(
@@ -104,6 +105,18 @@ describe('the group and the binding of a call-form resource (issue #2383, Rule 6
     );
     expect(compiler).toHaveLength(1);
     expect(editor).toEqual(compiler);
+  });
+
+  it('writes a free group where a misspelled one has no number', () => {
+    const before = 'declare const b: uniform<A>;\n';
+    const { compiler } = bothRefuse(
+      program('uniform<A>({ grop: N, binding: 0 })', `const N = 1;\n${before}`),
+      'TS8028',
+      `${options('uniform', 'grop')}Did you mean "group"? ` +
+        'Write "const a = uniform<A>({ group: 1, binding: 0 })".',
+    );
+    expect(compiler).toHaveLength(1);
+    bothTake(program('uniform<A>({ group: 1, binding: 0 })', before));
   });
 
   it('keeps the sentence of the access option, also when its name is quoted', () => {

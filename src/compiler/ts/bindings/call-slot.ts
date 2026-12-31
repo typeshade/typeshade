@@ -161,7 +161,9 @@ function slotRefusal(
   const { binding } = slot;
   const needsGroup =
     slot.group === undefined &&
-    unreadable.some((u) => u.part === 'group' || (u.part === undefined && u.option === undefined));
+    unreadable.some(({ part: at, option: mistake }) =>
+      mistake === undefined ? at !== 'binding' : mistake.meant === 'group',
+    );
   const group = needsGroup ? freeGroup(binding, nextBindingIn) : slot.group;
   const options = [
     ...(group === undefined ? [] : [`group: ${group}`]),

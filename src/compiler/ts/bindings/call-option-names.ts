@@ -17,7 +17,7 @@ export function optionMistake(
   if (known !== undefined) {
     if (!before.includes(key)) return undefined;
     return {
-      meant: undefined,
+      meant: known,
       sentence: (_, binding) => `"${binding}" gives ${key} twice, and one option has one value.`,
     };
   }
