@@ -5,7 +5,7 @@ import type { LoweringScope } from '../context.js';
 import { keysOf } from '../key-types.js';
 import { optionalInner } from '../optional/registry.js';
 import { notOf, presentFlagOf, valueOf } from '../optional/values.js';
-import { fullMask, tagsOf } from './classes.js';
+import { fullMask, NO_TAG, tagsOf, type TagSet } from './classes.js';
 import { unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import type { Held } from './held.js';
 
@@ -41,7 +41,7 @@ export const either = (tests: readonly Expr[]): Expr =>
     ? literal(false)
     : tests.reduce((a, b) => ({ op: 'logical', type: boolT, lop: '||', a, b }));
 
-export function tagIn(value: Expr, mask: number, count: number): Expr {
+export function tagIn(value: Expr, mask: TagSet, count: number): Expr {
   const tags = tagsOf(mask, count);
   if (tags.length === count) return literal(true);
   return either(tags.map((k) => compare('==', tagOf(value), k)));
@@ -67,5 +67,5 @@ export function heldTest(
     const field: Expr = { op: 'member', type, base: slot, field: key.name };
     return both(compare('==', tagOf(value), tag), holdsKey(field, key.value, unequal));
   });
-  return either([...(certain === 0 ? [] : [tagIn(value, certain, count)]), ...byKey]);
+  return either([...(certain === NO_TAG ? [] : [tagIn(value, certain, count)]), ...byKey]);
 }

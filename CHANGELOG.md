@@ -431,7 +431,9 @@ The history before TypeShade left the X-GIS monorepo is in
 - A class field of a union type with `undefined` and no initializer starts as `undefined` (§76).
 - A test of a union no longer holds past a write that a call, an accessor or a second name makes (§76).
 - A key type or a function value in a union is read as JavaScript reads it (§75, §76).
+- A union of 32 or more members narrows to the member that the test names. It could read another member, with no diagnostic (§76).
 - A union named in a union gives its members, and a value of a union goes into a union that holds them (§76).
+- An object literal is the member of a union whose key it holds, so `{ kind: "b", v: 1. }` works where each member has a `kind` and a `v` (§76).
 - A struct that holds itself through a union is refused.
 - Two types with similar names no longer share one generated struct.
 - `f(x)?.a.b ?? d` gives `d` where `f(x)` is absent (#2814).
@@ -611,6 +613,7 @@ The history before TypeShade left the X-GIS monorepo is in
 #### Editor
 
 - Accepting an attribute completion after `@` writes one `@`.
+- Completions no longer throw in a `switch` over a union of literals or an enum, in an `import` that is not finished, or in a word at the end of a file.
 - A debugger pause shows each local under its source name, as the binding in scope at the statement (#2223).
 - The hover and signature help of `max(v, 0.5)` show the scalar parameter.
 - A declaration written by hand quotes only the specification's overload that matches its parameter types (change 0201).

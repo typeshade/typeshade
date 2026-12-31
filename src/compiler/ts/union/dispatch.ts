@@ -12,6 +12,7 @@ import { anOf } from '../lower/optional-values/sentences.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
+import { EVERY_TAG, holdsTag } from './classes.js';
 import { unionOf } from './coerce.js';
 import { beforeChoice } from './ordered-operands.js';
 import { tagsLeft } from './read.js';
@@ -51,8 +52,8 @@ const tagOf = (value: Expr): Expr => ({ op: 'member', type: u32T, base: value, f
 
 function tagsOf(operand: TaggedOperand, scope: LoweringScope): readonly number[] {
   const all = (unionMembers(operand.value.type) ?? []).map((_, tag) => tag);
-  const mask = tagsLeft(operand.value.type, operand.node, scope) ?? ~0;
-  const left = all.filter((tag) => (mask & (1 << tag)) !== 0);
+  const mask = tagsLeft(operand.value.type, operand.node, scope) ?? EVERY_TAG;
+  const left = all.filter((tag) => holdsTag(mask, tag));
   return left.length === 0 ? all : left;
 }
 

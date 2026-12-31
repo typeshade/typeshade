@@ -22,6 +22,7 @@ import {
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
 import type { Changes } from './changes.js';
+import { onlyTag, type TagSet } from './classes.js';
 import { pathKey, skip } from './condition.js';
 import { isLoop, type ReadAt } from './read-order.js';
 import { writesKey } from './writes.js';
@@ -49,7 +50,7 @@ export function assignedMaskAt(
   name: string,
   changes: Changes,
   read?: ReadAt,
-): number | undefined {
+): TagSet | undefined {
   const writes = (nodes: readonly Node[]): boolean =>
     writesKey(nodes, name, undefined, read) || changes(nodes);
   const regions: Node[] = [];
@@ -78,18 +79,18 @@ export function assignedMaskAt(
     const site = decl ?? simpleAssignmentTo(stopper, name);
     const tag = site === undefined ? undefined : ASSIGNED_TAGS.get(site);
     if (tag === undefined) return undefined;
-    return writes([within, ...regions]) ? undefined : 1 << tag;
+    return writes([within, ...regions]) ? undefined : onlyTag(tag);
   }
   return undefined;
 }
 
-export function maskAfter(arm: Statement, key: string, changes: Changes): number | undefined {
+export function maskAfter(arm: Statement, key: string, changes: Changes): TagSet | undefined {
   const list = isBlock(arm) ? arm.statements : [arm];
   if (declaredIn(list, key.split('.')[0]!) !== undefined) return undefined;
   const last = list[lastIndexWhere(list, (st) => changes([st]))];
   const site = last === undefined ? undefined : simpleAssignmentTo(last, key);
   const tag = site === undefined ? undefined : ASSIGNED_TAGS.get(site);
-  return tag === undefined ? undefined : 1 << tag;
+  return tag === undefined ? undefined : onlyTag(tag);
 }
 
 function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean): number {
