@@ -30,6 +30,10 @@
 // shrink, so the batch bounds it (2026-12-22, Bun 1.5.0, one worker without isolation: 50 compiler
 // test files 0.8 GB, 149 files 2.5 GB, 220 files 4.0 GB, 634 files 5.9 GB). Each batch writes its
 // own junit report, and each report is read as above.
+//
+// Shaders: with `TYPESHADE_TEST_SHADERS=DIR` each `bun test` records in DIR every program that
+// `compile()` accepts, with its WGSL and GLSL (`scripts/test-shaders/record.ts`). The test shader gate
+// (`scripts/test-shaders.ts`) hands them to Tint and WebGL2.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -39,6 +43,7 @@ import { type Runner, type TestGroup, testGroups } from './test-groups.js';
 import { testFiles } from './test-inventory.js';
 
 const TIMEOUT_MS = 90_000;
+export const SHADER_RECORDER = './scripts/test-shaders/record.ts';
 export const FILES_PER_WORKER = 100;
 
 const GIB = 2 ** 30;
@@ -267,6 +272,7 @@ function runBunBatch(
   const list = join(scratch, `${name}.txt`);
   writeFileSync(list, `${files.join('\n')}\n`);
   const report = join(scratch, `${name}.xml`);
+  const recorder = process.env.TYPESHADE_TEST_SHADERS ? [SHADER_RECORDER] : [];
   const flags = [
     'test',
     '--reporter=junit',
@@ -274,7 +280,7 @@ function runBunBatch(
     `--timeout=${TIMEOUT_MS}`,
     `--parallel=${workers}`,
     ...(group.isolate ? [] : ['--no-isolate']),
-    ...group.preload.flatMap((file) => ['--preload', file]),
+    ...[...group.preload, ...recorder].flatMap((file) => ['--preload', file]),
     ...(args.timings === undefined ? [] : [`--timings=${args.timings}`]),
     ...(args.updateTimings ? ['--update-timings'] : []),
     `--files-from=${list}`,

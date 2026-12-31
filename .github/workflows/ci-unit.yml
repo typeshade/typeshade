@@ -80,6 +80,8 @@ jobs:
           BASE: ${{ github.base_ref }}
           DOCUMENTS: ${{ inputs.documents }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # Each program that compile() accepts, with its shaders, for the test shader gate of ci.yml.
+          TYPESHADE_TEST_SHADERS: ${{ !inputs.documents && format('{0}/test-shaders', runner.temp) || '' }}
         run: |
           args=(--run --shard "$SHARD")
           if [ "$DOCUMENTS" = true ]; then
@@ -89,3 +91,10 @@ jobs:
             args+=(--base "origin/$BASE")
           fi
           bun scripts/affected-tests.ts "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.documents }}
+        with:
+          name: test-shaders-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-shaders
+          if-no-files-found: error
+          retention-days: 3
