@@ -8,7 +8,14 @@ import { keysOf } from '../key-types.js';
 import { isEqualityOperator } from '../lower/expression/operators.js';
 import { optionalInner } from '../optional/registry.js';
 import { notOf } from '../optional/values.js';
-import { fullMask, typeofClassOf, type TypeofClass } from './classes.js';
+import {
+  fullMask,
+  NO_TAG,
+  onlyTag,
+  typeofClassOf,
+  type TagSet,
+  type TypeofClass,
+} from './classes.js';
 import { absentTagOf, unionAbsence, unionMembers, unionTagCount } from './registry.js';
 import { tagIn } from './key-test.js';
 
@@ -71,12 +78,14 @@ export function withAbsentStates(
   right: Expr,
   compared: Expr,
 ): Expr {
-  const holds = (e: Expr, mask: number): Expr =>
-    unionMembers(e.type) === undefined ? bool(mask !== 0) : tagIn(e, mask, unionTagCount(e.type));
-  const membersOf = (e: Expr): number => fullMask(unionMembers(e.type)?.length ?? 1);
-  const absent = (e: Expr, kind: 'undefined' | 'null'): number => {
+  const holds = (e: Expr, mask: TagSet): Expr =>
+    unionMembers(e.type) === undefined
+      ? bool(mask !== NO_TAG)
+      : tagIn(e, mask, unionTagCount(e.type));
+  const membersOf = (e: Expr): TagSet => fullMask(unionMembers(e.type)?.length ?? 1);
+  const absent = (e: Expr, kind: 'undefined' | 'null'): TagSet => {
     const tag = unionMembers(e.type) === undefined ? undefined : absentTagOf(e.type, kind);
-    return tag === undefined ? 0 : 1 << tag;
+    return onlyTag(tag);
   };
   const same = isNegated(operator) ? notOf(compared) : compared;
   const present = both(
@@ -86,14 +95,14 @@ export function withAbsentStates(
   );
   const [undefinedLeft, nullLeft] = [absent(left, 'undefined'), absent(left, 'null')];
   const [undefinedRight, nullRight] = [absent(right, 'undefined'), absent(right, 'null')];
-  const pairs: readonly (readonly [number, number])[] = isLoose(operator)
+  const pairs: readonly (readonly [TagSet, TagSet])[] = isLoose(operator)
     ? [[undefinedLeft | nullLeft, undefinedRight | nullRight]]
     : [
         [undefinedLeft, undefinedRight],
         [nullLeft, nullRight],
       ];
   const equal = pairs
-    .filter(([l, r]) => l !== 0 && r !== 0)
+    .filter(([l, r]) => l !== NO_TAG && r !== NO_TAG)
     .reduce((so, [l, r]) => both('||', so, both('&&', holds(left, l), holds(right, r))), present);
   return isNegated(operator) ? notOf(equal) : equal;
 }

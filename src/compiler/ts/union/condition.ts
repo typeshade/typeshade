@@ -13,13 +13,21 @@ import {
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { Changes } from './changes.js';
-import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
+import {
+  fullMask,
+  maskWhere,
+  NO_TAG,
+  onlyTag,
+  TYPEOF_WORDS,
+  typeofMask,
+  type TagSet,
+} from './classes.js';
 import { heldByKeys, isTestable, type Held, type Reading } from './held.js';
 import { optionalTestOperand } from '../optional/syntax.js';
 
 export interface Facts {
-  readonly t: number;
-  readonly f: number;
+  readonly t: TagSet;
+  readonly f: TagSet;
 }
 
 export const skip = (e: Expression): Expression =>
@@ -84,7 +92,7 @@ export function conditionFacts(
   return UNEQUAL.has(op) ? { t: equal.f, f: equal.t } : equal;
 }
 
-const certain = (mask: number): Held => ({ may: mask, sure: mask });
+const certain = (mask: TagSet): Held => ({ may: mask, sure: mask });
 
 export interface TagTest {
   readonly operand: Expression;
@@ -108,18 +116,18 @@ export function tagTest(e: BinaryExpression, reading: Reading): TagTest | undefi
   const absent = absentTest(e);
   if (absent !== undefined) {
     const tags =
-      (absent.undefined ? bitOf(reading.undefinedTag) : 0) |
-      (absent.null ? bitOf(reading.nullTag) : 0);
+      (absent.undefined ? onlyTag(reading.undefinedTag) : NO_TAG) |
+      (absent.null ? onlyTag(reading.nullTag) : NO_TAG);
     return { operand: absent.operand, held: certain(tags) };
   }
   const test = typeofWord(e);
   return test && { operand: test.operand, held: certain(typeofHeld(test.word, reading)) };
 }
 
-const typeofHeld = (word: string, reading: Reading): number =>
+const typeofHeld = (word: string, reading: Reading): TagSet =>
   typeofMask(reading.members, word) |
-  (word === 'undefined' ? bitOf(reading.undefinedTag) : 0) |
-  (word === 'object' ? bitOf(reading.nullTag) : 0);
+  (word === 'undefined' ? onlyTag(reading.undefinedTag) : NO_TAG) |
+  (word === 'object' ? onlyTag(reading.nullTag) : NO_TAG);
 
 export type SwitchScrutinee =
   | { readonly kind: 'typeof'; readonly operand: Expression }
@@ -139,11 +147,9 @@ export function labelsHeld(
   reading: Reading,
 ): Held {
   return scrutinee.kind === 'typeof'
-    ? certain(labels.reduce((mask, label) => mask | typeofHeld(label, reading), 0))
+    ? certain(labels.reduce((mask, label) => mask | typeofHeld(label, reading), NO_TAG))
     : heldByKeys(scrutinee.name, labels, reading);
 }
-
-const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
 
 export function absentTest(e: BinaryExpression):
   | {

@@ -1,6 +1,6 @@
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { Written } from '../../union/ordered-operands.js';
-import { literalStructMemberOf } from '../../union/coerce.js';
+import { literalStructMembersOf } from '../../union/coerce.js';
 import type {
   Expression,
   Node,
@@ -23,7 +23,7 @@ import { authorTypeText, type LoweringScope } from '../../context.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import { numericMismatch } from '../../numeric.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
-import { recordKeyText, recordOf, type RecordKeys } from '../../key-types.js';
+import { keysOf, recordKeyText, recordOf, type RecordKeys } from '../../key-types.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { placeOf } from '../place-of.js';
 import { absentOf, isOmittableField, optionalInner } from '../../optional.js';
@@ -35,6 +35,7 @@ import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { peekedType } from '../optional-arguments.js';
 import { constructFields } from './field-order.js';
 import { lowerFieldValue, placedObjectOf } from './plain-field.js';
 
@@ -46,8 +47,22 @@ export function lowerObjectLiteral(
   contextualType?: ShaderType,
 ): Expr | undefined {
   if (hasLiteralMethod(node)) return lowerLiteralClass(node, sourceFile, scope, diagnostics);
-  const contextual =
-    literalStructMemberOf(contextualType, node, (n) => scope.structByName(n)) ?? contextualType;
+  const fitting = literalStructMembersOf(
+    contextualType,
+    node,
+    (n) => scope.structByName(n),
+    (struct, field) => isOmittableField(sourceFile, struct, field),
+    (value) => keysOf(peekedType(value, sourceFile, scope)),
+  );
+  if (fitting.length > 1) {
+    const [names, first] = [fitting.map(authorTypeText), authorTypeText(fitting[0]!)];
+    const message =
+      `This object can be ${names.join(' or ')}, and its fields do not say which. ` +
+      `Say which one it is, as in "{ … } as ${first}".`;
+    pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
+    return undefined;
+  }
+  const contextual = fitting[0] ?? contextualType;
   const rec = recordOf(contextual);
   if (rec !== undefined) {
     return lowerRecordLiteral(node, contextual!, rec, sourceFile, scope, diagnostics);

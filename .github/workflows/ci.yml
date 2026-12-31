@@ -45,6 +45,9 @@ name: ci
 #                 compile / validate correctness) and both GLSL ES 3.00 stages on a real
 #                 WebGL2 context. See scripts/compile-gate.ts for what it asserts and how
 #                 it proves the instrument can see an error at all.
+#   test-shaders  every distinct shader that the selected unit tests make `compile()` emit, on Tint and on
+#                 WebGL2. The unit shards record them. `check` needs this job, so a refusal fails the
+#                 required check `typecheck + unit`. See scripts/test-shaders.ts.
 #   user-journeys TypeShade the way a user meets it: the tarball npm would ship, installed into
 #                 a fresh project, with the README's tsconfig.shade.json. Each program in
 #                 journeys/ is compiled with the installed `compile()`, checked by the
@@ -218,7 +221,7 @@ jobs:
   # must make its check fail; GitHub's default dependency skipping must not turn it green.
   check:
     name: typecheck + unit
-    needs: [scope, quality, unit-pinned]
+    needs: [scope, quality, unit-pinned, test-shaders]
     if: always() && needs.scope.outputs.draft != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -228,10 +231,37 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           QUALITY: ${{ needs.quality.result }}
           UNITS: ${{ needs.unit-pinned.result }}
+          SHADERS: ${{ needs.test-shaders.result }}
+          SHADERS_RUN: ${{ needs.scope.outputs.code == 'true' && needs.scope.outputs.move != 'comments' }}
         run: |
           test "$SCOPE" = success
           test "$QUALITY" = success
           test "$UNITS" = success
+          test "$SHADERS" = "$([ "$SHADERS_RUN" = true ] && echo success || echo skipped)"
+
+  # The shaders that the unit shards recorded, on Tint and on WebGL2 (scripts/test-shaders.ts). It
+  # reads the artifact of each shard, so a pull request judges the shaders of the tests it selected.
+  test-shaders:
+    name: test shaders (Tint + WebGL2)
+    needs: [scope, unit-pinned]
+    if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.code == 'true' && needs.scope.outputs.move != 'comments'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-shaders-*
+          path: ${{ runner.temp }}/test-shaders
+      - run: bun run gate:test-shaders --from "$RUNNER_TEMP/test-shaders"
 
   consumer-types:
     name: consumer types (TypeScript 5.9.3, 6.0.3)

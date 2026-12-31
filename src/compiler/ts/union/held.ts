@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import type { ShaderType } from '../../../core/ir/types.js';
-import { maskWhere } from './classes.js';
+import { maskWhere, type TagSet } from './classes.js';
 
 export interface FieldKeys {
   readonly keys: readonly string[];
@@ -17,8 +17,8 @@ export interface Reading {
 }
 
 export interface Held {
-  readonly may: number;
-  readonly sure: number;
+  readonly may: TagSet;
+  readonly sure: TagSet;
 }
 
 const keysIn = (m: ShaderType, field: string, reading: Reading) =>

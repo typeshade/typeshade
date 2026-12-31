@@ -18,6 +18,7 @@ import { completionDetails, entryDetails, type CompletionPlace } from './builtin
 import { completionEntryFilter, labelOf } from './entry-filter.js';
 import { receiverAt } from './member-receiver.js';
 import { slotAt } from './slot-at.js';
+import { wantsAutoImports, withoutCaseSnippets } from './case-snippets.js';
 import {
   isAttributeSlot,
   isBindingPatternSlot,
@@ -90,6 +91,20 @@ function dropsClassMembers(slot: Node): boolean {
 }
 
 export function getCompletions(
+  view: ProgramView,
+  uri: string,
+  offset: number,
+): readonly TypeshadeCompletionItem[] {
+  try {
+    return completionsIn(view, uri, offset);
+  } catch (error) {
+    const read = wantsAutoImports(error) && withoutCaseSnippets(view.sourceFile(uri), offset);
+    if (!read) throw error;
+    return view.edited(uri, read.text, (edited) => completionsIn(edited, uri, read.offset));
+  }
+}
+
+function completionsIn(
   view: ProgramView,
   uri: string,
   offset: number,

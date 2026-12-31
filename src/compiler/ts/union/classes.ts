@@ -26,19 +26,30 @@ export function typeofClassOf(member: ShaderType): TypeofClass {
   return 'object';
 }
 
-export const fullMask = (count: number): number => (1 << count) - 1;
+export type TagSet = bigint;
 
-export const tagsOf = (mask: number, count: number): number[] =>
-  Array.from({ length: count }, (_, i) => i).filter((i) => (mask & (1 << i)) !== 0);
+export const NO_TAG: TagSet = 0n;
+
+export const EVERY_TAG: TagSet = -1n;
+
+export const onlyTag = (tag: number | undefined): TagSet =>
+  tag === undefined ? NO_TAG : 1n << BigInt(tag);
+
+export const holdsTag = (tags: TagSet, tag: number): boolean => (tags & onlyTag(tag)) !== NO_TAG;
+
+export const fullMask = (count: number): TagSet => onlyTag(count) - 1n;
+
+export const tagsOf = (mask: TagSet, count: number): number[] =>
+  Array.from({ length: count }, (_, i) => i).filter((i) => holdsTag(mask, i));
 
 export function maskWhere(
   members: readonly ShaderType[],
   accepts: (member: ShaderType) => boolean,
-): number {
-  return members.reduce((mask, m, i) => (accepts(m) ? mask | (1 << i) : mask), 0);
+): TagSet {
+  return members.reduce((mask, m, i) => (accepts(m) ? mask | onlyTag(i) : mask), NO_TAG);
 }
 
-export const typeofMask = (members: readonly ShaderType[], word: string): number =>
+export const typeofMask = (members: readonly ShaderType[], word: string): TagSet =>
   maskWhere(members, (m) => typeofClassOf(m) === word);
 
 export function hasOneNumber(members: readonly ShaderType[]): boolean {

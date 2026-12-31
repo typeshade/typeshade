@@ -7,7 +7,10 @@ import type { ProgramPlan } from './program-plan.js';
 import { AMBIENT_PROGRAM_PATH } from './program-paths.js';
 import type { Pooled, SnapshotPool } from './snapshot-pool.js';
 
-const PREFERENCES = { includeCompletionsForModuleExports: false };
+const PREFERENCES = {
+  includeCompletionsForModuleExports: false,
+  includeCompletionsForImportStatements: false,
+};
 
 interface Built {
   readonly api: API;
@@ -39,6 +42,27 @@ export class ProgramSnapshot implements Pooled {
     this.built = built;
     this.pool.touch(api, this);
     return this.projectOf(built);
+  }
+
+  edited<T>(path: string, text: string, use: (project: Project) => T): T {
+    const { snapshot, projectId, roots, resolver } = this.built!;
+    const next = snapshot.update({
+      fileSystem: createFileSystemFromSnapshot(snapshot, createFileSystemLayer([[path, text]])),
+      fileNotifications: { changed: [path], created: [], deleted: [] },
+      reconfigurePrograms: [
+        {
+          id: projectId,
+          rootFiles: roots,
+          compilerOptions: TYPESHADE_COMPILER_OPTIONS,
+          options: { moduleResolver: resolver },
+        },
+      ],
+    });
+    try {
+      return use(next.getProject(projectId)!);
+    } finally {
+      next.dispose();
+    }
   }
 
   dispose(): void {
