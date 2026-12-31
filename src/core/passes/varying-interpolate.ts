@@ -85,7 +85,6 @@ function needsFlat(f: {
 export function flatIntegerVaryings(m: ModuleDecl): ModuleDecl {
   const varying = new Set<string>();
   for (const f of m.funcs) varyingStructs(f, varying);
-  if (varying.size === 0) return m;
   let changed = false;
   const structs = m.structs.map((s) => {
     if (!varying.has(s.name)) return s;

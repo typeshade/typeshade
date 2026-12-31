@@ -2246,6 +2246,7 @@ that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that
   multisampled texture. Now the promise rejects with a `TypeError`: `a multisampled target is not
 supported yet on the WebGL2 tier`.
 
+- **An integer input of a fragment entry is `flat` also where the module has no struct between its stages** (`Change: none, Rule 6.8`; surface §53). `@fragment export function fs(id: location<1, u32>): vec4`, with no vertex entry in the file, gave `@location(1) id: u32` in the WGSL, which WebGPU refuses: an integer there needs `@interpolate(flat)`. It carries the attribute now, as it did in a module with a vertex entry that returns a struct. The GLSL had its `flat` before.
 - **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
   (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
   `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
