@@ -28,7 +28,7 @@ import { getNameOfDeclaration } from 'typescript/ast/utils';
 export function isAttributeSlot(slot: Node): boolean {
   if (isDecorator(slot)) return true;
   if (!isIdentifier(slot)) return false;
-  const parent = slot.parent;
+  const parent = slot.parent ?? slot;
   if (isDecorator(parent) && parent.expression === slot) return true;
   return isCallExpression(parent) && parent.expression === slot && isDecorator(parent.parent);
 }
@@ -52,7 +52,7 @@ export function isExpressionSlot(slot: Node): boolean {
     return false;
   if (isInsideTypeOrDirective(slot)) return false;
   if (isIdentifier(slot)) {
-    const parent = slot.parent;
+    const parent = slot.parent ?? slot;
     if (isPropertyAccessExpression(parent) && parent.name === slot) return false;
     if (getNameOfDeclaration(parent as Declaration) === slot) return false;
   }
@@ -60,7 +60,7 @@ export function isExpressionSlot(slot: Node): boolean {
 }
 
 export function isObjectLiteralNameSlot(slot: Node): boolean {
-  const parent = slot.parent;
+  const parent = slot.parent ?? slot;
   return (
     isObjectLiteralExpression(slot) ||
     isObjectLiteralExpression(parent) ||
@@ -71,14 +71,14 @@ export function isObjectLiteralNameSlot(slot: Node): boolean {
 
 export function isClassMemberSlot(slot: Node): boolean {
   if (isClassLikeDeclaration(slot) || isClassElement(slot)) return true;
-  const owner = slot.parent;
+  const owner = slot.parent ?? slot;
   return (
     isClassElement(owner) && ((owner as { name?: Node }).name === slot || isModifierLike(slot))
   );
 }
 
 export function isBindingPatternSlot(slot: Node): boolean {
-  const parent = slot.parent;
+  const parent = slot.parent ?? slot;
   return (
     isObjectBindingPattern(slot) ||
     isObjectBindingPattern(parent) ||
