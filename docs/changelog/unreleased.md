@@ -2181,6 +2181,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of
   the buffer methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The sum
   there is 1149 and 1164 bytes; on `main` at `0234e7b8` it measures 1177 and 1165.
+- **`mod` of a constant and a divisor of 0 compiles on WebGPU** (`Change: none, Rule 11.27`). `mod(2., 0.)` gave `2.0 - 0.0 * floor(2.0 / 0.0)`, a constant division by 0, which WebGPU refuses when it creates the shader. The divisor is now a `let` before it, as for `1. / 0.`, so the shader computes the value. The same holds for a vector with one such component, a divisor that folds to 0, a quotient too large for an `f32`, and a module constant.
 - **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
   fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
   deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data

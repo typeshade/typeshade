@@ -26,6 +26,9 @@ const SAME =
 
 type Lane = (a: number, b: number) => number;
 
+const modOf = (a: number, b: number, quotient: number): number =>
+  Number.isFinite(quotient) ? a - Math.fround(b * Math.floor(quotient)) : Infinity;
+
 const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
   Object.create(null) as object,
   {
@@ -35,6 +38,7 @@ const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
     cosh: Math.cosh,
     sinh: Math.sinh,
     ldexp: (a: number, b: number) => a * 2 ** b,
+    mod: (a: number, b: number) => modOf(a, b, Math.fround(a / b)),
     f32: Number,
     degrees: (a: number) => a * (180 / Math.PI),
   },
