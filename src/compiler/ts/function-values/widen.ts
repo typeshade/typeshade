@@ -235,7 +235,8 @@ function widen(
   const wanted = wantedFunctionType(contextual)!;
   if (!isFunctionValue(value.type) || typeKey(value.type) === typeKey(wanted)) return value;
   const named = isIdentifier(node) && site.scope.resolve(node.text) === undefined;
-  const [from, to] = [functionValueSignature(value.type)!, functionValueSignature(wanted)!];
+  const [from, to] = [functionValueSignature(value.type)!, functionValueSignature(wanted)];
+  if (to === undefined) return value;
   if (isArrayLiteralExpression(node.parent) && !named && !sameButForKeys(from, to)) return value;
   return wrapped(value, wanted, leftOut, site);
 }
