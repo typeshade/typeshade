@@ -508,6 +508,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `select` over a texture, a sampler or a runtime-sized array is refused.
 - A built-in or a location that one entry uses twice is refused, in both halves.
 - An attribute type behind a type alias is read as its target (#2083).
+- An integer input of a fragment entry gets `@interpolate(flat)` also in a module with no struct between its stages. WebGPU refused the shader.
 
 #### Kernel functions and the CPU tier
 

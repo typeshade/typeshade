@@ -151,7 +151,7 @@ interface Io { p: P; c: L }
     const named = bothTake(
       `${USE}type L = location<2, number>\n@fragment export function fs(l: L): vec4 ${body}`,
     );
-    expect(named.result.wgsl).toContain('@location(2) l: i32');
+    expect(named.result.wgsl).toContain('@location(2) @interpolate(flat) l: i32');
     sameReading(named, inPlace);
   });
 });
