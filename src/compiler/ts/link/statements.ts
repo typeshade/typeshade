@@ -17,8 +17,10 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isImportDeclaration,
   isInterfaceDeclaration,
   isModuleDeclaration,
+  isNamespaceImport,
   isOmittedExpression,
   isParameterDeclaration,
   isSourceFile,
@@ -67,6 +69,13 @@ export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>
   );
 }
 
+export const boundNames = (name: BindingName): Identifier[] =>
+  isIdentifier(name)
+    ? [name]
+    : [...name.elements].flatMap((e) =>
+        !isOmittedExpression(e) && e.name !== undefined ? boundNames(e.name) : [],
+      );
+
 export function declaredNames(stmt: Statement): Identifier[] {
   if (
     (isFunctionDeclaration(stmt) ||
@@ -81,19 +90,20 @@ export function declaredNames(stmt: Statement): Identifier[] {
     return [stmt.name];
   }
   if (isVariableStatement(stmt)) {
-    const out: Identifier[] = [];
-    const visit = (name: BindingName): void => {
-      if (isIdentifier(name)) out.push(name);
-      else {
-        for (const e of name.elements) {
-          if (!isOmittedExpression(e) && e.name !== undefined) visit(e.name);
-        }
-      }
-    };
-    for (const d of stmt.declarationList.declarations) visit(d.name);
-    return out;
+    return stmt.declarationList.declarations.flatMap((d) => boundNames(d.name));
   }
   return [];
+}
+
+export function importBindings(statement: Statement): readonly Identifier[] {
+  if (!isImportDeclaration(statement)) return [];
+  const clause = statement.importClause;
+  if (clause === undefined) return [];
+  const bound = clause.name === undefined ? [] : [clause.name];
+  const named = clause.namedBindings;
+  if (named === undefined) return bound;
+  if (isNamespaceImport(named)) return [...bound, named.name];
+  return [...bound, ...named.elements.map((e) => e.name)];
 }
 
 export const hasModifier = (node: Node, kind: SyntaxKind): boolean =>

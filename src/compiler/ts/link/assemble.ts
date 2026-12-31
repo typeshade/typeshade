@@ -1,4 +1,4 @@
-import type { Identifier } from 'typescript/ast';
+import type { Identifier, Statement } from 'typescript/ast';
 import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
@@ -42,6 +42,7 @@ export interface Assembly {
   readonly exports: readonly ExportRef[];
   readonly book: NameBook;
   readonly constants: readonly PlainConstant[];
+  readonly holds: (file: ProgramFile, statement: Statement) => boolean;
 }
 
 export function linkedFilesOf(
@@ -138,5 +139,15 @@ export function assembleFrom(
     constants: placed.constants,
     linkedOf: new Map(files.map((f, i) => [f, all[i]!])),
   });
-  return { all, text, exports: entryExports, book, constants: placed.constants };
+  return {
+    all,
+    text,
+    exports: entryExports,
+    book,
+    constants: placed.constants,
+    holds: (file, statement) => {
+      const unit = units.unitOfStatement.get(statement);
+      return reach.keptFiles.has(file) && (unit === undefined || reach.kept.has(unit));
+    },
+  };
 }

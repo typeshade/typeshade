@@ -18,6 +18,7 @@ import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
 import { patternsToRead, type ByParts } from '../patterns/by-parts.js';
 import { linkedPlaces, withPatternsExpanded } from '../patterns/expand-linked.js';
+import { sayClashes } from '../duplicate-names/refuse.js';
 import { carryDroppedHosts } from '../../../core/host-externs.js';
 import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
@@ -219,6 +220,7 @@ function compileLinkedText(
       }).result.diagnostics,
   });
   diagnostics.push(...located.map((d) => withoutHiddenCastsOfFile(d, linked)));
+  sayClashes(linked.clashes, diagnostics);
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,

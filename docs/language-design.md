@@ -301,7 +301,8 @@ An import the compiler does not follow must be refused with `TS8072`, on the imp
   - `holdParameters` in `src/compiler/ts/lower/held-parameters.ts` and `settleMadeNames` in `src/compiler/ts/settle-made-names.ts` for a helper parameter named like a module variable or a binding that code moved into its function reads, which takes a fresh name there, pinned by `src/compiler/ts/lower/held-parameters.test.ts` (issue #2631);
   - `readsHiddenName` in `src/compiler/ts/lower/kernel-hidden-names.ts` for a function that a loop of a kernel function takes, which stays a call where a parameter there hides a name that it reads, pinned by `src/compiler/ts/lower/kernel-hidden-names.test.ts` (issue #3331);
   - `visibleNames` in `src/debug/session/visible-names.ts` for the debugger, over the table of `src/core/ir/scoped-names.ts`, pinned by `src/debug/scoped-locals.test.ts` (issue #2223);
-  - `linkProgram` in `src/compiler/ts/link.ts` for names shared by a program's files (Rule 3.9), pinned by `src/compiler/ts/link.test.ts`.
+  - `linkProgram` in `src/compiler/ts/link.ts` for names shared by a program's files (Rule 3.9), pinned by `src/compiler/ts/link.test.ts`;
+  - `TS8023` from `refuseDuplicateNames` in `src/compiler/ts/duplicate-names/refuse.ts` for two declarations of one name in one scope that TypeScript does not merge, and for two that it merges where only one is exported, and from `clashesOfFiles` in `src/compiler/ts/link/import-clash.ts` for the same in each file of a program, before the files are linked, and for a declaration named like an import; `TS8035` for a static field that a class declares twice; pinned by `src/compiler/ts/duplicate-names/refuse.test.ts` and, for every pair of the kinds of a top-level declaration, `src/testing/name-clash.test.ts`.
 
 ### 3.4. Reserved words
 
