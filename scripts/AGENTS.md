@@ -22,27 +22,28 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                                            |
 | `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.                                  |
 | `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).                                 |
+| `test-shaders/`                         | The recorder, the judge and the known refusals of `test-shaders.ts`.                         |
 | `wgsl-spec/`                            | Modules of `bake-wgsl-names.ts` and `check-wgsl-anchors.ts`.                                 |
 | `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                                                     |
 | `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                                                       |
 
 ## Where to look
 
-| Task                       | Location                                                                                                                                                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `compressed-row-order.ts`, `user-journey.ts`, `perf-gate.ts`, `driver-cost.ts`, `render-rt-golden.ts`, `bundle-boundary.ts` |
-| Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `f64-forms-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts`                |
-| Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                                                          |
-| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it; `--tsc <bin>` takes the `tsc` of any TypeScript version, which the CI job `consumer-types` uses), `consumer-gate/` (change 0182)                                  |
-| Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                                                                  |
-| Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                                           |
-| Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`; `pr-checks.ts` runs the steps that CI runs only on a pull request                                                                                        |
-| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                                                        |
-| Test selection             | `affected-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `static-related.ts`, `test-inventory.ts`                                                                                                         |
-| Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                                                    |
-| Bug-origin analysis        | `szz.ts`                                                                                                                                                                                                       |
-| Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                                                                |
-| Tracked issue states       | `issue-status.ts` (`bun run issues:status`; a report, not a gate)                                                                                                                                              |
+| Task                       | Location                                                                                                                                                                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `test-shaders.ts`, `gpu-differential.ts`, `compressed-row-order.ts`, `user-journey.ts`, `perf-gate.ts`, `driver-cost.ts`, `render-rt-golden.ts`, `bundle-boundary.ts` |
+| Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `f64-forms-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts`                                   |
+| Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                                                                             |
+| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it; `--tsc <bin>` takes the `tsc` of any TypeScript version, which the CI job `consumer-types` uses), `consumer-gate/` (change 0182)                                                     |
+| Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                                                                                     |
+| Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                                                              |
+| Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`; `pr-checks.ts` runs the steps that CI runs only on a pull request                                                                                                           |
+| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                                                                           |
+| Test selection             | `affected-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `static-related.ts`, `test-inventory.ts`                                                                                                                            |
+| Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                                                                       |
+| Bug-origin analysis        | `szz.ts`                                                                                                                                                                                                                          |
+| Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                                                                                   |
+| Tracked issue states       | `issue-status.ts` (`bun run issues:status`; a report, not a gate)                                                                                                                                                                 |
 
 ## Conventions
 
