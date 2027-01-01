@@ -1,4 +1,3 @@
-import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { Written } from '../../union/ordered-operands.js';
 import { literalStructMembersOf } from '../../union/coerce.js';
 import type {
@@ -20,6 +19,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { spreadFields } from './spread-fields.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import { numericMismatch } from '../../numeric.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
@@ -269,8 +269,8 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  const struct = scope.structByName(value.type.name);
-  if (!struct) {
+  const fields = spreadFields(value.type, scope);
+  if (!fields) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -280,18 +280,11 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  const origin = scope.classOrigins().find((s) => s.decl.name === struct.name);
-  return (origin === undefined ? struct.fields : declaredFieldsOf(origin))
-    .filter(
-      (f) =>
-        scope.privateField(struct.name, f.name) === undefined &&
-        scope.restrictedField(struct.name, f.name) === undefined,
-    )
-    .map((f) => ({
-      name: f.name,
-      ready: { op: 'member', type: f.type, base: value, field: f.name } as Expr,
-      at: prop,
-    }));
+  return fields.map((f) => ({
+    name: f.name,
+    ready: { op: 'member', type: f.type, base: value, field: f.name } as Expr,
+    at: prop,
+  }));
 }
 
 function lowerRecordLiteral(

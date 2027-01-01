@@ -16,7 +16,6 @@ import {
   isBindingElement,
   isBlock,
   isCallExpression,
-  isClassDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
   isForOfStatement,
@@ -24,7 +23,6 @@ import {
   isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
-  isInterfaceDeclaration,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
   isModuleBlock,
@@ -33,20 +31,13 @@ import {
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
-  isParenthesizedTypeNode,
   isPropertyAccessExpression,
-  isPropertyDeclaration,
-  isPropertySignatureDeclaration,
-  isTypeAliasDeclaration,
-  isTypeLiteralNode,
-  isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
 import { blockStatements } from './scope-statements.js';
-import { namespaceClassAt } from './namespaces.js';
 import { declaredIn, type Decl } from './source-types/declared-in.js';
 import { elementType, type SourceType } from './source-types/element-type.js';
 import { memberType, membersRead } from './object-reference/members.js';
@@ -258,35 +249,5 @@ export class Reader {
       }
     }
     return undefined;
-  }
-
-  hasObjectField(e: Expression, replaced: ReadonlySet<string> = new Set()): boolean {
-    let t = this.typeOf(e);
-    while (t !== undefined && t.kind !== 'named' && isParenthesizedTypeNode(t)) t = t.type;
-    if (t === undefined) return true;
-    let members: readonly Node[] | undefined;
-    const name =
-      t.kind === 'named'
-        ? t.name
-        : isTypeReferenceNode(t) && isIdentifier(t.typeName)
-          ? t.typeName
-          : undefined;
-    if (t.kind !== 'named' && isTypeLiteralNode(t)) members = t.members;
-    else if (name !== undefined) {
-      members = namespaceClassAt(name, name.text)?.members;
-      for (const st of members === undefined ? this.sourceFile.statements : []) {
-        if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name.text)
-          members = st.members;
-        if (isTypeAliasDeclaration(st) && st.name.text === name.text && isTypeLiteralNode(st.type))
-          members = st.type.members;
-      }
-    }
-    if (members === undefined) return true;
-    return members.some(
-      (m) =>
-        (isPropertySignatureDeclaration(m) || isPropertyDeclaration(m)) &&
-        !(isIdentifier(m.name) && replaced.has(m.name.text)) &&
-        (m.type === undefined || writesAnObject(m.type, this.sourceFile)),
-    );
   }
 }

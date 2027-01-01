@@ -62,6 +62,7 @@ export function sharedObjects(
   sourceFile: SourceFile,
   typeOf: (e: Expression) => ShaderType | undefined = () => undefined,
   readSource = true,
+  objectsIn: (spread: ShaderType) => readonly string[] | undefined = () => undefined,
 ): SharedObject[] {
   const out: SharedObject[] = [];
   const body = fn.body;
@@ -165,8 +166,10 @@ export function sharedObjects(
         if (isPropertyAssignment(prop)) store(prop.initializer);
         else if (isShorthandProperty(prop)) store(prop.name);
         else if (isSpreadAssignment(prop)) {
-          const replaced = writtenNames(n.properties.slice(i + 1));
-          if (reader.hasObjectField(prop.expression, replaced)) store(prop.expression);
+          const written = writtenNames(n.properties.slice(i + 1));
+          const type = typeOf(prop.expression);
+          const held = type === undefined ? undefined : objectsIn(type);
+          if (held?.every((name) => written.has(name)) !== true) store(prop.expression);
         }
       }
     } else if (isNewExpression(n)) {
