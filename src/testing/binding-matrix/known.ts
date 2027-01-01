@@ -90,28 +90,6 @@ export const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       use.name === 'puts it in an array literal' && member.name.startsWith('a generic class'),
   },
   {
-    cause: 'the spread of an indexed element beside a write is refused twice',
-    wrong: 'compile()',
-    codes: compiler('TS8099'),
-    examples: [
-      [
-        at(
-          'spreads it',
-          'a field with no written type',
-          'storage<T, "read">',
-          'an element of an array',
-        ),
-        at(
-          'writes a member of a copy',
-          'a field with no written type',
-          'a module variable',
-          'an element of an array in a field',
-        ),
-      ],
-    ],
-    covers: ({ use, holder }) => use.name === 'spreads it' && holder.path.includes('[i]'),
-  },
-  {
     cause: 'a write to a getter with no setter is reported by TypeScript too',
     wrong: 'the editor',
     codes: editor('typescript 2540'),
