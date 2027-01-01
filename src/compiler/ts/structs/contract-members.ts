@@ -1,9 +1,15 @@
 import type { AccessorDeclaration, Identifier } from 'typescript/ast';
-import { isGetAccessorDeclaration, isIdentifier } from 'typescript/ast/is';
+import { SyntaxKind } from 'typescript/ast';
+import {
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
 import { typeEq, type ShaderType } from '../../../core/ir/types.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { pushTypeArguments } from '../generics.js';
-import type { CollectedStruct, ContractMethod } from '../struct-model.js';
+import type { ClassMethod, CollectedStruct, ContractMethod } from '../struct-model.js';
 import { typeOf } from './contract-signature.js';
 import { memberNameOf, ownParameters } from './field-function.js';
 
@@ -22,6 +28,17 @@ function accessorEntry(a: AccessorDeclaration): ContractMethod | undefined {
   };
 }
 
+function methodEntry(m: ClassMethod): ContractMethod {
+  const sourceFile = m.getSourceFile();
+  const ret = typeOf(m.type, sourceFile);
+  return {
+    name: (memberNameOf(m) as Identifier).text,
+    arity: ownParameters(m).length,
+    params: ownParameters(m).map((p) => typeOf(p.type, sourceFile)),
+    ...(ret !== undefined ? { ret } : {}),
+  };
+}
+
 function fieldEntries(struct: CollectedStruct): ContractMethod[] {
   if (struct.contract !== undefined) return [];
   return struct.decl.fields.flatMap((f): ContractMethod[] => [
@@ -37,16 +54,7 @@ function classMethods(struct: CollectedStruct): ContractMethod[] {
   try {
     const methods = (struct.members?.methods ?? [])
       .filter((m) => !isStaticMember(m) && isIdentifier(memberNameOf(m)))
-      .map((m) => {
-        const sourceFile = m.getSourceFile();
-        const ret = typeOf(m.type, sourceFile);
-        return {
-          name: (memberNameOf(m) as Identifier).text,
-          arity: ownParameters(m).length,
-          params: ownParameters(m).map((p) => typeOf(p.type, sourceFile)),
-          ...(ret !== undefined ? { ret } : {}),
-        };
-      });
+      .map(methodEntry);
     const accessors = (struct.members?.accessors ?? []).flatMap((a) => accessorEntry(a) ?? []);
     return [...methods, ...accessors, ...fieldEntries(struct)];
   } finally {
@@ -66,6 +74,40 @@ export function methodsOf(
     return base === undefined ? [] : methodsOf(base, byName, seen);
   });
   return [...(struct.contract ?? []), ...classMethods(struct), ...inherited];
+}
+
+function abstractMembers(struct: CollectedStruct): ContractMethod[] {
+  const unbind = pushTypeArguments(struct.binding);
+  try {
+    return (struct.classNode?.members ?? []).flatMap((m): ContractMethod[] => {
+      const isAccessor = isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m);
+      if (!isAccessor && !isMethodDeclaration(m)) return [];
+      if (m.modifiers?.some((x) => x.kind === SyntaxKind.AbstractKeyword) !== true) return [];
+      const entry = isAccessor
+        ? accessorEntry(m)
+        : isIdentifier(m.name)
+          ? methodEntry(m)
+          : undefined;
+      return entry === undefined ? [] : [entry];
+    });
+  } finally {
+    unbind();
+  }
+}
+
+export function declaredMember(
+  struct: string,
+  member: string,
+  kind: ContractMethod['kind'],
+  byName: ReadonlyMap<string, CollectedStruct>,
+): ContractMethod | undefined {
+  const origin = byName.get(struct);
+  if (origin === undefined) return undefined;
+  const own = [...(origin.contract ?? []), ...classMethods(origin), ...abstractMembers(origin)];
+  return (
+    own.find((m) => m.name === member && m.kind === kind) ??
+    (origin.bases ?? []).flatMap((b) => declaredMember(b, member, kind, byName) ?? [])[0]
+  );
 }
 
 function ancestors(name: string, byName: ReadonlyMap<string, CollectedStruct>): Set<string> {

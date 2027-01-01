@@ -166,10 +166,6 @@ export const KNOWN: readonly KnownRefusal[] = [
     ['tint', 'cyclic dependency found'],
     ['webgl2', 'syntax error'],
   ]),
-  ...inIssue(2867, 'let n = 100.;', [
-    ['tint', "unresolved value 'n_1'"],
-    ['webgl2', "'n_1' : undeclared identifier"],
-  ]),
   ...inIssue(2947, 'binding: 2147483647', [['tint', 'cannot be represented as']]),
   ...['dpdxCoarse', 'dpdxFine', 'dpdyCoarse', 'dpdyFine', 'fwidthCoarse', 'fwidthFine'].flatMap(
     (fn) =>

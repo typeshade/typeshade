@@ -98,7 +98,19 @@ function keepingHostCalls(m: ModuleDecl): (f: (e: Expr) => Expr) => (e: Expr) =>
   };
 }
 
-/** Apply an Expr rewrite to every function body in a module. With
+export function mapInitializers(m: ModuleDecl, f: (initializer: Expr) => Expr): ModuleDecl {
+  return {
+    ...m,
+    consts: m.consts.map((c) =>
+      c.valueExpr === undefined ? c : { ...c, valueExpr: f(c.valueExpr) },
+    ),
+    ...(m.vars !== undefined && {
+      vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: f(v.init) })),
+    }),
+  };
+}
+
+/** Apply an Expr rewrite to every function body and every initializer of a module. With
  *  `skipRawBodies` (X-GIS #763 P1) a fn containing a raw WGSL Stmt is returned
  *  UNTOUCHED — the "raw fns emit verbatim" charter (wgsl.ts) applies to
  *  value-rewriting passes too; constFold/algebraicSimplify were the only two
@@ -111,7 +123,7 @@ export function mapModuleExprs(
 ): ModuleDecl {
   const kept = keepingHostCalls(m)(f);
   return {
-    ...m,
+    ...mapInitializers(m, (e) => mapExpr(e, kept)),
     funcs: m.funcs.map((fn): FuncDecl =>
       opts?.skipRawBodies && bodyHasRaw(fn.body)
         ? fn
