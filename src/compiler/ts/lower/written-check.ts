@@ -8,7 +8,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -42,6 +41,7 @@ import { agreesByTruncation } from './structural-congruence.js';
 import { readsRefused } from './written-unsettled.js';
 import { arrayShape, uniformElement, writtenTypeNode, type WrittenShape } from './written-shape.js';
 import { callsConstructor } from '../abstract-const/constructor-callee.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export interface WrittenSite {
   readonly sourceFile: SourceFile;
@@ -73,7 +73,7 @@ const statementAround = (node: Node): Node => {
 const isAsserted = (node: Node): boolean => {
   let n = node.parent;
   while (isParenthesizedExpression(n)) n = n.parent;
-  return isAsExpression(n);
+  return isAssertion(n);
 };
 
 export const readerRefusalsOf = (site: WrittenSite) =>
@@ -233,7 +233,7 @@ export function checkWritten(
   if (site.seen.has(key)) return;
   site.seen.add(key);
   const n = skipParenNodes(node);
-  if (isAsExpression(n) || isSatisfiesExpression(n) || isNonNullExpression(n)) {
+  if (isAssertion(n) || isSatisfiesExpression(n) || isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
     if (site.judged.has(n.expression)) site.judged.add(node).add(n);
     return;

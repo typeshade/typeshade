@@ -2,7 +2,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Expression, Node, SwitchStatement } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isBreakOrContinueStatement,
@@ -43,6 +42,7 @@ import {
   type ClassChain,
   type EffectiveMember,
 } from './reach-lookup.js';
+import { isAssertion } from '../../syntax/wrapper.js';
 
 export type { ClassChain } from './reach-lookup.js';
 
@@ -217,7 +217,7 @@ export function constructorReach(
     let at: Expression = self;
     while (
       isParenthesizedExpression(at.parent) ||
-      isAsExpression(at.parent) ||
+      isAssertion(at.parent) ||
       isNonNullExpression(at.parent)
     ) {
       at = at.parent;

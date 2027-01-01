@@ -7,6 +7,7 @@ import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
 import { noteConstantRead } from './abstract-const/literal-of.js';
+import { isAssertion } from './syntax/wrapper.js';
 export { abstractLiteralOf } from './abstract-const/literal-of.js';
 import * as typedOperand from './abstract-const/typed-operand.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
@@ -33,7 +34,6 @@ import type {
 import {
   isArrayBindingPattern,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isBlock,
@@ -76,7 +76,6 @@ import {
   isStringLiteral,
   isTaggedTemplateExpression,
   isTypeAliasDeclaration,
-  isTypeAssertion,
   isTypeParameterDeclaration,
   isTypeReferenceNode,
   isVariableDeclaration,
@@ -638,12 +637,7 @@ export function originOf(
   if (read !== undefined) return { reaches: [read], float: !read.integerWritten };
   const carried = carriedByNode.get(inner);
   if (carried !== undefined) return { reaches: carried.reaches, float: carried.float };
-  if (
-    isAsExpression(inner) ||
-    isSatisfiesExpression(inner) ||
-    isTypeAssertion(inner) ||
-    isNonNullExpression(inner)
-  ) {
+  if (isAssertion(inner) || isSatisfiesExpression(inner) || isNonNullExpression(inner)) {
     return originOf(inner.expression, isBuiltin);
   }
   if (
@@ -1638,7 +1632,7 @@ function ownerOfExpr(e: Expression, sourceFile: SourceFile, depth = 0): MemberOw
 }
 
 function ownerAt(n: Expression, sourceFile: SourceFile, depth: number): MemberOwner | undefined {
-  if (isAsExpression(n) || isTypeAssertion(n)) {
+  if (isAssertion(n)) {
     return ownerOfType(n.type, sourceFile);
   }
   if (isNonNullExpression(n) || isSatisfiesExpression(n)) {
@@ -2601,12 +2595,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     return all.some((a) => a.length > 0) ? boundedReadings(heldByTreeVariable(read)) : [];
   };
   if (isNumericLiteral(n)) return [numberReading(Number(n.text))];
-  if (
-    isAsExpression(n) ||
-    isNonNullExpression(n) ||
-    isTypeAssertion(n) ||
-    isSatisfiesExpression(n)
-  ) {
+  if (isAssertion(n) || isNonNullExpression(n) || isSatisfiesExpression(n)) {
     return of(n.expression);
   }
   if (isBinaryExpression(n)) {

@@ -1,7 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Expression, Node } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -16,6 +15,7 @@ import { loweredTypeOf } from '../symbols.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { calleeAt } from './callee-at.js';
 import { ARITH, BITWISE, writtenResultText, writtenTypeText } from './written-syntax.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 const DIVISIONS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.SlashToken,
@@ -78,7 +78,7 @@ function reachesWrittenInteger(node: Expression): boolean {
   if (isVariableDeclaration(parent) || isPropertyDeclaration(parent)) {
     return isInteger(writtenTypeText(parent, parent.getSourceFile()));
   }
-  if (isAsExpression(parent)) return isInteger(parent.type.getText());
+  if (isAssertion(parent)) return isInteger(parent.type.getText());
   if (isReturnStatement(parent)) return isInteger(resultTypeAt(parent));
   return isCallExpression(parent) && isInteger(parameterType(parent, node));
 }

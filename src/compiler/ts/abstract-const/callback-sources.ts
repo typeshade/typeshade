@@ -10,7 +10,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBlock,
   isCallExpression,
   isFunctionExpression,
@@ -28,6 +27,7 @@ import { calleeAt } from './callee-at.js';
 import { reduceReads } from './reduce-reads.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { returnsOf } from './written-syntax.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export interface ElementsOf {
   readonly elementsOf: Expression;
@@ -81,7 +81,7 @@ function inlineFunction(e: Expression | undefined): ArrowFunction | FunctionExpr
 
 export function mappedValues(e: Expression): Expression[] | undefined {
   let n = e;
-  while (isParenthesizedExpression(n) || isNonNullExpression(n) || isAsExpression(n)) {
+  while (isParenthesizedExpression(n) || isNonNullExpression(n) || isAssertion(n)) {
     n = n.expression;
   }
   if (!isCallExpression(n)) return undefined;

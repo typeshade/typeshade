@@ -3,7 +3,6 @@ import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isFunctionExpression,
   isIdentifier,
   isNonNullExpression,
@@ -19,6 +18,7 @@ import {
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 const isConstTypeReference = (type: TypeNode): boolean =>
   isTypeReferenceNode(type) && isIdentifier(type.typeName) && type.typeName.text === 'const';
@@ -75,7 +75,7 @@ export function writtenSource(source: Expression): Expression {
     isParenthesizedExpression(at) ||
     isSatisfiesExpression(at) ||
     isNonNullExpression(at) ||
-    (isAsExpression(at) && isConstTypeReference(at.type))
+    (isAssertion(at) && isConstTypeReference(at.type))
   )
     at = at.expression;
   return at;

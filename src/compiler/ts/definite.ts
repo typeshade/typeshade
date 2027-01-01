@@ -11,7 +11,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isBlock,
@@ -50,7 +49,6 @@ import {
   isSwitchStatement,
   isThrowStatement,
   isToken,
-  isTypeAssertion,
   isTypeNode,
   isVariableDeclarationList,
   isVariableStatement,
@@ -62,6 +60,7 @@ import { TS_CODES } from './codes.js';
 import { writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { join, joinAll, add, type Tracked, type State, type Target } from './definite/states.js';
+import { isAssertion } from './syntax/wrapper.js';
 
 export function checkDefiniteAssignment(
   sourceFile: SourceFile,
@@ -127,7 +126,7 @@ export function checkDefiniteAssignment(
       if (isParenthesizedExpression(e) || isNonNullExpression(e)) {
         return expr(e.expression, s);
       }
-      if (isAsExpression(e) || isSatisfiesExpression(e) || isTypeAssertion(e)) {
+      if (isAssertion(e) || isSatisfiesExpression(e)) {
         return expr(e.expression, s);
       }
       if (isPropertyAccessExpression(e)) return expr(e.expression, s);

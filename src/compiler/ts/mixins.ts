@@ -16,7 +16,6 @@ import type {
 } from 'typescript/ast';
 import {
   findAncestor,
-  isAsExpression,
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
@@ -47,6 +46,7 @@ import { authorTypeText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { droppedConstructor } from './mixins/dropped-constructor.js';
+import { isAssertion } from './syntax/wrapper.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -103,7 +103,7 @@ export function isMixinDeclaration(fn: FunctionDeclaration): boolean {
 
 function unwrapClass(node: Expression): ClassExpression | undefined {
   if (isClassExpression(node)) return node;
-  if (isAsExpression(node) || isParenthesizedExpression(node)) {
+  if (isAssertion(node) || isParenthesizedExpression(node)) {
     return unwrapClass(node.expression);
   }
   return undefined;

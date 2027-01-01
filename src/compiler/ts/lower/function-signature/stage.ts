@@ -1,7 +1,6 @@
 import type { Decorator, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isCallExpression,
   isDecorator,
   isIdentifier,
@@ -26,6 +25,7 @@ import {
   declaredFunctionName,
   type DeclaredFunction,
 } from '../declared-function.js';
+import { isAssertion } from '../../syntax/wrapper.js';
 
 export function parseStage(
   node: DeclaredFunction,
@@ -58,7 +58,7 @@ export function parseStage(
     if (args.length > 0) {
       const written = args.map((a) => a.getText(sourceFile)).join(', ');
       let arg: Expression = args[0]!;
-      while (isParenthesizedExpression(arg) || isAsExpression(arg) || isSatisfiesExpression(arg))
+      while (isParenthesizedExpression(arg) || isAssertion(arg) || isSatisfiesExpression(arg))
         arg = arg.expression;
       const shape = args.length === 1 && isArrayLiteralExpression(arg) ? arg : undefined;
       const values: number[] = [];
@@ -68,7 +68,7 @@ export function parseStage(
         let valueExpr = element;
         while (
           isParenthesizedExpression(valueExpr) ||
-          isAsExpression(valueExpr) ||
+          isAssertion(valueExpr) ||
           isSatisfiesExpression(valueExpr)
         )
           valueExpr = valueExpr.expression;

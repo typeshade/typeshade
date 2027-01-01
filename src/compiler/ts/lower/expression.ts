@@ -13,7 +13,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -31,7 +30,6 @@ import {
   isSatisfiesExpression,
   isStringLiteralLikeNode,
   isTemplateExpression,
-  isTypeAssertion,
 } from 'typescript/ast/is';
 import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
 import { lowerDoublePart } from './expression/double-part.js';
@@ -99,6 +97,7 @@ import { binaryPartsOf } from './expression/binary-parts.js';
 import { lowerComparison } from './expression/comparison.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export function lowerExpression(
   node: Expression,
@@ -190,7 +189,7 @@ function lowerExpressionNode(
     return lowerObjectLiteral(node, sourceFile, scope, diagnostics, innerCtx);
   if (isBinaryExpression(node))
     return lowerBinary(node, sourceFile, scope, diagnostics, contextual);
-  if (isAsExpression(node) || isTypeAssertion(node)) {
+  if (isAssertion(node)) {
     return lowerTypeClaim(node, node.type, 'as', sourceFile, scope, diagnostics, innerCtx);
   }
   if (isSatisfiesExpression(node)) {

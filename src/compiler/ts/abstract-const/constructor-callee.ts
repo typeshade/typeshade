@@ -3,7 +3,6 @@ import type { CallExpression, Expression, Node } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isLiteralExpression,
@@ -20,6 +19,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { declarationNamed } from '../lower/closures.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 const CONSTRUCTOR =
   /^(__f64ToI32|f32|f16|f64|i32|u32|bool|vec[234](f64|[fiuhb])?|mat[234](x[234])?[fh]?|array)$/;
@@ -34,7 +34,7 @@ const ARITHMETIC: ReadonlySet<SyntaxKind> = new Set([
 ]);
 
 const isPlainValue = (e: Expression): boolean =>
-  isParenthesizedExpression(e) || isAsExpression(e) || isSatisfiesExpression(e)
+  isParenthesizedExpression(e) || isAssertion(e) || isSatisfiesExpression(e)
     ? isPlainValue(e.expression)
     : isLiteralExpression(e) ||
       isPrefixUnaryExpression(e) ||

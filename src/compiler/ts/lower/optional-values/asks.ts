@@ -3,15 +3,12 @@ import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
   isNewExpression,
-  isNonNullExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isReturnStatement,
@@ -22,6 +19,7 @@ import {
 import { narrowingAt } from '../../narrowing.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { takesCleared } from '../../narrowing/list-targets.js';
+import { isAssertion, isWrapper } from '../../syntax/wrapper.js';
 
 export type Asks = 'asked' | 'handed on' | 'no';
 
@@ -49,10 +47,7 @@ function readerOf(node: Expression): { readonly asks: Asks; readonly by: Node } 
   let at: Node = node;
   for (let up = at.parent; ; at = up, up = up.parent) {
     if (
-      isParenthesizedExpression(up) ||
-      isNonNullExpression(up) ||
-      isAsExpression(up) ||
-      isSatisfiesExpression(up) ||
+      isWrapper(up) ||
       (isConditionalExpression(up) && up.condition !== at) ||
       isLinkOfChain(up, at)
     )
@@ -97,7 +92,7 @@ export function isAskedByAChoice(node: Expression): boolean {
 export function isAskedAsItIs(node: Expression): boolean {
   const { asks, by } = readerOf(node);
   for (let at: Node = node; at !== by; at = at.parent)
-    if (isAsExpression(at) || isSatisfiesExpression(at)) return false;
+    if (isAssertion(at) || isSatisfiesExpression(at)) return false;
   return asks === 'asked';
 }
 

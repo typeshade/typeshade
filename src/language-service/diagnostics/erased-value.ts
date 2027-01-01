@@ -1,10 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { AsExpression, Expression, Node, SatisfiesExpression } from 'typescript/ast';
-import {
-  isAsExpression,
-  isElementAccessExpression,
-  isSatisfiesExpression,
-} from 'typescript/ast/is';
+import type { Expression, Node, SatisfiesExpression } from 'typescript/ast';
+import { isElementAccessExpression, isSatisfiesExpression } from 'typescript/ast/is';
 import { TypeFlags } from 'typescript/sync';
 import type { Diagnostic } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
@@ -17,6 +13,7 @@ import {
   hasOneGpuShape,
 } from './gpu-shape.js';
 import type { DiagnosticFilterContext } from './types.js';
+import { isAssertion, type Assertion } from '../../compiler/ts/syntax/wrapper.js';
 
 const SAME_VALUE_COMPARISONS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.EqualsEqualsEqualsToken,
@@ -40,12 +37,12 @@ export function isGpuComparisonOfOneShape(
 function assertionAt(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
-): AsExpression | SatisfiesExpression | undefined {
+): Assertion | SatisfiesExpression | undefined {
   const pos = diagnostic.pos;
   let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (
-      (isAsExpression(node) || isSatisfiesExpression(node)) &&
+      (isAssertion(node) || isSatisfiesExpression(node)) &&
       pos >= node.getStart(context.sourceFile) &&
       pos < node.type.getStart(context.sourceFile)
     ) {

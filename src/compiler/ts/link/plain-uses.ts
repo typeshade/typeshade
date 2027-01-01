@@ -32,7 +32,7 @@ import type { Read } from './plain/sentences.js';
 import { listText, objectText, scalarText, structLike } from './plain/shader-text.js';
 import { isCompound } from './plain/values.js';
 import type { Value } from './plain/values.js';
-import { isWrapper } from './plain/wrappers.js';
+import { isWrapper } from '../syntax/wrapper.js';
 import { isWritten } from './plain/writes.js';
 import type { Edit, ProgramFile } from './types.js';
 

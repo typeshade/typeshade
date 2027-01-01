@@ -14,7 +14,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isCallExpression,
   isDecorator,
   isIdentifier,
@@ -44,6 +43,7 @@ import {
   writtenNameOf,
   type DeclaredFunction,
 } from '../declared-function.js';
+import { isAssertion } from '../../syntax/wrapper.js';
 
 export type FunctionNode =
   | FunctionDeclaration
@@ -77,7 +77,7 @@ export function kernelWorkgroupOf(
 ): KernelWorkgroupAttr {
   const unwrap = (e: Expression): Expression => {
     let out = e;
-    while (isParenthesizedExpression(out) || isAsExpression(out) || isSatisfiesExpression(out))
+    while (isParenthesizedExpression(out) || isAssertion(out) || isSatisfiesExpression(out))
       out = out.expression;
     return out;
   };

@@ -1,18 +1,13 @@
 import type { CallExpression, Expression } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isIdentifier,
-  isNonNullExpression,
   isNumericLiteral,
-  isParenthesizedExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
-  isTypeAssertion,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isIntegerWrittenRead } from '../abstract-const.js';
@@ -29,15 +24,10 @@ import {
   together,
   type F32Origin,
 } from './origin.js';
+import { isWrapper } from '../syntax/wrapper.js';
 
 function bareOf(node: Expression): Expression {
-  return isParenthesizedExpression(node) ||
-    isAsExpression(node) ||
-    isTypeAssertion(node) ||
-    isSatisfiesExpression(node) ||
-    isNonNullExpression(node)
-    ? bareOf(node.expression)
-    : node;
+  return isWrapper(node) ? bareOf(node.expression) : node;
 }
 
 function callsBuiltin(node: CallExpression, scope: LoweringScope): boolean {

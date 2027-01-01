@@ -12,7 +12,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
-  isAsExpression,
   isCallExpression,
   isClassDeclaration,
   isClassLikeDeclaration,
@@ -44,6 +43,7 @@ import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 import { structOfLowered } from './written-lowered.js';
 import { declaredNamed, structShape } from './written-members.js';
 import { constructorCallee } from '../abstract-const/constructor-callee.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export type WrittenShape =
   | { readonly kind: 'scalar'; readonly type: WrittenInteger }
@@ -177,7 +177,7 @@ export function shapeOfValue(node: Expression | undefined, depth = 0): WrittenSh
   if (node === undefined || depth > DEPTH) return undefined;
   const of = (e: Expression | undefined) => shapeOfValue(e, depth + 1);
   if (isParenthesizedExpression(node) || isNonNullExpression(node)) return of(node.expression);
-  if (isAsExpression(node) || isSatisfiesExpression(node)) return shapeOfType(node.type);
+  if (isAssertion(node) || isSatisfiesExpression(node)) return shapeOfType(node.type);
   if (isArrayLiteralExpression(node)) {
     return arrayShape(node.elements.map(of).find((s) => s !== undefined));
   }

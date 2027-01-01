@@ -275,6 +275,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Order, objects and references
 
+- `<T>x` is `x as T` in every pass. `const q = <P>g;` made a copy of the object that `g` names, so `q` kept the old fields after a write, and a new object under `<P>` was refused as one that may have a name. `<P>g` is now refused where `g as P` is.
 - `??=` on a local that a function in the body captures writes that local (#3370).
 - A name keeps its object where a field initializer, a destructured getter or a static method puts another one in the variable (#3453).
 - An element, a component or a list is read from before the index or the start value that replaces it (#3443, #3444, #3445).
