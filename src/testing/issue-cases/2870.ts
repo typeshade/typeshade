@@ -80,5 +80,35 @@ export function h(x: f32): f32 { const a = new A(); return a.x + a.get_x() * 10.
       call: { fn: 'h', args: [5] },
       want: 21,
     },
+    staticAndInstance: {
+      source: `"use typeshade";
+class A {
+  static of(v: f32): f32 { return v; }
+  of(v: f32): f32 { return v * 2.; }
+}
+export function f(x: f32): f32 { return A.of(x) + new A().of(x) * 10.; }
+`,
+      call: { fn: 'f', args: [1] },
+      want: 21,
+      now: { compiler: ['typeshade TS8035'], editor: ['typeshade TS8035'] },
+    },
+    staticFieldAndMethod: {
+      source: `"use typeshade";
+class A { static m: f32 = 1.; m(): f32 { return 2.; } }
+export function f(x: f32): f32 { return A.m + new A().m() * 10.; }
+`,
+      call: { fn: 'f', args: [1] },
+      want: 21,
+      now: { compiler: ['typeshade TS8035'], editor: ['typeshade TS8035'] },
+    },
+    privateAndPublic: {
+      source: `"use typeshade";
+class A { #m(): f32 { return 1.; } m(): f32 { return this.#m() + 2.; } }
+export function f(x: f32): f32 { return new A().m(); }
+`,
+      call: { fn: 'f', args: [1] },
+      want: 3,
+      now: { compiler: ['typeshade TS8035'], editor: ['typeshade TS8035'] },
+    },
   },
 } satisfies IssueCase;

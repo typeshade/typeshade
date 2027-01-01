@@ -48,5 +48,35 @@ export function f(x: f32): f32 {
       want: { refused: ['typeshade TS8099'] },
       now: { value: [1] },
     },
+    elementAsArgument: {
+      source: `"use typeshade";
+interface P { a: f32 }
+let gs: array<P, 2> = [{ a: 1. }, { a: 3. }];
+function w(): f32 { gs[0].a = 9.; return 0.; }
+function rd(p: P, v: f32): f32 { return p.a + v; }
+export function f(x: f32): f32 {
+  gs = [{ a: 1. }, { a: 3. }];
+  return rd(gs.map((p) => p)[0], w());
+}
+`,
+      call: { fn: 'f', args: [1] },
+      want: { refused: ['typeshade TS8099'] },
+      now: { value: [1] },
+    },
+    listAsArgument: {
+      source: `"use typeshade";
+interface P { a: f32 }
+let gs: array<P, 2> = [{ a: 1. }, { a: 3. }];
+function w(): f32 { gs[0].a = 9.; return 0.; }
+function rd(p: array<P, 2>, v: f32): f32 { return p[0].a + v; }
+export function f(x: f32): f32 {
+  gs = [{ a: 1. }, { a: 3. }];
+  return rd(gs.map((p) => p), w());
+}
+`,
+      call: { fn: 'f', args: [1] },
+      want: { refused: ['typeshade TS8099'] },
+      now: { value: [1] },
+    },
   },
 } satisfies IssueCase;
