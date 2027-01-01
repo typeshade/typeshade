@@ -64,9 +64,9 @@ export function f(x: f32): f32 {
     },
     switched: {
       source: `"use typeshade";
-type K = 'a' | 'b';
-function g(k?: K): f32 { switch (k) { case 'b': return 1.; default: return 2.; } }
-export function f(x: f32): f32 { return g('b') + g() * 10.; }
+type K = 'a' | 'c';
+function g(k?: K): f32 { switch (k) { case 'c': return 1.; default: return 2.; } }
+export function f(x: f32): f32 { return g('c') + g() * 10.; }
 `,
       call: { fn: 'f', args: [1] },
       want: 21,
