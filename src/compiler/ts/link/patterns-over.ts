@@ -16,7 +16,7 @@ import {
 } from 'typescript/ast/is';
 import { takersOf, writtenParts, type Taker } from '../patterns/written-parts.js';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
-import { isWrapper } from './plain/wrappers.js';
+import { isWrapper } from '../syntax/wrapper.js';
 import type { Use } from './uses.js';
 
 export function isShorthandBinding(id: Identifier): boolean {

@@ -22,7 +22,7 @@ import { memberOf, propertyKeyOf } from './members.js';
 import { binary, unary } from './operators.js';
 import { isCompound, isRefused, needsRun } from './values.js';
 import type { Value } from './values.js';
-import { isWrapper } from './wrappers.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 export interface ExpressionContext {
   readonly sf: SourceFile;

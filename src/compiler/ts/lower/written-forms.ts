@@ -1,10 +1,10 @@
 import type {
-  AsExpression,
   CallExpression,
   NewExpression,
   PropertyDeclaration,
   VariableDeclaration,
 } from 'typescript/ast';
+import type { Assertion } from '../syntax/wrapper.js';
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
@@ -90,7 +90,7 @@ export function checkLoweredCall(node: CallExpression | NewExpression, site: Wri
   });
 }
 
-export function checkAssertion(node: AsExpression, site: WrittenSite): void {
+export function checkAssertion(node: Assertion, site: WrittenSite): void {
   const shape = shapeOfType(node.type);
   if (shape?.kind !== 'scalar') return;
   const place = 'the type assertion';

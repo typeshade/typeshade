@@ -13,7 +13,7 @@ import {
 } from 'typescript/ast/is';
 import { directiveStatementOf } from '../../compiler/ts/directive-statement.js';
 import { identifiersIn } from '../../compiler/ts/link/identifiers.js';
-import { isWrapper } from '../../compiler/ts/link/plain/wrappers.js';
+import { isWrapper } from '../../compiler/ts/syntax/wrapper.js';
 import type { DiagnosticFilterContext } from './types.js';
 
 const importOf = (node: Node): Node | undefined => {

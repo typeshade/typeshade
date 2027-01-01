@@ -2,7 +2,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Node, VariableDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isElementAccessExpression,
@@ -19,6 +18,7 @@ import { followOnsOf } from '../abstract-const/readings-refusals.js';
 import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import { readerRefusalsOf, type WrittenSite } from './written-check.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 function errorWithin(node: Node, site: WrittenSite): boolean {
   const start = node.getStart(site.sourceFile);
@@ -95,7 +95,7 @@ function rootOf(node: Node): Node {
     isElementAccessExpression(n) ||
     isPropertyAccessExpression(n) ||
     isParenthesizedExpression(n) ||
-    isAsExpression(n) ||
+    isAssertion(n) ||
     isNonNullExpression(n)
   ) {
     n = n.expression;

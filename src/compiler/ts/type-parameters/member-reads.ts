@@ -11,7 +11,6 @@ import type {
 import {
   findAncestor,
   isArrayTypeNode,
-  isAsExpression,
   isClassElement,
   isClassLikeDeclaration,
   isClassStaticBlockDeclaration,
@@ -46,6 +45,7 @@ import { declarationAt, type Scopes } from './scopes.js';
 import { SUPPORTED_TYPE_NAMES } from '../type-map.js';
 import { isKnownIntrinsic } from '../../../core/intrinsics.js';
 import { testedNames, THIS } from './narrowing.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 interface Name {
   readonly name: string;
@@ -143,7 +143,7 @@ export function memberReadsIn(sourceFile: SourceFile, scopes: Scopes): readonly 
   const typed = (e: Expression): Typed | undefined => {
     if (isParenthesizedExpression(e) || isNonNullExpression(e) || isSatisfiesExpression(e))
       return typed(e.expression);
-    if (isAsExpression(e)) return { type: e.type, names: [] };
+    if (isAssertion(e)) return { type: e.type, names: [] };
     if (isElementAccessExpression(e))
       return e.questionDotToken !== undefined || isStringLiteralLikeNode(e.argumentExpression)
         ? undefined

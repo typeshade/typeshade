@@ -1,7 +1,6 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, VariableDeclaration } from 'typescript/ast';
 import {
-  isAsExpression,
   isCallExpression,
   isIdentifier,
   isNonNullExpression,
@@ -13,6 +12,7 @@ import { reassignedAnywhere } from '../../abstract-const/reassigned-anywhere.js'
 import { returnsThis } from '../../class-names/method-shape.js';
 import { declarationOf } from '../closures.js';
 import { memberFrom, type ClassChain } from './reach-lookup.js';
+import { isAssertion } from '../../syntax/wrapper.js';
 
 export type NamesObject = 'always' | 'sometimes' | undefined;
 
@@ -22,7 +22,7 @@ export class SelfNames {
   constructor(private readonly chain: ClassChain) {}
 
   naming(input: Expression, self: NamesObject): NamesObject {
-    if (isParenthesizedExpression(input) || isAsExpression(input) || isNonNullExpression(input)) {
+    if (isParenthesizedExpression(input) || isAssertion(input) || isNonNullExpression(input)) {
       return this.naming(input.expression, self);
     }
     if (input.kind === SyntaxKind.ThisKeyword) return self;

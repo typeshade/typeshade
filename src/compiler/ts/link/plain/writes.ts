@@ -2,7 +2,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -11,22 +10,19 @@ import {
   isForInStatement,
   isForOfStatement,
   isIdentifier,
-  isNonNullExpression,
   isNumericLiteral,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
   isStringLiteral,
-  isTypeAssertion,
 } from 'typescript/ast/is';
 import { declaresLocally } from './local-names.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 export interface Write {
   readonly line: number;
@@ -46,13 +42,7 @@ const MUTATORS = new Set([
 ]);
 
 export function wrapped(node: Node): Node | undefined {
-  return isParenthesizedExpression(node) ||
-    isAsExpression(node) ||
-    isSatisfiesExpression(node) ||
-    isNonNullExpression(node) ||
-    isTypeAssertion(node)
-    ? node.expression
-    : undefined;
+  return isWrapper(node) ? node.expression : undefined;
 }
 
 const PICKING = new Set([

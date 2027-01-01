@@ -9,7 +9,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -24,6 +23,7 @@ import { getCombinedNodeFlags } from 'typescript/ast/utils';
 import { valueDeclaredIn } from '../declared-name.js';
 import { blockStatements } from '../scope-statements.js';
 import { declaredAt } from './declaration-of.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export function calleeAt(
   name: string,
@@ -58,7 +58,7 @@ function heldName(d: VariableDeclaration): Identifier | undefined {
   let e = d.initializer;
   while (
     e !== undefined &&
-    (isParenthesizedExpression(e) || isAsExpression(e) || isNonNullExpression(e))
+    (isParenthesizedExpression(e) || isAssertion(e) || isNonNullExpression(e))
   ) {
     e = e.expression;
   }

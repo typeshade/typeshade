@@ -1,34 +1,24 @@
 import type { Expression, Node } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isDoStatement,
   isExpression,
   isForStatement,
   isIdentifier,
-  isNonNullExpression,
   isNumericLiteral,
-  isParenthesizedExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
-  isTypeAssertion,
   isWhileStatement,
 } from 'typescript/ast/is';
 import { untypedConstant } from '../../abstract-const/typed-node.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 const DEPTH = 32;
 
 function erased(e: Expression): Expression {
   let n = e;
-  while (
-    isParenthesizedExpression(n) ||
-    isAsExpression(n) ||
-    isSatisfiesExpression(n) ||
-    isTypeAssertion(n) ||
-    isNonNullExpression(n)
-  ) {
+  while (isWrapper(n)) {
     n = n.expression;
   }
   return n;

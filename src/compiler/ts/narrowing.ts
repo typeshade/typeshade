@@ -14,7 +14,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBlock,
   isBreakStatement,
@@ -54,7 +53,6 @@ import {
   isSwitchStatement,
   isThrowStatement,
   isToken,
-  isTypeAssertion,
   isTypeNode,
   isVariableDeclarationList,
   isVariableStatement,
@@ -86,6 +84,7 @@ import {
   type Tracked,
   type State,
 } from './narrowing/state.js';
+import { isAssertion } from './syntax/wrapper.js';
 export { clearingOf, isStale, type Clearing, type Narrowing } from './narrowing/state.js';
 
 const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
@@ -213,7 +212,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (isParenthesizedExpression(e) || isNonNullExpression(e)) {
         return expr(e.expression, s);
       }
-      if (isAsExpression(e) || isSatisfiesExpression(e) || isTypeAssertion(e)) {
+      if (isAssertion(e) || isSatisfiesExpression(e)) {
         return expr(e.expression, s);
       }
       if (isPropertyAccessExpression(e)) {

@@ -1,7 +1,6 @@
 import type { ArrayLiteralExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isOmittedExpression,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
@@ -21,6 +20,7 @@ import { lowerArrayLiteral } from '../expression-array.js';
 import { lowerListByUses } from './list-uses.js';
 import { pushDiag } from '../push-diag.js';
 import { markUntypedList } from '../../chosen-f32/declared.js';
+import { isAssertion } from '../../syntax/wrapper.js';
 
 export interface ListDeclaration {
   readonly said: string;
@@ -43,7 +43,7 @@ export function untypedListOf(
   if (isArrayLiteralExpression(initializer)) return initializer;
   if (
     readonly &&
-    isAsExpression(initializer) &&
+    isAssertion(initializer) &&
     isTypeReferenceNode(initializer.type) &&
     initializer.type.typeName.getText() === 'const' &&
     isArrayLiteralExpression(initializer.expression)

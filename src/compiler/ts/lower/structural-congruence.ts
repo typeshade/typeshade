@@ -10,7 +10,6 @@ import type {
   SignatureDeclaration,
 } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isBlock,
@@ -24,7 +23,6 @@ import {
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isSatisfiesExpression,
-  isTypeAssertion,
 } from 'typescript/ast/is';
 import { fileTaint, readingsFrom, storesOf } from '../abstract-const.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
@@ -46,6 +44,7 @@ import {
   skipParenNodes,
   writtenTypeText,
 } from '../abstract-const/written-syntax.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 const K = SyntaxKind;
 const DEPTH = 200;
@@ -158,12 +157,7 @@ function callPreserves(n: CallExpression, w: Walk): boolean {
 }
 
 function structurePreserves(n: Expression, w: Walk): boolean {
-  if (
-    isAsExpression(n) ||
-    isNonNullExpression(n) ||
-    isSatisfiesExpression(n) ||
-    isTypeAssertion(n)
-  ) {
+  if (isAssertion(n) || isNonNullExpression(n) || isSatisfiesExpression(n)) {
     return preserves(n.expression, w);
   }
   if (isPrefixUnaryExpression(n)) {

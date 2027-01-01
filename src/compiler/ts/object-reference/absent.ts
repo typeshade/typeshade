@@ -8,7 +8,6 @@ import type {
   TypeAliasDeclaration,
 } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isIdentifier,
@@ -28,6 +27,7 @@ import { ownerOfType } from './members.js';
 import { Reader } from '../source-types.js';
 import type { SourceType } from '../source-types/element-type.js';
 import { optionalMarkOf } from '../structs/optional-mark.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 type Presence = 'always' | 'maybe' | 'unknown';
 
@@ -54,7 +54,7 @@ function presenceNow(e: Expression, reader: Reader): Presence {
   const sf = reader.sourceFile;
   if (isParenthesizedExpression(e)) return presenceOf(e.expression);
   if (isNonNullExpression(e) || ALWAYS.has(e.kind)) return 'always';
-  if (isAsExpression(e) || isSatisfiesExpression(e)) return presenceOfType(e.type, sf);
+  if (isAssertion(e) || isSatisfiesExpression(e)) return presenceOfType(e.type, sf);
   if (e.kind === SyntaxKind.NullKeyword) return 'maybe';
   if (isIdentifier(e)) {
     const d = reader.declOf(e.text, e);

@@ -11,7 +11,7 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { functionValueSignature } from '../../function-values/registry.js';
-import { wrapsAnExpression } from '../../syntax/own-name.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { argumentSignature } from '../function-args.js';
 import { functionTypeOf } from '../function-types.js';
@@ -19,7 +19,7 @@ import { recordCalledShape, recordOmittable, recordParameters } from '../param-d
 
 function claimedType(init: Expression | undefined): TypeNode | undefined {
   let at = init;
-  while (at !== undefined && wrapsAnExpression(at)) {
+  while (at !== undefined && isWrapper(at)) {
     const claimed = 'type' in at ? at.type : undefined;
     if (functionTypeOf(claimed) !== undefined) return claimed;
     at = at.expression;

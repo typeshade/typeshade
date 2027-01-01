@@ -9,7 +9,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isClassDeclaration,
@@ -22,15 +21,12 @@ import {
   isLiteralTypeNode,
   isModuleBlock,
   isModuleDeclaration,
-  isNonNullExpression,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSourceFile,
   isStringLiteral,
@@ -52,6 +48,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { pushDiag } from '../push-diag.js';
 import { freeName, patternText } from './pattern-parameter.js';
 import { isObjectOrList } from '../../object-type.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 const CONSTRUCTORS: ReadonlySet<string> = new Set([
   'array',
@@ -153,13 +150,7 @@ export function isUnchanging(x: Expression, sourceFile: SourceFile): boolean {
     x.kind === SyntaxKind.NullKeyword
   )
     return true;
-  if (
-    isParenthesizedExpression(x) ||
-    isAsExpression(x) ||
-    isSatisfiesExpression(x) ||
-    isNonNullExpression(x)
-  )
-    return all(x.expression);
+  if (isWrapper(x)) return all(x.expression);
   if (isPrefixUnaryExpression(x))
     return (
       x.operator !== SyntaxKind.PlusPlusToken &&

@@ -2,29 +2,21 @@ import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Expression, Node } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBlock,
   isCallExpression,
-  isNonNullExpression,
   isParameterDeclaration,
-  isParenthesizedExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
-  isSatisfiesExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
+import { isWrapper } from '../../compiler/ts/syntax/wrapper.js';
 
 function wrappedExpression(expression: Expression): Expression | undefined {
-  return isParenthesizedExpression(expression) ||
-    isNonNullExpression(expression) ||
-    isAsExpression(expression) ||
-    isSatisfiesExpression(expression)
-    ? expression.expression
-    : undefined;
+  return isWrapper(expression) ? expression.expression : undefined;
 }
 
 export function unwrapped(expression: Expression): Expression {

@@ -13,13 +13,10 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isForOfStatement,
   isIdentifier,
-  isNonNullExpression,
-  isParenthesizedExpression,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
@@ -32,6 +29,7 @@ import { mayReach, mayRun, type Running } from './object-reference/members.js';
 import { objectsWrittenBy } from './object-reference/written.js';
 import { nodeRunTable } from './source-file/run-state.js';
 import { isCodeSignature } from './syntax/code-signature.js';
+import { isWrapper } from './syntax/wrapper.js';
 
 export function ownParts(
   body: Node,
@@ -106,12 +104,9 @@ export function accessorWrites(n: PropertyAccessExpression, sourceFile: SourceFi
 
 function assignmentAround(n: Expression): Node {
   let at: Node = n.parent;
-  while (bareParent(at) || isArrayLiteralExpression(at)) at = at.parent;
+  while (isWrapper(at) || isArrayLiteralExpression(at)) at = at.parent;
   return at;
 }
-
-const bareParent = (n: Node): boolean =>
-  isParenthesizedExpression(n) || isNonNullExpression(n) || isAsExpression(n);
 
 export const runsItsSetter = (n: Expression): boolean =>
   writeTargets(assignmentAround(n)).some((t) => bare(t) === n);

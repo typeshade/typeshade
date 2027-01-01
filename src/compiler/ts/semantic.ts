@@ -12,7 +12,6 @@ import {
   findAncestor,
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isAwaitExpression,
   isBinaryExpression,
   isCallExpression,
@@ -91,6 +90,7 @@ import { markRefused, refusedBySemantics, refusedNodesOf } from './semantic/refu
 import { consoleRemedy } from './semantic/console-remedy.js';
 import { refuseOverloadPatterns } from './semantic/overload-patterns.js';
 import { refuseListSpread } from './semantic/list-spreads.js';
+import { isAssertion } from './syntax/wrapper.js';
 export { nameListSpread } from './semantic/list-spreads.js';
 export {
   carryRefusals,
@@ -451,7 +451,7 @@ function useOf(id: Identifier): 'value' | 'callee' | 'assigned' | undefined {
     isSwitchStatement(p) ||
     isCaseClause(p) ||
     isForOfStatement(p) ||
-    isAsExpression(p) ||
+    isAssertion(p) ||
     isSatisfiesExpression(p) ||
     isNonNullExpression(p) ||
     isExpressionStatement(p) ||

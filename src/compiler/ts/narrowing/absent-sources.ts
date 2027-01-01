@@ -1,7 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier, PropertyAccessExpression } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isConditionalExpression,
   isElementAccessExpression,
@@ -12,12 +11,13 @@ import {
 } from 'typescript/ast/is';
 import { skipParens } from './paths.js';
 import { clearingOf, isStale, laterClearing, type Clearing, type Narrowing } from './state.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export type NarrowingOf = (id: Identifier | PropertyAccessExpression) => Narrowing | undefined;
 
 export function underAssertions(node: Expression): Expression {
   let e = skipParens(node);
-  while (isNonNullExpression(e) || isAsExpression(e) || isSatisfiesExpression(e))
+  while (isNonNullExpression(e) || isAssertion(e) || isSatisfiesExpression(e))
     e = skipParens(e.expression);
   return e;
 }
