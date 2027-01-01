@@ -2,6 +2,9 @@ import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import type { LoweringScope } from '../../context.js';
+import { spreadObjects } from '../expression-prop/spread-fields.js';
 import { sharedObjects, type SharedObject } from '../../object-share.js';
 import { reassignedObjects } from '../../object-share/reassigned.js';
 import { recordedValueType } from '../optional-values/value-types.js';
@@ -16,6 +19,7 @@ export function reportSharedObjects(
   node: FunctionNode,
   stub: FuncDecl,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   let reported = SHARED_REPORTED.get(diagnostics);
@@ -45,7 +49,9 @@ export function reportSharedObjects(
     );
   }
   const clean = errorsOf(diagnostics) === 0;
-  for (const shared of sharedObjects(node, sourceFile, recordedValueType, clean))
+  const objectsIn = (spread: ShaderType): readonly string[] | undefined =>
+    spreadObjects(spread, scope);
+  for (const shared of sharedObjects(node, sourceFile, recordedValueType, clean, objectsIn))
     say(
       shared.node,
       shared.text,

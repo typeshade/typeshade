@@ -13,7 +13,6 @@ export function t(): f32 {
 `,
       call: { fn: 't', args: [] },
       want: 2000,
-      now: { value: [2100] },
     },
   },
 } satisfies IssueCase;
