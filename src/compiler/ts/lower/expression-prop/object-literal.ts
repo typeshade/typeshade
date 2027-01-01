@@ -24,6 +24,7 @@ import { emittedMemberName } from '../../class-names/member-names.js';
 import { numericMismatch } from '../../numeric.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { keysOf, recordKeyText, recordOf, type RecordKeys } from '../../key-types.js';
+import { inKeysOf } from '../../key-convert.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { placeOf } from '../place-of.js';
 import { absentOf, isOmittableField, optionalInner } from '../../optional.js';
@@ -199,7 +200,8 @@ export function lowerObjectLiteral(
       );
       return undefined;
     }
-    if (typeKey(expr.type) !== typeKey(field.type)) {
+    const placed = inKeysOf(expr, field.type, scope);
+    if (placed === undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -209,7 +211,7 @@ export function lowerObjectLiteral(
       );
       return undefined;
     }
-    args.push(expr);
+    args.push(placed);
   }
   const at = new Map(match.fields.map((f, i) => [f.name, i]));
   const lastWritten = new Map(given.map((g, i) => [g.name, i]));

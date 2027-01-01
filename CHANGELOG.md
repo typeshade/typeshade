@@ -425,6 +425,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Unions, optionals and enums
 
+- A key keeps its name in a wider set of keys. An override that gives back or takes another set (`g(): 'b'` over `g(): 'a' | 'b'`), and a spread into an interface with more keys, read the id of a key in the wrong set and compared it with another key (#3582). An override whose parameter takes fewer keys is refused where the ids differ.
 - `r += 1.` is taken in the branch of `typeof r === 'number'` (§76).
 - A name of a union or an optional of values holds a value of its own (#3124, §70, §76).
 - `a.e?.r === undefined` is true where `a.e` is there and `r` is `undefined` (§76).
