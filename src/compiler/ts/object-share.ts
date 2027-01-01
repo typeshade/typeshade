@@ -48,6 +48,15 @@ export interface SharedObject {
   readonly store?: { readonly type: ShaderType | undefined; readonly ofDefault: boolean };
 }
 
+function writtenNames(properties: readonly Node[]): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const prop of properties) {
+    if (!isPropertyAssignment(prop) && !isShorthandProperty(prop)) continue;
+    if (isIdentifier(prop.name)) names.add(prop.name.text);
+  }
+  return names;
+}
+
 export function sharedObjects(
   fn: Fn,
   sourceFile: SourceFile,
@@ -152,11 +161,13 @@ export function sharedObjects(
     } else if (isArrayLiteralExpression(n) && !skip.has(n)) {
       for (const el of n.elements) if (!isSpreadElement(el)) store(el);
     } else if (isObjectLiteralExpression(n)) {
-      for (const prop of n.properties) {
+      for (const [i, prop] of n.properties.entries()) {
         if (isPropertyAssignment(prop)) store(prop.initializer);
         else if (isShorthandProperty(prop)) store(prop.name);
-        else if (isSpreadAssignment(prop) && reader.hasObjectField(prop.expression))
-          store(prop.expression);
+        else if (isSpreadAssignment(prop)) {
+          const replaced = writtenNames(n.properties.slice(i + 1));
+          if (reader.hasObjectField(prop.expression, replaced)) store(prop.expression);
+        }
       }
     } else if (isNewExpression(n)) {
       for (const a of n.arguments ?? []) store(a);

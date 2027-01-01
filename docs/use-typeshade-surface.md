@@ -2939,7 +2939,9 @@ const q: Inner = { ...o.i, b: 9. }; // Inner(o.i.a, 9.0)
 (change 0142, §70). A struct with an object field shares that field with the original, as in
 JavaScript. That is a store of `p`, so it follows rule 2 of §70: it is accepted where `p` is a
 local that the function does not use after the statement, and it is `TS8099` otherwise (stage 3),
-unless the program never writes an object of that type (rule 6 of §70).
+unless the program never writes an object of that type (rule 6 of §70). A literal that writes each object
+field again after the spread shares none of them, so `{ ...p, c: { r: 5., g: 6. } }` and
+`{ ...p, c: structuredClone(p.c) }` are new objects.
 
 Later wins, over a written field and over an earlier spread, which is TypeScript's own rule and
 already how a repeated field was taken. A spread may fill part of a bigger struct with the rest

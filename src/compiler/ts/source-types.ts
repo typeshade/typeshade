@@ -260,7 +260,7 @@ export class Reader {
     return undefined;
   }
 
-  hasObjectField(e: Expression): boolean {
+  hasObjectField(e: Expression, replaced: ReadonlySet<string> = new Set()): boolean {
     let t = this.typeOf(e);
     while (t !== undefined && t.kind !== 'named' && isParenthesizedTypeNode(t)) t = t.type;
     if (t === undefined) return true;
@@ -285,6 +285,7 @@ export class Reader {
     return members.some(
       (m) =>
         (isPropertySignatureDeclaration(m) || isPropertyDeclaration(m)) &&
+        !(isIdentifier(m.name) && replaced.has(m.name.text)) &&
         (m.type === undefined || writesAnObject(m.type, this.sourceFile)),
     );
   }

@@ -299,6 +299,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - The expression that gives the function of a call runs once (#3044, #3096).
 - A function writes into the object that it is given, and not into its replacement (#3053).
 - A function that writes a parameter with a default object or list emits valid WGSL and GLSL for a call that leaves it out (#2655, #2836).
+- `{ ...base, c: { … } }` is a new object where it writes each object field of `base` again.
 - The fields of an object literal run in the written order (#2936).
 - A lowering that only asks for a type leaves no statement behind (#2896).
 - The update of a `for` runs its calls in order, and only those that TypeScript runs (#2999, #2961).
