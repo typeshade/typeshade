@@ -8,6 +8,8 @@ import { classOfStruct, type LoweringScope } from '../context.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { refuseAbsentAt, shareParamDefaults, takeAbsentAt } from '../lower/param-defaults.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { declaredMember } from '../structs/contract-members.js';
+import type { ContractMethod } from '../struct-model.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -26,18 +28,28 @@ import { isTaggedBase } from './state.js';
 
 export type Role = 'method' | 'get' | 'set';
 
-function resultOf(
+function declaredIn(
   base: string,
   member: string,
   role: Role,
+  scope: LoweringScope,
+): ContractMethod | undefined {
+  const byName = new Map(scope.classOrigins().map((s) => [s.decl.name, s]));
+  return declaredMember(base, member, role === 'method' ? undefined : role, byName);
+}
+
+const withKeysOf = (type: ShaderType, declared: ShaderType | undefined): ShaderType =>
+  declared !== undefined && typeKey(declared) === typeKey(type) ? declared : type;
+
+function resultOf(
+  base: string,
+  declared: ContractMethod | undefined,
   decl: FuncDecl,
   scope: LoweringScope,
 ): ShaderType {
-  const declared = scope
-    .classOrigins()
-    .find((s) => s.decl.name === base)
-    ?.contract?.find((m) => m.name === member)?.ret;
-  return role !== 'set' && declared?.kind === 'struct' ? declared : decl.ret;
+  const isContract = scope.classOrigins().find((s) => s.decl.name === base)?.contract !== undefined;
+  const ret = declared?.ret;
+  return isContract && ret?.kind === 'struct' ? ret : withKeysOf(decl.ret, ret);
 }
 
 export function dispatchDecl(
@@ -84,10 +96,13 @@ export function dispatchDecl(
     scope,
   );
   const absent = new Set(leftOut.filter((i) => canTakeAbsent(decl.params[i]!)));
-  const params = decl.params.map((p, i) =>
-    i === 0 ? { ...p, type: self } : absent.has(i) ? takingAbsent(p) : p,
-  );
-  const ret = resultOf(base, member, role, decl, scope);
+  const declared = declaredIn(base, member, role, scope);
+  const params = decl.params.map((written, i) => {
+    if (i === 0) return { ...written, type: self };
+    const p = { ...written, type: withKeysOf(written.type, declared?.params?.[i - 1]) };
+    return absent.has(i) ? takingAbsent(p) : p;
+  });
+  const ret = role === 'set' ? decl.ret : resultOf(base, declared, decl, scope);
   const returns = typeKey(ret) !== 'void';
   const cases: { values: number[]; body: Stmt[] }[] = [];
   const isHeld = (cls: string): boolean =>
