@@ -26,7 +26,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 144,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
     hidesALocal: {
       source: `"use typeshade";
@@ -40,7 +39,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 14,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
     hidesAParameter: {
       source: `"use typeshade";
@@ -53,7 +51,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 7,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
   },
 } satisfies IssueCase;

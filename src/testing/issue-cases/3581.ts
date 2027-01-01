@@ -13,8 +13,7 @@ export function f(x: f32): f32 {
 }
 `,
       call: { fn: 'f', args: [1] },
-      want: 1,
-      now: { value: [7] },
+      want: { refused: ['typeshade TS8099'] },
     },
     replacedByACall: {
       source: `"use typeshade";
@@ -30,7 +29,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [7] },
     },
     receiver: {
       source: `"use typeshade";
@@ -43,7 +41,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 3,
-      now: { value: [12] },
     },
     heldFunction: {
       source: `"use typeshade";
@@ -60,7 +57,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [7] },
     },
   },
 } satisfies IssueCase;

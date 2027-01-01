@@ -13,7 +13,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
     getter: {
       source: `"use typeshade";
@@ -26,7 +25,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
     parameter: {
       source: `"use typeshade";
@@ -39,7 +37,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
     listResult: {
       source: `"use typeshade";
@@ -52,7 +49,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
     spread: {
       source: `"use typeshade";
@@ -66,7 +62,6 @@ export function f(x: f32): f32 {
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
     spreadOfAList: {
       source: `"use typeshade";
@@ -76,7 +71,6 @@ export function f(x: f32): f32 { const n: N = { k: ['b'] }; const w: W = { ...n 
 `,
       call: { fn: 'f', args: [1] },
       want: 1,
-      now: { value: [2] },
     },
   },
 } satisfies IssueCase;
