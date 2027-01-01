@@ -121,14 +121,15 @@ export abstract class MovedStatements extends RevertibleNames {
     mutable: boolean,
     make: (name: string) => Stmt[],
     held: readonly Expr[],
+    slot?: object,
   ): Expr {
-    const standing = this.moves.tempOf(from, prefix, parts, this.hoisted);
+    const standing = this.moves.tempOf(from, prefix, parts, this.hoisted, slot);
     if (standing !== undefined) return holding({ ...standing }, ...held);
     const name = this.defineTemp(prefix, type, mutable);
     const statements = make(name).map((s) => movedInto(name, s));
     this.hoisted.push(...statements);
     const temp: Expr = { op: 'varref', type, name };
-    this.moves.record(from, { prefix, parts, temp, statements });
+    this.moves.record(from, { prefix, slot, parts, temp, statements });
     return holding({ ...temp }, ...held);
   }
 
@@ -164,7 +165,7 @@ export abstract class MovedStatements extends RevertibleNames {
     return isHeld;
   }
 
-  hoistVar(prefix: string, init: Expr, from: MovedFrom): Expr {
+  hoistVar(prefix: string, init: Expr, from: MovedFrom, slot?: object): Expr {
     return this.movedOnce(
       from,
       prefix,
@@ -173,6 +174,7 @@ export abstract class MovedStatements extends RevertibleNames {
       true,
       (name) => [{ s: 'var', name, type: init.type, init }],
       [init],
+      slot,
     );
   }
 
@@ -188,7 +190,13 @@ export abstract class MovedStatements extends RevertibleNames {
     const written = <N extends Stmt | Expr>(branch: N): N =>
       'op' in from ? branch : branchWrittenAs(branch, from);
     if (yes.length === 0 && no.length === 0)
-      return written({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
+      return written({
+        op: 'select',
+        type: ifTrue.type,
+        cond,
+        ifTrue,
+        ifFalse,
+      });
     const { type } = ifTrue;
     const parts = [cond, ...yes, ...no, ifTrue, ifFalse];
     const runsBefore = [...yes, ...no].every(isBeforeChoice);
@@ -206,7 +214,12 @@ export abstract class MovedStatements extends RevertibleNames {
           wrap(
             written<Stmt>({
               s: 'if',
-              arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
+              arms: [
+                {
+                  cond,
+                  body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]),
+                },
+              ],
               elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
             }),
           ),

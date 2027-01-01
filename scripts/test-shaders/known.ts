@@ -115,20 +115,6 @@ export const KNOWN: readonly KnownRefusal[] = [
     reason: '#3435: the field that holds a captured value makes the choice not uniform for Tint',
   },
   {
-    test: 'src/compiler/ts/lower/default-readers.test.ts',
-    by: 'tint',
-    message: 'cannot take the address of value of type',
-    why: 'bug',
-    reason: '#2655, #2836',
-  },
-  {
-    test: 'src/compiler/ts/lower/default-readers.test.ts',
-    by: 'webgl2',
-    message: 'l-value required',
-    why: 'bug',
-    reason: '#2655, #2836',
-  },
-  {
     test: 'src/compiler/ts/type-map/circular-aliases.test.ts',
     by: 'tint',
     message: 'cyclic dependency found',

@@ -19,7 +19,7 @@ import { asType } from '../function-values/widen.js';
 import { passedType, resultOf } from '../function-values/passed-keys.js';
 import { refuseWithoutInstance } from './generic-without-instance.js';
 import { captureArguments } from './local-functions/captures.js';
-import { lowerReferenceArgument } from './references.js';
+import { heldDefault, lowerReferenceArgument } from './references.js';
 import { refuseCopiedPlaces } from '../function-values/copied-places.js';
 import { isObjectType } from '../object-type.js';
 import { calleesOf } from '../object-reference/callees.js';
@@ -146,17 +146,14 @@ export function lowerUserCall(
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
     handed === undefined || handed.omittable?.[at - leading.length] === true;
-  const filling = (arg: Expression, at: number): Filling => ({
-    decl,
-    index: at,
-    arg,
-    shown,
-    scope,
-    sourceFile,
-    diagnostics,
-  });
-  const filledAt = (arg: Expression, at: number, value?: Expr): Expr | null | undefined =>
-    mayOmit(at) ? writtenDefault({ ...filling(arg, at), value }, owner, node) : undefined;
+  const site = { decl, shown, scope, sourceFile, diagnostics };
+  const filling = (arg: Expression, index: number): Filling => ({ ...site, index, arg });
+  const filledAt = (arg: Expression, at: number, value?: Expr): Expr | null | undefined => {
+    const filled = mayOmit(at)
+      ? writtenDefault({ ...filling(arg, at), value }, owner, node)
+      : undefined;
+    return filled ? heldDefault(filled, filling(arg, at)) : filled;
+  };
   const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
     (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, filling(arg, at))
       ? valueOrDefault(value, filling(arg, at))
@@ -193,16 +190,16 @@ export function lowerUserCall(
     for (const [i, arg] of written.entries()) {
       const at = leading.length + i;
       const param = decl.params[at];
-      if (param?.mode === 'inout') {
-        const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
-        if (!place) return undefined;
-        args.push(place);
-        continue;
-      }
       const filled = filledAt(arg, at);
       if (filled === null) return undefined;
       if (filled !== undefined) {
         args.push(filled);
+        continue;
+      }
+      if (param?.mode === 'inout') {
+        const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
+        if (!place) return undefined;
+        args.push(place);
         continue;
       }
       const lowered = lowerIntoPlace(
@@ -237,7 +234,9 @@ export function lowerUserCall(
       broken = declaresParamDefault(decl, i);
       break;
     }
-    args.push(forNoArgument(filled));
+    const held = heldDefault(forNoArgument(filled), filling(node, i));
+    if (held === null) return undefined;
+    args.push(held);
     if (owner) noteFilled(filled, owner, node);
   }
   if (broken) {

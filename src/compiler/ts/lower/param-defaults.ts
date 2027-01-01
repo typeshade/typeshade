@@ -135,6 +135,11 @@ function ownCopy(e: Expr, copies = new Map<Expr, Expr>()): Expr {
   return copy;
 }
 
+export const loweredDefaults = (stub: FuncDecl): readonly Expr[] =>
+  (DEFAULTS.get(stub) ?? []).flatMap((slot) =>
+    slot !== undefined && 'node' in slot && slot.expr !== undefined ? [slot.expr] : [],
+  );
+
 export function isOptionalParam(stub: FuncDecl, i: number): boolean {
   const slot = DEFAULTS.get(stub)?.[i];
   return slot !== undefined && 'absent' in slot;

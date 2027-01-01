@@ -17,6 +17,8 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { isCopy } from '../copied-value.js';
+import { forNoArgument } from '../sequence/moved.js';
 import { givenObject, isNewObject } from '../new-object.js';
 import { isObjectOrList } from '../object-type.js';
 import type {
@@ -43,13 +45,16 @@ import {
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { shownCellName } from '../function-values/cells/cell-names.js';
 import { isWholeCell } from '../function-values/cells/index-arguments.js';
-import { TS_CODES } from '../codes.js';
+import { TS_CODES, type TsCode } from '../codes.js';
+import { isInferredStorageAccess } from '../storage-access.js';
 import { isArgumentName } from '../function-values/made-function.js';
 import { bare as bareObject } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
 import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
 import { canRunAhead } from './hoist-order.js';
+import type { Filling } from './optional-arguments.js';
+import { defaultNodeOf } from './param-defaults.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 import { checkModuleCopies } from './module-copies/report.js';
 import { placedReadOf } from '../written-context.js';
@@ -203,6 +208,32 @@ export function lowerReferenceArgument(
   return lowered;
 }
 
+export function heldDefault(value: Expr, at: Filling): Expr | null {
+  const param = at.decl.params[at.index]!;
+  if (param.mode !== 'inout' || (rootOf(value) !== undefined && !isCopy(value))) return value;
+  const refuse = (message: string): null => {
+    at.diagnostics.push(makeDiagnostic(at.sourceFile, at.arg, message, TS_CODES.REFERENCE));
+    return null;
+  };
+  const takes = writesItsParameter(param, at.shown);
+  const written = defaultNodeOf(at.decl, at.index);
+  if (
+    !isCopy(value) &&
+    written !== undefined &&
+    written !== 'absent' &&
+    !isNewObject(written, written.getSourceFile())
+  )
+    return refuse(
+      `${takes}, and its default "${written.getText()}" may be an object that already has a ` +
+        `name, which is not supported yet (change 0142, stage 2). Pass the object by its name.`,
+    );
+  if (canRunAhead(at.scope)) return forNoArgument(at.scope.hoistVar('_arg', value, at.arg, param));
+  return refuse(
+    `${takes}, and this call leaves it to its default where no statement can run before the ` +
+      `call, so there is no place to write. Keep the object in a let and pass the let.`,
+  );
+}
+
 function rootIdentifier(place: Expression): Identifier | undefined {
   let at = bare(place);
   while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
@@ -243,11 +274,22 @@ export function checkReferenceAliases(
   refuseLostObjectWrites(funcs, fallbackOf, sourceFile, diagnostics);
   checkModuleCopies(funcs, vars, shownOf, fallbackOf, sourceFile, diagnostics);
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;
-  const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
+  const module = {
+    funcs,
+    bindings,
+    vars,
+    structs: [],
+    consts: [],
+  } as unknown as ModuleDecl;
   const reads = fnReads(module);
   const writes = fnWrites(module);
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const moduleNames = new Set([...bindings.map((b) => b.name), ...vars.map((v) => v.name)]);
+  const readOnly = new Map(
+    bindings
+      .filter((b) => b.access !== 'read_write' && !isInferredStorageAccess(sourceFile, b.name))
+      .map((b) => [b.name, b]),
+  );
   const said = new Set<string>();
   const saidOfCopies = new Set(
     diagnostics.filter((d) => d.code === TS_CODES.REFERENCE_ALIAS).map((d) => d.start),
@@ -280,18 +322,34 @@ export function checkReferenceAliases(
             place: x.args[i]!,
           });
       });
-      const report = (message: string): void => {
+      const report = (message: string, code: TsCode = TS_CODES.REFERENCE_ALIAS): void => {
         const span = sourceSpanOf(x);
         const key = `${f.name}|${String(span?.start)}|${message}`;
         if (said.has(key) || (span !== undefined && saidOfCopies.has(span.start))) return;
         said.add(key);
-        diagnostics.push(
-          diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),
-        );
+        diagnostics.push(diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, code));
       };
+      callee.params.forEach((p, i) => {
+        const root = p.mode !== 'inout' || !x.args[i] ? undefined : rootOf(x.args[i]);
+        const resource = root === undefined ? undefined : readOnly.get(root);
+        if (resource === undefined) return;
+        const { name, type, space } = resource;
+        const held = {
+          kind: 'binding',
+          name,
+          type,
+          space,
+          mutable: false,
+        } as const;
+        report(
+          `${writesItsParameter(p, shownOf(x.fn))}, and its default is of "${name}", ` +
+            `${readOnlyPhrase('binding')}.${writableRemedy(held, sourceFile)}`,
+          TS_CODES.REFERENCE,
+        );
+      });
       const shownWriters = writingFunctions(callee, byName, sourceFile).map(shownOf);
       const reportWriters = (message: (shown: string) => string): void =>
-        shownWriters.map(message).forEach(report);
+        shownWriters.forEach((shown) => report(message(shown)));
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;

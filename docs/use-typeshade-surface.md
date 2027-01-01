@@ -2227,6 +2227,14 @@ module variable or an `override`, build a struct, and call another function, inc
 declared later or one with a default of its own. An integer default takes its parameter's kind
 the way a written argument does, so `b: i32 = 3` emits `3` and not `3.0`.
 
+Where the function writes the parameter, each call that leaves out the argument makes a new object
+from the default, after its last argument, and hands that over: with `function d(v: P = { x: 1. }): f32 { v.x += 1.; return v.x; }`,
+`d()` is `2` each time. A default that is a module variable, or a field of one, is that object. A default
+that may be an object with a name in another way (a module `const`, `on ? m : { x: 1. }`, a call that gives
+back `m`) is `TS8073`, as the same argument is (§70), and so is a read-only resource. A default that puts
+an object with a name in a new one, `v: H = { p: m }`, is `TS8099` where the function, or one that it
+calls, writes an object of that type: `m` would have two names there. `{ p: structuredClone(m) }` is new.
+
 A default of a local function is lowered in the module's scope too. It cannot read a local of the
 enclosing function or another local function yet (not supported yet). The function compiles where every
 call passes that argument. A call that omits it is refused once, at the default, with `TS8099`: `The
