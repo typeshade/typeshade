@@ -191,4 +191,11 @@ export const KNOWN: readonly KnownRefusal[] = [
   ...inIssue(3435, 'function pick(k: f32)', [
     ['tint', "'dpdx' must only be called from uniform control flow"],
   ]),
+  ...inIssue(3587, ': (x: f32) => f32 { return (x: f32): f32 => x; }', [
+    ['tint', 'missing entry point IO attribute'],
+  ]),
+  ...inIssue(3588, 'interface R { x: f32; a: { r: R } }', [
+    ['tint', "unresolved type 'R'"],
+    ['webgl2', "'R' : syntax error"],
+  ]),
 ];
