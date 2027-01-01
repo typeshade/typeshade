@@ -5,6 +5,7 @@ import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
 import { defaultInScope } from '../lower/default-readers.js';
+import { inKeysOf } from '../key-convert.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { givenOrDefault, takesAnother } from './absent-arguments.js';
 import { lowerFromTagged } from './convert.js';
@@ -29,8 +30,6 @@ export interface DispatchShape {
 }
 
 export type Case = { readonly body: Stmt[] } | { readonly unlike: string };
-
-const same = (a: ShaderType, b: ShaderType): boolean => typeKey(a) === typeKey(b);
 
 function writeBack(
   base: string,
@@ -92,7 +91,7 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       args.push(value);
       continue;
     }
-    const value = readonlyClassUpcast(
+    const held = readonlyClassUpcast(
       { op: 'param', name: given.name, type: given.type },
       want.type,
       node,
@@ -100,7 +99,9 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       sourceFile,
       'any',
     );
-    if (!same(value.type, want.type)) return { unlike: takesAnother(want) };
+    const value = inKeysOf(held, want.type, scope);
+    if (value === undefined || (given.mode === 'inout' && value !== held))
+      return { unlike: takesAnother(want) };
     args.push(value);
   }
   return args;
@@ -126,10 +127,11 @@ export function caseFor(t: Target, shape: DispatchShape): Case | undefined {
     declRef: t.decl,
     args: [receiver, ...rest],
   });
-  const result = (value: Expr): Expr => readonlyClassUpcast(value, ret, node, scope, sourceFile);
+  const result = (value: Expr): Expr | undefined =>
+    inKeysOf(readonlyClassUpcast(value, ret, node, scope, sourceFile), ret, scope);
   const finish = (c: Expr): Stmt =>
-    returns ? { s: 'return', expr: result(c) } : { s: 'call', expr: c };
-  if (returns && !same(result(call(thisArg)).type, ret))
+    returns ? { s: 'return', expr: result(c)! } : { s: 'call', expr: c };
+  if (returns && result(call(thisArg)) === undefined)
     return { unlike: `gives back ${authorTypeText(t.decl.ret)}` };
   if (t.cls === base) return { body: [finish(call(thisArg))] };
   const lifted = lowerFromTagged(thisArg, base, t.cls, scope);
@@ -142,6 +144,6 @@ export function caseFor(t: Target, shape: DispatchShape): Case | undefined {
   const run: Stmt[] = [{ s: 'var', name: tmp, type: own, init: lifted }];
   if (!returns) return { body: [...run, { s: 'call', expr: call(tmpRef) }, ...back] };
   const held: Expr = { op: 'varref', type: ret, name: `${tmp}_result` };
-  run.push({ s: 'var', name: held.name, type: ret, init: result(call(tmpRef)) }, ...back);
+  run.push({ s: 'var', name: held.name, type: ret, init: result(call(tmpRef))! }, ...back);
   return { body: [...run, { s: 'return', expr: held }] };
 }

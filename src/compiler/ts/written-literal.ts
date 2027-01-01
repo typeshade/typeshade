@@ -8,7 +8,7 @@ import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { FIXED_LITERAL_KINDS } from './fixed-literal-kinds.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { counterAsDouble } from './lower/counter-value.js';
-import { isWrapper } from './link/plain/wrappers.js';
+import { isWrapper } from './syntax/wrapper.js';
 import { expandMath, expansionOf } from './math-expand.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { selectArmNodes } from './select-arms.js';

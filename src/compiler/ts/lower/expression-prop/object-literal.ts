@@ -1,4 +1,3 @@
-import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { Written } from '../../union/ordered-operands.js';
 import { literalStructMembersOf } from '../../union/coerce.js';
 import type {
@@ -20,10 +19,12 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { spreadFields } from './spread-fields.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import { numericMismatch } from '../../numeric.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { keysOf, recordKeyText, recordOf, type RecordKeys } from '../../key-types.js';
+import { inKeysOf } from '../../key-convert.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { placeOf } from '../place-of.js';
 import { absentOf, isOmittableField, optionalInner } from '../../optional.js';
@@ -199,7 +200,8 @@ export function lowerObjectLiteral(
       );
       return undefined;
     }
-    if (typeKey(expr.type) !== typeKey(field.type)) {
+    const placed = inKeysOf(expr, field.type, scope);
+    if (placed === undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -209,7 +211,7 @@ export function lowerObjectLiteral(
       );
       return undefined;
     }
-    args.push(expr);
+    args.push(placed);
   }
   const at = new Map(match.fields.map((f, i) => [f.name, i]));
   const lastWritten = new Map(given.map((g, i) => [g.name, i]));
@@ -269,8 +271,8 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  const struct = scope.structByName(value.type.name);
-  if (!struct) {
+  const fields = spreadFields(value.type, scope);
+  if (!fields) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -280,18 +282,11 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  const origin = scope.classOrigins().find((s) => s.decl.name === struct.name);
-  return (origin === undefined ? struct.fields : declaredFieldsOf(origin))
-    .filter(
-      (f) =>
-        scope.privateField(struct.name, f.name) === undefined &&
-        scope.restrictedField(struct.name, f.name) === undefined,
-    )
-    .map((f) => ({
-      name: f.name,
-      ready: { op: 'member', type: f.type, base: value, field: f.name } as Expr,
-      at: prop,
-    }));
+  return fields.map((f) => ({
+    name: f.name,
+    ready: { op: 'member', type: f.type, base: value, field: f.name } as Expr,
+    at: prop,
+  }));
 }
 
 function lowerRecordLiteral(

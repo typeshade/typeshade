@@ -56,11 +56,11 @@ const VEC_CTOR_SUFFIX: Readonly<Record<string, string>> = { f32: '', i32: 'i', u
 export function numericMismatch(op: string, left: ShaderType, right: ShaderType): string {
   const lk = typeKey(left);
   const rk = typeKey(right);
-  if (lk === rk) return `Type mismatch in ${op}: unexpected same-type mismatch.`;
   const assign = op === 'assign';
   const pair = assign
     ? `${authorTypeText(right)} to ${authorTypeText(left)}`
     : `${authorTypeText(left)} and ${authorTypeText(right)}`;
+  if (lk === rk) return `Type mismatch: cannot ${op} ${pair}. Types must match.`;
   const ints = (lk === 'i32' && rk === 'u32') || (lk === 'u32' && rk === 'i32');
   if (ints) {
     return (

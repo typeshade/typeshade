@@ -13,7 +13,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
-  isAsExpression,
   isBinaryExpression,
   isClassDeclaration,
   isClassLikeDeclaration,
@@ -24,15 +23,12 @@ import {
   isLiteralTypeNode,
   isModuleBlock,
   isModuleDeclaration,
-  isNonNullExpression,
   isOmittedExpression,
-  isParenthesizedExpression,
   isParenthesizedTypeNode,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isQualifiedName,
-  isSatisfiesExpression,
   isSourceFile,
   isSpreadElement,
   isTupleTypeNode,
@@ -46,6 +42,7 @@ import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { presenceOf } from './absent.js';
+import { isWrapper } from '../syntax/wrapper.js';
 
 export const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
@@ -126,13 +123,7 @@ export function namedTypeWritesAnObject(
 export function bare(e: Expression): Expression {
   let x = e;
   for (;;) {
-    if (
-      isParenthesizedExpression(x) ||
-      isNonNullExpression(x) ||
-      isAsExpression(x) ||
-      isSatisfiesExpression(x)
-    )
-      x = x.expression;
+    if (isWrapper(x)) x = x.expression;
     else if (
       isBinaryExpression(x) &&
       x.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&

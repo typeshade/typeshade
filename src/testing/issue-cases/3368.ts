@@ -11,7 +11,6 @@ export function t(x: f32): f32 {
 }`,
       call: { fn: 't', args: [0] },
       want: 10,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
     letInTheBlock: {
       source: `"use typeshade";
@@ -22,7 +21,6 @@ export function t(x: f32): f32 {
 }`,
       call: { fn: 't', args: [0] },
       want: 10,
-      now: { compiler: ['typeshade TS8023'], editor: ['typeshade TS8023'] },
     },
   },
 } satisfies IssueCase;

@@ -3,7 +3,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isObjectLiteralExpression,
   isPropertyAssignment,
   isSpreadElement,
@@ -12,10 +11,7 @@ import {
   isConditionalExpression,
   isElementAccessExpression,
   isNewExpression,
-  isNonNullExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { isObjectOrList, isObjectType } from '../../object-type.js';
@@ -29,13 +25,11 @@ import { pathText, rootOf } from '../../narrowing/paths.js';
 import { mayGiveAnObject } from '../../narrowing/value-functions.js';
 import { optionalInner } from '../../optional.js';
 import { pushDiag } from './diagnostic.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 const namesTheSame = (up: Node, at: Node): boolean =>
   (isConditionalExpression(up) && up.condition !== at) ||
-  isParenthesizedExpression(up) ||
-  isNonNullExpression(up) ||
-  isAsExpression(up) ||
-  isSatisfiesExpression(up) ||
+  isWrapper(up) ||
   (isBinaryExpression(up) && up.operatorToken.kind === SyntaxKind.QuestionQuestionToken);
 
 const plainName = (name: string): string => name.replace(/^[#_]+|_+$/g, '');

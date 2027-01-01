@@ -18,6 +18,7 @@ function picked(type: ShaderType, condType: ShaderType = bool): Expr {
     ifFalse: name('f', type),
   };
   const m = {
+    consts: [],
     funcs: [{ name: 'g', params: [], ret: type, body: [{ s: 'return', expr: select }] }],
   } as unknown as ModuleDecl;
   const ret = selectAsMix(m).funcs[0]!.body[0]!;

@@ -12,7 +12,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -20,7 +19,6 @@ import {
   isFunctionTypeNode,
   isIdentifier,
   isNewExpression,
-  isNonNullExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
   isParenthesizedTypeNode,
@@ -28,7 +26,6 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isTypeAliasDeclaration,
   isTypeReferenceNode,
@@ -42,6 +39,7 @@ import { fileFunctionNamed } from '../file-function.js';
 import { mayReach, mayRun } from './members.js';
 import { CHOICES } from './origins.js';
 import { ARRAY_MUTATORS, bare } from './places.js';
+import { isWrapper } from '../syntax/wrapper.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
 
@@ -182,10 +180,7 @@ function isValue(e: Node): boolean {
 }
 
 const givesItsOperand = (n: Node): boolean =>
-  isParenthesizedExpression(n) ||
-  isAsExpression(n) ||
-  isSatisfiesExpression(n) ||
-  isNonNullExpression(n) ||
+  isWrapper(n) ||
   (isBinaryExpression(n) &&
     (CHOICES.has(n.operatorToken.kind) || n.operatorToken.kind === SyntaxKind.CommaToken));
 

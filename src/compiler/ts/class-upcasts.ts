@@ -4,7 +4,6 @@ import { logicalTypeKey as typeKey } from './optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isClassDeclaration,
@@ -20,7 +19,6 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isTypeAssertion,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -35,6 +33,7 @@ import { isFreshObject, mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import { isAssertion } from './syntax/wrapper.js';
 
 function strip(node: Expression): Expression {
   return isParenthesizedExpression(node) || isNonNullExpression(node)
@@ -82,8 +81,7 @@ function sourceType(
     const base = sourceType(node.expression, scope, sourceFile, seen);
     if (base?.kind === 'array') return base.elem;
   }
-  if (isAsExpression(node) || isTypeAssertion(node))
-    return mapTsTypeToShaderType(node.type, sourceFile, []);
+  if (isAssertion(node)) return mapTsTypeToShaderType(node.type, sourceFile, []);
   if (isCallExpression(node) && isIdentifier(node.expression)) {
     const decl = declarationOf(node.expression);
     if (

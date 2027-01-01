@@ -1,11 +1,5 @@
-import type {
-  AsExpression,
-  Expression,
-  SatisfiesExpression,
-  SourceFile,
-  TypeAssertion,
-  TypeNode,
-} from 'typescript/ast';
+import type { Expression, SatisfiesExpression, SourceFile, TypeNode } from 'typescript/ast';
+import type { Assertion } from '../../syntax/wrapper.js';
 import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -26,7 +20,7 @@ export function lowerTypeClaim(
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
 ): Expr | undefined {
-  const operand = (node as AsExpression | SatisfiesExpression | TypeAssertion).expression;
+  const operand = (node as Assertion | SatisfiesExpression).expression;
   const isConst =
     isTypeReferenceNode(typeNode) &&
     isIdentifier(typeNode.typeName) &&

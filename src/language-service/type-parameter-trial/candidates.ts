@@ -2,7 +2,6 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Node } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isClassLikeDeclaration,
@@ -17,7 +16,6 @@ import {
   isPropertyDeclaration,
   isReturnStatement,
   isSatisfiesExpression,
-  isTypeAssertion,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Checker } from 'typescript/sync';
@@ -26,6 +24,7 @@ import type { TypeshadeDiagnostic } from '../types.js';
 import { DerivedNames, type CheckedText } from './derived-names.js';
 import { ancestorsOf, genericOwnersAround, type GenericOwner } from './generic-owners.js';
 import type { NumericMembers } from './numeric-members.js';
+import { isAssertion } from '../../compiler/ts/syntax/wrapper.js';
 
 const CALL_CODES: ReadonlySet<number | string> = new Set([2345, 2769]);
 
@@ -47,7 +46,7 @@ const holdsValue = (node: Node): boolean =>
   isPostfixUnaryExpression(node) ||
   isPropertyAccessExpression(node) ||
   isElementAccessExpression(node) ||
-  isAsExpression(node) ||
+  isAssertion(node) ||
   isSatisfiesExpression(node) ||
   isPropertyAssignment(node) ||
   isArrowFunction(node) ||
@@ -110,7 +109,7 @@ export class Candidates {
   }
 
   private claimsAnotherType(node: Node): boolean {
-    if (isAsExpression(node) || isSatisfiesExpression(node) || isTypeAssertion(node)) {
+    if (isAssertion(node) || isSatisfiesExpression(node)) {
       if (!this.members.isNumeric(node.type)) return true;
     }
     return node.forEachChild((child) => this.claimsAnotherType(child) || undefined) ?? false;

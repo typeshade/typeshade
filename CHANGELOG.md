@@ -275,6 +275,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Order, objects and references
 
+- `<T>x` is `x as T` in every pass. `const q = <P>g;` made a copy of the object that `g` names, so `q` kept the old fields after a write, and a new object under `<P>` was refused as one that may have a name. `<P>g` is now refused where `g as P` is.
 - `??=` on a local that a function in the body captures writes that local (#3370).
 - A name keeps its object where a field initializer, a destructured getter or a static method puts another one in the variable (#3453).
 - An element, a component or a list is read from before the index or the start value that replaces it (#3443, #3444, #3445).
@@ -299,6 +300,8 @@ The history before TypeShade left the X-GIS monorepo is in
 - The expression that gives the function of a call runs once (#3044, #3096).
 - A function writes into the object that it is given, and not into its replacement (#3053).
 - A function that writes a parameter with a default object or list emits valid WGSL and GLSL for a call that leaves it out (#2655, #2836).
+- `{ ...base, c: { … } }` is a new object where it writes each object field of `base` again.
+- A spread shares the object fields that its type gets by `extends`, and says so.
 - The fields of an object literal run in the written order (#2936).
 - A lowering that only asks for a type leaves no statement behind (#2896).
 - The update of a `for` runs its calls in order, and only those that TypeScript runs (#2999, #2961).
@@ -367,6 +370,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Names and scopes
 
+- A name that the body of a `while` declares ends with the body. `while (c < 1) { let k = 9.; … }` changed a `k` outside the loop, and two loops with a `const k` were refused. The block of a `for` can declare the name of its counter too (#2867, #3502, #3368).
 - A name of yours that equals a struct the compiler adds no longer gives a shader with two declarations (#3377, §39, §51).
 - With `console: 'gpu'`, your names no longer meet the names of the recording (#3377).
 - A name that the compiler makes gives way to a name that you wrote, in more places (#3226, #3525, #2701, #3108).
@@ -422,6 +426,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Unions, optionals and enums
 
+- A key keeps its name in a wider set of keys. An override that gives back or takes another set (`g(): 'b'` over `g(): 'a' | 'b'`), and a spread into an interface with more keys, read the id of a key in the wrong set and compared it with another key (#3582). An override whose parameter takes fewer keys is refused where the ids differ.
 - `r += 1.` is taken in the branch of `typeof r === 'number'` (§76).
 - A name of a union or an optional of values holds a value of its own (#3124, §70, §76).
 - `a.e?.r === undefined` is true where `a.e` is there and `r` is `undefined` (§76).
@@ -484,6 +489,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `a op= literal` refuses a literal outside the target's range in the front end, in both halves.
 - The zero of a `bool` vector field of a class is `false`.
 - `|` and `&` on two bools or two masks give a bool on the CPU and valid GLSL. The CPU gave 0 or 1, so `!(p | q)` was wrong, and WebGL2 refused the shader.
+- `|` and `&` on two bools or two masks compile on WebGL2 in a module constant, a static field and a module variable too. `const K: bool = F | T;` gave a shader that WebGL2 refused (#3585).
 
 #### Derivatives and uniformity
 

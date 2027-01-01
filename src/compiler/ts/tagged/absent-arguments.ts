@@ -20,6 +20,8 @@ import { isLiteralNode } from '../lower/hoist-order.js';
 import { mayBeUndefined } from '../lower/optional-arguments.js';
 import { defaultNodeOf } from '../lower/param-defaults.js';
 import { skipParens } from '../narrowing/paths.js';
+import { inKeysOf } from '../key-convert.js';
+import { identityKey } from '../optional/logical-key.js';
 import {
   isOptional,
   logicalTypeKey as typeKey,
@@ -148,21 +150,23 @@ export function givenOrDefault(
   const argument: Expr = { op: 'param', name: given.name, type: given.type };
   const { type: want } = target.params[i]!;
   const name = authoredParamName(target.params[i]!);
-  if (typeKey(want) === typeKey(given.type)) return argument;
+  const unlike = { unlike: takesAnother(target.params[i]!) };
+  if (typeKey(want) === typeKey(given.type)) return inKeysOf(argument, want, scope) ?? unlike;
   const inner = optionalInner(given.type);
   const params = [{ name: 'given', type: given.type }];
   const left = defaultInScope(target, i, scope, params);
   if (inner === undefined || (left === undefined && needs === undefined))
     return { unlike: ANOTHER_DEFAULT };
   const value: Expr = left === undefined ? argument : { op: 'param', ...params[0]! };
-  const there = readonlyClassUpcast(valueOf(value, inner), want, node, scope, sourceFile, 'any');
-  if (typeKey(there.type) !== typeKey(want)) return { unlike: takesAnother(target.params[i]!) };
+  const held = readonlyClassUpcast(valueOf(value, inner), want, node, scope, sourceFile, 'any');
+  const there = inKeysOf(held, want, scope);
+  if (there === undefined) return unlike;
   if (left === undefined) {
     needs!(i);
     return there;
   }
   const filled = scope.buildFunction(
-    `given-or-default:${target.name}:${i}:${typeKey(given.type)}`,
+    `given-or-default:${target.name}:${i}:${identityKey(given.type)}`,
     `${target.name}_given_${name}`,
     `${target.name}.${name}`,
     [],

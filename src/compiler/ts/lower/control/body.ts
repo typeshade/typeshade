@@ -10,8 +10,14 @@ export function lowerBody(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  if (isBlock(node)) return scope.lower.statements(node.statements, sourceFile, scope, diagnostics);
-  const one = scope.lower.statement(node, sourceFile, scope, diagnostics);
-  if (!one) return [];
-  return Array.isArray(one) ? one : [one];
+  scope.push();
+  try {
+    if (isBlock(node))
+      return scope.lower.statements(node.statements, sourceFile, scope, diagnostics);
+    const one = scope.lower.statement(node, sourceFile, scope, diagnostics);
+    if (!one) return [];
+    return Array.isArray(one) ? one : [one];
+  } finally {
+    scope.pop();
+  }
 }

@@ -19,7 +19,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isClassLikeDeclaration,
@@ -38,7 +37,6 @@ import {
   isPropertyDeclaration,
   isQualifiedName,
   isSetAccessorDeclaration,
-  isTypeAssertion,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
@@ -57,6 +55,7 @@ import { hasNoWrittenResult } from './abstract-const.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { fileRunTable } from './source-file/run-state.js';
+import { isAssertion } from './syntax/wrapper.js';
 
 export interface LocalNumericInference {
   readonly type?: ShaderType;
@@ -273,7 +272,7 @@ class DeclaredContexts {
         callable === undefined || hasNoWrittenResult(callable, this.sourceFile)
           ? undefined
           : callable.type;
-    } else if (isAsExpression(node) || isTypeAssertion(node)) {
+    } else if (isAssertion(node)) {
       type = node.type;
     }
     seen.delete(node);

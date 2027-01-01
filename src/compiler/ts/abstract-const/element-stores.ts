@@ -2,19 +2,14 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier, Node, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
   isModuleBlock,
-  isNonNullExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
   isSpreadElement,
-  isTypeAssertion,
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -22,6 +17,7 @@ import { namespaceMemberOf } from '../file-function.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { destructuringSource, skipParenNodes } from './written-syntax.js';
 import { callsConstructor } from './constructor-callee.js';
+import { isWrapper } from '../syntax/wrapper.js';
 
 export interface ElementStore {
   readonly root: Identifier;
@@ -41,13 +37,7 @@ function typedAggregate(d: Node | undefined): boolean {
 
 function bare(e: Expression): Expression {
   let n = e;
-  while (
-    isParenthesizedExpression(n) ||
-    isNonNullExpression(n) ||
-    isAsExpression(n) ||
-    isSatisfiesExpression(n) ||
-    isTypeAssertion(n)
-  ) {
+  while (isWrapper(n)) {
     n = n.expression;
   }
   return n;

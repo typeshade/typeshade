@@ -2,18 +2,15 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isElementAccessExpression,
   isIdentifier,
   isNewExpression,
-  isNonNullExpression,
   isParenthesizedExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
@@ -30,6 +27,7 @@ import { writtenLine, writtenText } from '../../written-context.js';
 import { asksOf } from './asks.js';
 import { anOf } from './sentences.js';
 import { readsWithNoFlag, type OptionalPlace } from './taken-alone.js';
+import { isWrapper } from '../../syntax/wrapper.js';
 
 const LONGEST_QUOTE = 40;
 
@@ -69,11 +67,7 @@ function isWrittenOrCalledInto(place: Node): boolean {
   return up.left === at && op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;
 }
 
-const isTransparent = (n: Node): n is Expression =>
-  isParenthesizedExpression(n) ||
-  isNonNullExpression(n) ||
-  isAsExpression(n) ||
-  isSatisfiesExpression(n);
+const isTransparent = (n: Node): n is Expression => isWrapper(n);
 
 function chainFrom(place: OptionalPlace): Expression | undefined {
   let at: Expression = place;

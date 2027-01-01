@@ -1,11 +1,6 @@
 import { asOneUnit, inTheUnitOf } from '../../sequence/moved.js';
-import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
-import {
-  isAsExpression,
-  isNonNullExpression,
-  isSatisfiesExpression,
-  isTypeAssertion,
-} from 'typescript/ast/is';
+import type { SatisfiesExpression } from 'typescript/ast';
+import { isNonNullExpression, isSatisfiesExpression } from 'typescript/ast/is';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
 import { originOf, withReadTypes } from '../../abstract-const.js';
 import { peeking } from '../peek.js';
@@ -49,6 +44,7 @@ import { reportIntLitRange, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { pushDiag } from '../push-diag.js';
 import { isIntegerWritten } from '../../integer-written.js';
 import { markUntypedBinding } from '../../chosen-f32/declared.js';
+import { isAssertion, type Assertion } from '../../syntax/wrapper.js';
 
 export function counterShown(node: ForStatement): string {
   const list = node.initializer;
@@ -186,8 +182,8 @@ function isComparison(kind: SyntaxKind): boolean {
 
 const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32', 'f64'];
 
-const statesAType = (e: Expression): e is AsExpression | SatisfiesExpression | TypeAssertion =>
-  isAsExpression(e) || isSatisfiesExpression(e) || isTypeAssertion(e);
+const statesAType = (e: Expression): e is Assertion | SatisfiesExpression =>
+  isAssertion(e) || isSatisfiesExpression(e);
 
 function unwrapStart(start: Expression): Expression {
   if (

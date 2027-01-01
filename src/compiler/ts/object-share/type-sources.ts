@@ -8,7 +8,6 @@ import type {
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
-  isAsExpression,
   isBindingElement,
   isCallExpression,
   isClassDeclaration,
@@ -48,6 +47,7 @@ import {
   type FieldsOwner,
 } from './declared-types.js';
 import { isArithmetic, isNumber } from './number-values.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 export type TypeSource =
   { readonly type: TypeNode } | { readonly made: Expression } | 'numbers' | 'unknown';
@@ -90,7 +90,7 @@ export function typeSources(place: Expression, reader: Reader): Sources {
     let e = written;
     while (isParenthesizedExpression(e) || isNonNullExpression(e) || isSatisfiesExpression(e))
       e = e.expression;
-    if (isAsExpression(e)) return e.type.getText() === 'const' ? of(e.expression) : typed(e.type);
+    if (isAssertion(e)) return e.type.getText() === 'const' ? of(e.expression) : typed(e.type);
     if (reading.has(e)) return UNKNOWN;
     reading.add(e);
     const found = ofBare(e);

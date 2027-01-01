@@ -15,7 +15,6 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBlock,
   isCallExpression,
@@ -83,6 +82,7 @@ import {
   writtenTypeNode,
   type WrittenShape,
 } from './written-shape.js';
+import { isAssertion } from '../syntax/wrapper.js';
 
 const CARRIED = new Map<SyntaxKind, SyntaxKind>([
   [SyntaxKind.PlusEqualsToken, SyntaxKind.PlusToken],
@@ -113,7 +113,7 @@ function memberPlace(owner: string | undefined, name: string): WrittenPlace {
 
 function placeOf(target: Expression): WrittenPlace {
   const t =
-    isParenthesizedExpression(target) || isNonNullExpression(target) || isAsExpression(target)
+    isParenthesizedExpression(target) || isNonNullExpression(target) || isAssertion(target)
       ? target.expression
       : target;
   if (isIdentifier(t)) return quoted(t.text);
@@ -324,7 +324,7 @@ function checkNode(node: Node, site: WrittenSite): void {
     if (node.initializer === undefined || type === undefined || !isCodeSignature(f)) return;
     const place = memberPlace(functionName(f), nameText(node.name) ?? '');
     checkWritten(node.initializer, shapeOfType(type), place, site);
-  } else if (isAsExpression(node)) {
+  } else if (isAssertion(node)) {
     checkAssertion(node, site);
   } else if (isReturnStatement(node)) {
     const f = functionAround(node);
