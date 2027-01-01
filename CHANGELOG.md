@@ -484,6 +484,7 @@ The history before TypeShade left the X-GIS monorepo is in
 - `a op= literal` refuses a literal outside the target's range in the front end, in both halves.
 - The zero of a `bool` vector field of a class is `false`.
 - `|` and `&` on two bools or two masks give a bool on the CPU and valid GLSL. The CPU gave 0 or 1, so `!(p | q)` was wrong, and WebGL2 refused the shader.
+- `|` and `&` on two bools or two masks compile on WebGL2 in a module constant, a static field and a module variable too. `const K: bool = F | T;` gave a shader that WebGL2 refused (#3585).
 
 #### Derivatives and uniformity
 

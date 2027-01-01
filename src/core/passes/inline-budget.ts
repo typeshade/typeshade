@@ -1,6 +1,7 @@
 import { stageOf } from '../ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
-import { deadFnElim, mapModuleExprs, mapStmt, memberFold } from './opt/index.js';
+import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { deadFnElim, mapStmt, memberFold } from './opt/index.js';
 import { inlineLinearAll } from './inline-linear.js';
 import type { InlineDecision, InlineOpaque } from './force-inline.js';
 
@@ -20,10 +21,8 @@ export function countCalls(m: ModuleDecl, name: string): number {
 
 export function moduleOps(m: ModuleDecl): number {
   let n = 0;
-  mapModuleExprs(m, (e) => {
-    n++;
-    return e;
-  });
+  for (const f of m.funcs)
+    for (const s of f.body) eachStmtExpr(s, (root) => eachExpr(root, () => n++));
   return n;
 }
 
