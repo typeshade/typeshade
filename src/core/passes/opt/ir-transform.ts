@@ -110,8 +110,7 @@ export function mapInitializers(m: ModuleDecl, f: (initializer: Expr) => Expr): 
   };
 }
 
-/** Apply an Expr rewrite to every expression of a module: each function body, and the
- *  initializer of each module constant and variable. With
+/** Apply an Expr rewrite to every function body and every initializer of a module. With
  *  `skipRawBodies` (X-GIS #763 P1) a fn containing a raw WGSL Stmt is returned
  *  UNTOUCHED — the "raw fns emit verbatim" charter (wgsl.ts) applies to
  *  value-rewriting passes too; constFold/algebraicSimplify were the only two
