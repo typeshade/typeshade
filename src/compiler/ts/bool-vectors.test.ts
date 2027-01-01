@@ -4,6 +4,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const FS = (body: string) => `"use typeshade"
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -244,4 +245,30 @@ function hit(v: bool): bool { n += 1.; return v; }
     expect(vector.glsl?.fragment).toMatch(/bvec3\(\(?uvec3\(.*\) \| uvec3\(/);
     expect(vector.wgsl).toContain('((a > b) | (a < b))');
   });
+
+  const held: readonly (readonly [string, string, string, number])[] = [
+    ['a constant', 'const K: bool = F | T;', 'K', 1],
+    ['a constant with no type', 'const K = (F | T) & F;', 'K', 0],
+    ['a module variable', 'let K: bool = F | T;', 'K', 1],
+    ['an element of a list', 'const K: array<bool, 2> = [F & T, F | T];', 'K[1]', 1],
+    ['a field of an object', 'interface S { k: bool }\nconst K: S = { k: F | T };', 'K.k', 1],
+    ['a static field', 'class C { static readonly K: bool = F | T; z: f32 = 1.; }', 'C.K', 1],
+    ['a namespace', 'namespace M { export const K: bool = T & T; }', 'M.K', 1],
+    ['a vector', 'const K: vec2b = vec2b(T, F) | vec2b(F, F);', 'K.x', 1],
+  ];
+  for (const [title, declared, read, expected] of held) {
+    it(`becomes an integer operator on GLSL in the initializer of ${title}`, () => {
+      const source = `"use typeshade";
+const T: bool = true;
+const F: bool = false;
+${declared}
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(${read} ? 1. : 0.); }
+`;
+      bothTake(source);
+      agree(source, [0, 0], [expected, expected, expected, expected]);
+      const glsl = compile(source).glsl!.fragment;
+      expect(glsl).toMatch(/u(?:int|vec2)\([^|&]*\) [|&] u(?:int|vec2)\(/);
+      expect(glsl).not.toMatch(/(?:true|false|\b[FT]\b) [|&] /);
+    });
+  }
 });
