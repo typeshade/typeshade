@@ -15,7 +15,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [1] },
       want: 102,
-      now: { value: [200] },
     },
     firstStatement: {
       source: `"use typeshade";
@@ -30,7 +29,6 @@ export function f(x: f32): f32 {
 }`,
       call: { fn: 'f', args: [1] },
       want: 102,
-      now: { value: [200] },
     },
   },
 } satisfies IssueCase;

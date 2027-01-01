@@ -367,6 +367,7 @@ The history before TypeShade left the X-GIS monorepo is in
 
 #### Names and scopes
 
+- A name that the body of a `while` declares ends with the body. `while (c < 1) { let k = 9.; … }` changed a `k` outside the loop, and two loops with a `const k` were refused. The block of a `for` can declare the name of its counter too (#2867, #3502, #3368).
 - A name of yours that equals a struct the compiler adds no longer gives a shader with two declarations (#3377, §39, §51).
 - With `console: 'gpu'`, your names no longer meet the names of the recording (#3377).
 - A name that the compiler makes gives way to a name that you wrote, in more places (#3226, #3525, #2701, #3108).

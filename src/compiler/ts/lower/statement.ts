@@ -82,7 +82,8 @@ import { untypedOrigin } from '../chosen-f32/declared.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
 import { lowerVariableStatement } from './statement/declaration.js';
-import { lowerBlock, lowerIf } from './statement/branch.js';
+import { lowerBody } from './control/body.js';
+import { lowerIf } from './statement/branch.js';
 import { entryResultStruct } from './statement/entry-result.js';
 
 export function lowerStatements(
@@ -164,7 +165,7 @@ function lowerStatementKind(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  if (isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
+  if (isBlock(node)) return lowerBody(node, sourceFile, scope, diagnostics);
   if (
     isExpressionStatement(node) &&
     isCallExpression(node.expression) &&
